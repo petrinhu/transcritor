@@ -18,11 +18,15 @@ Este documento serve como a "memória de trabalho" e contrato de qualidade para 
 | --- | --- | --- | --- | --- | --- |
 | 4 | ID 1 | **Criar Wrapper `MotorWhisper` (Inference engine)** | Alta | Alta | ✅ |
 | --- | --- | --- | --- | --- | --- |
+| 21 | Nenhum | **Design UI: Medical Minimalist + KDE Breeze (Light/Dark/Auto)** | Alta | Média | ❌ |
+| --- | --- | --- | --- | --- | --- |
+| 22 | ID 21 | Implementar ThemeManager (Lógica de troca dinâmica de ícones/QSS) | Média | Média | ❌ |
+| --- | --- | --- | --- | --- | --- |
 | 5 | ID 3 | Implementar `ProcessadorVAD` (Voz vs Silêncio) | Média | Média | ❌ |
 | --- | --- | --- | --- | --- | --- |
 | 6 | ID 4 | Implementar Extração de Embeddings e Clustering (Diarização) | Alta | Alta | ❌ |
 | --- | --- | --- | --- | --- | --- |
-| 7 | ID 3, 5 | Criar `JanelaPrincipal` e `PreviewAudio` (Waveform) | Média | Média | ❌ |
+| 7 | ID 3, 5, 21 | Criar `JanelaPrincipal` e `PreviewAudio` (Waveform) | Média | Média | ❌ |
 | --- | --- | --- | --- | --- | --- |
 | 8 | ID 1, 4 | Implementar `FormatadorMarkdown` e Gerenciador de Modelos | Baixa | Fácil | ❌ |
 | --- | --- | --- | --- | --- | --- |
