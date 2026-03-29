@@ -125,34 +125,44 @@ set(SOURCES
     src/frontend/painel_configuracoes.cpp
     src/frontend/preview_audio.cpp
     src/frontend/lista_falantes.cpp
-    
     # Utils
     src/utils/formatador_markdown.cpp
+    src/utils/formatador_txt.cpp
+    src/utils/formatador_srt.cpp
+    src/utils/formatador_json.cpp
+    src/utils/formatador_pdf.cpp
     src/utils/logger.cpp
-)
+    )
 
-# Header files
-set(HEADERS
+    # Header files
+    set(HEADERS
     include/backend/capturador_audio.hpp
     include/backend/motor_whisper.hpp
     include/backend/motor_diarizacao.hpp
     include/backend/gerenciador_modelos.hpp
     include/backend/leitor_escritor_arquivos.hpp
-    
+
     include/middleware/processador_vad.hpp
     include/middleware/normalizador_audio.hpp
     include/middleware/gerenciador_embeddings.hpp
     include/middleware/thread_pool.hpp
     include/middleware/detector_gpu.hpp
-    
+
     include/frontend/janela_principal.hpp
     include/frontend/painel_configuracoes.hpp
     include/frontend/preview_audio.hpp
     include/frontend/lista_falantes.hpp
-    
+
+    # Utils
+    include/utils/iformatador.hpp
     include/utils/formatador_markdown.hpp
+    include/utils/formatador_txt.hpp
+    include/utils/formatador_srt.hpp
+    include/utils/formatador_json.hpp
+    include/utils/formatador_pdf.hpp
     include/utils/logger.hpp
-)
+    )
+
 
 # Create executable
 add_executable(${PROJECT_NAME} ${SOURCES} ${HEADERS})
