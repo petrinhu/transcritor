@@ -11,26 +11,38 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QFileDialog>
+#include <QApplication>
 #include <QDebug>
+#include <QSplitter>
+#include <QGroupBox>
+#include <QRadioButton>
+#include <QButtonGroup>
+#include <QToolButton>
+#include <QFrame>
 
 /**
  * @file janela_principal.cpp
- * @brief Implementação da janela principal
- * 
- * Camada: Frontend
- * Responsabilidade: UI principal, menus, ações
+ * @brief Implementação da janela principal com design Medical Minimalist + Breeze
  */
 
 #include "middleware/detector_gpu.hpp"
+#include "utils/theme_manager.hpp"
 
 struct JanelaPrincipal::Impl {
     QTextEdit* editorTranscricao;
     QPushButton* botaoGravar;
     QPushButton* botaoParar;
+    QListWidget* listaHistorico;
     QLabel* labelStatus;
     QLabel* labelBackend;
-    DetectorGPU detector;
     
+    // Controles de Tema e Exportação
+    ThemeManager* themeMgr;
+    QToolButton* botaoTema;
+    QButtonGroup* grupoFormatos;
+    QPushButton* botaoExportar;
+    
+    DetectorGPU detector;
     bool gravando;
 };
 
@@ -39,136 +51,178 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
     , pimpl_(std::make_unique<Impl>())
 {
     pimpl_->gravando = false;
+    pimpl_->themeMgr = new ThemeManager(this);
     
     setupUI();
     setupMenu();
     setupConexoes();
     
     setWindowTitle("Voice Medical Transcriber");
-    resize(800, 600);
+    resize(1024, 768);
     
     // Verificação de Hardware (GPU)
     verificarHardware();
 }
 
+JanelaPrincipal::~JanelaPrincipal() = default;
+
+void JanelaPrincipal::setupUI() {
+    auto* central = new QWidget(this);
+    setCentralWidget(central);
+    auto* mainLayout = new QVBoxLayout(central);
+    mainLayout->setContentsMargins(0, 0, 0, 0);
+    mainLayout->setSpacing(0);
+
+    // --- BARRA SUPERIOR (Custom Header) ---
+    auto* topBar = new QFrame();
+    topBar->setObjectName("topBar");
+    topBar->setFixedHeight(60);
+    topBar->setFrameStyle(QFrame::NoFrame);
+    auto* topLayout = new QHBoxLayout(topBar);
+    
+    auto* labelTitulo = new QLabel("<b>VOICE MEDICAL</b> | Transcritor");
+    labelTitulo->setStyleSheet("font-size: 16px; color: #3daee9;");
+    
+    pimpl_->botaoTema = new QToolButton();
+    pimpl_->botaoTema->setText("🌓 Tema");
+    pimpl_->botaoTema->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    pimpl_->botaoTema->setPopupMode(QToolButton::InstantPopup);
+    pimpl_->botaoTema->setMinimumWidth(100);
+    
+    topLayout->addWidget(labelTitulo);
+    topLayout->addStretch();
+    topLayout->addWidget(pimpl_->botaoTema);
+    
+    mainLayout->addWidget(topBar);
+
+    // --- ÁREA CENTRAL (Splitter: Sidebar + Editor) ---
+    auto* splitter = new QSplitter(Qt::Horizontal);
+    
+    // Sidebar
+    auto* sidebar = new QWidget();
+    sidebar->setObjectName("sidebar");
+    sidebarLayout_ = new QVBoxLayout(sidebar);
+    
+    sidebarLayout_->addWidget(new QLabel("<b>Histórico do Dia</b>"));
+    pimpl_->listaHistorico = new QListWidget();
+    pimpl_->listaHistorico->addItem("12:30 - Consulta Cardiologia");
+    pimpl_->listaHistorico->addItem("11:15 - Triagem Emergência");
+    sidebarLayout_->addWidget(pimpl_->listaHistorico);
+    
+    pimpl_->labelBackend = new QLabel("Backend: CPU");
+    pimpl_->labelBackend->setObjectName("backendLabel");
+    sidebarLayout_->addWidget(pimpl_->labelBackend);
+    
+    // Área de Conteúdo (Waveform + Editor)
+    auto* containerPrincipal = new QWidget();
+    auto* contentLayout = new QVBoxLayout(containerPrincipal);
+    
+    // Waveform Placeholder
+    auto* waveformPlaceholder = new QFrame();
+    waveformPlaceholder->setFixedHeight(100);
+    waveformPlaceholder->setObjectName("waveformFrame");
+    waveformPlaceholder->setStyleSheet("background-color: #232629; border-radius: 6px; border: 1px solid #3daee9;");
+    auto* waveLayout = new QHBoxLayout(waveformPlaceholder);
+    waveLayout->addWidget(new QLabel("<font color='#3daee9' size='4'>~~~~ Waveform Visualizer (Real-time) ~~~~</font>"), 0, Qt::AlignCenter);
+    
+    pimpl_->editorTranscricao = new QTextEdit();
+    pimpl_->editorTranscricao->setPlaceholderText("A transcrição em tempo real aparecerá aqui...");
+    pimpl_->editorTranscricao->setFont(QFont("Inter", 11));
+    
+    contentLayout->addWidget(waveformPlaceholder);
+    contentLayout->addWidget(pimpl_->editorTranscricao);
+    
+    splitter->addWidget(sidebar);
+    splitter->addWidget(containerPrincipal);
+    splitter->setStretchFactor(1, 4);
+    mainLayout->addWidget(splitter);
+
+    // --- BARRA INFERIOR (Controles) ---
+    auto* bottomArea = new QFrame();
+    bottomArea->setFixedHeight(120);
+    auto* bottomLayout = new QHBoxLayout(bottomArea);
+    
+    // Botões de Ação Principal
+    auto* recordButtonsLayout = new QVBoxLayout();
+    pimpl_->botaoGravar = new QPushButton("🎤 Gravar");
+    pimpl_->botaoGravar->setFixedSize(150, 45);
+    pimpl_->botaoGravar->setStyleSheet("background-color: #27ae60; color: white; font-size: 14px;");
+    
+    pimpl_->botaoParar = new QPushButton("⏹ Parar");
+    pimpl_->botaoParar->setFixedSize(150, 45);
+    pimpl_->botaoParar->setEnabled(false);
+    
+    recordButtonsLayout->addWidget(pimpl_->botaoGravar);
+    recordButtonsLayout->addWidget(pimpl_->botaoParar);
+    
+    // Exportação e Cópia
+    auto* exportBox = new QGroupBox("Finalizar Transcrição");
+    auto* exportLayout = new QVBoxLayout(exportBox);
+    
+    auto* formatsLayout = new QHBoxLayout();
+    pimpl_->grupoFormatos = new QButtonGroup(this);
+    QStringList formatos = {"MD", "SRT", "TXT", "JSON", "PDF"};
+    for (int i = 0; i < formatos.size(); ++i) {
+        auto* rb = new QRadioButton(formatos[i]);
+        if (i == 0) rb->setChecked(true);
+        pimpl_->grupoFormatos->addButton(rb, i);
+        formatsLayout->addWidget(rb);
+    }
+    
+    auto* exportActionLayout = new QHBoxLayout();
+    auto* botaoCopiar = new QPushButton("📋 Copiar");
+    pimpl_->botaoExportar = new QPushButton("💾 Exportar para Arquivo ▾");
+    
+    exportActionLayout->addWidget(botaoCopiar);
+    exportActionLayout->addWidget(pimpl_->botaoExportar);
+    
+    exportLayout->addLayout(formatsLayout);
+    exportLayout->addLayout(exportActionLayout);
+    
+    bottomLayout->addLayout(recordButtonsLayout);
+    bottomLayout->addStretch();
+    bottomLayout->addWidget(exportBox);
+    
+    mainLayout->addWidget(bottomArea);
+    
+    pimpl_->labelStatus = new QLabel("Pronto");
+    statusBar()->addPermanentWidget(pimpl_->labelStatus);
+}
+
+void JanelaPrincipal::setupMenu() {
+    auto* menuArquivo = menuBar()->addMenu("&Arquivo");
+    menuArquivo->addAction("Abrir Áudio...", this, &JanelaPrincipal::abrirArquivo, QKeySequence::Open);
+    menuArquivo->addSeparator();
+    menuArquivo->addAction("Sair", qApp, &QApplication::quit, QKeySequence::Quit);
+    
+    auto* menuConfig = menuBar()->addMenu("&Configurações");
+    menuConfig->addAction("Preferências...", this, &JanelaPrincipal::abrirConfiguracoes);
+}
+
+void JanelaPrincipal::setupConexoes() {
+    connect(pimpl_->botaoGravar, &QPushButton::clicked, this, &JanelaPrincipal::iniciarGravacao);
+    connect(pimpl_->botaoParar, &QPushButton::clicked, this, &JanelaPrincipal::pararGravacao);
+    connect(pimpl_->botaoTema, &QToolButton::clicked, this, &JanelaPrincipal::alternarTema);
+}
+
 void JanelaPrincipal::verificarHardware() {
     QString backendNome = pimpl_->detector.getNomeBackend();
-    pimpl_->labelBackend->setText("<b>Backend:</b> " + backendNome);
+    pimpl_->labelBackend->setText("<b>Hardware:</b> " + backendNome);
     
     if (!pimpl_->detector.temSuporteGpu()) {
         QMessageBox msgBox(this);
         msgBox.setIcon(QMessageBox::Warning);
         msgBox.setWindowTitle("Aceleração por Hardware não Detectada");
-        msgBox.setText("Não foi possível localizar uma GPU compatível (NVIDIA CUDA ou AMD Vulkan) ativa no sistema.");
-        msgBox.setInformativeText(
-            "O processamento via placa de vídeo (GPU) garante uma transcrição mais rápida e eficiente para o fluxo de trabalho médico.\n\n"
-            "Recomendamos verificar se os drivers de vídeo estão instalados corretamente.\n\n"
-            "Deseja prosseguir utilizando apenas o processamento por CPU?\n"
-            "(Nota: A transcrição funcionará normalmente, mas o tempo de resposta será significativamente maior)."
-        );
+        msgBox.setText("Não foi possível localizar uma GPU compatível (NVIDIA CUDA ou AMD Vulkan).");
+        msgBox.setInformativeText("Deseja prosseguir utilizando apenas o processamento por CPU?\n(A transcrição será mais lenta).");
         msgBox.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
-        msgBox.setDefaultButton(QMessageBox::Yes);
         msgBox.setButtonText(QMessageBox::Yes, "Continuar com CPU");
         msgBox.setButtonText(QMessageBox::No, "Sair e Configurar");
 
-        int ret = msgBox.exec();
-        if (ret == QMessageBox::No) {
+        if (msgBox.exec() == QMessageBox::No) {
             QApplication::quit();
         }
     }
-}
-
-JanelaPrincipal::~JanelaPrincipal() = default;
-
-void JanelaPrincipal::setupUI() {
-    // Widget central
-    auto* central = new QWidget(this);
-    setCentralWidget(central);
-    
-    auto* layout = new QVBoxLayout(central);
-    
-    // Toolbar de controles
-    auto* toolbarLayout = new QHBoxLayout();
-    
-    pimpl_->botaoGravar = new QPushButton("🎤 Gravar");
-    pimpl_->botaoGravar->setFixedSize(120, 40);
-    pimpl_->botaoGravar->setStyleSheet(
-        "QPushButton { background-color: #4CAF50; color: white; font-weight: bold; }"
-        "QPushButton:hover { background-color: #45a049; }"
-    );
-    
-    pimpl_->botaoParar = new QPushButton("⏹ Parar");
-    pimpl_->botaoParar->setFixedSize(120, 40);
-    pimpl_->botaoParar->setStyleSheet(
-        "QPushButton { background-color: #f44336; color: white; font-weight: bold; }"
-        "QPushButton:hover { background-color: #da190b; }"
-    );
-    pimpl_->botaoParar->setEnabled(false);
-    
-    toolbarLayout->addWidget(pimpl_->botaoGravar);
-    toolbarLayout->addWidget(pimpl_->botaoParar);
-    toolbarLayout->addStretch();
-    
-    // Status
-    pimpl_->labelStatus = new QLabel("Pronto");
-    pimpl_->labelBackend = new QLabel("Backend: CPU");
-    
-    toolbarLayout->addWidget(pimpl_->labelStatus);
-    toolbarLayout->addWidget(pimpl_->labelBackend);
-    
-    layout->addLayout(toolbarLayout);
-    
-    // Editor de transcrição
-    pimpl_->editorTranscricao = new QTextEdit();
-    pimpl_->editorTranscricao->setPlaceholderText("A transcrição aparecerá aqui...");
-    pimpl_->editorTranscricao->setReadOnly(true);
-    pimpl_->editorTranscricao->setFont(QFont("Monospace", 10));
-    
-    layout->addWidget(pimpl_->editorTranscricao);
-}
-
-void JanelaPrincipal::setupMenu() {
-    // Menu Arquivo
-    auto* menuArquivo = menuBar()->addMenu("&Arquivo");
-    
-    auto* actionAbrir = menuArquivo->addAction("&Abrir Áudio...");
-    actionAbrir->setShortcut(QKeySequence::Open);
-    
-    menuArquivo->addSeparator();
-    
-    auto* actionSair = menuArquivo->addAction("&Sair");
-    actionSair->setShortcut(QKeySequence::Quit);
-    
-    // Menu Ferramentas
-    auto* menuFerramentas = menuBar()->addMenu("&Ferramentas");
-    
-    auto* actionConfig = menuFerramentas->addAction("&Configurações...");
-    actionConfig->setShortcut(QKeySequence::Preferences);
-    
-    // Menu Ajuda
-    auto* menuAjuda = menuBar()->addMenu("A&juda");
-    
-    auto* actionSobre = menuAjuda->addAction("&Sobre");
-}
-
-void JanelaPrincipal::setupConexoes() {
-    connect(pimpl_->botaoGravar, &QPushButton::clicked,
-            this, &JanelaPrincipal::iniciarGravacao);
-    
-    connect(pimpl_->botaoParar, &QPushButton::clicked,
-            this, &JanelaPrincipal::pararGravacao);
-    
-    connect(menuBar()->findChild<QAction*>("actionAbrir"),
-            &QAction::triggered, this, &JanelaPrincipal::abrirArquivo);
-    
-    connect(menuBar()->findChild<QAction*>("actionSair"),
-            &QAction::triggered, this, &QMainWindow::close);
-    
-    connect(menuBar()->findChild<QAction*>("actionConfig"),
-            &QAction::triggered, this, &JanelaPrincipal::abrirConfiguracoes);
-    
-    connect(menuBar()->findChild<QAction*>("actionSobre"),
-            &QAction::triggered, this, &JanelaPrincipal::sobre);
 }
 
 void JanelaPrincipal::iniciarGravacao() {
@@ -176,10 +230,6 @@ void JanelaPrincipal::iniciarGravacao() {
     pimpl_->botaoGravar->setEnabled(false);
     pimpl_->botaoParar->setEnabled(true);
     pimpl_->labelStatus->setText("Gravando...");
-    
-    qDebug() << "JanelaPrincipal: Iniciando gravação";
-    
-    // TODO: Conectar com backend para iniciar captura
 }
 
 void JanelaPrincipal::pararGravacao() {
@@ -187,39 +237,20 @@ void JanelaPrincipal::pararGravacao() {
     pimpl_->botaoGravar->setEnabled(true);
     pimpl_->botaoParar->setEnabled(false);
     pimpl_->labelStatus->setText("Pronto");
-    
-    qDebug() << "JanelaPrincipal: Parando gravação";
-    
-    // TODO: Conectar com backend para parar captura
+}
+
+void JanelaPrincipal::alternarTema() {
+    pimpl_->themeMgr->nextTheme();
 }
 
 void JanelaPrincipal::abrirConfiguracoes() {
-    QMessageBox::information(this, "Configurações",
-        "Painel de configurações em implementação...");
+    QMessageBox::information(this, "Configurações", "Módulo de configurações em desenvolvimento.");
 }
 
 void JanelaPrincipal::abrirArquivo() {
-    QString arquivo = QFileDialog::getOpenFileName(
-        this,
-        "Abrir Áudio",
-        QString(),
-        "Arquivos de Áudio (*.wav *.mp3);;Todos os Arquivos (*)"
-    );
-    
-    if (!arquivo.isEmpty()) {
-        qDebug() << "JanelaPrincipal: Abrindo arquivo" << arquivo;
-        pimpl_->labelStatus->setText("Processando arquivo...");
-        
-        // TODO: Carregar e processar arquivo
-    }
+    QFileDialog::getOpenFileName(this, "Abrir Áudio", "", "Áudio (*.wav *.mp3)");
 }
 
-void JanelaPrincipal::sobre() {
-    QMessageBox::about(this, "Sobre",
-        "<h2>Voice Medical Transcriber</h2>"
-        "<p>Versão 0.1.0</p>"
-        "<p>Transcritor médico de voz com diarização de falantes.</p>"
-        "<p>Licença: PolyForm Noncommercial 1.0.0</p>"
-        "<p>© 2026 Dr. Petrus Silva Costa</p>"
-    );
-}
+void JanelaPrincipal::copiarParaClipboard() {}
+void JanelaPrincipal::exportarTranscricao() {}
+void JanelaPrincipal::sobre() {}

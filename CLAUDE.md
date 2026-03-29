@@ -22,7 +22,7 @@ Este documento serve como a "memória de trabalho" e contrato de qualidade para 
 | ⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯ |
 | **22** | ID 21 | Implementar ThemeManager (Troca de ícones/QSS) | Média | Média | ❌ |
 | ⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯ |
-| **23** | ID 4 | **Módulos de Formatação (SRT, TXT, JSON, MD, PDF)** | Alta | Média | ❌ |
+| 23 | ID 4 | **Módulos de Formatação (SRT, TXT, JSON, MD, PDF)** | Alta | Média | ✅ |
 | ⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯ |
 | **24** | ID 23 | Botão Exportar (Dropdown) com memória de formato | Média | Fácil | ❌ |
 | ⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯ |

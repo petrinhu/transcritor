@@ -1,0 +1,62 @@
+/* Breeze Dark Style Sheet for Transcritor Médico */
+
+QWidget {
+    background-color: #31363b;
+    color: #eff0f1;
+    font-family: "Segoe UI", "Roboto", "Ubuntu", sans-serif;
+}
+
+QMainWindow {
+    background-color: #31363b;
+}
+
+QTextEdit {
+    background-color: #232629;
+    border: 1px solid #4d5052;
+    border-radius: 4px;
+    padding: 10px;
+    selection-background-color: #3daee9;
+    selection-color: #ffffff;
+}
+
+QPushButton {
+    background-color: #454a4f;
+    border: 1px solid #4d5052;
+    border-radius: 4px;
+    padding: 6px 12px;
+    font-weight: bold;
+    color: #eff0f1;
+}
+
+QPushButton:hover {
+    background-color: #4d5052;
+    border: 1px solid #3daee9;
+}
+
+QPushButton:pressed {
+    background-color: #3daee9;
+    color: white;
+}
+
+QToolBar {
+    background-color: #31363b;
+    border-bottom: 1px solid #4d5052;
+    spacing: 10px;
+    padding: 5px;
+}
+
+QLabel#statusLabel {
+    color: #bdc3c7;
+    font-size: 0.9em;
+}
+
+QListWidget {
+    background-color: #232629;
+    border: 1px solid #4d5052;
+    border-radius: 4px;
+}
+
+QListWidget::item:selected {
+    background-color: #3daee9;
+    color: white;
+}

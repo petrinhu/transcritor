@@ -23,6 +23,9 @@ private slots:
     void pararGravacao();
     void abrirConfiguracoes();
     void abrirArquivo();
+    void alternarTema();
+    void copiarParaClipboard();
+    void exportarTranscricao();
     void sobre();
 
 private:
