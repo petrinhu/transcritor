@@ -18,14 +18,17 @@ set(CMAKE_CXX_FLAGS_DEBUG "-g -O0")
 set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG")
 
 # Find Qt6
-find_package(Qt6 COMPONENTS Core Gui Widgets Multimedia Sql REQUIRED)
+find_package(Qt6 COMPONENTS Core Gui Widgets Multimedia Sql Network REQUIRED)
 
 # Find OpenSSL
 find_package(OpenSSL REQUIRED)
 
 # Find dependencies
 find_package(PkgConfig REQUIRED)
-pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET libavcodec libavformat libavutil)
+pkg_check_modules(AVCODEC REQUIRED IMPORTED_TARGET libavcodec)
+pkg_check_modules(AVFORMAT REQUIRED IMPORTED_TARGET libavformat)
+pkg_check_modules(AVUTIL REQUIRED IMPORTED_TARGET libavutil)
+pkg_check_modules(SWRESAMPLE REQUIRED IMPORTED_TARGET libswresample)
 
 # Optional: CUDA / Vulkan / ONNX
 find_package(CUDA QUIET)
@@ -63,6 +66,10 @@ endif()
 include_directories(
     ${CMAKE_SOURCE_DIR}/include
     ${whisper_SOURCE_DIR}
+    ${AVCODEC_INCLUDE_DIRS}
+    ${AVFORMAT_INCLUDE_DIRS}
+    ${AVUTIL_INCLUDE_DIRS}
+    ${SWRESAMPLE_INCLUDE_DIRS}
 )
 
 # Source files
@@ -74,6 +81,7 @@ set(SOURCES
     src/backend/motor_whisper.cpp
     src/backend/motor_diarizacao.cpp
     src/backend/gerenciador_modelos.cpp
+    src/backend/model_checksum.cpp
     src/backend/leitor_escritor_arquivos.cpp
     src/backend/gerenciador_banco.cpp
     
@@ -81,16 +89,19 @@ set(SOURCES
     src/middleware/processador_vad.cpp
     src/middleware/normalizador_audio.cpp
     src/middleware/gerenciador_embeddings.cpp
+    src/middleware/hot_swap_model.cpp
     src/middleware/thread_pool.cpp
     src/middleware/detector_gpu.cpp
     
     # Frontend
     src/frontend/janela_principal.cpp
     src/frontend/painel_configuracoes.cpp
+    src/frontend/doctor_lock.cpp
     src/frontend/preview_audio.cpp
     src/frontend/lista_falantes.cpp
     
     # Utils
+    src/utils/criptografia.cpp
     src/utils/formatador_markdown.cpp
     src/utils/formatador_txt.cpp
     src/utils/formatador_srt.cpp
@@ -106,20 +117,27 @@ set(HEADERS
     include/backend/motor_whisper.hpp
     include/backend/motor_diarizacao.hpp
     include/backend/gerenciador_modelos.hpp
+    include/backend/model_checksum.hpp
+    include/backend/audio_raii.hpp
     include/backend/leitor_escritor_arquivos.hpp
+    include/backend/gerenciador_banco.hpp
 
     include/middleware/processador_vad.hpp
     include/middleware/normalizador_audio.hpp
     include/middleware/gerenciador_embeddings.hpp
+    include/middleware/secure_buffer.hpp
+    include/middleware/hot_swap_model.hpp
     include/middleware/thread_pool.hpp
     include/middleware/detector_gpu.hpp
 
     include/frontend/janela_principal.hpp
     include/frontend/painel_configuracoes.hpp
+    include/frontend/doctor_lock.hpp
     include/frontend/preview_audio.hpp
     include/frontend/lista_falantes.hpp
 
     # Utils
+    include/utils/criptografia.hpp
     include/utils/iformatador.hpp
     include/utils/formatador_markdown.hpp
     include/utils/formatador_txt.hpp
@@ -144,7 +162,14 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     Qt6::Gui
     Qt6::Widgets
     Qt6::Multimedia
+    Qt6::Sql
+    Qt6::Network
     whisper
+    PkgConfig::AVCODEC
+    PkgConfig::AVFORMAT
+    PkgConfig::AVUTIL
+    PkgConfig::SWRESAMPLE
+    OpenSSL::Crypto
 )
 
 if(BLAS_LIBRARY)
@@ -168,4 +193,3 @@ set(CPACK_PACKAGE_NAME "voice-medical-transcriber")
 set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
 set(CPACK_PACKAGE_VENDOR "Dr. Petrus Silva Costa")
 include(CPack)
-ck)

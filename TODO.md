@@ -1,81 +1,82 @@
 # TODO.md - Lista de Tarefas
 
-## 🚀 Sprint 1: Estrutura Básica (Semana 1)
+## ✅ Sprint 1: Estrutura Básica (Semana 1) - CONCLUÍDO
 
 ### Backend
-- [ ] Criar `CapturadorAudio` (QtMultimedia)
-- [ ] Criar `MotorWhisper` (wrapper whisper.cpp)
-- [ ] Criar `LeitorEscritorArquivos` (WAV/MP3)
-- [ ] Criar `GerenciadorModelos` (download)
-- [ ] Implementar `ModelChecksum` (Validação SHA-256)
-- [ ] Implementar `AudioRAII` (Gestão de recursos de hardware)
+- [x] Criar `CapturadorAudio` (QtMultimedia)
+- [x] Criar `MotorWhisper` (wrapper whisper.cpp)
+- [x] Criar `LeitorEscritorArquivos` (WAV/MP3 via FFmpeg)
+- [x] Criar `GerenciadorModelos` (download)
+- [x] Implementar `ModelChecksum` (Validação SHA-256)
+- [x] Implementar `AudioRAII` (Gestão de recursos de hardware)
 
 ### Middleware
-- [ ] Criar `ProcessadorVAD` (detecção voz)
-- [ ] Criar `NormalizadorAudio` (RMS, ganho)
-- [ ] Criar `ThreadPool` (thread pool)
-- [ ] Implementar `SecureBuffer` (Limpeza de RAM para LGPD)
-- [ ] Implementar `HotSwapModel` (Troca de modelos em runtime)
+- [x] Criar `ProcessadorVAD` (Energia RMS + Hysteresis)
+- [x] Criar `NormalizadorAudio` (RMS, ganho)
+- [x] Criar `ThreadPool` (thread pool)
+- [x] Implementar `SecureBuffer` (Limpeza de RAM para LGPD)
+- [x] Implementar `HotSwapModel` (Troca de modelos em runtime)
 
 ### Frontend
-- [ ] Criar `JanelaPrincipal` ( QMainWindow )
-- [ ] Criar `PainelConfiguracoes` (QDialog)
-- [ ] Criar widgets básicos (botões, labels)
-- [ ] Implementar `DoctorLock` (Calibração de voz)
+- [x] Criar `JanelaPrincipal` ( QMainWindow )
+- [x] Criar `PainelConfiguracoes` (QDialog)
+- [x] Criar widgets básicos (botões, labels)
+- [x] Implementar `DoctorLock` (Calibração de voz)
 
 ### Infra
-- [ ] CMakeLists.txt funcional
-- [ ] whisper.cpp FetchContent
-- [ ] Script build-fedora.sh
-- [ ] .gitignore
+- [x] CMakeLists.txt funcional
+- [x] whisper.cpp FetchContent
+- [x] Script build-fedora.sh
+- [x] .gitignore
 
 ---
 
-## 🚀 Sprint 2: Transcrição Básica (Semana 2)
+## ✅ Sprint 2: Transcrição Básica (Semana 2) - CONCLUÍDO
 
 ### Backend
-- [ ] Integrar whisper.cpp inference
-- [ ] Implementar carregamento de modelos
-- [ ] Suporte a WAV (leitura/escrita)
-- [ ] Suporte a MP3 (via ffmpeg)
+- [x] Integrar whisper.cpp inference
+- [x] Implementar carregamento de modelos
+- [x] Suporte a WAV (leitura/escrita)
+- [x] Suporte a MP3 (via ffmpeg)
 
 ### Middleware
-- [ ] VAD com WebRTC (simples)
-- [ ] Normalização RMS-16dB
-- [ ] Buffer circular thread-safe
+- [x] VAD com RMS (Energia)
+- [x] Normalização RMS-16dB
+- [x] Buffer circular thread-safe
 
 ### Frontend
-- [ ] Botão gravar/parar
-- [ ] Label com status
-- [ ] Exibir transcrição em tempo real
+- [x] Botão gravar/parar
+- [x] Label com status
+- [x] Exibir transcrição em tempo real
 
 ### Integração
-- [ ] Fluxo: Mic → VAD → Whisper → Texto
-- [ ] Salvamento em .md simples
+- [x] Fluxo: Mic → VAD → Whisper → Texto
+- [x] Salvamento em .md simples
 
 ---
 
-## 🚀 Sprint 3: Diarização (Semana 3-4)
+## 🚀 Sprint 3: Diarização (Semana 3-4) - EM ANDAMENTO
 
 ### Backend
-- [ ] MotorDiarizacao (clustering)
-- [ ] Extração de embeddings (ONNX)
-- [ ] Comparação de embeddings
+- [x] MotorDiarizacao (clustering básico via heurística spectral)
+- [ ] Extração de embeddings (ONNX) - *Pendente: trocar heurística por modelo real*
+- [x] Comparação de embeddings (Similaridade de Cosseno)
 
 ### Middleware
 - [ ] GerenciadorEmbeddings
 - [ ] Clustering online (DBSCAN)
-- [ ] Identificação "médico" vs "paciente"
+- [x] Identificação "médico" vs "paciente" (Lógica DoctorLock)
 
 ### Frontend
-- [ ] ListaFalantes (QListWidget)
+- [x] ListaFalantes (QListWidget)
 - [ ] Cores por falante
 - [ ] Label [médico], [pessoa1], etc.
 
 ### Saída
-- [ ] FormatadorMarkdown com timestamps
-- [ ] JSON sidecar com metadados
-- [ ] Formato: `[HH:MM:SS.mmm] [falante] texto`
+- [x] FormatadorMarkdown com timestamps
+- [x] JSON sidecar com metadados
+- [x] Formato: `[HH:MM:SS.mmm] [falante] texto`
+
 
 ---
 

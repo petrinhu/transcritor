@@ -2,6 +2,7 @@
 #include <QGraphicsView>
 #include <QGraphicsScene>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPen>
 #include <cmath>
 #include <algorithm>

@@ -44,9 +44,9 @@ Este documento serve como a "memória de trabalho" e contrato de qualidade para 
 | ⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯ |
 | **34** | ID 29 | **Inserção Direta via Teclado Virtual (Prontuário)** | Alta | Alta | ❌ |
 | ⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯ |
-| **35** | ID 29 | **Auto-Recuperação de Sessão (Crash Proof)** | Alta | Média | ❌ |
+| **35** | ID 29 | **Auto-Recuperação de Sessão (Crash Proof)** | Alta | Média | ✅ |
 | ⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯ |
-| **32** | ID 7 | Indicador de Nível de Volume Visual (Feedback UX) | Média | Fácil | ❌ |
+| **32** | ID 7 | Indicador de Nível de Volume Visual (Feedback UX) | Média | Fácil | ✅ |
 | ⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯ |
 | **33** | Nenhum | Gerenciador de Download Automático de Modelos | Média | Média | ❌ |
 | ⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯ |
@@ -73,4 +73,10 @@ Este documento serve como a "memória de trabalho" e contrato de qualidade para 
 3. **C++20**: Usar smart pointers, optional e evitar ponteiros brutos.
 4. Auditoria: O deploy final exige que todos os itens de auditoria estejam ✅.
 5. Reporting: A tabela completa de pendências DEVE ser exibida após cada sprint, build, deploy ou alteração.
+6. Workflow Pós-Sprint: 
+   - 1º: Build com CMake e correção de erros de compilação.
+   - 2º: Se build limpo, realizar Deploy (commit e push).
+   - 3º: Mostrar tabela completa.
+   - 4º: Salvar memórias.
+   - 5º: Perguntar próximo passo.
 

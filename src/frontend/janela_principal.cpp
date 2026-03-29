@@ -26,6 +26,15 @@
 #include <QStandardPaths>
 #include <QDir>
 
+#include <QProgressBar>
+#include <QListWidget>
+#include <QCheckBox>
+#include <QTemporaryFile>
+#include "backend/leitor_escritor_arquivos.hpp"
+
+#include "backend/motor_diarizacao.hpp"
+#include "frontend/lista_falantes.hpp"
+
 // Headers de Backend/Middleware
 #include "backend/capturador_audio.hpp"
 #include "backend/motor_whisper.hpp"
@@ -47,7 +56,9 @@ struct JanelaPrincipal::Impl {
     QTextEdit* editorTranscricao;
     QPushButton* botaoGravar;
     QPushButton* botaoParar;
+    QProgressBar* indicadorVolume;
     QListWidget* listaHistorico;
+    ListaFalantes* listaFalantes;
     QLabel* labelStatus;
     QLabel* labelBackend;
     PreviewAudio* waveform;
@@ -57,6 +68,7 @@ struct JanelaPrincipal::Impl {
     std::unique_ptr<MotorWhisper> motor;
     std::unique_ptr<NormalizadorAudio> normalizador;
     std::unique_ptr<ProcessadorVAD> vad;
+    std::unique_ptr<MotorDiarizacao> diarizacao;
     
     // UI Helpers
     ThemeManager* themeMgr;
@@ -88,6 +100,8 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
     pimpl_->normalizador = std::make_unique<NormalizadorAudio>(-16.0f);
     pimpl_->vad = std::make_unique<ProcessadorVAD>();
     pimpl_->vad->inicializar(16000);
+    pimpl_->diarizacao = std::make_unique<MotorDiarizacao>();
+    pimpl_->diarizacao->inicializar();
     
     pimpl_->formatadores[0] = std::make_unique<FormatadorMarkdown>();
     pimpl_->formatadores[1] = std::make_unique<FormatadorSRT>();
@@ -138,9 +152,15 @@ void JanelaPrincipal::setupUI() {
     auto* splitter = new QSplitter(Qt::Horizontal);
     auto* sidebar = new QWidget();
     auto* sidebarLayout = new QVBoxLayout(sidebar);
+    
     sidebarLayout->addWidget(new QLabel("<b>Histórico</b>"));
     pimpl_->listaHistorico = new QListWidget();
     sidebarLayout->addWidget(pimpl_->listaHistorico);
+    
+    sidebarLayout->addWidget(new QLabel("<b>Falantes</b>"));
+    pimpl_->listaFalantes = new ListaFalantes(this);
+    sidebarLayout->addWidget(pimpl_->listaFalantes);
+    
     pimpl_->labelBackend = new QLabel("Hardware: CPU");
     sidebarLayout->addWidget(pimpl_->labelBackend);
     
@@ -166,15 +186,30 @@ void JanelaPrincipal::setupUI() {
     
     auto* recordLayout = new QVBoxLayout();
     pimpl_->checkSalvarAudio = new QCheckBox("💾 Salvar arquivo de áudio");
+    
+    auto* recordRow = new QHBoxLayout();
+    pimpl_->indicadorVolume = new QProgressBar();
+    pimpl_->indicadorVolume->setOrientation(Qt::Vertical);
+    pimpl_->indicadorVolume->setFixedSize(12, 100);
+    pimpl_->indicadorVolume->setRange(0, 100);
+    pimpl_->indicadorVolume->setTextVisible(false);
+    pimpl_->indicadorVolume->setStyleSheet("QProgressBar::chunk { background-color: #27ae60; border-radius: 2px; }");
+
+    auto* btnStack = new QVBoxLayout();
     pimpl_->botaoGravar = new QPushButton("🎤 Gravar");
     pimpl_->botaoGravar->setFixedSize(150, 45);
     pimpl_->botaoGravar->setStyleSheet("background-color: #27ae60; color: white; font-weight: bold;");
     pimpl_->botaoParar = new QPushButton("⏹ Parar");
     pimpl_->botaoParar->setFixedSize(150, 45);
     pimpl_->botaoParar->setEnabled(false);
+    btnStack->addWidget(pimpl_->botaoGravar);
+    btnStack->addWidget(pimpl_->botaoParar);
+    
+    recordRow->addWidget(pimpl_->indicadorVolume);
+    recordRow->addLayout(btnStack);
+    
     recordLayout->addWidget(pimpl_->checkSalvarAudio);
-    recordLayout->addWidget(pimpl_->botaoGravar);
-    recordLayout->addWidget(pimpl_->botaoParar);
+    recordLayout->addLayout(recordRow);
     
     auto* exportBox = new QGroupBox("Exportar");
     auto* exportLayout = new QVBoxLayout(exportBox);
@@ -223,6 +258,10 @@ void JanelaPrincipal::setupConexoes() {
     connect(pimpl_->botaoParar, &QPushButton::clicked, this, &JanelaPrincipal::pararGravacao);
     connect(pimpl_->botaoTema, &QToolButton::clicked, this, &JanelaPrincipal::alternarTema);
     
+    connect(pimpl_->capturador.get(), &CapturadorAudio::nivelVolume, this, [this](float nivel) {
+        pimpl_->indicadorVolume->setValue(static_cast<int>(nivel * 100));
+    });
+
     connect(pimpl_->capturador.get(), &CapturadorAudio::amostrasProntas, this, [this](const std::vector<int16_t>& amostrasInt) {
         std::vector<float> amostrasFloat(amostrasInt.size());
         for (size_t i = 0; i < amostrasInt.size(); ++i) amostrasFloat[i] = static_cast<float>(amostrasInt[i]) / 32768.0f;
@@ -235,9 +274,13 @@ void JanelaPrincipal::setupConexoes() {
             pimpl_->bufferAudio.insert(pimpl_->bufferAudio.end(), amostrasFloat.begin(), amostrasFloat.end());
             
             if (pimpl_->bufferAudio.size() > 16000 * 3) {
+                auto embedding = pimpl_->diarizacao->extrairEmbedding(pimpl_->bufferAudio);
+                auto falante = pimpl_->diarizacao->identificarFalante(embedding);
+                pimpl_->listaFalantes->adicionarFalante(falante, (falante == "MÉDICO" ? Qt::blue : Qt::red));
+
                 auto texto = pimpl_->motor->transcrever(pimpl_->bufferAudio);
                 if (texto) {
-                    pimpl_->editorTranscricao->append(*texto);
+                    pimpl_->editorTranscricao->append(QString("<b>[%1]</b>: %2").arg(falante, *texto));
                     pimpl_->bufferAudio.clear();
                 }
             }

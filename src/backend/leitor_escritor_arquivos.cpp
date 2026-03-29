@@ -2,13 +2,32 @@
 #include <QFile>
 #include <QTextStream>
 #include <QDebug>
+#include <QDataStream>
 
 extern "C" {
 #include <libavformat/avformat.h>
 #include <libavcodec/avcodec.h>
 #include <libswresample/swresample.h>
 #include <libavutil/opt.h>
+#include <libavutil/channel_layout.h>
 }
+
+// Estrutura para o cabeçalho WAV
+struct WavHeader {
+    char riff[4] = {'R', 'I', 'F', 'F'};
+    uint32_t fileSize;
+    char wave[4] = {'W', 'A', 'V', 'E'};
+    char fmt[4] = {'f', 'm', 't', ' '};
+    uint32_t fmtSize = 16;
+    uint16_t audioFormat = 1; // PCM
+    uint16_t numChannels;
+    uint32_t sampleRate;
+    uint32_t byteRate;
+    uint16_t blockAlign;
+    uint16_t bitsPerSample;
+    char data[4] = {'d', 'a', 't', 'a'};
+    uint32_t dataSize;
+};
 
 std::vector<float> LeitorEscritorArquivos::carregarAudio(const QString& caminho) const {
     std::vector<float> pcm;
@@ -24,7 +43,6 @@ std::vector<float> LeitorEscritorArquivos::carregarAudio(const QString& caminho)
         return {};
     }
 
-    // Encontrar stream de áudio
     int audio_stream_idx = -1;
     for (unsigned int i = 0; i < fmt_ctx->nb_streams; i++) {
         if (fmt_ctx->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) {
@@ -49,14 +67,13 @@ std::vector<float> LeitorEscritorArquivos::carregarAudio(const QString& caminho)
         return {};
     }
 
-    // Configurar Resampler para 16kHz, Mono, Float32 (Requisito Whisper)
     SwrContext* swr_ctx = swr_alloc();
     av_opt_set_chlayout(swr_ctx, "in_chlayout", &codec_ctx->ch_layout, 0);
     av_opt_set_int(swr_ctx, "in_sample_rate", codec_ctx->sample_rate, 0);
     av_opt_set_sample_fmt(swr_ctx, "in_sample_fmt", codec_ctx->sample_fmt, 0);
 
     AVChannelLayout out_ch_layout;
-    av_channel_layout_default(&out_ch_layout, 1); // Mono
+    av_channel_layout_default(&out_ch_layout, 1);
     av_opt_set_chlayout(swr_ctx, "out_chlayout", &out_ch_layout, 0);
     av_opt_set_int(swr_ctx, "out_sample_rate", 16000, 0);
     av_opt_set_sample_fmt(swr_ctx, "out_sample_fmt", AV_SAMPLE_FMT_FLT, 0);
@@ -85,21 +102,45 @@ std::vector<float> LeitorEscritorArquivos::carregarAudio(const QString& caminho)
         av_packet_unref(pkt);
     }
 
-    // Cleanup
     av_frame_free(&frame);
     av_packet_free(&pkt);
     swr_free(&swr_ctx);
     avcodec_free_context(&codec_ctx);
     avformat_close_input(&fmt_ctx);
 
-    qDebug() << "FFmpeg: Áudio carregado e convertido." << pcm.size() << "amostras.";
     return pcm;
 }
 
 bool LeitorEscritorArquivos::salvarAudio(const QString& caminho, const std::vector<float>& dados, int taxaAmostragem) const {
-    qDebug() << "LeitorEscritorArquivos: Salvando" << caminho;
-    // TODO: Implementar WAV header + dados
-    return false;
+    QFile file(caminho);
+    if (!file.open(QIODevice::WriteOnly)) {
+        qWarning() << "LeitorEscritorArquivos: Falha ao abrir para escrita:" << caminho;
+        return false;
+    }
+
+    uint32_t dataSize = static_cast<uint32_t>(dados.size() * sizeof(int16_t));
+    
+    WavHeader header;
+    header.numChannels = 1;
+    header.sampleRate = taxaAmostragem;
+    header.bitsPerSample = 16;
+    header.blockAlign = header.numChannels * (header.bitsPerSample / 8);
+    header.byteRate = header.sampleRate * header.blockAlign;
+    header.dataSize = dataSize;
+    header.fileSize = sizeof(WavHeader) - 8 + dataSize;
+
+    file.write(reinterpret_cast<const char*>(&header), sizeof(WavHeader));
+
+    // Converte float para int16 e escreve
+    for (float sample : dados) {
+        // Clamp and convert
+        int16_t s = static_cast<int16_t>(std::max(-1.0f, std::min(1.0f, sample)) * 32767.0f);
+        file.write(reinterpret_cast<const char*>(&s), sizeof(int16_t));
+    }
+
+    file.close();
+    qDebug() << "LeitorEscritorArquivos: Áudio salvo em" << caminho << "(" << dados.size() << "amostras)";
+    return true;
 }
 
 bool LeitorEscritorArquivos::salvarMarkdown(const QString& caminho, const QString& conteudo) const {

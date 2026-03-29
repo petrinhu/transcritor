@@ -4,6 +4,8 @@
 #include <QString>
 #include <vector>
 #include <memory>
+#include <QObject>
+#include <functional>
 
 /**
  * @brief Gerenciador de modelos Whisper
@@ -12,10 +14,12 @@
  * 
  * Modelos suportados: tiny, base, small, medium, large-v3
  */
-class GerenciadorModelos {
+class GerenciadorModelos : public QObject {
+    Q_OBJECT
+
 public:
-    GerenciadorModelos();
-    ~GerenciadorModelos();
+    explicit GerenciadorModelos(QObject* parent = nullptr);
+    ~GerenciadorModelos() override;
 
     /**
      * @brief Lista modelos disponíveis para download
@@ -24,22 +28,18 @@ public:
     static std::vector<QString> listarModelosDisponiveis();
 
     /**
-     * @brief Verifica se modelo está baixado
+     * @brief Verifica se modelo está baixado e íntegro
      * @param nomeModelo Nome do modelo (tiny, base, etc.)
-     * @return true se já baixado
+     * @return true se já baixado e hash válido
      */
     bool modeloDisponivel(const QString& nomeModelo) const;
 
     /**
      * @brief Inicia download do modelo
      * @param nomeModelo Nome do modelo
-     * @param progresso Callback de progresso (0.0 a 1.0)
-     * @return true se sucesso
+     * @return true se download iniciado com sucesso
      */
-    bool baixarModelo(
-        const QString& nomeModelo,
-        std::function<void(float)> progresso = nullptr
-    );
+    bool baixarModelo(const QString& nomeModelo);
 
     /**
      * @brief Caminho do modelo
@@ -54,6 +54,27 @@ public:
      * @return true se sucesso
      */
     bool removerModelo(const QString& nomeModelo);
+
+signals:
+    /**
+     * @brief Emitido durante o download
+     * @param nomeModelo Nome do modelo sendo baixado
+     * @param percentual 0.0 a 1.0
+     */
+    void downloadProgresso(const QString& nomeModelo, float percentual);
+
+    /**
+     * @brief Emitido quando o download termina com sucesso
+     * @param nomeModelo Nome do modelo
+     */
+    void downloadConcluido(const QString& nomeModelo);
+
+    /**
+     * @brief Emitido quando o download falha
+     * @param nomeModelo Nome do modelo
+     * @param erro Mensagem de erro
+     */
+    void downloadErro(const QString& nomeModelo, const QString& erro);
 
 private:
     struct Impl;

@@ -36,7 +36,6 @@ struct MotorWhisper::Impl {
         params.no_context       = true;  // Reduz alucinações em silêncio
         params.single_segment   = false;
         params.max_tokens       = 0;
-        params.speed_up         = false;
         params.audio_ctx        = 0;
         
         // Detecção de GPU automática pelo whisper.cpp se compilado com suporte

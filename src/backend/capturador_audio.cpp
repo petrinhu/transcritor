@@ -34,14 +34,15 @@ bool CapturadorAudio::iniciar(const QString& dispositivo) {
         return false;
     }
 
-    // Inicia leitura
-    dispositivoAudio_ = fonteAudio_->start();
+    // Inicia sessão RAII
+    sessaoAudio_ = std::make_unique<AudioRAII>(fonteAudio_.get());
+    dispositivoAudio_ = sessaoAudio_->dispositivo();
     
-    if (!dispositivoAudio_) {
+    if (!sessaoAudio_->valido()) {
         qCritical() << "CapturadorAudio: Falha ao iniciar fonte de áudio";
         emit erro("Falha ao iniciar fonte de áudio");
-        delete fonteAudio_;
-        fonteAudio_ = nullptr;
+        sessaoAudio_.reset();
+        fonteAudio_.reset();
         return false;
     }
 
@@ -62,7 +63,7 @@ bool CapturadorAudio::iniciar(const QString& dispositivo) {
 }
 
 void CapturadorAudio::parar() {
-    if (parado_) {
+    if (parado_ && !capturando_) {
         return;
     }
 
@@ -75,11 +76,11 @@ void CapturadorAudio::parar() {
         dispositivoAudio_ = nullptr;
     }
     
-    if (fonteAudio_) {
-        fonteAudio_->stop();
-        delete fonteAudio_;
-        fonteAudio_ = nullptr;
-    }
+    // O sessaoAudio_ ao ser resetado chamará stop() na fonteAudio_ (RAII)
+    sessaoAudio_.reset();
+    
+    // Reset da fonte
+    fonteAudio_.reset();
     
     capturando_ = false;
     pausado_ = false;
@@ -113,8 +114,8 @@ void CapturadorAudio::limpar() {
     }
     
     // Descarta dados no buffer
-    char buff[std::numeric_limits<short>::max()];
-    while (dispositivoAudio_->read(buff, std::numeric_limits<short>::max()) > 0) {
+    char buff[4096];
+    while (dispositivoAudio_->read(buff, sizeof(buff)) > 0) {
         continue;
     }
     
@@ -124,19 +125,12 @@ void CapturadorAudio::limpar() {
 
 QStringList CapturadorAudio::listaDispositivos() {
     QStringList lista;
-    
     auto formato = formatoAudio();
-    qDebug() << "Dispositivos de entrada de áudio disponíveis:";
     
     for (const auto& device : QMediaDevices::audioInputs()) {
         if (device.isFormatSupported(formato)) {
-            qDebug() << "  -" << device.description();
             lista.push_back(device.description());
         }
-    }
-    
-    if (lista.isEmpty()) {
-        qWarning() << "CapturadorAudio: Nenhum dispositivo de entrada suportado";
     }
     
     return lista;
@@ -166,7 +160,7 @@ void CapturadorAudio::processarTimeout() {
         if (fonteAudio_->error() == QAudio::FatalError) {
             emit dispositivoDesconectado();
             // Tenta reconectar após 1 segundo
-            reconexaoTimer_.singleShot(1000, this, [this]() {
+            QTimer::singleShot(1000, this, [this]() {
                 if (capturando_) {
                     auto nome = dispositivoAtual_.description();
                     parar();
@@ -178,23 +172,33 @@ void CapturadorAudio::processarTimeout() {
     }
     
     // Lê dados
-    char buff[std::numeric_limits<short>::max()];
-    auto [dados, eof] = lerAudio(buff, std::numeric_limits<short>::max());
+    char buff[8192];
+    auto [dados, eof] = lerAudio(buff, sizeof(buff));
     
     if (dados.isEmpty()) {
         return;
     }
     
-    // Converte QByteArray para vector<int16_t>
+    // Converte QByteArray para vector<int16_t> e calcula nível RMS
     const int16_t* samples = reinterpret_cast<const int16_t*>(dados.constData());
     size_t numSamples = dados.size() / sizeof(int16_t);
     
     audio_data_t amostras;
     amostras.reserve(numSamples);
+    
+    double somaQuadrados = 0;
     for (size_t i = 0; i < numSamples; ++i) {
         amostras.push_back(samples[i]);
+        double amostraNormalizada = samples[i] / 32768.0;
+        somaQuadrados += amostraNormalizada * amostraNormalizada;
     }
     
+    float rms = 0.0f;
+    if (numSamples > 0) {
+        rms = std::sqrt(static_cast<float>(somaQuadrados / numSamples));
+    }
+    
+    emit nivelVolume(qBound(0.0f, rms * 5.0f, 1.0f)); // Multiplica por 5 para melhor visualização
     emit amostrasProntas(amostras);
     
     if (eof) {
@@ -204,23 +208,17 @@ void CapturadorAudio::processarTimeout() {
 
 void CapturadorAudio::inicializarAudio(const QString& nomeDispositivo) {
     auto formato = formatoAudio();
-    
     QAudioDevice dispositivo;
-    QString nome;
     
     if (nomeDispositivo.isEmpty()) {
-        // Usa dispositivo padrão
         dispositivo = QMediaDevices::defaultAudioInput();
         if (dispositivo.isNull()) {
             throw std::runtime_error("Nenhum dispositivo de entrada de áudio disponível");
         }
-        nome = "padrão";
     } else {
-        // Procura dispositivo pelo nome
         for (const auto& dev : QMediaDevices::audioInputs()) {
             if (dev.description() == nomeDispositivo) {
                 dispositivo = dev;
-                nome = nomeDispositivo;
                 break;
             }
         }
@@ -231,54 +229,33 @@ void CapturadorAudio::inicializarAudio(const QString& nomeDispositivo) {
     }
     
     if (!dispositivo.isFormatSupported(formato)) {
-        qWarning() << "CapturadorAudio: Formato não suportado, tentando encontrar formato próximo";
+        formato = dispositivo.preferredFormat();
+        formato.setSampleRate(16000);
+        formato.setChannelCount(1);
+        formato.setSampleFormat(QAudioFormat::Int16);
         
-        // Tenta encontrar formato próximo
-        auto formatoProximo = dispositivo.preferredFormat();
-        formatoProximo.setSampleRate(16000);
-        formatoProximo.setChannelCount(1);
-        formatoProximo.setSampleFormat(QAudioFormat::Int16);
-        
-        if (!dispositivo.isFormatSupported(formatoProximo)) {
-            throw std::runtime_error("Dispositivo não suporta o formato de áudio requerido");
+        if (!dispositivo.isFormatSupported(formato)) {
+            throw std::runtime_error("Dispositivo não suporta o formato de áudio requerido (16kHz, Mono, Int16)");
         }
-        
-        dispositivoAtual_ = dispositivo;
-        fonteAudio_ = std::make_unique<QAudioSource>(dispositivo, formatoProximo, this);
-    } else {
-        dispositivoAtual_ = dispositivo;
-        fonteAudio_ = std::make_unique<QAudioSource>(dispositivo, formato, this);
     }
     
-    qDebug() << "CapturadorAudio: Usando dispositivo:" << nome
-             << "(preferred:" << dispositivo.description() << ")";
+    dispositivoAtual_ = dispositivo;
+    fonteAudio_ = std::make_unique<QAudioSource>(dispositivo, formato, this);
 }
 
 std::pair<QByteArray, bool> CapturadorAudio::lerAudio(char* buf, size_t maxSize) {
-    QByteArray dados;
-    bool eof = false;
-    
     if (!dispositivoAudio_) {
-        return {dados, true};
+        return {{}, true};
     }
     
-    // Verifica se há dados disponíveis
-    bool dadosDisponiveis = !fimStream_ || dispositivoAudio_->bytesAvailable() > 0;
-    
-    if (!dadosDisponiveis) {
-        eof = fimStream_;
-        return {dados, eof};
-    }
-    
-    // Lê dados
     qint64 bytesLidos = dispositivoAudio_->read(buf, maxSize);
+    QByteArray dados;
     
     if (bytesLidos > 0) {
-        dados = QByteArray::fromRawData(buf, bytesLidos);
+        dados = QByteArray(buf, bytesLidos);
     }
     
-    eof = fimStream_ && dispositivoAudio_->bytesAvailable() == 0;
-    
+    bool eof = fimStream_ && dispositivoAudio_->bytesAvailable() == 0;
     return {dados, eof};
 }
 
@@ -288,4 +265,8 @@ QAudioFormat CapturadorAudio::formatoAudio() {
     formato.setChannelCount(1);
     formato.setSampleFormat(QAudioFormat::Int16);
     return formato;
+}
+
+bool CapturadorAudio::estaCapturando() const {
+    return capturando_;
 }
