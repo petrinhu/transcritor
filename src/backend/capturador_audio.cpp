@@ -244,10 +244,10 @@ void CapturadorAudio::inicializarAudio(const QString& nomeDispositivo) {
         }
         
         dispositivoAtual_ = dispositivo;
-        fonteAudio_ = new QAudioSource(dispositivo, formatoProximo, this);
+        fonteAudio_ = std::make_unique<QAudioSource>(dispositivo, formatoProximo, this);
     } else {
         dispositivoAtual_ = dispositivo;
-        fonteAudio_ = new QAudioSource(dispositivo, formato, this);
+        fonteAudio_ = std::make_unique<QAudioSource>(dispositivo, formato, this);
     }
     
     qDebug() << "CapturadorAudio: Usando dispositivo:" << nome

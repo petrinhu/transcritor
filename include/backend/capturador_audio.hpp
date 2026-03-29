@@ -142,10 +142,10 @@ private:
     // Timer para polling do dispositivo
     QTimer timer_;
     
-    // Dispositivo de áudio Qt
-    QAudioSource* fonteAudio_ = nullptr;
+    // Dispositivo de áudio Qt (RAII)
+    std::unique_ptr<QAudioSource> fonteAudio_;
     
-    // Device de leitura (não owned)
+    // Device de leitura (não owned, gerenciado pela fonteAudio_)
     QIODevice* dispositivoAudio_ = nullptr;
     
     // Buffer temporário para dados de áudio
