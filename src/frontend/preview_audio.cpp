@@ -3,41 +3,54 @@
 #include <QGraphicsScene>
 #include <QPainter>
 #include <QPen>
+#include <cmath>
+#include <algorithm>
 
 PreviewAudio::PreviewAudio(QWidget* parent)
     : QWidget(parent)
     , scene_(new QGraphicsScene(this))
     , view_(new QGraphicsView(scene_, this))
-    , corOnda_(Qt::cyan) {
+    , corOnda_(QColor("#3daee9")) { // Azul Breeze
     
+    view_->setRenderHint(QPainter::Antialiasing);
     view_->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     view_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     view_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    view_->setBackgroundRole(QPalette::Dark);
+    view_->setFrameStyle(QFrame::NoFrame);
+    view_->setBackgroundBrush(QColor("#232629")); // Fundo Dark Breeze
     
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(view_);
-    
-    scene_->setSceneRect(0, -100, 800, 200);
 }
 
 PreviewAudio::~PreviewAudio() = default;
 
 void PreviewAudio::atualizarFormaDeOnda(const std::vector<float>& dados) {
-    dados_ = dados;
-    scene_->clear();
-    
     if (dados.empty()) return;
     
-    // TODO: Implementar desenho real da waveform
-    // Por agora só desenha uma linha reta como placeholder
-    auto* linha = scene_->addLine(0, 0, 800, 0, QPen(corOnda_, 2));
-    (void)linha;
+    scene_->clear();
+    int width = view_->width();
+    int height = view_->height();
+    scene_->setSceneRect(0, 0, width, height);
+
+    float centerY = height / 2.0f;
+    float step = static_cast<float>(dados.size()) / width;
+    
+    QPainterPath path;
+    path.moveTo(0, centerY);
+
+    // Desenha waveform simplificada por amostragem de picos
+    for (int x = 0; x < width; ++x) {
+        size_t index = static_cast<size_t>(x * step);
+        if (index >= dados.size()) break;
+        
+        float amplitude = std::abs(dados[index]) * (height / 2.0f) * 0.8f;
+        scene_->addLine(x, centerY - amplitude, x, centerY + amplitude, QPen(corOnda_, 1));
+    }
 }
 
 void PreviewAudio::limpar() {
-    dados_.clear();
     scene_->clear();
 }
 

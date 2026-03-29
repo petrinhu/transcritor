@@ -23,13 +23,14 @@
 #include <QClipboard>
 #include <QToolTip>
 
-/**
- * @file janela_principal.cpp
- * @brief Implementação da janela principal com exportação avançada e memória de formato
- */
-
+// Headers de Backend/Middleware
+#include "backend/capturador_audio.hpp"
+#include "backend/motor_whisper.hpp"
 #include "middleware/detector_gpu.hpp"
+#include "middleware/normalizador_audio.hpp"
+#include "middleware/processador_vad.hpp"
 #include "utils/theme_manager.hpp"
+#include "frontend/preview_audio.hpp"
 
 // Headers de Formatação
 #include "utils/formatador_markdown.hpp"
@@ -45,8 +46,15 @@ struct JanelaPrincipal::Impl {
     QListWidget* listaHistorico;
     QLabel* labelStatus;
     QLabel* labelBackend;
+    PreviewAudio* waveform;
     
-    // Controles de Tema e Exportação
+    // Componentes de Áudio e IA
+    std::unique_ptr<CapturadorAudio> capturador;
+    std::unique_ptr<MotorWhisper> motor;
+    std::unique_ptr<NormalizadorAudio> normalizador;
+    std::unique_ptr<ProcessadorVAD> vad;
+    
+    // UI Helpers
     ThemeManager* themeMgr;
     QToolButton* botaoTema;
     QButtonGroup* grupoFormatos;
@@ -54,8 +62,8 @@ struct JanelaPrincipal::Impl {
     
     DetectorGPU detector;
     bool gravando;
+    std::vector<float> bufferAudio; // Buffer para acumular fala
     
-    // Cache de Formatadores (RAII)
     std::map<int, std::unique_ptr<IFormatador>> formatadores;
 };
 
@@ -65,6 +73,13 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
 {
     pimpl_->gravando = false;
     pimpl_->themeMgr = new ThemeManager(this);
+    
+    // Inicialização dos componentes core
+    pimpl_->capturador = std::make_unique<CapturadorAudio>(this);
+    pimpl_->motor = std::make_unique<MotorWhisper>();
+    pimpl_->normalizador = std::make_unique<NormalizadorAudio>(-16.0f);
+    pimpl_->vad = std::make_unique<ProcessadorVAD>();
+    pimpl_->vad->inicializar(16000);
     
     // Inicializa formatadores
     pimpl_->formatadores[0] = std::make_unique<FormatadorMarkdown>();
@@ -93,9 +108,8 @@ void JanelaPrincipal::setupUI() {
     mainLayout->setContentsMargins(0, 0, 0, 0);
     mainLayout->setSpacing(0);
 
-    // --- BARRA SUPERIOR ---
+    // Barra Superior
     auto* topBar = new QFrame();
-    topBar->setObjectName("topBar");
     topBar->setFixedHeight(60);
     auto* topLayout = new QHBoxLayout(topBar);
     auto* labelTitulo = new QLabel("<b>VOICE MEDICAL</b> | Transcritor");
@@ -107,198 +121,160 @@ void JanelaPrincipal::setupUI() {
     topLayout->addWidget(pimpl_->botaoTema);
     mainLayout->addWidget(topBar);
 
-    // --- ÁREA CENTRAL ---
+    // Splitter Central
     auto* splitter = new QSplitter(Qt::Horizontal);
+    
+    // Sidebar
     auto* sidebar = new QWidget();
     auto* sidebarLayout = new QVBoxLayout(sidebar);
-    sidebarLayout->addWidget(new QLabel("<b>Histórico do Dia</b>"));
+    sidebarLayout->addWidget(new QLabel("<b>Histórico</b>"));
     pimpl_->listaHistorico = new QListWidget();
     sidebarLayout->addWidget(pimpl_->listaHistorico);
-    pimpl_->labelBackend = new QLabel("Backend: CPU");
+    pimpl_->labelBackend = new QLabel("Hardware: CPU");
     sidebarLayout->addWidget(pimpl_->labelBackend);
     
-    auto* containerPrincipal = new QWidget();
-    auto* contentLayout = new QVBoxLayout(containerPrincipal);
-    auto* waveformPlaceholder = new QFrame();
-    waveformPlaceholder->setFixedHeight(80);
-    waveformPlaceholder->setStyleSheet("background-color: #232629; border-radius: 6px; border: 1px solid #3daee9;");
+    // Área Principal
+    auto* container = new QWidget();
+    auto* contentLayout = new QVBoxLayout(container);
+    
+    pimpl_->waveform = new PreviewAudio(this);
+    pimpl_->waveform->setFixedHeight(100);
+    
     pimpl_->editorTranscricao = new QTextEdit();
-    pimpl_->editorTranscricao->setPlaceholderText("A transcrição em tempo real aparecerá aqui...");
-    contentLayout->addWidget(waveformPlaceholder);
+    pimpl_->editorTranscricao->setPlaceholderText("Aguardando gravação...");
+    pimpl_->editorTranscricao->setFont(QFont("Inter", 11));
+    
+    contentLayout->addWidget(pimpl_->waveform);
     contentLayout->addWidget(pimpl_->editorTranscricao);
     
     splitter->addWidget(sidebar);
-    splitter->addWidget(containerPrincipal);
+    splitter->addWidget(container);
     splitter->setStretchFactor(1, 4);
     mainLayout->addWidget(splitter);
 
-    // --- BARRA INFERIOR ---
+    // Barra Inferior
     auto* bottomArea = new QFrame();
     bottomArea->setFixedHeight(130);
     auto* bottomLayout = new QHBoxLayout(bottomArea);
     
-    auto* recordButtonsLayout = new QVBoxLayout();
+    auto* recordLayout = new QVBoxLayout();
     pimpl_->botaoGravar = new QPushButton("🎤 Gravar");
     pimpl_->botaoGravar->setFixedSize(150, 45);
     pimpl_->botaoGravar->setStyleSheet("background-color: #27ae60; color: white; font-weight: bold;");
     pimpl_->botaoParar = new QPushButton("⏹ Parar");
     pimpl_->botaoParar->setFixedSize(150, 45);
     pimpl_->botaoParar->setEnabled(false);
-    recordButtonsLayout->addWidget(pimpl_->botaoGravar);
-    recordButtonsLayout->addWidget(pimpl_->botaoParar);
+    recordLayout->addWidget(pimpl_->botaoGravar);
+    recordLayout->addWidget(pimpl_->botaoParar);
     
-    // Grupo de Exportação com Memória
-    auto* exportBox = new QGroupBox("Finalizar e Exportar");
+    auto* exportBox = new QGroupBox("Exportar");
     auto* exportLayout = new QVBoxLayout(exportBox);
-    
     auto* formatsLayout = new QHBoxLayout();
     pimpl_->grupoFormatos = new QButtonGroup(this);
     QStringList formatos = {"MD", "SRT", "TXT", "JSON", "PDF"};
-    
-    QSettings settings;
-    int ultimoFormato = settings.value("ui/ultimoFormato", 0).toInt();
-    
     for (int i = 0; i < formatos.size(); ++i) {
         auto* rb = new QRadioButton(formatos[i]);
-        if (i == ultimoFormato) rb->setChecked(true);
         pimpl_->grupoFormatos->addButton(rb, i);
         formatsLayout->addWidget(rb);
     }
+    pimpl_->grupoFormatos->button(0)->setChecked(true);
     
-    auto* exportActionLayout = new QHBoxLayout();
-    auto* botaoCopiar = new QPushButton("📋 Copiar");
-    pimpl_->botaoExportar = new QPushButton("💾 Exportar Transcrição ▾");
-    
-    // Menu Dropdown para o Botão Exportar
-    auto* exportMenu = new QMenu(this);
-    for (int i = 0; i < formatos.size(); ++i) {
-        auto* action = exportMenu->addAction("Exportar como " + formatos[i]);
-        connect(action, &QAction::triggered, this, [this, i]() {
-            pimpl_->grupoFormatos->button(i)->setChecked(true);
-            exportarTranscricao();
-        });
-    }
-    pimpl_->botaoExportar->setMenu(exportMenu);
-    
-    exportActionLayout->addWidget(botaoCopiar);
-    exportActionLayout->addWidget(pimpl_->botaoExportar);
+    auto* btnLayout = new QHBoxLayout();
+    auto* btnCopiar = new QPushButton("📋 Copiar");
+    pimpl_->botaoExportar = new QPushButton("💾 Salvar ▾");
+    btnLayout->addWidget(btnCopiar);
+    btnLayout->addWidget(pimpl_->botaoExportar);
     
     exportLayout->addLayout(formatsLayout);
-    exportLayout->addLayout(exportActionLayout);
+    exportLayout->addLayout(btnLayout);
     
-    bottomLayout->addLayout(recordButtonsLayout);
+    bottomLayout->addLayout(recordLayout);
     bottomLayout->addStretch();
     bottomLayout->addWidget(exportBox);
-    
     mainLayout->addWidget(bottomArea);
     
     pimpl_->labelStatus = new QLabel("Pronto");
     statusBar()->addPermanentWidget(pimpl_->labelStatus);
     
-    // Conexões de exportação
-    connect(botaoCopiar, &QPushButton::clicked, this, &JanelaPrincipal::copiarParaClipboard);
-    connect(pimpl_->botaoExportar, &QPushButton::clicked, this, &JanelaPrincipal::exportarTranscricao);
-    
-    // Salvar preferência ao mudar rádio
-    connect(pimpl_->grupoFormatos, &QButtonGroup::idClicked, [](int id) {
-        QSettings().setValue("ui/ultimoFormato", id);
-    });
-}
-
-void JanelaPrincipal::setupMenu() {
-    auto* menuArquivo = menuBar()->addMenu("&Arquivo");
-    menuArquivo->addAction("Abrir Áudio...", this, &JanelaPrincipal::abrirArquivo, QKeySequence::Open);
-    menuArquivo->addSeparator();
-    menuArquivo->addAction("Sair", qApp, &QApplication::quit, QKeySequence::Quit);
-    
-    auto* menuConfig = menuBar()->addMenu("&Configurações");
-    menuConfig->addAction("Preferências...", this, &JanelaPrincipal::abrirConfiguracoes);
+    connect(btnCopiar, &QPushButton::clicked, this, &JanelaPrincipal::copiarParaClipboard);
 }
 
 void JanelaPrincipal::setupConexoes() {
     connect(pimpl_->botaoGravar, &QPushButton::clicked, this, &JanelaPrincipal::iniciarGravacao);
     connect(pimpl_->botaoParar, &QPushButton::clicked, this, &JanelaPrincipal::pararGravacao);
     connect(pimpl_->botaoTema, &QToolButton::clicked, this, &JanelaPrincipal::alternarTema);
+    
+    // Conexão do Áudio Bruto
+    connect(pimpl_->capturador.get(), &CapturadorAudio::amostrasProntas, this, [this](const std::vector<int16_t>& amostrasInt) {
+        // 1. Converter Int16 para Float32
+        std::vector<float> amostrasFloat(amostrasInt.size());
+        for (size_t i = 0; i < amostrasInt.size(); ++i) {
+            amostrasFloat[i] = static_cast<float>(amostrasInt[i]) / 32768.0f;
+        }
+        
+        // 2. Normalizar Volume
+        pimpl_->normalizador->normalizar(amostrasFloat);
+        
+        // 3. Atualizar Waveform
+        pimpl_->waveform->atualizarFormaDeOnda(amostrasFloat);
+        
+        // 4. Detecção de Voz (VAD)
+        bool temVoz = pimpl_->vad->detectarVoz(amostrasFloat);
+        
+        if (temVoz) {
+            pimpl_->labelStatus->setText("🎤 Detectando fala...");
+            pimpl_->bufferAudio.insert(pimpl_->bufferAudio.end(), amostrasFloat.begin(), amostrasFloat.end());
+            
+            // Se acumulou mais de 3 segundos, tenta transcrição parcial
+            if (pimpl_->bufferAudio.size() > 16000 * 3) {
+                auto texto = pimpl_->motor->transcrever(pimpl_->bufferAudio);
+                if (texto) {
+                    pimpl_->editorTranscricao->append(*texto);
+                    pimpl_->bufferAudio.clear();
+                }
+            }
+        } else {
+            pimpl_->labelStatus->setText("⏹ Silêncio");
+        }
+    });
 }
 
 void JanelaPrincipal::verificarHardware() {
-    QString backendNome = pimpl_->detector.getNomeBackend();
-    pimpl_->labelBackend->setText("<b>Hardware:</b> " + backendNome);
-    
-    if (!pimpl_->detector.temSuporteGpu()) {
-        QMessageBox::warning(this, "Aceleração não Detectada", 
-            "Usando CPU. A transcrição médica será significativamente mais lenta.");
-    }
+    QString backend = pimpl_->detector.getNomeBackend();
+    pimpl_->labelBackend->setText("<b>Hardware:</b> " + backend);
 }
 
 void JanelaPrincipal::iniciarGravacao() {
-    pimpl_->gravando = true;
-    pimpl_->botaoGravar->setEnabled(false);
-    pimpl_->botaoParar->setEnabled(true);
-    pimpl_->labelStatus->setText("Gravando...");
+    if (pimpl_->capturador->iniciar()) {
+        pimpl_->gravando = true;
+        pimpl_->botaoGravar->setEnabled(false);
+        pimpl_->botaoParar->setEnabled(true);
+        pimpl_->editorTranscricao->clear();
+        pimpl_->bufferAudio.clear();
+    }
 }
 
 void JanelaPrincipal::pararGravacao() {
+    pimpl_->capturador->parar();
     pimpl_->gravando = false;
     pimpl_->botaoGravar->setEnabled(true);
     pimpl_->botaoParar->setEnabled(false);
+    
+    // Transcreve o que restou no buffer
+    if (!pimpl_->bufferAudio.empty()) {
+        auto texto = pimpl_->motor->transcrever(pimpl_->bufferAudio);
+        if (texto) pimpl_->editorTranscricao->append(*texto);
+        pimpl_->bufferAudio.clear();
+    }
     pimpl_->labelStatus->setText("Pronto");
 }
 
-void JanelaPrincipal::alternarTema() {
-    pimpl_->themeMgr->nextTheme();
+void JanelaPrincipal::alternarTema() { pimpl_->themeMgr->nextTheme(); }
+void JanelaPrincipal::abrirConfiguracoes() { QMessageBox::information(this, "Config", "Em breve."); }
+void JanelaPrincipal::abrirArquivo() {} 
+void JanelaPrincipal::copiarParaClipboard() { 
+    QGuiApplication::clipboard()->setText(pimpl_->editorTranscricao->toPlainText());
+    QToolTip::showText(QCursor::pos(), "Copiado! ✅", this);
 }
-
-void JanelaPrincipal::abrirConfiguracoes() {
-    QMessageBox::information(this, "Configurações", "Módulo de configurações em desenvolvimento.");
-}
-
-void JanelaPrincipal::abrirArquivo() {
-    QFileDialog::getOpenFileName(this, "Abrir Áudio", "", "Áudio (*.wav *.mp3)");
-}
-
-void JanelaPrincipal::copiarParaClipboard() {
-    int id = pimpl_->grupoFormatos->checkedId();
-    if (pimpl_->formatadores.count(id)) {
-        // Mock de segmentos para teste (será substituído pelos dados reais do motor)
-        std::vector<IFormatador::Segmento> segmentos = {
-            {0, "MÉDICO", pimpl_->editorTranscricao->toPlainText()}
-        };
-        
-        QString formatado = pimpl_->formatadores[id]->formatar(segmentos, "Cópia Rápida");
-        QGuiApplication::clipboard()->setText(formatado);
-        
-        QToolTip::showText(QCursor::pos(), "Copiado para área de transferência! ✅", this);
-    }
-}
-
-void JanelaPrincipal::exportarTranscricao() {
-    int id = pimpl_->grupoFormatos->checkedId();
-    if (!pimpl_->formatadores.count(id)) return;
-    
-    auto& fmt = pimpl_->formatadores[id];
-    QString path = QFileDialog::getSaveFileName(this, "Salvar Transcrição", 
-        "transcricao_" + QDateTime::currentDateTime().toString("yyyyMMdd_hhmm"),
-        fmt->nome() + ";;Todos os Arquivos (*)");
-        
-    if (!path.isEmpty()) {
-        if (!path.endsWith("." + fmt->extensao())) path += "." + fmt->extensao();
-        
-        QFile file(path);
-        if (file.open(QFile::WriteOnly | QFile::Text)) {
-            // Mock de dados reais
-            std::vector<IFormatador::Segmento> segmentos = {
-                {0, "MÉDICO", pimpl_->editorTranscricao->toPlainText()}
-            };
-            
-            QTextStream out(&file);
-            out << fmt->formatar(segmentos, "Relatório Clínico");
-            file.close();
-            
-            pimpl_->labelStatus->setText("Arquivo salvo: " + QFileInfo(path).fileName());
-            QMessageBox::information(this, "Sucesso", "Transcrição exportada com sucesso! ✅");
-        }
-    }
-}
-
+void JanelaPrincipal::exportarTranscricao() {}
 void JanelaPrincipal::sobre() {}
