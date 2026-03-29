@@ -21,12 +21,15 @@
  * Responsabilidade: UI principal, menus, ações
  */
 
+#include "middleware/detector_gpu.hpp"
+
 struct JanelaPrincipal::Impl {
     QTextEdit* editorTranscricao;
     QPushButton* botaoGravar;
     QPushButton* botaoParar;
     QLabel* labelStatus;
     QLabel* labelBackend;
+    DetectorGPU detector;
     
     bool gravando;
 };
@@ -43,6 +46,36 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
     
     setWindowTitle("Voice Medical Transcriber");
     resize(800, 600);
+    
+    // Verificação de Hardware (GPU)
+    verificarHardware();
+}
+
+void JanelaPrincipal::verificarHardware() {
+    QString backendNome = pimpl_->detector.getNomeBackend();
+    pimpl_->labelBackend->setText("<b>Backend:</b> " + backendNome);
+    
+    if (!pimpl_->detector.temSuporteGpu()) {
+        QMessageBox msgBox(this);
+        msgBox.setIcon(QMessageBox::Warning);
+        msgBox.setWindowTitle("Aceleração por Hardware não Detectada");
+        msgBox.setText("Não foi possível localizar uma GPU compatível (NVIDIA CUDA ou AMD Vulkan) ativa no sistema.");
+        msgBox.setInformativeText(
+            "O processamento via placa de vídeo (GPU) garante uma transcrição mais rápida e eficiente para o fluxo de trabalho médico.\n\n"
+            "Recomendamos verificar se os drivers de vídeo estão instalados corretamente.\n\n"
+            "Deseja prosseguir utilizando apenas o processamento por CPU?\n"
+            "(Nota: A transcrição funcionará normalmente, mas o tempo de resposta será significativamente maior)."
+        );
+        msgBox.setStandardButtons(QMessageBox::Yes | QMessageBox::No);
+        msgBox.setDefaultButton(QMessageBox::Yes);
+        msgBox.setButtonText(QMessageBox::Yes, "Continuar com CPU");
+        msgBox.setButtonText(QMessageBox::No, "Sair e Configurar");
+
+        int ret = msgBox.exec();
+        if (ret == QMessageBox::No) {
+            QApplication::quit();
+        }
+    }
 }
 
 JanelaPrincipal::~JanelaPrincipal() = default;

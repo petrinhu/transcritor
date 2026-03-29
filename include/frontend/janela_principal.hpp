@@ -29,6 +29,7 @@ private:
     void setupUI();
     void setupMenu();
     void setupConexoes();
+    void verificarHardware();
 
     struct Impl;
     std::unique_ptr<Impl> pimpl_;

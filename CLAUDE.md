@@ -8,9 +8,10 @@ Este documento serve como a "memória de trabalho" e contrato de qualidade para 
 
 | # | Pendência | Prioridade | Dificuldade | Status |
 |:---:|:---|:---:|:---:|:---:|
-| 1 | Validar integração `FetchContent` whisper.cpp no CMake | Alta | Média | [x] |
-| 2 | Implementar `DetectorGPU` (CUDA/Vulkan) | Alta | Alta | [x] |
+| 1 | Validar integração `FetchContent` whisper.cpp no CMake | Alta | Média | [✔] |
+| 2 | Implementar `DetectorGPU` (CUDA/Vulkan) | Alta | Alta | [✔] |
 | 3 | Implementar `CapturadorAudio` (QtMultimedia/PipeWire) | Alta | Média | [x] |
+
 | 4 | Criar Wrapper `MotorWhisper` (Inference) | Alta | Alta | [x] |
 | 5 | Implementar `ProcessadorVAD` (Voz vs Silêncio) | Média | Média | [x] |
 | 6 | Implementar Extração de Embeddings e Clustering (Diarização) | Alta | Alta | [x] |
