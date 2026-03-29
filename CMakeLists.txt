@@ -18,7 +18,10 @@ set(CMAKE_CXX_FLAGS_DEBUG "-g -O0")
 set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG")
 
 # Find Qt6
-find_package(Qt6 COMPONENTS Core Gui Widgets Multimedia REQUIRED)
+find_package(Qt6 COMPONENTS Core Gui Widgets Multimedia Sql REQUIRED)
+
+# Find OpenSSL
+find_package(OpenSSL REQUIRED)
 
 # Find dependencies
 find_package(PkgConfig REQUIRED)
@@ -72,6 +75,7 @@ set(SOURCES
     src/backend/motor_diarizacao.cpp
     src/backend/gerenciador_modelos.cpp
     src/backend/leitor_escritor_arquivos.cpp
+    src/backend/gerenciador_banco.cpp
     
     # Middleware
     src/middleware/processador_vad.cpp
@@ -164,3 +168,4 @@ set(CPACK_PACKAGE_NAME "voice-medical-transcriber")
 set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
 set(CPACK_PACKAGE_VENDOR "Dr. Petrus Silva Costa")
 include(CPack)
+ck)
