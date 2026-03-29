@@ -16,7 +16,7 @@ Este documento serve como a "memória de trabalho" e contrato de qualidade para 
 | --- | --- | --- | --- | --- | --- |
 | 3 | Qt6Multimedia | Implementar `CapturadorAudio` (Qt6/PipeWire) | Alta | Média | ✅ |
 | --- | --- | --- | --- | --- | --- |
-| 4 | ID 1 | **Criar Wrapper `MotorWhisper` (Inference engine)** | Alta | Alta | ❌ |
+| 4 | ID 1 | **Criar Wrapper `MotorWhisper` (Inference engine)** | Alta | Alta | ✅ |
 | --- | --- | --- | --- | --- | --- |
 | 5 | ID 3 | Implementar `ProcessadorVAD` (Voz vs Silêncio) | Média | Média | ❌ |
 | --- | --- | --- | --- | --- | --- |
