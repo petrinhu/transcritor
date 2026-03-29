@@ -19,6 +19,7 @@
 #include <QButtonGroup>
 #include <QToolButton>
 #include <QFrame>
+#include <QCheckBox>
 #include <QSettings>
 #include <QClipboard>
 #include <QToolTip>
@@ -156,16 +157,33 @@ void JanelaPrincipal::setupUI() {
     auto* bottomArea = new QFrame();
     bottomArea->setFixedHeight(130);
     auto* bottomLayout = new QHBoxLayout(bottomArea);
-    
-    auto* recordLayout = new QVBoxLayout();
+    // Botões de Ação Principal
+    auto* recordButtonsLayout = new QVBoxLayout();
+
+    pimpl_->checkSalvarAudio = new QCheckBox("💾 Salvar arquivo de áudio");
+    pimpl_->checkSalvarAudio->setToolTip("Se desmarcado, apenas o texto será mantido após o término.");
+
+    // Carregar preferência
+    QSettings settings;
+    pimpl_->checkSalvarAudio->setChecked(settings.value("ui/salvarAudio", true).toBool());
+
+    // Salvar preferência ao mudar
+    connect(pimpl_->checkSalvarAudio, &QCheckBox::toggled, [](bool checked) {
+        QSettings().setValue("ui/salvarAudio", checked);
+    });
+
     pimpl_->botaoGravar = new QPushButton("🎤 Gravar");
     pimpl_->botaoGravar->setFixedSize(150, 45);
     pimpl_->botaoGravar->setStyleSheet("background-color: #27ae60; color: white; font-weight: bold;");
+
     pimpl_->botaoParar = new QPushButton("⏹ Parar");
     pimpl_->botaoParar->setFixedSize(150, 45);
     pimpl_->botaoParar->setEnabled(false);
-    recordLayout->addWidget(pimpl_->botaoGravar);
-    recordLayout->addWidget(pimpl_->botaoParar);
+
+    recordButtonsLayout->addWidget(pimpl_->checkSalvarAudio);
+    recordButtonsLayout->addWidget(pimpl_->botaoGravar);
+    recordButtonsLayout->addWidget(pimpl_->botaoParar);
+
     
     auto* exportBox = new QGroupBox("Exportar");
     auto* exportLayout = new QVBoxLayout(exportBox);
@@ -264,6 +282,15 @@ void JanelaPrincipal::pararGravacao() {
     if (!pimpl_->bufferAudio.empty()) {
         auto texto = pimpl_->motor->transcrever(pimpl_->bufferAudio);
         if (texto) pimpl_->editorTranscricao->append(*texto);
+        
+        // Lógica de Salvamento Condicional
+        if (pimpl_->checkSalvarAudio->isChecked()) {
+            qDebug() << "JanelaPrincipal: Salvando arquivo de áudio criptografado (Simulado)";
+            // Aqui chamaremos a compactação + criptografia nos próximos passos
+        } else {
+            qDebug() << "JanelaPrincipal: Descartando áudio conforme preferência do usuário.";
+        }
+        
         pimpl_->bufferAudio.clear();
     }
     pimpl_->labelStatus->setText("Pronto");
@@ -278,3 +305,4 @@ void JanelaPrincipal::copiarParaClipboard() {
 }
 void JanelaPrincipal::exportarTranscricao() {}
 void JanelaPrincipal::sobre() {}
+:sobre() {}
