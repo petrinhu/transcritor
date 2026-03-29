@@ -1,0 +1,37 @@
+#ifndef JANELA_PRINCIPAL_HPP
+#define JANELA_PRINCIPAL_HPP
+
+#include <QMainWindow>
+#include <memory>
+
+/**
+ * @brief Janela principal da aplicação
+ * 
+ * Responsabilidade única: Gerenciar interface principal e orquestrar UI
+ * 
+ * Segue SRP e DIP - delega processamento para middleware/backend
+ */
+class JanelaPrincipal : public QMainWindow {
+    Q_OBJECT
+
+public:
+    explicit JanelaPrincipal(QWidget* parent = nullptr);
+    ~JanelaPrincipal() override;
+
+private slots:
+    void iniciarGravacao();
+    void pararGravacao();
+    void abrirConfiguracoes();
+    void abrirArquivo();
+    void sobre();
+
+private:
+    void setupUI();
+    void setupMenu();
+    void setupConexoes();
+
+    struct Impl;
+    std::unique_ptr<Impl> pimpl_;
+};
+
+#endif // JANELA_PRINCIPAL_HPP

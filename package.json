@@ -1,0 +1,17 @@
+{
+  "name": "transcritor",
+  "version": "1.0.0",
+  "description": "Transcritor local de áudio/vídeo usando Whisper (Fedora + RTX 3050)",
+  "main": "index.js",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "transcrever": "node src/transcrever.js",
+    "test": "node --test"
+  },
+  "keywords": ["whisper", "transcricao", "asr", "audio", "local"],
+  "author": "Petrus Silva Costa",
+  "license": "MIT"
+}

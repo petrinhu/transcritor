@@ -1,0 +1,36 @@
+# Build
+build/
+cmake-build-*/
+*.o
+*.a
+*.so
+*.dylib
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Models (baixados pelo usuário)
+models/*.bin
+models/*.gguf
+
+# Config
+*.config
+
+# Testes
+tests/output/
+*.log
+
+# macOS
+.DS_Store
+
+# Temporários
+tmp/
+temp/
+*.tmp
+
+# Output de transcrição
+transcricoes/
