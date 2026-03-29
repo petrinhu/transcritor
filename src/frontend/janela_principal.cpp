@@ -298,7 +298,46 @@ void JanelaPrincipal::pararGravacao() {
 
 void JanelaPrincipal::alternarTema() { pimpl_->themeMgr->nextTheme(); }
 void JanelaPrincipal::abrirConfiguracoes() { QMessageBox::information(this, "Config", "Em breve."); }
-void JanelaPrincipal::abrirArquivo() {} 
+void JanelaPrincipal::abrirArquivo() {
+    QString filtro = "Áudio Comum (*.wav *.mp3 *.ogg *.flac *.m4a *.aac *.wma *.aiff *.opus *.webm);;"
+                     "WAV (*.wav);;MP3 (*.mp3);;Todos os Arquivos (*)";
+    
+    QString caminho = QFileDialog::getOpenFileName(this, "Importar Áudio para Transcrição", "", filtro);
+    
+    if (caminho.isEmpty()) return;
+
+    pimpl_->labelStatus->setText("⌛ Importando e decodificando áudio...");
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+
+    // 1. Decodificar áudio via FFmpeg
+    LeitorEscritorArquivos leitor;
+    std::vector<float> amostras = leitor.carregarAudio(caminho);
+
+    if (amostras.empty()) {
+        QApplication::restoreOverrideCursor();
+        QMessageBox::critical(this, "Erro", "Não foi possível decodificar o arquivo de áudio selecionado.");
+        pimpl_->labelStatus->setText("Pronto");
+        return;
+    }
+
+    // 2. Transcrever
+    pimpl_->labelStatus->setText("🧠 Transcrevendo áudio importado...");
+    pimpl_->editorTranscricao->clear();
+    pimpl_->editorTranscricao->append("<i>--- Transcrição de arquivo: " + QFileInfo(caminho).fileName() + " ---</i>\n");
+
+    auto resultado = pimpl_->motor->transcrever(amostras);
+    
+    QApplication::restoreOverrideCursor();
+
+    if (resultado) {
+        pimpl_->editorTranscricao->append(*resultado);
+        pimpl_->labelStatus->setText("Transcrição concluída ✅");
+        QMessageBox::information(this, "Sucesso", "Arquivo processado com sucesso!");
+    } else {
+        QMessageBox::warning(this, "Aviso", "O motor de IA não retornou texto para este arquivo.");
+        pimpl_->labelStatus->setText("Falha na transcrição");
+    }
+}
 void JanelaPrincipal::copiarParaClipboard() { 
     QGuiApplication::clipboard()->setText(pimpl_->editorTranscricao->toPlainText());
     QToolTip::showText(QCursor::pos(), "Copiado! ✅", this);
