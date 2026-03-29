@@ -79,4 +79,3 @@ Este documento serve como a "memória de trabalho" e contrato de qualidade para 
    - 3º: Mostrar tabela completa.
    - 4º: Salvar memórias.
    - 5º: Perguntar próximo passo.
-
