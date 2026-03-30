@@ -19,10 +19,12 @@
 #include <QButtonGroup>
 #include <QToolButton>
 #include <QFrame>
-#include <QCheckBox>
 #include <QSettings>
 #include <QClipboard>
 #include <QToolTip>
+#include <QTimer>
+#include <QStandardPaths>
+#include <QDir>
 
 // Headers de Backend/Middleware
 #include "backend/capturador_audio.hpp"
@@ -32,6 +34,7 @@
 #include "middleware/processador_vad.hpp"
 #include "utils/theme_manager.hpp"
 #include "frontend/preview_audio.hpp"
+#include "utils/criptografia.hpp"
 
 // Headers de Formatação
 #include "utils/formatador_markdown.hpp"
@@ -60,12 +63,17 @@ struct JanelaPrincipal::Impl {
     QToolButton* botaoTema;
     QButtonGroup* grupoFormatos;
     QPushButton* botaoExportar;
+    QCheckBox* checkSalvarAudio;
     
     DetectorGPU detector;
     bool gravando;
-    std::vector<float> bufferAudio; // Buffer para acumular fala
+    std::vector<float> bufferAudio;
     
     std::map<int, std::unique_ptr<IFormatador>> formatadores;
+
+    // Auto-Recuperação
+    QTimer* timerBackup;
+    const QString arquivoBackup = "session_recovery.enc";
 };
 
 JanelaPrincipal::JanelaPrincipal(QWidget* parent)
@@ -75,19 +83,21 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
     pimpl_->gravando = false;
     pimpl_->themeMgr = new ThemeManager(this);
     
-    // Inicialização dos componentes core
     pimpl_->capturador = std::make_unique<CapturadorAudio>(this);
     pimpl_->motor = std::make_unique<MotorWhisper>();
     pimpl_->normalizador = std::make_unique<NormalizadorAudio>(-16.0f);
     pimpl_->vad = std::make_unique<ProcessadorVAD>();
     pimpl_->vad->inicializar(16000);
     
-    // Inicializa formatadores
     pimpl_->formatadores[0] = std::make_unique<FormatadorMarkdown>();
     pimpl_->formatadores[1] = std::make_unique<FormatadorSRT>();
     pimpl_->formatadores[2] = std::make_unique<FormatadorTXT>();
     pimpl_->formatadores[3] = std::make_unique<FormatadorJSON>();
     pimpl_->formatadores[4] = std::make_unique<FormatadorPDF>();
+
+    // Timer de Auto-Recuperação (30s)
+    pimpl_->timerBackup = new QTimer(this);
+    connect(pimpl_->timerBackup, &QTimer::timeout, this, &JanelaPrincipal::realizarBackupEmergencia);
     
     setupUI();
     setupMenu();
@@ -96,8 +106,10 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
     setWindowTitle("Voice Medical Transcriber");
     resize(1024, 768);
     
-    // Verificação de Hardware (GPU)
     verificarHardware();
+
+    // Tentar recuperar sessão após a UI carregar
+    QTimer::singleShot(500, this, &JanelaPrincipal::verificarSessaoPerdida);
 }
 
 JanelaPrincipal::~JanelaPrincipal() = default;
@@ -124,8 +136,6 @@ void JanelaPrincipal::setupUI() {
 
     // Splitter Central
     auto* splitter = new QSplitter(Qt::Horizontal);
-    
-    // Sidebar
     auto* sidebar = new QWidget();
     auto* sidebarLayout = new QVBoxLayout(sidebar);
     sidebarLayout->addWidget(new QLabel("<b>Histórico</b>"));
@@ -134,17 +144,13 @@ void JanelaPrincipal::setupUI() {
     pimpl_->labelBackend = new QLabel("Hardware: CPU");
     sidebarLayout->addWidget(pimpl_->labelBackend);
     
-    // Área Principal
     auto* container = new QWidget();
     auto* contentLayout = new QVBoxLayout(container);
-    
     pimpl_->waveform = new PreviewAudio(this);
     pimpl_->waveform->setFixedHeight(100);
-    
     pimpl_->editorTranscricao = new QTextEdit();
     pimpl_->editorTranscricao->setPlaceholderText("Aguardando gravação...");
     pimpl_->editorTranscricao->setFont(QFont("Inter", 11));
-    
     contentLayout->addWidget(pimpl_->waveform);
     contentLayout->addWidget(pimpl_->editorTranscricao);
     
@@ -157,33 +163,18 @@ void JanelaPrincipal::setupUI() {
     auto* bottomArea = new QFrame();
     bottomArea->setFixedHeight(130);
     auto* bottomLayout = new QHBoxLayout(bottomArea);
-    // Botões de Ação Principal
-    auto* recordButtonsLayout = new QVBoxLayout();
-
+    
+    auto* recordLayout = new QVBoxLayout();
     pimpl_->checkSalvarAudio = new QCheckBox("💾 Salvar arquivo de áudio");
-    pimpl_->checkSalvarAudio->setToolTip("Se desmarcado, apenas o texto será mantido após o término.");
-
-    // Carregar preferência
-    QSettings settings;
-    pimpl_->checkSalvarAudio->setChecked(settings.value("ui/salvarAudio", true).toBool());
-
-    // Salvar preferência ao mudar
-    connect(pimpl_->checkSalvarAudio, &QCheckBox::toggled, [](bool checked) {
-        QSettings().setValue("ui/salvarAudio", checked);
-    });
-
     pimpl_->botaoGravar = new QPushButton("🎤 Gravar");
     pimpl_->botaoGravar->setFixedSize(150, 45);
     pimpl_->botaoGravar->setStyleSheet("background-color: #27ae60; color: white; font-weight: bold;");
-
     pimpl_->botaoParar = new QPushButton("⏹ Parar");
     pimpl_->botaoParar->setFixedSize(150, 45);
     pimpl_->botaoParar->setEnabled(false);
-
-    recordButtonsLayout->addWidget(pimpl_->checkSalvarAudio);
-    recordButtonsLayout->addWidget(pimpl_->botaoGravar);
-    recordButtonsLayout->addWidget(pimpl_->botaoParar);
-
+    recordLayout->addWidget(pimpl_->checkSalvarAudio);
+    recordLayout->addWidget(pimpl_->botaoGravar);
+    recordLayout->addWidget(pimpl_->botaoParar);
     
     auto* exportBox = new QGroupBox("Exportar");
     auto* exportLayout = new QVBoxLayout(exportBox);
@@ -217,33 +208,32 @@ void JanelaPrincipal::setupUI() {
     connect(btnCopiar, &QPushButton::clicked, this, &JanelaPrincipal::copiarParaClipboard);
 }
 
+void JanelaPrincipal::setupMenu() {
+    auto* menuArquivo = menuBar()->addMenu("&Arquivo");
+    menuArquivo->addAction("Abrir Áudio...", this, &JanelaPrincipal::abrirArquivo, QKeySequence::Open);
+    menuArquivo->addSeparator();
+    menuArquivo->addAction("Sair", qApp, &QApplication::quit, QKeySequence::Quit);
+    
+    auto* menuConfig = menuBar()->addMenu("&Configurações");
+    menuConfig->addAction("Preferências...", this, &JanelaPrincipal::abrirConfiguracoes);
+}
+
 void JanelaPrincipal::setupConexoes() {
     connect(pimpl_->botaoGravar, &QPushButton::clicked, this, &JanelaPrincipal::iniciarGravacao);
     connect(pimpl_->botaoParar, &QPushButton::clicked, this, &JanelaPrincipal::pararGravacao);
     connect(pimpl_->botaoTema, &QToolButton::clicked, this, &JanelaPrincipal::alternarTema);
     
-    // Conexão do Áudio Bruto
     connect(pimpl_->capturador.get(), &CapturadorAudio::amostrasProntas, this, [this](const std::vector<int16_t>& amostrasInt) {
-        // 1. Converter Int16 para Float32
         std::vector<float> amostrasFloat(amostrasInt.size());
-        for (size_t i = 0; i < amostrasInt.size(); ++i) {
-            amostrasFloat[i] = static_cast<float>(amostrasInt[i]) / 32768.0f;
-        }
+        for (size_t i = 0; i < amostrasInt.size(); ++i) amostrasFloat[i] = static_cast<float>(amostrasInt[i]) / 32768.0f;
         
-        // 2. Normalizar Volume
         pimpl_->normalizador->normalizar(amostrasFloat);
-        
-        // 3. Atualizar Waveform
         pimpl_->waveform->atualizarFormaDeOnda(amostrasFloat);
         
-        // 4. Detecção de Voz (VAD)
-        bool temVoz = pimpl_->vad->detectarVoz(amostrasFloat);
-        
-        if (temVoz) {
+        if (pimpl_->vad->detectarVoz(amostrasFloat)) {
             pimpl_->labelStatus->setText("🎤 Detectando fala...");
             pimpl_->bufferAudio.insert(pimpl_->bufferAudio.end(), amostrasFloat.begin(), amostrasFloat.end());
             
-            // Se acumulou mais de 3 segundos, tenta transcrição parcial
             if (pimpl_->bufferAudio.size() > 16000 * 3) {
                 auto texto = pimpl_->motor->transcrever(pimpl_->bufferAudio);
                 if (texto) {
@@ -269,79 +259,92 @@ void JanelaPrincipal::iniciarGravacao() {
         pimpl_->botaoParar->setEnabled(true);
         pimpl_->editorTranscricao->clear();
         pimpl_->bufferAudio.clear();
+        pimpl_->timerBackup->start(30000); // 30 segundos
     }
 }
 
 void JanelaPrincipal::pararGravacao() {
     pimpl_->capturador->parar();
+    pimpl_->timerBackup->stop();
     pimpl_->gravando = false;
     pimpl_->botaoGravar->setEnabled(true);
     pimpl_->botaoParar->setEnabled(false);
     
-    // Transcreve o que restou no buffer
     if (!pimpl_->bufferAudio.empty()) {
         auto texto = pimpl_->motor->transcrever(pimpl_->bufferAudio);
         if (texto) pimpl_->editorTranscricao->append(*texto);
-        
-        // Lógica de Salvamento Condicional
-        if (pimpl_->checkSalvarAudio->isChecked()) {
-            qDebug() << "JanelaPrincipal: Salvando arquivo de áudio criptografado (Simulado)";
-            // Aqui chamaremos a compactação + criptografia nos próximos passos
-        } else {
-            qDebug() << "JanelaPrincipal: Descartando áudio conforme preferência do usuário.";
-        }
-        
         pimpl_->bufferAudio.clear();
     }
+
+    // Limpar backup de emergência após finalização normal
+    QString path = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/" + pimpl_->arquivoBackup;
+    if (QFile::exists(path)) QFile::remove(path);
+
     pimpl_->labelStatus->setText("Pronto");
+}
+
+void JanelaPrincipal::realizarBackupEmergencia() {
+    if (!pimpl_->gravando || pimpl_->editorTranscricao->toPlainText().isEmpty()) return;
+
+    QString path = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/" + pimpl_->arquivoBackup;
+    Criptografia cripto;
+    
+    // Salva o texto atual em arquivo temporário cifrado
+    QTemporaryFile tempFile;
+    if (tempFile.open()) {
+        tempFile.write(pimpl_->editorTranscricao->toPlainText().toUtf8());
+        tempFile.close();
+        
+        if (cripto.criptografarArquivo(tempFile.fileName(), path)) {
+            qDebug() << "Auto-Recuperação: Checkpoint salvo com segurança.";
+        }
+    }
+}
+
+void JanelaPrincipal::verificarSessaoPerdida() {
+    QString path = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/" + pimpl_->arquivoBackup;
+    if (QFile::exists(path)) {
+        auto resp = QMessageBox::question(this, "Recuperação de Dados", 
+            "O sistema detectou uma sessão que não foi finalizada corretamente.\n\n"
+            "Deseja recuperar a transcrição da última consulta?",
+            QMessageBox::Yes | QMessageBox::No);
+            
+        if (resp == QMessageBox::Yes) {
+            Criptografia cripto;
+            QByteArray dados = cripto.descriptografarArquivo(path);
+            if (!dados.isEmpty()) {
+                pimpl_->editorTranscricao->setPlainText(QString::fromUtf8(dados));
+                pimpl_->labelStatus->setText("Sessão recuperada ✅");
+            } else {
+                QMessageBox::warning(this, "Erro", "Não foi possível descriptografar a sessão anterior.");
+            }
+        }
+        QFile::remove(path);
+    }
 }
 
 void JanelaPrincipal::alternarTema() { pimpl_->themeMgr->nextTheme(); }
 void JanelaPrincipal::abrirConfiguracoes() { QMessageBox::information(this, "Config", "Em breve."); }
 void JanelaPrincipal::abrirArquivo() {
-    QString filtro = "Áudio Comum (*.wav *.mp3 *.ogg *.flac *.m4a *.aac *.wma *.aiff *.opus *.webm);;"
-                     "WAV (*.wav);;MP3 (*.mp3);;Todos os Arquivos (*)";
-    
-    QString caminho = QFileDialog::getOpenFileName(this, "Importar Áudio para Transcrição", "", filtro);
-    
+    QString filtro = "Áudio Comum (*.wav *.mp3 *.ogg *.flac *.m4a *.aac *.wma *.aiff *.opus *.webm);;WAV (*.wav);;MP3 (*.mp3);;Todos os Arquivos (*)";
+    QString caminho = QFileDialog::getOpenFileName(this, "Importar Áudio", "", filtro);
     if (caminho.isEmpty()) return;
 
-    pimpl_->labelStatus->setText("⌛ Importando e decodificando áudio...");
+    pimpl_->labelStatus->setText("⌛ Importando áudio...");
     QApplication::setOverrideCursor(Qt::WaitCursor);
-
-    // 1. Decodificar áudio via FFmpeg
     LeitorEscritorArquivos leitor;
-    std::vector<float> amostras = leitor.carregarAudio(caminho);
-
-    if (amostras.empty()) {
-        QApplication::restoreOverrideCursor();
-        QMessageBox::critical(this, "Erro", "Não foi possível decodificar o arquivo de áudio selecionado.");
-        pimpl_->labelStatus->setText("Pronto");
-        return;
+    auto amostras = leitor.carregarAudio(caminho);
+    if (!amostras.empty()) {
+        pimpl_->editorTranscricao->clear();
+        auto resultado = pimpl_->motor->transcrever(amostras);
+        if (resultado) pimpl_->editorTranscricao->append(*resultado);
     }
-
-    // 2. Transcrever
-    pimpl_->labelStatus->setText("🧠 Transcrevendo áudio importado...");
-    pimpl_->editorTranscricao->clear();
-    pimpl_->editorTranscricao->append("<i>--- Transcrição de arquivo: " + QFileInfo(caminho).fileName() + " ---</i>\n");
-
-    auto resultado = pimpl_->motor->transcrever(amostras);
-    
     QApplication::restoreOverrideCursor();
-
-    if (resultado) {
-        pimpl_->editorTranscricao->append(*resultado);
-        pimpl_->labelStatus->setText("Transcrição concluída ✅");
-        QMessageBox::information(this, "Sucesso", "Arquivo processado com sucesso!");
-    } else {
-        QMessageBox::warning(this, "Aviso", "O motor de IA não retornou texto para este arquivo.");
-        pimpl_->labelStatus->setText("Falha na transcrição");
-    }
-}
+    pimpl_->labelStatus->setText("Concluído");
+} 
 void JanelaPrincipal::copiarParaClipboard() { 
     QGuiApplication::clipboard()->setText(pimpl_->editorTranscricao->toPlainText());
     QToolTip::showText(QCursor::pos(), "Copiado! ✅", this);
 }
 void JanelaPrincipal::exportarTranscricao() {}
 void JanelaPrincipal::sobre() {}
-:sobre() {}

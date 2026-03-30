@@ -26,6 +26,8 @@ private slots:
     void alternarTema();
     void copiarParaClipboard();
     void exportarTranscricao();
+    void realizarBackupEmergencia();
+    void verificarSessaoPerdida();
     void sobre();
 
 private:
