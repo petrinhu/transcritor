@@ -1,0 +1,872 @@
+```json
+{
+  "fluoxetina": {
+    "marcas": ["Daforin", "Fluxene", "Depress", "Verotina", "Fluoxetina EMS"],
+    "var_fonetica": ["fluoxetina", "flouxetina", "fluxetina", "prosac", "fluoxetinha", "daforin", "fluxene", "verotina"]
+  },
+  "paroxetina": {
+    "marcas": ["Aropax", "Cebrilin", "Paxil", "Benepax"],
+    "var_fonetica": ["paroxetina", "paxiu", "paroxetinha", "paroksetina"]
+  },
+  "sertralina": {
+    "marcas": ["Serenata", "Tolrest", "Assert", "Dieloft", "Sertralina EMS"],
+    "var_fonetica": ["sertralina", "sertalina", "sertalinha"]
+  },
+  "citalopram": {
+    "marcas": ["Citol", "Città", "Denyl"],
+    "var_fonetica": ["citalopram", "sitalopram", "citalopran"]
+  },
+  "escitalopram": {
+    "marcas": ["Exodus", "Reconter", "Escilex", "Sesaren", "Escitalopram EMS"],
+    "var_fonetica": ["escitalopram", "exitalopram", "escitalopran", "exitalopran"]
+  },
+  "fluvoxamina": {
+    "marcas": ["Revoc", "Dumyrox", "Movox"],
+    "var_fonetica": ["fluvoxamina", "fluoxamina", "luvocsamina", "fluvoxaminha"]
+  },
+  "venlafaxina": {
+    "marcas": ["Efexor XR", "Venlift OD", "Alenthus XR", "Venlaxin"],
+    "var_fonetica": ["venlafaxina", "venilafaxina", "venlafaxinha"]
+  },
+  "desvenlafaxina": {
+    "marcas": ["Desfax", "Zodel", "Pristiva"],
+    "var_fonetica": ["desvenlafaxina", "desvenilafaxina", "pristique", "desvenlafaxinha"]
+  },
+  "duloxetina": {
+    "marcas": ["Velija", "Duloctil", "Dual", "Duloxen", "Duloxetina Eurofarma"],
+    "var_fonetica": ["duloxetina", "duloxetinha", "duloksetina"]
+  },
+  "milnaciprano": {
+    "marcas": ["Ixel", "Dalcpran"],
+    "var_fonetica": ["milnaciprano", "minaciprano", "milciprano", "milnacipranu", "minacipran"]
+  },
+  "vortioxetina": {
+    "marcas": ["Brintellix", "Trintellix"],
+    "var_fonetica": ["vortioxetina", "brintelix", "vortioxetinha", "vortoksetina"]
+  },
+  "agomelatina": {
+    "marcas": ["Valdoxan", "Thymanax"],
+    "var_fonetica": ["agomelatina", "agumelatina", "agomelatinha"]
+  },
+  "bupropiona": {
+    "marcas": ["Zyban", "Bup", "Zetron", "Buprovil", "Bupropiona EMS"],
+    "var_fonetica": ["bupropiona", "bubropiona", "bupropionha"]
+  },
+  "mirtazapina": {
+    "marcas": ["Zismirt", "Mirtaz", "Novapine", "Mirtazapina EMS"],
+    "var_fonetica": ["mirtazapina", "mirtezapina", "mirtazapinha"]
+  },
+  "trazodona": {
+    "marcas": ["Donaren", "Trittico", "Sedrom", "Trazodon", "Trazodona"],
+    "var_fonetica": ["trazodona", "trasodona", "donarem", "trazodonha"]
+  },
+  "reboxetina": {
+    "marcas": ["Edronax", "Norebox", "Reboxetina"],
+    "var_fonetica": ["reboxetina", "reboxetinha"]
+  },
+  "amitriptilina": {
+    "marcas": ["Tryptanol", "Amytril", "Neurotrypt", "Limbitrol"],
+    "var_fonetica": ["amitriptilina", "amitripilina", "amitriptilinha"]
+  },
+  "nortriptilina": {
+    "marcas": ["Pamelor", "Nortry", "Aventyl"],
+    "var_fonetica": ["nortriptilina", "nortripilina", "nortriptilinha"]
+  },
+  "clomipramina": {
+    "marcas": ["Anafranil", "Clo", "Fenatil"],
+    "var_fonetica": ["clomipramina", "clomipraminha"]
+  },
+  "imipramina": {
+    "marcas": ["Tofranil", "Imipra", "Depranil", "Imiprex"],
+    "var_fonetica": ["imipramina", "imipraminha"]
+  },
+  "doxepina": {
+    "marcas": ["Aponal", "Adapin", "Doxepina"],
+    "var_fonetica": ["doxepina", "doxepinha"]
+  },
+  "moclobemida": {
+    "marcas": ["Aurorix", "Manerix"],
+    "var_fonetica": ["moclobemida", "moclobemidha"]
+  },
+  "tranilcipromina": {
+    "marcas": ["Parnate"],
+    "var_fonetica": ["tranilcipromina", "tranicipromina", "parnat", "tranilciprominha"]
+  },
+  "carbonato_de_litio": {
+    "marcas": ["Carbolitium", "Carbolim", "Carlit", "Bilyt", "Litio"],
+    "var_fonetica": ["litio", "carbolitio", "litinho"]
+  },
+  "alprazolam": {
+    "marcas": ["Frontal", "Apraz", "Albraz", "Alprase"],
+    "var_fonetica": ["alprazolam", "alprazolan", "franctal", "alprazolamha", "frontau", "apraz"]
+  },
+  "bromazepam": {
+    "marcas": ["Lexotan", "Lexotanil", "Somalium"],
+    "var_fonetica": ["bromazepam", "bromazepan", "lexotã", "bromazepanha"]
+  },
+  "clonazepam": {
+    "marcas": ["Rivotril", "Clopam", "Navotrax", "Clonazepam União Química"],
+    "var_fonetica": ["clonazepam", "clonazepan", "rivotri", "clonazepanha"]
+  },
+  "diazepam": {
+    "marcas": ["Dienpax", "Diazepan", "Psiqual", "Diazepam Sanofi", "Diazepão"],
+    "var_fonetica": ["diazepam", "diazepan", "valiã", "diazepanha", "diasepam"]
+  },
+  "lorazepam": {
+    "marcas": ["Lorax", "Loraxam"],
+    "var_fonetica": ["lorazepam", "lorazepan", "lóraks", "lorazepanha"]
+  },
+  "clordiazepoxido": {
+    "marcas": ["Psicosedin", "Tranquil"],
+    "var_fonetica": ["clordiazepoxido", "clordiazepoxio", "clordiazepoxidho"]
+  },
+  "clorazepato": {
+    "marcas": ["Tranxene", "Tapizol"],
+    "var_fonetica": ["clorazepato", "tranxene", "crorazepato", "clorazepatuo"]
+  },
+  "cloxazolam": {
+    "marcas": ["Olcadil"],
+    "var_fonetica": ["cloxazolam", "cloxazolan", "cloxazolanha"]
+  },
+  "zolpidem": {
+    "marcas": ["Stilnox", "Patz", "Lioram", "Noctiden", "Zolpidem Genérico"],
+    "var_fonetica": ["zolpidem", "zolpdem", "zolpdemha"]
+  },
+  "zopiclona": {
+    "marcas": ["Imovane"],
+    "var_fonetica": ["zopiclona", "zopiclonha"]
+  },
+  "risperidona": {
+    "marcas": ["Zargus", "Riuperidona", "Risperidona"],
+    "var_fonetica": ["risperidona", "rispiridona", "risperidal", "rispiridonha"]
+  },
+  "paliperidona": {
+    "marcas": ["Invega", "Justpin", "Paliperidon"],
+    "var_fonetica": ["paliperidona", "paliperdona", "paliperdonha"]
+  },
+  "olanzapina": {
+    "marcas": ["Olina", "Zolap", "Lanzapina"],
+    "var_fonetica": ["olanzapina", "olãsapina", "olãsapinha"]
+  },
+  "quetiapina": {
+    "marcas": ["Quet", "Nortrel", "Ketipinor", "Quetiapina"],
+    "var_fonetica": ["quetiapina", "quetipina", "seroquêu", "quetipinaha"]
+  },
+  "clozapina": {
+    "marcas": ["Leponex", "Clozapin", "Ziprax", "Clopsine"],
+    "var_fonetica": ["clozapina", "closapina", "clozapinha"]
+  },
+  "ziprasidona": {
+    "marcas": ["Zeldox", "Zipraid", "Donax"],
+    "var_fonetica": ["ziprasidona", "ziprazidona", "ziprazidonha"]
+  },
+  "aripiprazol": {
+    "marcas": ["Aristab", "Arip", "Ariprax"],
+    "var_fonetica": ["aripiprazol", "aripiprasol", "aripiprasolha"]
+  },
+  "lurasidona": {
+    "marcas": ["Latuda", "Lutab"],
+    "var_fonetica": ["lurasidona", "lurazidona", "latúda", "lurazidonha"]
+  },
+  "haloperidol": {
+    "marcas": ["Haldol", "Haloperil", "Hypnoper", "Naloper"],
+    "var_fonetica": ["haloperidol", "aloperidol", "aloperidolha"]
+  },
+  "clorpromazina": {
+    "marcas": ["Amplictil", "Clorpromaz", "Longactil"],
+    "var_fonetica": ["clorpromazina", "cloropromazina", "amplictiu", "cloropromazinha"]
+  },
+  "flufenazina": {
+    "marcas": ["Flufenan", "Anatensol"],
+    "var_fonetica": ["flufenazina", "flufenazínha"]
+  },
+  "levomepromazina": {
+    "marcas": ["Neozine", "Levopromazina", "Dinar"],
+    "var_fonetica": ["levomepromazina", "levomepromazinha"]
+  },
+  "tioridazina": {
+    "marcas": ["Melleril"],
+    "var_fonetica": ["tioridazina", "tioredazina", "tioredazinha"]
+  },
+  "periciazina": {
+    "marcas": ["Neuleptil"],
+    "var_fonetica": ["periciazina", "periciazinha"]
+  },
+  "pimozida": {
+    "marcas": ["Orap"],
+    "var_fonetica": ["pimozida", "pimosida", "orapi", "pimosidha"]
+  },
+  "sulpirida": {
+    "marcas": ["Dogmatil", "Equilid"],
+    "var_fonetica": ["sulpirida", "sulpira", "dogmatíu", "sulpiraha"]
+  },
+  "amisulprida": {
+    "marcas": ["Socian"],
+    "var_fonetica": ["amisulprida", "amissulprida", "sosian", "amissulpridha"]
+  },
+  "buspirona": {
+    "marcas": ["Ansitec", "Ansial"],
+    "var_fonetica": ["buspirona", "buxpirona", "buxpironha"]
+  },
+  "metilfenidato": {
+    "marcas": ["Ritalina", "Ritalina LA", "Metil EV"],
+    "var_fonetica": ["metilfenidato", "metifenidato", "ritalina", "metifenidatuo"]
+  },
+  "lisdexanfetamina": {
+    "marcas": ["Venvanse"],
+    "var_fonetica": ["lisdexanfetamina", "lisdexanfetaminha"]
+  },
+  "modafinila": {
+    "marcas": ["Modiodal", "Stavigile", "Desidrat"],
+    "var_fonetica": ["modafinila", "modafila", "stavigil", "modafilha"]
+  },
+  "atomoxetina": {
+    "marcas": ["Strattera", "Attenade"],
+    "var_fonetica": ["atomoxetina", "atmoxetina", "estratera", "atmoxetinha"]
+  },
+  "guanfacina": {
+    "marcas": ["Intuniv"],
+    "var_fonetica": ["guanfacina", "guanfaxina", "intúniv", "guanfaxinha"]
+  },
+  "clonidina": {
+    "marcas": ["Catapres", "Dixarit", "Clonic"],
+    "var_fonetica": ["clonidina", "clomidina", "catapre", "clomidinha"]
+  },
+  "naltrexona": {
+    "marcas": ["Revia", "Naltrex", "Narcoral"],
+    "var_fonetica": ["naltrexona", "naltrexonha"]
+  },
+  "acamprosato": {
+    "marcas": ["Campral", "Acampros", "Fulpan"],
+    "var_fonetica": ["acamprosato", "acomprosato", "acomprosatuo"]
+  },
+  "dissulfiram": {
+    "marcas": ["Antietanol", "Sarcol", "Abstinil"],
+    "var_fonetica": ["dissulfiram", "disulfiran", "disulfiranha"]
+  },
+  "ketamina": {
+    "marcas": ["Ketalar", "Ketamin", "Cetamin"],
+    "var_fonetica": ["ketamina", "quetamina", "quetaminha"]
+  },
+  "escetamina": {
+    "marcas": ["Spravato"],
+    "var_fonetica": ["esketamina", "escetamina", "escetaminha"]
+  },
+  "brexpiprazol": {
+    "marcas": ["Rexulti"],
+    "var_fonetica": ["brexpiprazol", "brexipiprazol", "brexipiprazolha"]
+  },
+  "biperideno": {
+    "marcas": ["Akineton", "Parkin", "Biperidax"],
+    "var_fonetica": ["biperideno", "biperidênio", "biperidênho"]
+  },
+  "trihexifenidil": {
+    "marcas": ["Artane", "Trihexy", "Parko"],
+    "var_fonetica": ["trihexifenidil", "trihexifenidiu", "trihexifenidiuha"]
+  },
+  "propranolol": {
+    "marcas": ["Inderal", "Propanolon", "Avlocardyl", "Propranolol"],
+    "var_fonetica": ["propranolol", "propanolol", "inderau", "propanololha"]
+  },
+  "hidroxizina": {
+    "marcas": ["Atarax", "Hixizine", "Pergo", "Hidroxizina"],
+    "var_fonetica": ["hidroxizina", "hidroxisina", "hidroxisinha"]
+  },
+  "maprotilina": {
+    "marcas": ["Ludiomil"],
+    "var_fonetica": ["maprotilina", "maprotilinha"]
+  },
+  "vilazodona": {
+    "marcas": ["Aymee"],
+    "var_fonetica": ["vilazodona", "vilazodônha"]
+  },
+  "fenelzina": {
+    "marcas": ["Nardil"],
+    "var_fonetica": ["fenelzina", "fenelsina", "fenelsinha"]
+  },
+  "baclofeno": {
+    "marcas": ["Lioresal", "Baclon", "Baclofen"],
+    "var_fonetica": ["baclofeno", "baclofêno", "baclofênho"]
+  },
+  "perfenazina": {
+    "marcas": ["Trilafon", "Decafon"],
+    "var_fonetica": ["perfenazina", "perfenasina", "perfenasinha"]
+  },
+  "trifluoperazina": {
+    "marcas": ["Trilimax", "Jatroneural"],
+    "var_fonetica": ["trifluoperazina", "trifluoperazinaha"]
+  },
+  "flupentixol": {
+    "marcas": ["Fluanxol"],
+    "var_fonetica": ["flupentixol"]
+  },
+  "tianeptina": {
+    "marcas": ["Stablon", "Coaxil"],
+    "var_fonetica": ["tianeptina", "tianeptinaha"]
+  },
+  "clotiazepam": {
+    "marcas": ["Veratran", "Clozan"],
+    "var_fonetica": ["clotiazepam", "clotiazepãnha"]
+  },
+  "midazolam": {
+    "marcas": ["Dormonid", "Dormicum"],
+    "var_fonetica": ["midazolam", "midazolãnha"]
+  },
+  "melatonina": {
+    "marcas": ["Melatonina Sundown", "Melatonina Puritan’s", "Melatonin Catarinense", "Circadin"],
+    "var_fonetica": ["melatonina", "melatoninaha"]
+  },
+  "vareniclina": {
+    "marcas": ["Champix"],
+    "var_fonetica": ["vareniclina", "varenikinaha"]
+  },
+  "buprenorfina": {
+    "marcas": ["Temgesic", "Buprenor"],
+    "var_fonetica": ["buprenorfina", "buprenorfínha"]
+  },
+  "metadona": {
+    "marcas": ["Mytedom", "Metadon"],
+    "var_fonetica": ["metadona", "metadônha"]
+  },
+  "canabidiol": {
+    "marcas": ["Prisma", "Nunature CBD", "Hempmed"],
+    "var_fonetica": ["canabidiol", "canhabidiol", "cbd", "canhabidiolha"]
+  },
+  "flurazepam": {
+    "marcas": ["Dalmadorm", "Dalmane"],
+    "var_fonetica": ["flurazepam", "flurazepanha"]
+  },
+  "fenobarbital": {
+    "marcas": ["Gardenal", "Fenobarbita", "Fenobarbital Teuto"],
+    "var_fonetica": ["fenobarbital", "fenobarbita", "gardenau", "fenobarbitaha"]
+  },
+  "mianserina": {
+    "marcas": ["Tolvon"],
+    "var_fonetica": ["mianserina", "miaserina", "miaserinha"]
+  },
+  "amantadina": {
+    "marcas": ["Mantidan", "Mantine", "Amantine"],
+    "var_fonetica": ["amantadina", "amantaxina", "amantaxinha"]
+  },
+  "desipramina": {
+    "marcas": ["Norpramin", "Pertofrane", "Desiprax"],
+    "var_fonetica": ["desipramina", "desipraminha"]
+  },
+  "oxazepam": {
+    "marcas": ["Serenal", "Oxapam", "Vrax"],
+    "var_fonetica": ["oxazepam", "oxazepan", "oxazepanha"]
+  },
+  "temazepam": {
+    "marcas": ["Temaze", "Normison"],
+    "var_fonetica": ["temazepam", "temazepan", "temazepanha"]
+  },
+  "anfepramona": {
+    "marcas": ["Inibex", "Dualid", "Hipofagin"],
+    "var_fonetica": ["anfepramona", "anfetramona", "anfetramonha"]
+  },
+  "femproporex": {
+    "marcas": ["Desobesi", "Lipomax"],
+    "var_fonetica": ["femproporex", "femproporéx", "femproporéxha"]
+  },
+  "mazindol": {
+    "marcas": ["Abdiet", "Mazindor", "Dobesil"],
+    "var_fonetica": ["mazindol", "masindol", "masindolha"]
+  },
+  "fentermina": {
+    "marcas": ["Acxion", "Terfamex"],
+    "var_fonetica": ["fentermina", "fen termina", "fen terminha"]
+  },
+  "fendimetrazina": {
+    "marcas": ["Bontril"],
+    "var_fonetica": ["fendimetrazina", "fendimetrazinha"]
+  },
+  "valeriana": {
+    "marcas": ["Valerimed", "Calmanervin", "Valeriana Raiz"],
+    "var_fonetica": ["valeriana", "valerianna", "valeriannaha"]
+  },
+  "passiflora": {
+    "marcas": ["Maracujina", "Pasalix", "Sintocalmy"],
+    "var_fonetica": ["passiflora", "pasiflora", "pasifloraha"]
+  },
+  "hipericao": {
+    "marcas": ["Hypericin", "Sintocalmy"],
+    "var_fonetica": ["hipericao", "hipérico", "hipéricoha"]
+  },
+  "dienogeste": {
+    "marcas": ["Alurax"],
+    "var_fonetica": ["dienogeste", "dienogesthe"]
+  },
+  "acetilcisteina": {
+    "marcas": ["Fluimucil", "Mucomucil", "Acetilcisteína EMS", "NAC"],
+    "var_fonetica": ["acetilcisteina", "acetil-cisteina", "acetil-cisteinha"]
+  },
+  "aciclovir": {
+    "marcas": ["Aciclovir Teuto", "Aciclovir EMS"],
+    "var_fonetica": ["aciclovir", "aziclovir", "aziclovirha"]
+  },
+  "acido_acetil_salicilico": {
+    "marcas": ["Somalgin Cardio", "AAS", "Aspirina Prevent", "Bufferin", "Melhoral"],
+    "var_fonetica": ["acido_acetil_salicilico", "aas"]
+  },
+  "acido_ascorbico": {
+    "marcas": ["Redoxon", "Cebion", "Energil C", "Viter C", "Bio-C"],
+    "var_fonetica": ["acido_ascorbico", "vitamina_c", "vitamina_cha"]
+  },
+  "albendazol": {
+    "marcas": ["Zentel", "Albentel", "Parasin", "Albel", "Norox"],
+    "var_fonetica": ["albendazol", "albendazolha"]
+  },
+  "amoxicilina": {
+    "marcas": ["Novocilin", "Amoxicilina EMS", "Amoxicilina Teuto"],
+    "var_fonetica": ["amoxilina", "amoxcillina", "amoxcillinha"]
+  },
+  "amoxicilina_com_clavulanato": {
+    "marcas": ["Clavulin", "Clavulin BD", "Novamox", "Amoxicilina + Clavulanato EMS"],
+    "var_fonetica": ["amoxicilina_com_clavulanato", "amoxicilina_clavulanato", "amoxicilina_clavulanatuo"]
+  },
+  "anlodipino": {
+    "marcas": ["Besilato de anlodipino Medley", "Norvasc", "Pressoral", "Amlodipina EMS"],
+    "var_fonetica": ["anlodipino", "anlodipinha"]
+  },
+  "atenolol": {
+    "marcas": ["Atenol", "Atenolol Sandoz", "Atenolol EMS"],
+    "var_fonetica": ["atenolol", "atenoló", "atenolóha"]
+  },
+  "atorvastatina": {
+    "marcas": ["Sortis", "Atorvastatina EMS", "Atorvastatina Medley"],
+    "var_fonetica": ["atorvastatina", "atorvastatinha"]
+  },
+  "azitromicina": {
+    "marcas": ["Zitromax", "Azitromicina EMS", "Azitromicina Medley"],
+    "var_fonetica": ["azitromissina", "asitromicina", "asitromissinha"]
+  },
+  "betametasona_com_dexclorfeniramina": {
+    "marcas": ["Celestamine"],
+    "var_fonetica": ["betametasona_com_dexclorfeniramina", "betametasona_com_dexclorfeniraminha"]
+  },
+  "bromoprida": {
+    "marcas": ["Digesan"],
+    "var_fonetica": ["bromoprida", "bromopirida", "bromopiridha"]
+  },
+  "budesonida": {
+    "marcas": ["Busonid", "Pulmicort", "Nebud", "Noex"],
+    "var_fonetica": ["budesonida", "budesonitaha"]
+  },
+  "butil_brometo_de_escopolamina": {
+    "marcas": ["Buscopan", "Tropinal", "Secatrim"],
+    "var_fonetica": ["butil_brometo_de_escopolamina", "escopolamida", "escopolamidha"]
+  },
+  "buscopan_composto": {
+    "marcas": ["Buscopan Composto"],
+    "var_fonetica": ["buscopan_composto", "buscopan_compostoha"]
+  },
+  "dorflex": {
+    "marcas": ["Dorflex", "Nevralgex"],
+    "var_fonetica": ["dorflex", "dor_flex", "dor_flexha"]
+  },
+  "carmelose": {
+    "marcas": ["Lacrifilm", "Fresh Tears", "Refresh"],
+    "var_fonetica": ["carmelose", "carboxi_metil_celulose", "carboxi_metil_celuloseha"]
+  },
+  "carvedilol": {
+    "marcas": ["Coreg", "Carvedilol EMS"],
+    "var_fonetica": ["carvedilol", "carvedilolha"]
+  },
+  "cefalexina": {
+    "marcas": ["Keflex", "Cefalexina EMS", "Cefalexina Medley"],
+    "var_fonetica": ["cefalexina", "cefalexia", "cefalexiaha"]
+  },
+  "cetirizina": {
+    "marcas": ["Zyrtec", "Cetirizina Teuto", "Cetirizina EMS"],
+    "var_fonetica": ["cetirizina", "setirizina", "setirizinha"]
+  },
+  "cetoprofeno": {
+    "marcas": ["Profenid", "Cetoprofeno Medley"],
+    "var_fonetica": ["cetoprofeno", "cetoprofen", "cetoprofenha"]
+  },
+  "ciprofloxacino": {
+    "marcas": ["Cipro", "Ciprofloxacino Medley", "Ciprofloxacino EMS"],
+    "var_fonetica": ["ciprofloxacino", "ciprofloksacino", "ciprofloksacinoha"]
+  },
+  "clindamicina": {
+    "marcas": ["Dalacin C"],
+    "var_fonetica": ["clindamicina", "clindamicinha"]
+  },
+  "clopidogrel": {
+    "marcas": ["Plavix", "Clopidogrel Medley", "Clopidogrel EMS"],
+    "var_fonetica": ["clopidogrel", "clopidrogrel", "clopidogel", "clopidogelha"]
+  },
+  "cloreto_de_sodio_09": {
+    "marcas": ["Rinosoro", "Sorine", "Soro Fisiológico Farmax", "Clariss"],
+    "var_fonetica": ["soro_fisiologico", "cloreto_de_sodio", "cloreto_de_sodioha"]
+  },
+  "cloridrato_de_metilfenidato": {
+    "marcas": ["Ritalina", "Concerta"],
+    "var_fonetica": ["metilfenidato", "metil_fenidato", "metil_fenidatuo"]
+  },
+  "cloridrato_de_nafazolina": {
+    "marcas": ["Neosoro", "Narix", "Sorine", "Afrin"],
+    "var_fonetica": ["nafasolina", "nafazolína", "nafazolínha"]
+  },
+  "colecalciferol": {
+    "marcas": ["Addera D3", "Vitamina D3 Arezza"],
+    "var_fonetica": ["colecalciferol", "vitamina_d", "vitamina_dha"]
+  },
+  "desloratadina": {
+    "marcas": ["Desalex"],
+    "var_fonetica": ["desloratadina", "desloradatinha"]
+  },
+  "dexametasona": {
+    "marcas": ["Decadron", "Dexametasona Teuto", "Dexametasona Apsen"],
+    "var_fonetica": ["dexametazona", "deksametasona", "deksametasonaha"]
+  },
+  "diclofenaco": {
+    "marcas": ["Voltaren", "Cataflam", "Diclofenaco Potássico Medley", "Diclofenaco Sódico Teuto"],
+    "var_fonetica": ["diclofenaco", "diclophenaco", "declofenaco", "declofenacoha"]
+  },
+  "diclofenaco_sodico_com_carisoprodol_paracetamol_cafeina": {
+    "marcas": ["Torsilax", "Infralax", "Tandrilax"],
+    "var_fonetica": ["torsilax", "torcilax", "tandrilax", "torcilaxha"]
+  },
+  "dimenidrinato_com_piridoxina": {
+    "marcas": ["Dramin B6", "Viab6"],
+    "var_fonetica": ["dimenidrato", "dramin", "draminha"]
+  },
+  "dipirona_sodica": {
+    "marcas": ["Novalgina", "Dipirona EMS", "Maxalgina", "Analgina", "Magnopyrol"],
+    "var_fonetica": ["dipirona", "dipirona_monoidratada", "dipirona_monoidratadaha"]
+  },
+  "dipirona_sodica_com_mucato_de_isometepteno_cafeina": {
+    "marcas": ["Neosaldina", "Doralgina"],
+    "var_fonetica": ["neosaldina", "neo_saldina", "neo_saldinaha"]
+  },
+  "domperidona": {
+    "marcas": ["Motilium"],
+    "var_fonetica": ["domperidona", "donperidona", "donperidonha"]
+  },
+  "enalapril": {
+    "marcas": ["Renitec", "Enalapril Renova", "Enalapril Medley"],
+    "var_fonetica": ["enalapril", "enalaprí", "enalaprilha"]
+  },
+  "esomeprazol": {
+    "marcas": ["Nexium"],
+    "var_fonetica": ["esomeprazol", "exomeprazol", "exomeprazolha"]
+  },
+  "etinilestradiol_com_levonorgestrel": {
+    "marcas": ["Microvlar", "Ciclo 21", "Nordette", "Levordiga"],
+    "var_fonetica": ["etinilestradiol_com_levonorgestrel", "levonorgestrel_com_etinilestradiol"]
+  },
+  "fexofenadina": {
+    "marcas": ["Allegra"],
+    "var_fonetica": ["fexofenadina", "fexofenanina", "fexofenaninha"]
+  },
+  "finasterida": {
+    "marcas": ["Propecia", "Finasterida EMS", "Finalop"],
+    "var_fonetica": ["finasterida", "finasteridha"]
+  },
+  "fluconazol": {
+    "marcas": ["Zoltec", "Fluconazol Medley", "Triazol"],
+    "var_fonetica": ["fluconazol", "flukonazol", "flukonazolha"]
+  },
+  "furosemida": {
+    "marcas": ["Lasix", "Furosemida Teuto", "Furosemida Neo Química"],
+    "var_fonetica": ["furosemida", "furozemida", "furossemida", "furossemidha"]
+  },
+  "gabapentina": {
+    "marcas": ["Neurontin", "Gabapentina Medley", "Gabaneurin"],
+    "var_fonetica": ["gabapentina", "gabapentinaha"]
+  },
+  "glibenclamida": {
+    "marcas": ["Daonil", "Glibenclamida Neo Química"],
+    "var_fonetica": ["glibenclamida", "glibenclâmida", "glibenclâmidha"]
+  },
+  "glimepirida": {
+    "marcas": ["Amaryl", "Glimepirida EMS", "Glimepí"],
+    "var_fonetica": ["glimepirida", "glimeprida", "glimepridha"]
+  },
+  "hidroclorotiazida": {
+    "marcas": ["Hydrodiuril", "Hidroclorotiazida Neo Química", "Diurol"],
+    "var_fonetica": ["hidroclorotiazida", "hidrocloritiazida", "hidrocloritiazidha"]
+  },
+  "hidroxido_de_aluminio_com_hidroxido_de_magnesio": {
+    "marcas": ["Mylanta", "Leite de Magnésia"],
+    "var_fonetica": ["hidroxido_de_aluminio", "hidroxido_de_magnesio", "hidroxido_de_magnesioha"]
+  },
+  "ibuprofeno": {
+    "marcas": ["Alivium", "Advil", "Ibupril", "Motrin"],
+    "var_fonetica": ["ibuprofeno", "ibuprofenoha"]
+  },
+  "insulina_glargina": {
+    "marcas": ["Lantus", "Basaglar"],
+    "var_fonetica": ["insulina_glargina", "glargina", "glarginaha"]
+  },
+  "insulina_humana_nph": {
+    "marcas": ["Humulin N", "Insulina NPH Biomm"],
+    "var_fonetica": ["insulina_nph", "insulina_np_h", "insulina_np_hha"]
+  },
+  "ivermectina": {
+    "marcas": ["Revectina", "Ivermec", "Ivermectina Vitamedic"],
+    "var_fonetica": ["ivermectina", "ivermequitina", "ivermequitinaha"]
+  },
+  "levomentol_com_canfora_com_oleo_de_eucalipto": {
+    "marcas": ["Vick VapoRub"],
+    "var_fonetica": ["vick_vaporub", "vick_vaporu", "vick_vaporuha"]
+  },
+  "levonorgestrel_15mg": {
+    "marcas": ["Postinor", "Diad", "Neodia"],
+    "var_fonetica": ["levonorgestrel", "pilula_do_dia_seguinte", "pilula_do_dia_seguinteha"]
+  },
+  "levotiroxina_sodica": {
+    "marcas": ["Puran T4", "Euthyrox", "Levoid"],
+    "var_fonetica": ["levotiroxina", "levotiroxinaha"]
+  },
+  "loperamida": {
+    "marcas": ["Imosec", "Loperamida Medley"],
+    "var_fonetica": ["loperamida", "lopermida", "lopermidha"]
+  },
+  "loratadina": {
+    "marcas": ["Claritin", "Loratamed", "Lorfast"],
+    "var_fonetica": ["loratadina", "lorastadina", "lorastadinha"]
+  },
+  "losartana_potassica": {
+    "marcas": ["Cozaar", "Losartana Neo Química", "Aradois", "Corus", "Forte kor"],
+    "var_fonetica": ["losartana", "lozartana", "lozartanaha"]
+  },
+  "maleato_de_bromfeniramina_com_cloridrato_de_fenilefrina": {
+    "marcas": ["Decongex Plus"],
+    "var_fonetica": ["decongex", "descongex", "descongexha"]
+  },
+  "maleato_de_dexclorfeniramina": {
+    "marcas": ["Histamin", "Polaramine"],
+    "var_fonetica": ["dexclorfeniramina", "desclorfeniramina", "desclorfeniraminha"]
+  },
+  "metformina": {
+    "marcas": ["Glifage", "Glifage XR", "Metformina EMS", "Dimefor"],
+    "var_fonetica": ["metformina", "metiformina", "metiforminha"]
+  },
+  "metoclopramida": {
+    "marcas": ["Plasil", "Metoclopramida Teuto"],
+    "var_fonetica": ["metoclopramida", "metocropramida", "metocropramidha"]
+  },
+  "metronidazol": {
+    "marcas": ["Flagyl", "Metronidazol Neo Química"],
+    "var_fonetica": ["metronidazol", "metronidasol", "metronidasolha"]
+  },
+  "nimesulida": {
+    "marcas": ["Nisulid", "Nimesulida CIMED", "Scaflogin", "Nimesulida EMS"],
+    "var_fonetica": ["nimesulida", "nimezulida", "nimezulidha"]
+  },
+  "nistatina_com_oxido_de_zinco": {
+    "marcas": ["Dermodex"],
+    "var_fonetica": ["nistatina_com_zinco", "nistatina_com_zinchoha"]
+  },
+  "nitazoxanida": {
+    "marcas": ["Annita", "Nitazoxanida Farmoquímica"],
+    "var_fonetica": ["nitazoxanida", "nitassoxanida", "nitassoxanidha"]
+  },
+  "nitrofurantoina": {
+    "marcas": ["Macrodantina"],
+    "var_fonetica": ["nitrofurantoina", "nitrofurantina", "nitrofurantinha"]
+  },
+  "omeprazol": {
+    "marcas": ["Losec", "Omeprazol EMS", "Gastrium"],
+    "var_fonetica": ["omeprazol", "omeprasol", "omeprasolha"]
+  },
+  "ondansetrona": {
+    "marcas": ["Vonau Flash", "Ondansetrona Teuto"],
+    "var_fonetica": ["ondansetrona", "ondasentrona", "ondasentronha"]
+  },
+  "orlistate": {
+    "marcas": ["Xenical"],
+    "var_fonetica": ["orlistate", "orlistat", "orlistatha"]
+  },
+  "palmitato_de_retinol_com_colecalciferol_com_oxido_de_zinco": {
+    "marcas": ["Babymed", "Hipoglós Amêndoas"],
+    "var_fonetica": ["vitamina_a_d_zinco", "pomada_de_assadura", "pomada_de_assaduraha"]
+  },
+  "paracetamol": {
+    "marcas": ["Tylenol", "Tylemax", "Dórico", "Paracetamol Medley"],
+    "var_fonetica": ["paracetamol", "parecetamol", "parecetamolha"]
+  },
+  "paracetamol_com_maleato_de_clorfeniramina_com_cloridrato_de_fenilefrina": {
+    "marcas": ["Cimegripe", "Resfenol"],
+    "var_fonetica": ["cimegripe", "cimegripi", "antigripal", "cimegripiha"]
+  },
+  "penicilina_benzatina": {
+    "marcas": ["Benzetacil", "Penicilina Benzatina EMS"],
+    "var_fonetica": ["penicilina_benzatina", "benzetacil", "benzetacilha"]
+  },
+  "prednisolona": {
+    "marcas": ["Predsim", "Prednisolona NF", "Prelone"],
+    "var_fonetica": ["prednisolona", "prednisona", "prédnisolonaha"]
+  },
+  "rivaroxabana": {
+    "marcas": ["Xarelto"],
+    "var_fonetica": ["rivaroxabana", "xareltoha"]
+  },
+  "saccharomyces_boulardii": {
+    "marcas": ["Floratil", "Repoflor", "Floresmax"],
+    "var_fonetica": ["saccharomyces_boulardii", "sacarromicis_bulardi", "sacarmice_is_bulardí", "sacarmice_is_bulardíha"]
+  },
+  "salicilato_de_metila_com_levomentol_com_canfora": {
+    "marcas": ["Salonpas"],
+    "var_fonetica": ["salonpas", "salompas", "salompasha"]
+  },
+  "semaglutida": {
+    "marcas": ["Ozempic"],
+    "var_fonetica": ["semaglutida", "ozempicha"]
+  },
+  "sildenafila": {
+    "marcas": ["Viagra", "Sildenafil Neo Química", "Viasil", "Videnfil"],
+    "var_fonetica": ["sildenafila", "sil_denafila", "sil_denafilaha"]
+  },
+  "sinvastatina": {
+    "marcas": ["Zocor", "Sinvastatina EMS", "Vastat"],
+    "var_fonetica": ["sinvastatina", "simvastatina", "simvastatinaha"]
+  },
+  "sulfametoxazol_com_trimetoprima": {
+    "marcas": ["Bactrim"],
+    "var_fonetica": ["sulfametoxazol_e_trimetoprima", "sulfatrim", "sulfatrimha"]
+  },
+  "tadalafila": {
+    "marcas": ["Cialis", "Tadalafila EMS"],
+    "var_fonetica": ["tadalafila", "tada", "taladafila", "tadaha"]
+  },
+  "tramadol": {
+    "marcas": ["Tramal", "Tramadon", "Tramadol Medley"],
+    "var_fonetica": ["tramadol", "trâmadol", "trâmadolha"]
+  },
+  "valsartana": {
+    "marcas": ["Diovan"],
+    "var_fonetica": ["valsartana", "valsartan", "valsartanha"]
+  },
+  "varfarina": {
+    "marcas": ["Marevan"],
+    "var_fonetica": ["varfarina", "warfarina", "warfarinha"]
+  },
+  "eszopiclona": {
+    "marcas": ["Pysma", "Hezo", "Ezo", "Prisma"],
+    "var_fonetica": ["eszopiclona", "eszopiclone", "eszopicloneha"]
+  },
+  "lamotrigina": {
+    "marcas": ["Lamitor", "Lamictal", "Lamotrigina EMS"],
+    "var_fonetica": ["lamotrigina", "lamictal", "lamictalha"]
+  },
+  "valproato": {
+    "marcas": ["Depakene", "Depakote", "Ácido Valproico"],
+    "var_fonetica": ["valproato", "acido_valproico", "acido_valproicoha"]
+  },
+  "topiramato": {
+    "marcas": ["Topamax", "Amato", "Toptil"],
+    "var_fonetica": ["topiramato", "topamax", "topamaxha"]
+  },
+  "carbamazepina": {
+    "marcas": ["Tegretol", "Carbamazepina EMS"],
+    "var_fonetica": ["carbamazepina", "tegretol", "tegretolha"]
+  },
+  "oxcarbazepina": {
+    "marcas": ["Trileptal", "Oxcarbazepina EMS"],
+    "var_fonetica": ["oxcarbazepina", "trileptal", "trileptalha"]
+  },
+  "pregabalina": {
+    "marcas": ["Lyrica", "Pregabalina EMS"],
+    "var_fonetica": ["pregabalina", "lyrica", "lyricaha"]
+  },
+  "asenapina": {
+    "marcas": ["Saphris", "Asenapina"],
+    "var_fonetica": ["asenapina", "saphrisha"]
+  },
+  "iloperidona": {
+    "marcas": ["Fanapt", "Iloperidona"],
+    "var_fonetica": ["iloperidona", "fanaptha"]
+  },
+  "cariprazina": {
+    "marcas": ["Vraylar", "Cariprazina"],
+    "var_fonetica": ["cariprazina", "vraylarha"]
+  },
+  "lumateperona": {
+    "marcas": ["Caplyta", "Lumateperona"],
+    "var_fonetica": ["lumateperona", "caplytaha"]
+  },
+  "levodopa": {
+    "marcas": ["Sinemet", "Levodopa"],
+    "var_fonetica": ["levodopa", "sinemetha"]
+  },
+  "pramipexol": {
+    "marcas": ["Mirapex", "Pramipexol"],
+    "var_fonetica": ["pramipexol", "mirapexha"]
+  },
+  "ropinirol": {
+    "marcas": ["Requip", "Ropinirol"],
+    "var_fonetica": ["ropinirol", "requipha"]
+  },
+  "selegilina": {
+    "marcas": ["Eldepryl", "Selegilina"],
+    "var_fonetica": ["selegilina", "eldeprylha"]
+  },
+  "entacapona": {
+    "marcas": ["Comtan", "Entacapona"],
+    "var_fonetica": ["entacapona", "comtanha"]
+  },
+  "donepezil": {
+    "marcas": ["Aricept", "Donepezil"],
+    "var_fonetica": ["donepezil", "ariceptha"]
+  },
+  "rivastigmina": {
+    "marcas": ["Exelon", "Rivastigmina"],
+    "var_fonetica": ["rivastigmina", "exelonha"]
+  },
+  "galantamina": {
+    "marcas": ["Reminyl", "Galantamina"],
+    "var_fonetica": ["galantamina", "reminylha"]
+  },
+  "memantina": {
+    "marcas": ["Ebixa", "Memantina"],
+    "var_fonetica": ["memantina", "ebixaha"]
+  },
+  "viloxazina": {
+    "marcas": ["Qelbree", "Viloxazina"],
+    "var_fonetica": ["viloxazina", "qelbreeha"]
+  },
+  "nefazodona": {
+    "marcas": ["Serzone", "Nefazodona"],
+    "var_fonetica": ["nefazodona", "serzoneha"]
+  },
+  "prazosina": {
+    "marcas": ["Minipress", "Prazosina"],
+    "var_fonetica": ["prazosina", "minipressha"]
+  },
+  "ramelteon": {
+    "marcas": ["Rozerem", "Ramelteon"],
+    "var_fonetica": ["ramelteon", "rozeremha"]
+  },
+  "suvorexant": {
+    "marcas": ["Belsomra", "Suvorexant"],
+    "var_fonetica": ["suvorexant", "belsomraha"]
+  },
+  "zaleplon": {
+    "marcas": ["Sonata", "Zaleplon"],
+    "var_fonetica": ["zaleplon", "sonataha"]
+  },
+  "triazolam": {
+    "marcas": ["Halcion", "Triazolam"],
+    "var_fonetica": ["triazolam", "halcionha"]
+  },
+  "flunitrazepam": {
+    "marcas": ["Rohypnol", "Flunitrazepam"],
+    "var_fonetica": ["flunitrazepam", "rohypnolha"]
+  },
+  "nitrazepam": {
+    "marcas": ["Mogadon", "Nitrazepam"],
+    "var_fonetica": ["nitrazepam", "mogadonha"]
+  },
+  "chlordiazepoxide": {
+    "marcas": ["Librium", "Chlordiazepoxide"],
+    "var_fonetica": ["chlordiazepoxide", "libriumha"]
+  },
+  "etizolam": {
+    "marcas": ["Etilaam", "Etizolam"],
+    "var_fonetica": ["etizolam", "etilaamha"]
+  }
+}
+```

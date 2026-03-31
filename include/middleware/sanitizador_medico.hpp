@@ -27,6 +27,7 @@ public:
 private:
     QMap<QString, QString> m_dicionarioSiglas;
     void carregarRegrasPadrao();
+    void carregarSiglasJson();
     QString corrigirPontuacao(QString texto);
 };
 

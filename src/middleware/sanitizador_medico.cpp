@@ -1,19 +1,51 @@
 #include "middleware/sanitizador_medico.hpp"
 #include <QDebug>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonArray>
+#include <QJsonObject>
 
 SanitizadorMedico::SanitizadorMedico() {
     carregarRegrasPadrao();
+    carregarSiglasJson();
 }
 
 void SanitizadorMedico::carregarRegrasPadrao() {
-    // Siglas médicas comuns para expansão ou normalização
+    // Siglas médicas críticas como fallback
     m_dicionarioSiglas[" pa "] = " Pressão Arterial ";
     m_dicionarioSiglas[" fc "] = " Frequência Cardíaca ";
     m_dicionarioSiglas[" fr "] = " Frequência Respiratória ";
     m_dicionarioSiglas[" sato2 "] = " Saturação de Oxigênio ";
-    m_dicionarioSiglas[" snc "] = " Sistema Nervoso Central ";
-    m_dicionarioSiglas[" dm2 "] = " Diabetes Mellitus tipo 2 ";
-    m_dicionarioSiglas[" has "] = " Hipertensão Arterial Sistêmica ";
+}
+
+void SanitizadorMedico::carregarSiglasJson() {
+    QFile file(":/data/siglas.json");
+    if (!file.open(QIODevice::ReadOnly)) {
+        qWarning() << "SanitizadorMedico: Falha ao abrir :/data/siglas.json";
+        return;
+    }
+
+    QByteArray data = file.readAll();
+    QJsonDocument doc = QJsonDocument::fromJson(data);
+    if (!doc.isArray()) {
+        qWarning() << "SanitizadorMedico: JSON de siglas em formato inválido";
+        return;
+    }
+
+    QJsonArray array = doc.array();
+    int carregadas = 0;
+    for (const QJsonValue& val : array) {
+        QJsonObject obj = val.toObject();
+        QString chave = obj["chave"].toString();
+        QString significado = obj["significado"].toString();
+        
+        if (!chave.isEmpty() && !significado.isEmpty()) {
+            // Adicionamos espaços para garantir substituição correta via regex \b
+            m_dicionarioSiglas[" " + chave.toLower() + " "] = " " + significado + " ";
+            carregadas++;
+        }
+    }
+    qDebug() << "SanitizadorMedico:" << carregadas << "siglas carregadas do JSON.";
 }
 
 QString SanitizadorMedico::processar(const QString& texto) {

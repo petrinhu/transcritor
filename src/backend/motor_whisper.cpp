@@ -158,3 +158,16 @@ QString MotorWhisper::backendAtivo() const {
     // Usamos a detecção feita no construtor do Impl
     return pimpl_->backend;
 }
+
+void MotorWhisper::definirPromptInicial(const QString& prompt) {
+    if (prompt.isEmpty()) {
+        pimpl_->params.initial_prompt = nullptr;
+    } else {
+        // whisper_full_params.initial_prompt deve persistir até a inferência.
+        // Usamos uma variável membro ou estática para garantir persistência do ponteiro.
+        static std::string prompt_buffer;
+        prompt_buffer = prompt.toStdString();
+        pimpl_->params.initial_prompt = prompt_buffer.c_str();
+    }
+    qDebug() << "MotorWhisper: Prompt inicial médico configurado.";
+}

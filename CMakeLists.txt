@@ -135,6 +135,7 @@ set(HEADERS
     include/middleware/injetor_texto.hpp
     include/middleware/sanitizador_medico.hpp
     include/middleware/anonimizador_lgpd.hpp
+    include/middleware/gerenciador_prompts.hpp
 
     include/frontend/janela_principal.hpp
     include/frontend/painel_configuracoes.hpp

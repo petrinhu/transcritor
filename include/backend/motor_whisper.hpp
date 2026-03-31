@@ -51,6 +51,12 @@ public:
     );
 
     /**
+     * @brief Define o prompt inicial para guiar a transcrição
+     * @param prompt Texto de exemplo ou contexto
+     */
+    void definirPromptInicial(const QString& prompt);
+
+    /**
      * @brief Transcreve arquivo de áudio
      * @param caminhoArquivo Caminho para WAV/MP3
      * @param idioma Código do idioma
