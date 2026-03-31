@@ -26,9 +26,13 @@ private slots:
     void alternarTema();
     void copiarParaClipboard();
     void exportarTranscricao();
+    void alternarModoMini();
     void realizarBackupEmergencia();
     void verificarSessaoPerdida();
     void sobre();
+
+protected:
+    void keyPressEvent(QKeyEvent* event) override;
 
 private:
     void setupUI();

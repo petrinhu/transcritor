@@ -29,6 +29,7 @@ pkg_check_modules(AVCODEC REQUIRED IMPORTED_TARGET libavcodec)
 pkg_check_modules(AVFORMAT REQUIRED IMPORTED_TARGET libavformat)
 pkg_check_modules(AVUTIL REQUIRED IMPORTED_TARGET libavutil)
 pkg_check_modules(SWRESAMPLE REQUIRED IMPORTED_TARGET libswresample)
+pkg_check_modules(RNNOISE REQUIRED IMPORTED_TARGET rnnoise)
 
 # Optional: CUDA / Vulkan / ONNX
 find_package(CUDA QUIET)
@@ -65,6 +66,10 @@ endif()
 # Include directories
 include_directories(
     ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/backend
+    ${CMAKE_SOURCE_DIR}/include/middleware
+    ${CMAKE_SOURCE_DIR}/include/frontend
+    ${CMAKE_SOURCE_DIR}/include/utils
     ${whisper_SOURCE_DIR}
     ${AVCODEC_INCLUDE_DIRS}
     ${AVFORMAT_INCLUDE_DIRS}
@@ -95,6 +100,8 @@ set(SOURCES
     src/middleware/injetor_texto.cpp
     src/middleware/sanitizador_medico.cpp
     src/middleware/anonimizador_lgpd.cpp
+    src/middleware/gerenciador_prompts.cpp
+    src/middleware/supressor_ruido.cpp
     
     # Frontend
     src/frontend/janela_principal.cpp
@@ -102,6 +109,7 @@ set(SOURCES
     src/frontend/doctor_lock.cpp
     src/frontend/preview_audio.cpp
     src/frontend/lista_falantes.cpp
+    src/frontend/mini_painel.cpp
     
     # Utils
     src/utils/criptografia.cpp
@@ -177,6 +185,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     PkgConfig::AVFORMAT
     PkgConfig::AVUTIL
     PkgConfig::SWRESAMPLE
+    PkgConfig::RNNOISE
     OpenSSL::Crypto
 )
 
