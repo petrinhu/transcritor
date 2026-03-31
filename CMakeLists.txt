@@ -92,6 +92,9 @@ set(SOURCES
     src/middleware/hot_swap_model.cpp
     src/middleware/thread_pool.cpp
     src/middleware/detector_gpu.cpp
+    src/middleware/injetor_texto.cpp
+    src/middleware/sanitizador_medico.cpp
+    src/middleware/anonimizador_lgpd.cpp
     
     # Frontend
     src/frontend/janela_principal.cpp
@@ -129,6 +132,9 @@ set(HEADERS
     include/middleware/hot_swap_model.hpp
     include/middleware/thread_pool.hpp
     include/middleware/detector_gpu.hpp
+    include/middleware/injetor_texto.hpp
+    include/middleware/sanitizador_medico.hpp
+    include/middleware/anonimizador_lgpd.hpp
 
     include/frontend/janela_principal.hpp
     include/frontend/painel_configuracoes.hpp
@@ -164,6 +170,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     Qt6::Multimedia
     Qt6::Sql
     Qt6::Network
+    Qt6::DBus
     whisper
     PkgConfig::AVCODEC
     PkgConfig::AVFORMAT
