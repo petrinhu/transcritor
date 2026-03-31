@@ -18,11 +18,17 @@ void SanitizadorMedico::carregarRegrasPadrao() {
     m_dicionarioSiglas[" sato2 "] = " Saturação de Oxigênio ";
 }
 
+#include "middleware/gerenciador_dicionario.hpp"
+
 void SanitizadorMedico::carregarSiglasJson() {
-    QFile file(":/data/siglas.json");
+    GerenciadorDicionario dict;
+    QString caminho = dict.getCaminhoSiglas();
+    
+    QFile file(caminho);
     if (!file.open(QIODevice::ReadOnly)) {
-        qWarning() << "SanitizadorMedico: Falha ao abrir :/data/siglas.json";
-        return;
+        qWarning() << "SanitizadorMedico: Falha ao abrir arquivo local de siglas. Tentando recurso...";
+        file.setFileName(":/data/siglas.json");
+        if (!file.open(QIODevice::ReadOnly)) return;
     }
 
     QByteArray data = file.readAll();

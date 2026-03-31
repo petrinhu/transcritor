@@ -102,6 +102,7 @@ set(SOURCES
     src/middleware/anonimizador_lgpd.cpp
     src/middleware/gerenciador_prompts.cpp
     src/middleware/supressor_ruido.cpp
+    src/middleware/gerenciador_dicionario.cpp
     
     # Frontend
     src/frontend/janela_principal.cpp
@@ -144,12 +145,15 @@ set(HEADERS
     include/middleware/sanitizador_medico.hpp
     include/middleware/anonimizador_lgpd.hpp
     include/middleware/gerenciador_prompts.hpp
+    include/middleware/supressor_ruido.hpp
+    include/middleware/gerenciador_dicionario.hpp
 
     include/frontend/janela_principal.hpp
     include/frontend/painel_configuracoes.hpp
     include/frontend/doctor_lock.hpp
     include/frontend/preview_audio.hpp
     include/frontend/lista_falantes.hpp
+    src/frontend/mini_painel.hpp
 
     # Utils
     include/utils/criptografia.hpp

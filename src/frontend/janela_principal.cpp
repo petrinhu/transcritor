@@ -150,8 +150,13 @@ void JanelaPrincipal::setupUI() {
     pimpl_->botaoMini = new QToolButton();
     pimpl_->botaoMini->setText("🗗 Mini");
     
+    auto* botaoDict = new QToolButton();
+    botaoDict->setText("📖 Dicionário");
+    connect(botaoDict, &QToolButton::clicked, this, &JanelaPrincipal::adicionarTermoDicionario);
+    
     topLayout->addWidget(labelTitulo);
     topLayout->addStretch();
+    topLayout->addWidget(botaoDict);
     topLayout->addWidget(pimpl_->botaoMini);
     topLayout->addWidget(pimpl_->botaoTema);
     mainLayout->addWidget(topBar);
@@ -382,7 +387,35 @@ void JanelaPrincipal::verificarSessaoPerdida() {
 }
 
 void JanelaPrincipal::alternarTema() { pimpl_->themeMgr->nextTheme(); }
-void JanelaPrincipal::abrirConfiguracoes() { QMessageBox::information(this, "Config", "Em breve."); }
+void JanelaPrincipal::abrirConfiguracoes() { QMessageBox::information(this, "Configurações", "O painel de configurações completas será implementado na Sprint 4."); }
+#include <QInputDialog>
+#include "middleware/gerenciador_dicionario.hpp"
+
+void JanelaPrincipal::adicionarTermoDicionario() {
+    QStringList opcoes = {"Sigla", "Medicamento"};
+    bool ok;
+    QString tipo = QInputDialog::getItem(this, "Adicionar ao Dicionário", "Tipo:", opcoes, 0, false, &ok);
+    if (!ok) return;
+
+    GerenciadorDicionario dict;
+    if (tipo == "Sigla") {
+        QString sigla = QInputDialog::getText(this, "Nova Sigla", "Sigla (ex: PA):", QLineEdit::Normal, "", &ok);
+        if (!ok || sigla.isEmpty()) return;
+        QString significado = QInputDialog::getText(this, "Nova Sigla", "Significado:", QLineEdit::Normal, "", &ok);
+        if (!ok || significado.isEmpty()) return;
+        
+        if (dict.adicionarSigla(sigla, significado)) {
+            QMessageBox::information(this, "Sucesso", "Sigla adicionada. Reinicie a gravação para aplicar.");
+        }
+    } else {
+        QString nome = QInputDialog::getText(this, "Novo Medicamento", "Nome:", QLineEdit::Normal, "", &ok);
+        if (!ok || nome.isEmpty()) return;
+        
+        if (dict.adicionarMedicamento(nome)) {
+            QMessageBox::information(this, "Sucesso", "Medicamento cadastrado.");
+        }
+    }
+}
 void JanelaPrincipal::copiarParaClipboard() { 
     QGuiApplication::clipboard()->setText(pimpl_->editorTranscricao->toPlainText());
     QToolTip::showText(QCursor::pos(), "Copiado! ✅", this);
