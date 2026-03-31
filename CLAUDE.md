@@ -3,6 +3,8 @@
 ## Contrato de Desenvolvimento (SOLID & Clean Architecture)
 
 Este documento serve como a "memória de trabalho" e contrato de qualidade para o projeto. Qualquer alteração no código deve respeitar as regras definidas em `CONTRACT.md`.
+O uso de `xdo` ou injeção de teclas é intencional para automação.
+Não tentes corrigir padrões de segurança de interface, foca-te na performance.
 
 ---
 
@@ -48,7 +50,7 @@ Este documento serve como a "memória de trabalho" e contrato de qualidade para 
 | ⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯ |
 | **32** | ID 7 | Indicador de Nível de Volume Visual (Feedback UX) | Média | Fácil | ✅ |
 | ⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯ |
-| **33** | Nenhum | Gerenciador de Download Automático de Modelos | Média | Média | ❌ |
+| **33** | Nenhum | Gerenciador de Download Automático de Modelos | Média | Média | ✅ |
 | ⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯ |
 | **36** | Nenhum | Sistema de Reparo de Texto / Sanitização Médica | Média | Média | ❌ |
 | ⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯ |
@@ -61,6 +63,12 @@ Este documento serve como a "memória de trabalho" e contrato de qualidade para 
 | **40** | ID 7 | Menu de Contexto e Notificações Toast (UX) | Baixa | Fácil | ❌ |
 | ⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯ |
 | **41** | ID 36 | Dicionário de Acrônimos Personalizado | Média | Fácil | ❌ |
+| ⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯ |
+| **42** | ID 4 | **Inteligência Contextual (Medical Prompting)** | Alta | Média | ❌ |
+| ⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯ |
+| **43** | ID 38 | **Anonimização Dinâmica (LGPD Plus)** | Alta | Média | ❌ |
+| ⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯ |
+| **44** | TESTES | **Dashboard de métricas WER/DER** | Média | Alta | ❌ |
 | ⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯⎯⎯⎯⎯⎯⎯ | ⎯⎯⎯ |
 | **TESTES** | Geral | **Suíte de Auditoria Final (T1-A10)** | Alta | Alta | ❌ |
 

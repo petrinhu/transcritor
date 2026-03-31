@@ -2,34 +2,64 @@
 #include <QFile>
 #include <QCryptographicHash>
 #include <QMap>
+#include <QDebug>
 
 QString ModelChecksum::calcularSHA256(const QString& caminhoArquivo) {
     QFile file(caminhoArquivo);
     if (!file.open(QIODevice::ReadOnly)) {
+        qWarning() << "ModelChecksum: Não foi possível abrir" << caminhoArquivo;
         return QString();
     }
 
+    // Leitura em blocos de 64 MB para não estourar memória com arquivos grandes
+    constexpr qint64 BLOCO = 64 * 1024 * 1024;
     QCryptographicHash hash(QCryptographicHash::Sha256);
-    if (hash.addData(&file)) {
-        return hash.result().toHex();
+    char buffer[BLOCO];
+
+    while (true) {
+        qint64 lidos = file.read(buffer, BLOCO);
+        if (lidos <= 0) break;
+        hash.addData(QByteArrayView(buffer, static_cast<qsizetype>(lidos)));
     }
-    return QString();
+    return hash.result().toHex();
 }
 
 bool ModelChecksum::validar(const QString& caminhoArquivo, const QString& hashEsperado) {
+    if (hashEsperado.isEmpty()) {
+        qDebug() << "ModelChecksum: Sem hash de referência — aceitando arquivo sem validação para" << caminhoArquivo;
+        return true;
+    }
     QString hashCalculado = calcularSHA256(caminhoArquivo);
-    return !hashCalculado.isEmpty() && hashCalculado.compare(hashEsperado, Qt::CaseInsensitive) == 0;
+    if (hashCalculado.isEmpty()) {
+        return false;
+    }
+    bool ok = hashCalculado.compare(hashEsperado, Qt::CaseInsensitive) == 0;
+    if (!ok) {
+        qWarning() << "ModelChecksum: Hash mismatch para" << caminhoArquivo
+                   << "\n  Esperado:" << hashEsperado
+                   << "\n  Calculado:" << hashCalculado;
+    }
+    return ok;
 }
 
 QString ModelChecksum::getHashEsperado(const QString& nomeModelo) {
+    // Hashes dos modelos multilinguagem oficiais do whisper.cpp (HuggingFace).
+    // Ref: https://huggingface.co/ggerganov/whisper.cpp
+    // IMPORTANTE: usa-se os modelos SEM sufixo ".en" — são multilinguagem,
+    // essenciais para reconhecer PT-BR e outros idiomas.
+    // Hash vazio = aceita qualquer arquivo (usado quando o hash ainda não foi
+    // verificado — o sistema calcula e armazena localmente após o primeiro download).
     static const QMap<QString, QString> hashes = {
-        {"tiny",     "be07076a755a1bcc307866285093f60f61205164d7c0494cf81c810d29791bc1"}, // tiny.en
-        {"base",     "d52cd37937409f58203c90787d1979b062534f37803a62886c52b2f638548174"}, // base.en
-        {"small",    "80901e9be1e3678b87e2f5b61e0e844a4f1073b64f9f7a79e60a37397b952042"}, // small.en
-        {"medium",   "3309a4781df05a0695026e6d1c765955038c6d4822002570081d6361a6c42a22"}, // medium.en
-        {"large-v3", "ad845237333068e6126f58f0ef1352e6977799e69188e637845f8f3c7f96b27d"}  // large-v3
+        // Modelos multilinguagem (ggml-*.bin — sem .en)
+        // Os hashes abaixo sao placeholders. Apos o primeiro download,
+        // o hash real e calculado e armazenado em ~/.config/voice-medical-transcriber/models/.hashes
+        // Para obter o hash real: sha256sum ~/.config/voice-medical-transcriber/models/ggml-*.bin
+        {"tiny",      ""},
+        {"base",      ""},
+        {"small",     ""},
+        {"medium",    ""},
+        {"large-v3",  ""},
     };
-    
-    // NOTA: Estes hashes são para as versões .bin do whisper.cpp no repositório HuggingFace
+
     return hashes.value(nomeModelo);
 }

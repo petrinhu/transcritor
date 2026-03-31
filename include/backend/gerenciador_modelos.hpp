@@ -5,14 +5,23 @@
 #include <vector>
 #include <memory>
 #include <QObject>
-#include <functional>
 
 /**
- * @brief Gerenciador de modelos Whisper
- * 
- * Responsabilidade única: Download e gerenciamento de modelos Whisper
- * 
- * Modelos suportados: tiny, base, small, medium, large-v3
+ * @class GerenciadorModelos
+ * @brief Download e gerenciamento de modelos Whisper
+ *
+ * Camada: Backend
+ * Responsabilidade: download com resume, retry, validação SHA-256,
+ *                  throttle de bandwidth e armazenamento em ~/.config/
+ *
+ * Arquitetura:
+ *  - Download via QNetworkAccessManager (async, thread principal)
+ *  - Validação SHA-256 em thread separada (não bloqueia UI)
+ *  - Arquivos .part para resume automático
+ *  - Hashes locais salvos em .hashes para referência futura
+ *
+ * Modelos suportados (multilinguagem, melhores para PT-BR):
+ *  tiny, base, small, medium, large-v3
  */
 class GerenciadorModelos : public QObject {
     Q_OBJECT
@@ -21,62 +30,63 @@ public:
     explicit GerenciadorModelos(QObject* parent = nullptr);
     ~GerenciadorModelos() override;
 
-    /**
-     * @brief Lista modelos disponíveis para download
-     * @return Lista de nomes de modelos
-     */
-    static std::vector<QString> listarModelosDisponiveis();
+    // ===== Modelos =====
+    [[nodiscard]] static std::vector<QString> listarModelosDisponiveis();
+    [[nodiscard]] std::vector<QString> listarModelosBaixados() const;
 
-    /**
-     * @brief Verifica se modelo está baixado e íntegro
-     * @param nomeModelo Nome do modelo (tiny, base, etc.)
-     * @return true se já baixado e hash válido
-     */
-    bool modeloDisponivel(const QString& nomeModelo) const;
+    // ===== Estado do modelo =====
+    [[nodiscard]] bool modeloDisponivel(const QString& nomeModelo) const;
+    [[nodiscard]] QString caminhoModelo(const QString& nomeModelo) const;
 
+    // ===== Download =====
     /**
-     * @brief Inicia download do modelo
+     * @brief Inicia download de um modelo
      * @param nomeModelo Nome do modelo
-     * @return true se download iniciado com sucesso
+     * @return true se download começou ou se já existe
+     *
+     * Comportamento:
+     *  - Se modelo já existe e hash é válido → emite downloadConcluido imediatamente
+     *  - Se existe .part → tenta resume (HTTP Range)
+     *  - Se não existe → download completo com retry automático (10 tentativas)
+     *  - Bandwidth limitado se configurado via setBandwidthLimit()
      */
-    bool baixarModelo(const QString& nomeModelo);
+    [[nodiscard]] bool baixarModelo(const QString& nomeModelo);
 
-    /**
-     * @brief Caminho do modelo
-     * @param nomeModelo Nome do modelo
-     * @return Caminho completo ou vazio se não existe
-     */
-    QString caminhoModelo(const QString& nomeModelo) const;
+    /** @brief Cancela o download em progresso */
+    void cancelarDownload();
 
+    /** @brief Remove modelo do disco */
+    [[nodiscard]] bool removerModelo(const QString& nomeModelo);
+
+    // ===== Configurações de download =====
     /**
-     * @brief Remove modelo baixado
-     * @param nomeModelo Nome do modelo
-     * @return true se sucesso
+     * @brief Define limite de bandwidth (KB/s)
+     * @param kbps 0 = ilimitado
      */
-    bool removerModelo(const QString& nomeModelo);
+    void setBandwidthLimit(int kbps);
+
+    [[nodiscard]] int getBandwidthLimit() const;
+
+    [[nodiscard]] QString getDiretorioModelos() const;
 
 signals:
-    /**
-     * @brief Emitido durante o download
-     * @param nomeModelo Nome do modelo sendo baixado
-     * @param percentual 0.0 a 1.0
-     */
+    /** @brief Progresso do download (0.0 a 1.0) */
     void downloadProgresso(const QString& nomeModelo, float percentual);
 
-    /**
-     * @brief Emitido quando o download termina com sucesso
-     * @param nomeModelo Nome do modelo
-     */
+    /** @brief Download finalizado com sucesso */
     void downloadConcluido(const QString& nomeModelo);
 
-    /**
-     * @brief Emitido quando o download falha
-     * @param nomeModelo Nome do modelo
-     * @param erro Mensagem de erro
-     */
+    /** @brief Download falhou após todas as tentativas */
     void downloadErro(const QString& nomeModelo, const QString& erro);
 
+    /** @brief Validação SHA-256 iniciada (após download) */
+    void validacaoIniciada(const QString& nomeModelo);
+
 private:
+    void iniciarRequest();
+    void processarFimRequest();
+    void validarEmThread(const QString& nomeModelo, const QString& caminho);
+
     struct Impl;
     std::unique_ptr<Impl> pimpl_;
 };

@@ -38,6 +38,7 @@
 - [x] Implementar carregamento de modelos
 - [x] Suporte a WAV (leitura/escrita)
 - [x] Suporte a MP3 (via ffmpeg)
+- [ ] **Inteligência Contextual (Medical Prompting)**
 
 ### Middleware
 - [x] VAD com RMS (Energia)
@@ -110,6 +111,7 @@
 - [ ] Ícones (resources/icons)
 - [ ] Temas (claro/escuro)
 - [ ] Acessibilidade (tab order, atalhos)
+- [ ] **Anonimização Dinâmica (LGPD Plus)**
 
 ### Configuração
 - [ ] Salvar settings (~/.config/)
@@ -148,6 +150,7 @@
 - [ ] Teste Debian 12/13
 - [ ] Teste Arch/Manjaro
 - [ ] WER/DER com dataset médico
+- [ ] **Dashboard de métricas WER/DER**
 
 ### Release
 - [ ] Tag v0.1.0-beta

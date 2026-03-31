@@ -7,46 +7,171 @@
 #include <QNetworkReply>
 #include <QFile>
 #include <QUrl>
+#include <QThread>
+#include <QTimer>
 #include <algorithm>
 
-/**
- * @file gerenciador_modelos.cpp
- * @brief Implementação do gerenciador de modelos com download real e validação
- */
+// ============================================================
+// Estruturas internas (PIMPL)
+// ============================================================
+
+struct InfoModelo {
+    QString nome;
+    QString url;
+    QString caminhoTemp;   // .part durante download
+    QString caminhoFinal;  // nome correto ao finalizar
+    qint64 tamanhoTotal = 0;
+    qint64 jaBaixado    = 0;
+    bool downloadResumivel = false;
+    int tentativasRestantes = 10;
+    // Bandwidth: bytes por segundo, 0 = ilimitado
+    int bandwidthKbps = 0;
+};
+
+class WorkerValidacao;
+
+// ============================================================
+// Impl — estado do gerenciador
+// ============================================================
 
 struct GerenciadorModelos::Impl {
     QString diretorioModelos;
+    QString arquivoHashesLocais;  // ~/.config/voice-medical-transcriber/models/.hashes
     std::vector<QString> modelosDisponiveis;
-    QNetworkAccessManager* manager;
+    QNetworkAccessManager* manager = nullptr;
+
+    // Download em curso
+    InfoModelo info;
     QNetworkReply* reply = nullptr;
-    QString modeloEmDownload;
-    
+    QFile arquivoTemp;
+    bool downloadEmProgresso = false;
+    bool cancelado = false;
+
+    // Validação em thread separada
+    QThread* threadValidacao = nullptr;
+    QString caminhoValidacao;
+    QString hashEsperadoValidacao;
+
+    // Bandwidth global (KB/s, 0 = ilimitado)
+    int bandwidthGlobalKbps = 0;
+
     Impl() {
         diretorioModelos = QStandardPaths::writableLocation(
-            QStandardPaths::AppConfigLocation
-        ) + "/models";
-        
+            QStandardPaths::AppConfigLocation) + "/models";
+        arquivoHashesLocais = diretorioModelos + "/.hashes";
+
         QDir().mkpath(diretorioModelos);
-        
-        modelosDisponiveis = {
-            "tiny", "base", "small", "medium", "large-v3"
-        };
-        
+
+        modelosDisponiveis = {"tiny", "base", "small", "medium", "large-v3"};
         manager = new QNetworkAccessManager();
     }
 
     ~Impl() {
-        if (reply) {
-            reply->abort();
-            reply->deleteLater();
+        abortarDownload();
+        if (threadValidacao) {
+            threadValidacao->quit();
+            threadValidacao->wait(5000);
+            delete threadValidacao;
         }
         delete manager;
     }
+
+    QString urlParaModelo(const QString& nome) const {
+        // Usa modelo multilinguagem (sem .en) — melhor para PT-BR
+        return QString("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-%1.bin").arg(nome);
+    }
+
+    QString caminhoFinal(const QString& nome) const {
+        return diretorioModelos + "/ggml-" + nome + ".bin";
+    }
+
+    QString caminhoTemp(const QString& nome) const {
+        return diretorioModelos + "/ggml-" + nome + ".bin.part";
+    }
+
+    bool supportsResume(QNetworkReply* reply) const {
+        // HTTP 206 Partial Content + header Accept-Ranges indicam suporte a resume
+        return reply->hasRawHeader("Accept-Ranges")
+            && reply->rawHeader("Accept-Ranges").toLower() == "bytes";
+    }
+
+    void abortarDownload() {
+        if (reply) {
+            reply->abort();
+            reply->deleteLater();
+            reply = nullptr;
+        }
+        if (arquivoTemp.isOpen()) {
+            arquivoTemp.close();
+        }
+        downloadEmProgresso = false;
+        downloadEmProgresso = false;
+    }
+
+    // Salva hash calculado localmente (pos-download) para referencia futura
+    void salvarHashLocal(const QString& nomeModelo, const QString& caminho) {
+        QString hash = ModelChecksum::calcularSHA256(caminho);
+        if (hash.isEmpty()) return;
+
+        QFile f(arquivoHashesLocais);
+        QMap<QString, QString> hashes;
+
+        // Le hashes existentes
+        if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            QTextStream in(&f);
+            while (!in.atEnd()) {
+                QString linha = in.readLine().trimmed();
+                if (linha.isEmpty() || linha.startsWith('#')) continue;
+                int sep = linha.indexOf(' ');
+                if (sep > 0) {
+                    hashes[linha.left(sep)] = linha.mid(sep + 1);
+                }
+            }
+            f.close();
+        }
+
+        hashes[nomeModelo] = hash;
+
+        // Reescreve arquivo
+        if (f.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) {
+            QTextStream out(&f);
+            out << "# Hashes calculados localmente — não edite manualmente\n";
+            for (auto it = hashes.constBegin(); it != hashes.constEnd(); ++it) {
+                out << it.key() << ' ' << it.value() << '\n';
+            }
+            f.close();
+            qDebug() << "ModelChecksum: Hash local salvo para" << nomeModelo << ":" << hash;
+        }
+    }
+
+    // Retorna hash salvo localmente (daquele que já foi baixado antes)
+    QString hashLocal(const QString& nomeModelo) const {
+        QFile f(arquivoHashesLocais);
+        if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return QString();
+
+        QTextStream in(&f);
+        while (!in.atEnd()) {
+            QString linha = in.readLine().trimmed();
+            if (linha.isEmpty() || linha.startsWith('#')) continue;
+            int sep = linha.indexOf(' ');
+            if (sep > 0) {
+                QString chave = linha.left(sep);
+                if (chave == nomeModelo) {
+                    return linha.mid(sep + 1);
+                }
+            }
+        }
+        return QString();
+    }
 };
 
-GerenciadorModelos::GerenciadorModelos(QObject* parent) 
+// ============================================================
+// GerenciadorModelos — interface p�blica
+// ============================================================
+
+GerenciadorModelos::GerenciadorModelos(QObject* parent)
     : QObject(parent)
-    , pimpl_(std::make_unique<Impl>()) 
+    , pimpl_(std::make_unique<Impl>())
 {
 }
 
@@ -56,102 +181,330 @@ std::vector<QString> GerenciadorModelos::listarModelosDisponiveis() {
     return {"tiny", "base", "small", "medium", "large-v3"};
 }
 
+QString GerenciadorModelos::caminhoModelo(const QString& nomeModelo) const {
+    return pimpl_->caminhoFinal(nomeModelo);
+}
+
 bool GerenciadorModelos::modeloDisponivel(const QString& nomeModelo) const {
-    QString caminho = caminhoModelo(nomeModelo);
+    QString caminho = pimpl_->caminhoFinal(nomeModelo);
     if (caminho.isEmpty() || !QFile::exists(caminho)) {
         return false;
     }
 
-    // Valida o hash para garantir que o download foi correto e o arquivo não está corrompido
+    // Tenta hash esperado primeiro; se vazio, usa hash local
     QString hashEsperado = ModelChecksum::getHashEsperado(nomeModelo);
     if (hashEsperado.isEmpty()) {
-        qWarning() << "GerenciadorModelos: Hash não encontrado para o modelo" << nomeModelo;
-        return true; // Se não temos o hash, assumimos que está ok se o arquivo existe (ou mudamos esta lógica)
+        hashEsperado = pimpl_->hashLocal(nomeModelo);
+    }
+    if (hashEsperado.isEmpty()) {
+        qDebug() << "GerenciadorModelos: Sem hash de referência para" << nomeModelo
+                 << "— aceitando arquivo existente";
+        return true; // Sem referência — aceitar o que existe
     }
 
     return ModelChecksum::validar(caminho, hashEsperado);
 }
 
-QString GerenciadorModelos::caminhoModelo(const QString& nomeModelo) const {
-    // Retorna o caminho onde o modelo DEVERIA estar
-    return pimpl_->diretorioModelos + "/ggml-" + nomeModelo + ".bin";
-}
-
 bool GerenciadorModelos::baixarModelo(const QString& nomeModelo) {
-    if (std::find(pimpl_->modelosDisponiveis.begin(), pimpl_->modelosDisponiveis.end(), nomeModelo) == pimpl_->modelosDisponiveis.end()) {
+    using namespace std;
+
+    auto& impl = *pimpl_;
+
+    // Valida nome do modelo
+    if (find(impl.modelosDisponiveis.begin(),
+             impl.modelosDisponiveis.end(),
+             nomeModelo) == impl.modelosDisponiveis.end()) {
         qWarning() << "GerenciadorModelos: Modelo inválido" << nomeModelo;
+        emit downloadErro(nomeModelo, QString("Modelo desconhecido: %1").arg(nomeModelo));
         return false;
     }
 
-    if (pimpl_->reply) {
-        qWarning() << "GerenciadorModelos: Já existe um download em progresso (" << pimpl_->modeloEmDownload << ")";
+    if (impl.downloadEmProgresso) {
+        qWarning() << "GerenciadorModelos: Download já em progresso — aguarde";
+        emit downloadErro(nomeModelo, "Já existe um download em progresso");
         return false;
     }
 
+    // Se já existe e é válido, notifica e sai
     if (modeloDisponivel(nomeModelo)) {
-        qDebug() << "GerenciadorModelos: Modelo já existe e está íntegro:" << nomeModelo;
+        qDebug() << "GerenciadorModelos: Modelo já baixado e íntegro:" << nomeModelo;
         emit downloadConcluido(nomeModelo);
         return true;
     }
 
-    pimpl_->modeloEmDownload = nomeModelo;
-    
-    // URL do whisper.cpp no HuggingFace
-    // tiny, base, small, medium costumam ter sufixo .en no repo original do whisper.cpp se forem apenas inglês,
-    // mas aqui estamos usando os modelos multilinguagem (sem sufixo .en)
-    QString urlStr = QString("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-%1.bin").arg(nomeModelo);
-    QUrl url(urlStr);
-    
-    QNetworkRequest request(url);
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-    
-    pimpl_->reply = pimpl_->manager->get(request);
-    
-    connect(pimpl_->reply, &QNetworkReply::downloadProgress, this, [this, nomeModelo](qint64 received, qint64 total) {
-        if (total > 0) {
-            emit downloadProgresso(nomeModelo, static_cast<float>(received) / total);
-        }
-    });
+    // Setup — limpa.resumo anterior se existir
+    impl.cancelado = false;
+    impl.info = InfoModelo{
+        .nome = nomeModelo,
+        .url = impl.urlParaModelo(nomeModelo),
+        .caminhoTemp = impl.caminhoTemp(nomeModelo),
+        .caminhoFinal = impl.caminhoFinal(nomeModelo),
+        .tamanhoTotal = 0,
+        .jaBaixado = 0,
+        .downloadResumivel = false,
+        .tentativasRestantes = 10,
+        .bandwidthKbps = impl.bandwidthGlobalKbps
+    };
 
-    connect(pimpl_->reply, &QNetworkReply::finished, this, [this, nomeModelo]() {
-        if (pimpl_->reply->error() != QNetworkReply::NoError) {
-            QString erro = pimpl_->reply->errorString();
-            qCritical() << "GerenciadorModelos: Erro no download:" << erro;
-            emit downloadErro(nomeModelo, erro);
-        } else {
-            QString caminho = caminhoModelo(nomeModelo);
-            QFile file(caminho);
-            if (file.open(QIODevice::WriteOnly)) {
-                file.write(pimpl_->reply->readAll());
-                file.close();
-                
-                // Valida após download
-                if (modeloDisponivel(nomeModelo)) {
-                    qDebug() << "GerenciadorModelos: Download concluído e validado:" << nomeModelo;
-                    emit downloadConcluido(nomeModelo);
-                } else {
-                    qCritical() << "GerenciadorModelos: Falha na validação do hash após download:" << nomeModelo;
-                    file.remove();
-                    emit downloadErro(nomeModelo, "Falha na validação do hash (checksum mismatch)");
-                }
-            } else {
-                emit downloadErro(nomeModelo, "Falha ao salvar arquivo no disco");
-            }
-        }
-        
-        pimpl_->reply->deleteLater();
-        pimpl_->reply = nullptr;
-        pimpl_->modeloEmDownload.clear();
-    });
+    // Se há arquivo .part, verifica se é download interrompido (resume)
+    if (QFile::exists(impl.info.caminhoTemp)) {
+        impl.info.jaBaixado = QFileInfo(impl.info.caminhoTemp).size();
+        qDebug() << "GerenciadorModelos: Arquivo parcial encontrado ("
+                 << impl.info.jaBaixado << "bytes) — tentará resume";
+    }
 
-    qDebug() << "GerenciadorModelos: Iniciando download de" << nomeModelo << "de" << urlStr;
+    impl.downloadEmProgresso = true;
+    iniciarRequest();
     return true;
 }
 
-bool GerenciadorModelos::removerModelo(const QString& nomeModelo) {
-    QString caminho = caminhoModelo(nomeModelo);
-    if (QFile::exists(caminho)) {
-        return QFile::remove(caminho);
+void GerenciadorModelos::iniciarRequest() {
+    auto& impl = *pimpl_;
+
+    QNetworkRequest request(QUrl(impl.info.url));
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         QNetworkRequest::NoLessSafeRedirectPolicy);
+    request.setHeader(QNetworkRequest::UserAgentHeader,
+                      "voice-medical-transcriber/0.1");
+
+    // Resume: envia Range header se tem bytes parciais
+    if (impl.info.jaBaixado > 0) {
+        QString range = QString("bytes=%1-").arg(impl.info.jaBaixado);
+        request.setRawHeader("Range", range.toUtf8());
+        qDebug() << "GerenciadorModelos: Solicitando resume a partir de"
+                 << impl.info.jaBaixado << "bytes";
     }
-    return false;
+
+    impl.reply = impl.manager->get(request);
+
+    // Sinais do reply
+    connect(impl.reply, &QNetworkReply::downloadProgress,
+            this, [this](qint64 received, qint64 total) {
+                auto& info = pimpl_->info;
+
+                // Se veio 206 com Content-Range, calcula o total real
+                if (total == 0 && received > 0 && info.jaBaixado > 0) {
+                    // O servidor pode não mandar Content-Length em 206
+                    // Nesse caso, received = quanto veio nesta resposta
+                    // O tamanho total vem do header Content-Range
+                }
+
+                // Atualiza progresso considerando offset do resume
+                qint64 totalAbs = (total > 0) ? (info.jaBaixado + total) : 0;
+                float progresso = (totalAbs > 0)
+                    ? static_cast<float>(info.jaBaixado + received) / static_cast<float>(totalAbs)
+                    : 0.0f;
+                progresso = std::clamp(progresso, 0.0f, 1.0f);
+
+                emit downloadProgresso(info.nome, progresso);
+            });
+
+    connect(impl.reply, &QNetworkReply::finished, this, [this]() {
+        processarFimRequest();
+    });
+
+    // Error signal (erros de rede, não HTTP)
+    connect(impl.reply, &QNetworkReply::errorOccurred, this, [this](QNetworkReply::NetworkError erro) {
+        qWarning() << "GerenciadorModelos: Erro de rede:" << erro << pimpl_->reply->errorString();
+    });
+}
+
+void GerenciadorModelos::processarFimRequest() {
+    auto& impl = *pimpl_;
+    if (impl.cancelado) return;
+
+    QNetworkReply* reply = impl.reply;
+    if (!reply) return;
+
+    QString nome = impl.info.nome;
+    bool temErro = reply->error() != QNetworkReply::NoError;
+    int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+
+    // Abrir arquivo para escrever (append se resume, truncate se novo)
+    if (!impl.arquivoTemp.isOpen()) {
+        impl.arquivoTemp.setFileName(impl.info.caminhoTemp);
+        QIODevice::OpenMode mode = (impl.info.jaBaixado > 0) ? QIODevice::Append : QIODevice::WriteOnly;
+        if (!impl.arquivoTemp.open(mode | QIODevice::Unbuffered)) {
+            emit downloadErro(nome, "Não foi possível abrir arquivo temporário");
+            impl.downloadEmProgresso = false;
+            reply->deleteLater();
+            impl.reply = nullptr;
+            return;
+        }
+    }
+
+    if (temErro) {
+        // Erro de rede — tenta retry se ainda tiver tentativas
+        if (impl.info.tentativasRestantes > 0) {
+            impl.info.tentativasRestantes--;
+            qWarning() << "GerenciadorModelos: Retry"
+                       << (10 - impl.info.tentativasRestantes)
+                       << "/10 após erro:" << reply->errorString();
+            reply->deleteLater();
+            impl.reply = nullptr;
+            QTimer::singleShot(2000, this, [this]() { iniciarRequest(); });
+            return;
+        }
+        emit downloadErro(nome, QString("Falha após 10 tentativas: %1").arg(reply->errorString()));
+        impl.arquivoTemp.close();
+        impl.downloadEmProgresso = false;
+        reply->deleteLater();
+        impl.reply = nullptr;
+        return;
+    }
+
+    // Sucesso HTTP
+    if (httpStatus == 200 || httpStatus == 206) {
+        // 200 = download novo / 206 = resume
+        impl.info.downloadResumivel = impl.supportsResume(reply);
+        impl.info.tamanhoTotal = reply->header(QNetworkRequest::ContentLengthHeader).toLongLong();
+        if (httpStatus == 206) {
+            // Em resume parcial, Content-Length é o tamanho DESTA resposta
+            // O total é jaBaixado + ContentLength
+            impl.info.tamanhoTotal += impl.info.jaBaixado;
+        }
+
+        QByteArray dados = reply->readAll();
+        if (!dados.isEmpty()) {
+            qint64 escrito = impl.arquivoTemp.write(dados);
+            impl.arquivoTemp.flush();
+            // Aplicar throttle de bandwidth se configurado
+            if (impl.info.bandwidthKbps > 0) {
+                qint64 bytesPorMs = (impl.info.bandwidthKbps * 1024) / 1000;
+                if (bytesPorMs > 0 && escrito > 0) {
+                    QThread::msleep(static_cast<unsigned long>(escrito / bytesPorMs));
+                }
+            }
+        }
+
+        impl.arquivoTemp.close();
+        reply->deleteLater();
+        impl.reply = nullptr;
+
+        // Verifica se download está completo
+        qint64 tamanhoFinal = QFileInfo(impl.arquivoTemp).size();
+        bool completo = (impl.info.tamanhoTotal > 0)
+            ? (tamanhoFinal >= impl.info.tamanhoTotal)
+            : (httpStatus == 200); // Sem Content-Length, 200 = completo
+
+        if (completo) {
+            // Finaliza: renomeia .part → .bin
+            impl.arquivoTemp.rename(impl.arquivoTemp.fileName(),
+                                     impl.info.caminhoFinal);
+            qDebug() << "GerenciadorModelos: Download completo:"
+                     << impl.info.caminhoFinal;
+
+            // Validação em thread separada
+            validarEmThread(nome, impl.info.caminhoFinal);
+        } else {
+            // Falta bytes — tenta resume automaticamente
+            impl.info.jaBaixado = tamanhoFinal;
+            qDebug() << "GerenciadorModelos: Download incompleto ("
+                     << tamanhoFinal << "/" << impl.info.tamanhoTotal
+                     << ") — tentando resume";
+            QTimer::singleShot(1000, this, [this]() { iniciarRequest(); });
+        }
+        return;
+    }
+
+    if (httpStatus == 416) {
+        // Range fora do arquivo — reinicia do zero
+        qWarning() << "GerenciadorModelos: Range inválido (416) — reiniciando";
+        QFile::remove(impl.info.caminhoTemp);
+        impl.info.jaBaixado = 0;
+        QTimer::singleShot(1000, this, [this]() { iniciarRequest(); });
+        return;
+    }
+
+    // Outro código HTTP inesperado
+    emit downloadErro(nome, QString("Erro HTTP: %1").arg(httpStatus));
+    impl.arquivoTemp.close();
+    impl.downloadEmProgresso = false;
+    reply->deleteLater();
+    impl.reply = nullptr;
+}
+
+void GerenciadorModelos::validarEmThread(const QString& nomeModelo, const QString& caminho) {
+    auto& impl = *pimpl_;
+
+    // Determina hash esperado
+    QString hashEsperado = ModelChecksum::getHashEsperado(nomeModelo);
+    if (hashEsperado.isEmpty()) {
+        hashEsperado = impl.hashLocal(nomeModelo);
+    }
+
+    // Se não tem nenhum hash, só aceita
+    if (hashEsperado.isEmpty()) {
+        qDebug() << "GerenciadorModelos: Sem hash de referência — aceitando" << caminho;
+        impl.downloadEmProgresso = false;
+        emit downloadConcluido(nomeModelo);
+        return;
+    }
+
+    // Lança thread para calcular hash
+    impl.threadValidacao = QThread::create([this, nomeModelo, caminho, hashEsperado]() {
+        qDebug() << "GerenciadorModelos: Calculando hash em thread separada...";
+        bool valido = ModelChecksum::validar(caminho, hashEsperado);
+
+        QMetaObject::invokeMethod(this, [this, nomeModelo, caminho, valido]() {
+            auto& impl = *pimpl_;
+            impl.downloadEmProgresso = false;
+
+            if (valido) {
+                // Salva hash calculado para futuras referências
+                impl.salvarHashLocal(nomeModelo, caminho);
+                emit downloadConcluido(nomeModelo);
+            } else {
+                // Hash inválido —.remove arquivo e notifica erro
+                qCritical() << "GerenciadorModelos: Hash inválido — removendo arquivo corrompido";
+                QFile::remove(caminho);
+                emit downloadErro(nomeModelo,
+                                 "Hash SHA-256 inválido — arquivo corrompido. Tentará baixar novamente.");
+            }
+        });
+    });
+
+    impl.threadValidacao->start();
+}
+
+bool GerenciadorModelos::removerModelo(const QString& nomeModelo) {
+    QString caminho = pimpl_->caminhoFinal(nomeModelo);
+    QString caminhoTemp = pimpl_->caminhoTemp(nomeModelo);
+
+    bool ok = true;
+    if (QFile::exists(caminho) && !QFile::remove(caminho)) ok = false;
+    if (QFile::exists(caminhoTemp) && !QFile::remove(caminhoTemp)) ok = false;
+
+    return ok;
+}
+
+void GerenciadorModelos::cancelarDownload() {
+    pimpl_->cancelado = true;
+    pimpl_->abortarDownload();
+    qDebug() << "GerenciadorModelos: Download cancelado";
+}
+
+void GerenciadorModelos::setBandwidthLimit(int kbps) {
+    pimpl_->bandwidthGlobalKbps = std::max(0, kbps);
+    qDebug() << "GerenciadorModelos: Limite de bandwidth definido para"
+             << kbps << "KB/s";
+}
+
+int GerenciadorModelos::getBandwidthLimit() const {
+    return pimpl_->bandwidthGlobalKbps;
+}
+
+QString GerenciadorModelos::getDiretorioModelos() const {
+    return pimpl_->diretorioModelos;
+}
+
+std::vector<QString> GerenciadorModelos::listarModelosBaixados() const {
+    std::vector<QString> baixados;
+    QDir dir(pimpl_->diretorioModelos);
+    for (const QString& modelo : pimpl_->modelosDisponiveis) {
+        if (QFile::exists(pimpl_->caminhoFinal(modelo))) {
+            baixados.push_back(modelo);
+        }
+    }
+    return baixados;
 }
