@@ -4,6 +4,9 @@
 #include <QMainWindow>
 #include <memory>
 
+class QKeyEvent;
+class QAction;
+
 /**
  * @brief Janela principal da aplicação
  * 
@@ -36,8 +39,10 @@ protected:
     void keyPressEvent(QKeyEvent* event) override;
 
 private:
+    void setupActions();
     void setupUI();
     void setupMenu();
+    void setupToolBar();
     void setupConexoes();
     void verificarHardware();
 

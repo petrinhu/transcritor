@@ -103,6 +103,7 @@ set(SOURCES
     src/middleware/gerenciador_prompts.cpp
     src/middleware/supressor_ruido.cpp
     src/middleware/gerenciador_dicionario.cpp
+    src/middleware/processador_comandos.cpp
     
     # Frontend
     src/frontend/janela_principal.cpp
@@ -147,6 +148,7 @@ set(HEADERS
     include/middleware/gerenciador_prompts.hpp
     include/middleware/supressor_ruido.hpp
     include/middleware/gerenciador_dicionario.hpp
+    include/middleware/processador_comandos.hpp
 
     include/frontend/janela_principal.hpp
     include/frontend/painel_configuracoes.hpp

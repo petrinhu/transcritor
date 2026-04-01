@@ -30,6 +30,7 @@
 #include <QCheckBox>
 #include <QTemporaryFile>
 #include <QKeyEvent>
+#include <QInputDialog>
 
 #include "backend/leitor_escritor_arquivos.hpp"
 #include "backend/motor_diarizacao.hpp"
@@ -44,6 +45,10 @@
 #include "utils/theme_manager.hpp"
 #include "frontend/preview_audio.hpp"
 #include "utils/criptografia.hpp"
+#include "frontend/painel_configuracoes.hpp"
+#include "middleware/gerenciador_dicionario.hpp"
+#include "middleware/processador_comandos.hpp"
+#include "middleware/sanitizador_medico.hpp"
 
 // Headers de Formatação
 #include "utils/formatador_markdown.hpp"
@@ -63,6 +68,18 @@ struct JanelaPrincipal::Impl {
     QLabel* labelBackend;
     PreviewAudio* waveform;
     
+    // Actions
+    QAction* actGravar;
+    QAction* actParar;
+    QAction* actCopiar;
+    QAction* actSalvar;
+    QAction* actTema;
+    QAction* actMini;
+    QAction* actDicionario;
+    QAction* actConfig;
+    QAction* actSobre;
+    QAction* actAbrir;
+
     // Componentes de Áudio e IA
     std::unique_ptr<CapturadorAudio> capturador;
     std::unique_ptr<MotorWhisper> motor;
@@ -70,11 +87,11 @@ struct JanelaPrincipal::Impl {
     std::unique_ptr<ProcessadorVAD> vad;
     std::unique_ptr<MotorDiarizacao> diarizacao;
     std::unique_ptr<SupressorRuido> supressor;
+    std::unique_ptr<ProcessadorComandos> comandos;
+    std::unique_ptr<SanitizadorMedico> sanitizador;
     
     // UI Helpers
     ThemeManager* themeMgr;
-    QToolButton* botaoTema;
-    QToolButton* botaoMini;
     MiniPainel* miniPainel = nullptr;
     QButtonGroup* grupoFormatos;
     QPushButton* botaoExportar;
@@ -107,6 +124,8 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
     pimpl_->diarizacao->inicializar();
     pimpl_->supressor = std::make_unique<SupressorRuido>();
     pimpl_->supressor->inicializar(16000);
+    pimpl_->comandos = std::make_unique<ProcessadorComandos>(this);
+    pimpl_->sanitizador = std::make_unique<SanitizadorMedico>();
     
     pimpl_->formatadores[0] = std::make_unique<FormatadorMarkdown>();
     pimpl_->formatadores[1] = std::make_unique<FormatadorSRT>();
@@ -117,8 +136,10 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
     pimpl_->timerBackup = new QTimer(this);
     connect(pimpl_->timerBackup, &QTimer::timeout, this, &JanelaPrincipal::realizarBackupEmergencia);
     
+    setupActions();
     setupUI();
     setupMenu();
+    setupToolBar();
     setupConexoes();
     
     setWindowTitle("Voice Medical Transcriber");
@@ -130,36 +151,69 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
 
 JanelaPrincipal::~JanelaPrincipal() = default;
 
+void JanelaPrincipal::setupActions() {
+    pimpl_->actGravar = new QAction("🎤 Gravar", this);
+    pimpl_->actGravar->setShortcut(QKeySequence("Ctrl+R"));
+    connect(pimpl_->actGravar, &QAction::triggered, this, &JanelaPrincipal::iniciarGravacao);
+
+    pimpl_->actParar = new QAction("⏹ Parar", this);
+    pimpl_->actParar->setShortcut(QKeySequence("Ctrl+T"));
+    pimpl_->actParar->setEnabled(false);
+    connect(pimpl_->actParar, &QAction::triggered, this, &JanelaPrincipal::pararGravacao);
+
+    pimpl_->actCopiar = new QAction("📋 Copiar", this);
+    pimpl_->actCopiar->setShortcut(QKeySequence::Copy);
+    connect(pimpl_->actCopiar, &QAction::triggered, this, &JanelaPrincipal::copiarParaClipboard);
+
+    pimpl_->actSalvar = new QAction("💾 Salvar...", this);
+    pimpl_->actSalvar->setShortcut(QKeySequence::Save);
+    connect(pimpl_->actSalvar, &QAction::triggered, this, &JanelaPrincipal::exportarTranscricao);
+
+    pimpl_->actTema = new QAction("🌓 Tema", this);
+    connect(pimpl_->actTema, &QAction::triggered, this, &JanelaPrincipal::alternarTema);
+
+    pimpl_->actMini = new QAction("🗗 Mini-UI", this);
+    connect(pimpl_->actMini, &QAction::triggered, this, &JanelaPrincipal::alternarModoMini);
+
+    pimpl_->actDicionario = new QAction("📖 Dicionário", this);
+    connect(pimpl_->actDicionario, &QAction::triggered, this, &JanelaPrincipal::adicionarTermoDicionario);
+
+    pimpl_->actConfig = new QAction("⚙ Configurações", this);
+    connect(pimpl_->actConfig, &QAction::triggered, this, &JanelaPrincipal::abrirConfiguracoes);
+
+    pimpl_->actSobre = new QAction("ℹ Sobre", this);
+    connect(pimpl_->actSobre, &QAction::triggered, this, &JanelaPrincipal::sobre);
+
+    pimpl_->actAbrir = new QAction("📂 Abrir Áudio...", this);
+    pimpl_->actAbrir->setShortcut(QKeySequence::Open);
+    connect(pimpl_->actAbrir, &QAction::triggered, this, &JanelaPrincipal::abrirArquivo);
+}
+
+void JanelaPrincipal::setupToolBar() {
+    auto* toolBar = addToolBar("Principal");
+    toolBar->setMovable(false);
+    toolBar->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+    toolBar->setIconSize(QSize(24, 24));
+
+    toolBar->addAction(pimpl_->actGravar);
+    toolBar->addAction(pimpl_->actParar);
+    toolBar->addSeparator();
+    toolBar->addAction(pimpl_->actCopiar);
+    toolBar->addAction(pimpl_->actSalvar);
+    toolBar->addSeparator();
+    toolBar->addAction(pimpl_->actDicionario);
+    toolBar->addAction(pimpl_->actConfig);
+    toolBar->addSeparator();
+    toolBar->addAction(pimpl_->actMini);
+    toolBar->addAction(pimpl_->actTema);
+}
+
 void JanelaPrincipal::setupUI() {
     auto* central = new QWidget(this);
     setCentralWidget(central);
     auto* mainLayout = new QVBoxLayout(central);
     mainLayout->setContentsMargins(0, 0, 0, 0);
     mainLayout->setSpacing(0);
-
-    // Barra Superior
-    auto* topBar = new QFrame();
-    topBar->setFixedHeight(60);
-    auto* topLayout = new QHBoxLayout(topBar);
-    auto* labelTitulo = new QLabel("<b>VOICE MEDICAL</b> | Transcritor");
-    labelTitulo->setStyleSheet("font-size: 16px; color: #3daee9;");
-    
-    pimpl_->botaoTema = new QToolButton();
-    pimpl_->botaoTema->setText("🌓 Tema");
-    
-    pimpl_->botaoMini = new QToolButton();
-    pimpl_->botaoMini->setText("🗗 Mini");
-    
-    auto* botaoDict = new QToolButton();
-    botaoDict->setText("📖 Dicionário");
-    connect(botaoDict, &QToolButton::clicked, this, &JanelaPrincipal::adicionarTermoDicionario);
-    
-    topLayout->addWidget(labelTitulo);
-    topLayout->addStretch();
-    topLayout->addWidget(botaoDict);
-    topLayout->addWidget(pimpl_->botaoMini);
-    topLayout->addWidget(pimpl_->botaoTema);
-    mainLayout->addWidget(topBar);
 
     // Splitter Central
     auto* splitter = new QSplitter(Qt::Horizontal);
@@ -252,26 +306,79 @@ void JanelaPrincipal::setupUI() {
     
     pimpl_->labelStatus = new QLabel("Pronto");
     statusBar()->addPermanentWidget(pimpl_->labelStatus);
+
+    // Sync buttons with actions
+    connect(pimpl_->botaoGravar, &QPushButton::clicked, pimpl_->actGravar, &QAction::trigger);
+    connect(pimpl_->botaoParar, &QPushButton::clicked, pimpl_->actParar, &QAction::trigger);
+    connect(btnCopiar, &QPushButton::clicked, pimpl_->actCopiar, &QAction::trigger);
+    connect(pimpl_->botaoExportar, &QPushButton::clicked, pimpl_->actSalvar, &QAction::trigger);
 }
 
 void JanelaPrincipal::setupMenu() {
     auto* menuArquivo = menuBar()->addMenu("&Arquivo");
-    menuArquivo->addAction("Abrir Áudio...", this, &JanelaPrincipal::abrirArquivo, QKeySequence::Open);
+    menuArquivo->addAction(pimpl_->actAbrir);
+    menuArquivo->addAction(pimpl_->actSalvar);
     menuArquivo->addSeparator();
-    menuArquivo->addAction("Sair", qApp, &QApplication::quit, QKeySequence::Quit);
+    menuArquivo->addAction("Sair", QKeySequence::Quit, qApp, &QApplication::quit);
+
+    auto* menuEditar = menuBar()->addMenu("&Editar");
+    menuEditar->addAction(pimpl_->actCopiar);
+    menuEditar->addAction("Limpar", pimpl_->editorTranscricao, &QTextEdit::clear);
     
     auto* menuConfig = menuBar()->addMenu("&Configurações");
-    menuConfig->addAction("Preferências...", this, &JanelaPrincipal::abrirConfiguracoes);
+    menuConfig->addAction(pimpl_->actConfig);
+    menuConfig->addAction(pimpl_->actDicionario);
+    menuConfig->addAction(pimpl_->actTema);
+    menuConfig->addAction(pimpl_->actMini);
+
+    auto* menuAjuda = menuBar()->addMenu("&Ajuda");
+    menuAjuda->addAction(pimpl_->actSobre);
 }
 
 void JanelaPrincipal::setupConexoes() {
-    connect(pimpl_->botaoGravar, &QPushButton::clicked, this, &JanelaPrincipal::iniciarGravacao);
-    connect(pimpl_->botaoParar, &QPushButton::clicked, this, &JanelaPrincipal::pararGravacao);
-    connect(pimpl_->botaoTema, &QToolButton::clicked, this, &JanelaPrincipal::alternarTema);
-    connect(pimpl_->botaoMini, &QToolButton::clicked, this, &JanelaPrincipal::alternarModoMini);
-    
     connect(pimpl_->capturador.get(), &CapturadorAudio::nivelVolume, this, [this](float nivel) {
         pimpl_->indicadorVolume->setValue(static_cast<int>(nivel * 100));
+    });
+
+    // Conexões do Processador de Comandos
+    connect(pimpl_->comandos.get(), &ProcessadorComandos::comandoLimparSolicitado, pimpl_->editorTranscricao, &QTextEdit::clear);
+    connect(pimpl_->comandos.get(), &ProcessadorComandos::comandoCopiarSolicitado, this, &JanelaPrincipal::copiarParaClipboard);
+    connect(pimpl_->comandos.get(), &ProcessadorComandos::comandoSalvarSolicitado, this, &JanelaPrincipal::exportarTranscricao);
+    
+    connect(pimpl_->comandos.get(), &ProcessadorComandos::pausarSolicitado, this, [this]() {
+        if (pimpl_->gravando && !pimpl_->labelStatus->text().contains("Pausado")) {
+            pimpl_->capturador->pausar();
+            pimpl_->labelStatus->setText("⏸ Pausado (Voz)");
+            pimpl_->botaoParar->setText("▶ Retomar");
+            if (pimpl_->miniPainel) pimpl_->miniPainel->setGravando(false);
+        }
+    });
+
+    connect(pimpl_->comandos.get(), &ProcessadorComandos::continuarSolicitado, this, [this]() {
+        if (pimpl_->gravando && pimpl_->labelStatus->text().contains("Pausado")) {
+            pimpl_->capturador->retomar();
+            pimpl_->labelStatus->setText("🎤 Gravando...");
+            pimpl_->botaoParar->setText("⏹ Parar");
+            if (pimpl_->miniPainel) pimpl_->miniPainel->setGravando(true);
+        }
+    });
+
+    connect(pimpl_->comandos.get(), &ProcessadorComandos::apagarUltimaSolicitado, this, [this]() {
+        QTextCursor cursor = pimpl_->editorTranscricao->textCursor();
+        cursor.movePosition(QTextCursor::End);
+        cursor.select(QTextCursor::BlockUnderCursor);
+        cursor.removeSelectedText();
+        // Se após a remoção houver uma linha em branco no final, remova-a também
+        cursor.movePosition(QTextCursor::End);
+        if (pimpl_->editorTranscricao->toPlainText().endsWith('\n')) {
+             cursor.deletePreviousChar();
+        }
+        pimpl_->editorTranscricao->setTextCursor(cursor);
+        pimpl_->labelStatus->setText("🗑 Última frase removida");
+        QTimer::singleShot(2000, this, [this]() { 
+            if (pimpl_->gravando && !pimpl_->labelStatus->text().contains("Pausado"))
+                pimpl_->labelStatus->setText("🎤 Gravando..."); 
+        });
     });
 
     connect(pimpl_->capturador.get(), &CapturadorAudio::amostrasProntas, this, [this](const std::vector<int16_t>& amostrasInt) {
@@ -293,7 +400,18 @@ void JanelaPrincipal::setupConexoes() {
 
                 auto texto = pimpl_->motor->transcrever(pimpl_->bufferAudio);
                 if (texto) {
-                    pimpl_->editorTranscricao->append(QString("<b>[%1]</b>: %2").arg(falante, *texto));
+                    QString textoProcessado = *texto;
+                    
+                    // 1. Processar Comandos de Voz (Estruturais e de Ação)
+                    textoProcessado = pimpl_->comandos->processar(textoProcessado);
+                    
+                    if (!textoProcessado.isEmpty()) {
+                        // 2. Sanitização Médica (Siglas e Pontuação automática)
+                        textoProcessado = pimpl_->sanitizador->processar(textoProcessado);
+                        
+                        pimpl_->editorTranscricao->append(QString("<b>[%1]</b>: %2").arg(falante, textoProcessado));
+                    }
+                    
                     pimpl_->bufferAudio.clear();
                 }
             }
@@ -346,6 +464,8 @@ void JanelaPrincipal::verificarHardware() {
 void JanelaPrincipal::iniciarGravacao() {
     if (pimpl_->capturador->iniciar()) {
         pimpl_->gravando = true;
+        pimpl_->actGravar->setEnabled(false);
+        pimpl_->actParar->setEnabled(true);
         pimpl_->botaoGravar->setEnabled(false);
         pimpl_->botaoParar->setEnabled(true);
         pimpl_->editorTranscricao->clear();
@@ -358,6 +478,8 @@ void JanelaPrincipal::pararGravacao() {
     pimpl_->capturador->parar();
     pimpl_->timerBackup->stop();
     pimpl_->gravando = false;
+    pimpl_->actGravar->setEnabled(true);
+    pimpl_->actParar->setEnabled(false);
     pimpl_->botaoGravar->setEnabled(true);
     pimpl_->botaoParar->setEnabled(false);
     pimpl_->labelStatus->setText("Pronto");
@@ -387,9 +509,11 @@ void JanelaPrincipal::verificarSessaoPerdida() {
 }
 
 void JanelaPrincipal::alternarTema() { pimpl_->themeMgr->nextTheme(); }
-void JanelaPrincipal::abrirConfiguracoes() { QMessageBox::information(this, "Configurações", "O painel de configurações completas será implementado na Sprint 4."); }
-#include <QInputDialog>
-#include "middleware/gerenciador_dicionario.hpp"
+
+void JanelaPrincipal::abrirConfiguracoes() {
+    PainelConfiguracoes dialog(this);
+    dialog.exec();
+}
 
 void JanelaPrincipal::adicionarTermoDicionario() {
     QStringList opcoes = {"Sigla", "Medicamento"};
@@ -416,10 +540,18 @@ void JanelaPrincipal::adicionarTermoDicionario() {
         }
     }
 }
+
 void JanelaPrincipal::copiarParaClipboard() { 
     QGuiApplication::clipboard()->setText(pimpl_->editorTranscricao->toPlainText());
     QToolTip::showText(QCursor::pos(), "Copiado! ✅", this);
 }
+
+void JanelaPrincipal::sobre() {
+    QMessageBox::about(this, "Sobre o Transcritor", 
+        "<b>Voice Medical Transcriber v1.0</b><br><br>"
+        "Desenvolvido para Fedora 43 / KDE Plasma 6 (Wayland).<br>"
+        "IA Local baseada em Whisper e RNNoise.");
+}
+
 void JanelaPrincipal::abrirArquivo() {}
 void JanelaPrincipal::exportarTranscricao() {}
-void JanelaPrincipal::sobre() {}

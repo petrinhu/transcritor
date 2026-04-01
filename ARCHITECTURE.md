@@ -10,19 +10,22 @@ O **voice-medical-transcriber** segue **Clean Architecture** com 3 camadas bem d
 │  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐  │
 │  │ MainWindow  │  │ ConfigPanel │  │ LiveAudioPreview    │  │
 │  └─────────────┘  └─────────────┘  └─────────────────────┘  │
-│  ┌─────────────┐  ┌─────────────┐                           │
-│  │ SpeakerList │  │ Transcriber │                           │
-│  └─────────────┘  └─────────────┘                           │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐  │
+│  │ SpeakerList │  │ MiniPanel   │  │ DictionaryEditor    │  │
+│  └─────────────┘  └─────────────┘  └─────────────────────┘  │
 └─────────────────────────────────────────────────────────────┘
                               ↓ (interfaces)
 ┌─────────────────────────────────────────────────────────────┐
 │                    MIDDLEWARE (Processamento)                │
 │  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐  │
-│  │ VADProcessor│  │ AudioNorm   │  │ SpeakerEmbedding    │  │
+│  │ VADProcessor│  │ AudioNorm   │  │ NoiseSupressor (RNN)│  │
 │  └─────────────┘  └─────────────┘  └─────────────────────┘  │
-│  ┌─────────────┐  ┌─────────────┐                           │
-│  │ ThreadPool  │  │ GPUDetector │                           │
-│  └─────────────┘  └─────────────┘                           │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐  │
+│  │ TextInjector│  │ MedSanitizer│  │ LGPDAnonimizer      │  │
+│  └─────────────┘  └─────────────┘  └─────────────────────┘  │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐  │
+│  │ PromptMgr   │  │ DictManager │  │ GPUDetector         │  │
+│  └─────────────┘  └─────────────┘  └─────────────────────┘  │
 └─────────────────────────────────────────────────────────────┘
                               ↓ (interfaces)
 ┌─────────────────────────────────────────────────────────────┐
@@ -38,224 +41,55 @@ O **voice-medical-transcriber** segue **Clean Architecture** com 3 camadas bem d
 
 ## Princípios SOLID
 
-### 1. Single Responsibility Principle (SRP)
+O projeto segue rigorosamente os princípios SOLID, com destaque para:
+- **SRP (Single Responsibility):** Cada classe do Middleware (ex: `SupressorRuido`) resolve apenas um problema técnico.
+- **DIP (Dependency Inversion):** O Frontend não conhece detalhes da implementação do Whisper ou do RNNoise.
 
-Cada classe tem **uma única responsabilidade**:
-
-- `CapturadorAudio`: apenas captura áudio do microfone
-- `ProcessadorVAD`: apenas detecta voz vs silêncio
-- `TranscritorWhisper`: apenas executa inferência
-- `JanelaPrincipal`: apenas gerencia UI
-- `GerenciadorModelos`: apenas baixa/gerencia modelos Whisper
-
-**Exemplo:**
-```cpp
-// ❌ VIOLA SRP
-class Transcritor {
-    void capturarAudio();
-    void transcrever();
-    void salvarArquivo();
-    void mostrarUI();
-};
-
-// ✅ SEGUE SRP
-class CapturadorAudio { void capturar(); };
-class TranscritorWhisper { std::string transcrever(); };
-class GerenciadorArquivos { void salvar(); };
-```
-
-### 2. Open/Closed Principle (OCP)
-
-Classes abertas para extensão, fechadas para modificação:
-
-```cpp
-// Base abstrata para backends de GPU
-class BackendGPU {
-public:
-    virtual bool detectarSuporte() = 0;
-    virtual void executarInferencia() = 0;
-};
-
-// Extensões sem modificar base
-class BackendCUDA : public BackendGPU { /* ... */ };
-class BackendVulkan : public BackendGPU { /* ... */ };
-class BackendCPU : public BackendGPU { /* ... */ };
-```
-
-### 3. Liskov Substitution Principle (LSP)
-
-Subclasses devem ser substituíveis pelas bases:
-
-```cpp
-// Todas as implementações de VAD são intercambiáveis
-class DetectorVAD {
-public:
-    virtual bool detectarVoz(const std::vector<float>& amostras) = 0;
-};
-
-// SileroVAD e WebRTCVAD podem ser usados no mesmo lugar
-class SileroVAD : public DetectorVAD { /* ... */ };
-class WebRTCVAD : public DetectorVAD { /* ... */ };
-```
-
-### 4. Interface Segregation Principle (ISP)
-
-Interfaces pequenas e específicas:
-
-```cpp
-// ❌ Interface "gorda"
-class ProcessadorAudio {
-    virtual void capturar() = 0;
-    virtual void transcrever() = 0;
-    virtual void salvar() = 0;
-    virtual void mostrarProgresso() = 0;
-};
-
-// ✅ Interfaces segregadas
-class Capturavel { virtual void capturar() = 0; };
-class Transcrivavel { virtual std::string transcrever() = 0; };
-class Salvavel { virtual void salvar() = 0; };
-```
-
-### 5. Dependency Inversion Principle (DIP)
-
-Depender de abstrações, não implementações:
-
-```cpp
-// ❌ Depende de implementação concreta
-class ServicoTranscricao {
-    TranscritorWhisper* transcritor;  // Concreto!
-};
-
-// ✅ Depende de abstração
-class ServicoTranscricao {
-    Transcrivavel* transcritor;  // Abstração!
-    
-public:
-    ServicoTranscricao(Transcrivavel* t) : transcritor(t) {}
-};
-```
-
-## Camadas
+## Camadas e Novos Componentes
 
 ### Frontend (Qt6 Widgets)
+- **JanelaPrincipal:** Orquestrador da interface.
+- **MiniPainel:** Widget flutuante (Always-on-top) para uso discreto em Wayland.
+- **PreviewAudio:** Visualização de forma de onda em tempo real.
 
-**Responsabilidade:** Interface com usuário, exibição, interação.
+### Middleware (Lógica de Negócio e IA)
+- **SupressorRuido (RNNoise):** Limpeza neural de áudio para ambientes barulhentos.
+- **InjetorTexto:** Automação de escrita via DBus/FakeInput (compatível com Wayland/Plasma).
+- **SanitizadorMedico:** Expansão de siglas e correção de pontuação baseada em JSON.
+- **AnonimizadorLGPD:** Remoção automática de PII (CPF, Nomes, IDs) do texto.
+- **GerenciadorPrompts:** Injeção de contexto técnico para especialidades médicas.
+- **GerenciadorDicionario:** Gerencia a persistência de termos customizados no diretório de dados local.
 
-**Componentes:**
-- `MainWindow`: janela principal, menus, ações
-- `PainelConfiguracoes`: configurações de modelo, microfone, GPU
-- `PreviewAudio`: visualização de waveform em tempo real
-- `ListaFalantes`: mostra falantes detectados (médico, paciente1, etc.)
-- `TranscritorWidget`: exibe transcrição em tempo real
+### Backend (Hardware e Motores)
+- **MotorWhisper:** Wrapper de inferência para o whisper.cpp.
+- **MotorDiarizacao:** Identificação de quem está falando.
+- **CapturadorAudio:** Interface com PipeWire via QtMultimedia.
 
-**NÃO faz:** Processamento de áudio, inferência, I/O de arquivos.
-
-### Middleware (Processamento)
-
-**Responsabilidade:** Transformação, normalização, orquestração.
-
-**Componentes:**
-- `ProcessadorVAD`: detecta segmentos de voz
-- `NormalizadorAudio`: aplica ganho, normalização RMS
-- `GerenciadorEmbeddings`: compara embeddings de falantes
-- `ThreadPool`: gerencia threads para processamento paralelo
-- `DetectorGPU`: detecta CUDA/Vulkan disponível
-
-**NÃO faz:** Captura direta de hardware, inferência Whisper, UI.
-
-### Backend (Infraestrutura)
-
-**Responsabilidade:** Acesso a hardware, bibliotecas externas, I/O.
-
-**Componentes:**
-- `CapturadorAudio`: QtMultimedia + PipeWire
-- `MotorWhisper`: wrapper do whisper.cpp
-- `MotorDiarizacao`: clustering de embeddings
-- `LeitorEscritorArquivos`: WAV, MP3, Markdown, JSON
-- `GerenciadorModelos`: download de modelos Whisper
-
-**NÃO faz:** Lógica de negócio, UI, decisões de orchestration.
-
-## Fluxo de Dados
+## Fluxo de Dados Atualizado
 
 ```
-Microfone → CapturadorAudio → BufferCircular → ProcessadorVAD
-                                              ↓
-                                    (segmentos de voz)
-                                              ↓
-                                    NormalizadorAudio
-                                              ↓
-                                    MotorWhisper (inferência)
-                                              ↓
-                                    MotorDiarizacao (speaker ID)
-                                              ↓
-                                    FormatadorMarkdown
-                                              ↓
-                                    Arquivo .md + .json
+Microfone → RNNoise → Normalizador → VAD → Buffer → Whisper (c/ Prompt Médico)
+                                                      ↓
+                                            Sanitizador (Siglas)
+                                                      ↓
+                                            Anonimizador (LGPD)
+                                                      ↓
+                                            Injetor de Texto (DBus) / UI
 ```
-
-## Thread Safety
-
-- **UI Thread:** Apenas Qt Widgets
-- **Audio Thread:** Captura em tempo real (alta prioridade)
-- **Worker Thread:** Inferência Whisper (CPU/GPU intensivo)
-- **I/O Thread:** Escrita de arquivos
-
-**Comunicação:** Filas thread-safe com `std::mutex` e `std::condition_variable`.
-
-## Padrões de Projeto
-
-| Padrão | Uso |
-|--------|-----|
-| Observer | UI atualiza quando transcrição chega |
-| Strategy | Backend GPU (CUDA/Vulkan/CPU) |
-| Factory | Criação de modelos Whisper |
-| Singleton | Configurações globais |
-| Producer-Consumer | Buffer de áudio → Processamento |
 
 ## Estrutura de Diretórios
 
 ```
 transcritor/
 ├── src/
-│   ├── main.cpp                    ← Entry point
-│   ├── backend/
-│   │   ├── capturador_audio.cpp
-│   │   ├── motor_whisper.cpp
-│   │   ├── motor_diarizacao.cpp
-│   │   └── gerenciador_modelos.cpp
-│   ├── middleware/
-│   │   ├── processador_vad.cpp
-│   │   ├── normalizador_audio.cpp
-│   │   ├── gerenciador_embeddings.cpp
-│   │   └── thread_pool.cpp
-│   ├── frontend/
-│   │   ├── janela_principal.cpp
-│   │   ├── painel_configuracoes.cpp
-│   │   ├── preview_audio.cpp
-│   │   └── lista_falantes.cpp
-│   └── utils/
-│       ├── formatador_markdown.cpp
-│       └── logger.cpp
-├── include/
-│   ├── backend/
-│   ├── middleware/
-│   ├── frontend/
-│   └── utils/
-├── cmake/
-│   └── FindWhisper.cmake
-├── resources/
-│   └── icons/
-├── tests/
-├── scripts/
-│   └── build-fedora.sh
-└── CMakeLists.txt
+│   ├── backend/      (Motores e Hardware)
+│   ├── middleware/   (Processamento e Segurança)
+│   ├── frontend/     (UI e Widgets)
+│   └── utils/        (Formatadores e Logs)
+├── include/          (Headers organizados por camadas)
+├── resources/        (QSS, Ícones e JSONs de Vocabulário)
+└── tests/            (Suíte de auditoria e unitários)
 ```
 
-## Considerações Médicas
-
-- **Precisão > Velocidade:** Erros de transcrição podem levar a erros médicos
-- **Auditabilidade:** JSON sidecar permite rastreabilidade completa
-- **Privacidade:** Tudo local, sem nuvem (LGPD compliance)
-- **Backup:** Arquivos salvos imediatamente, sem cache volátil
+## Considerações Wayland
+Devido ao ambiente Fedora 43, componentes que exigem interação com o sistema (Injeção de Texto e Global Shortcuts) utilizam protocolos nativos do Wayland ou interfaces DBus do KWin, evitando o uso do X11/xdotool.
