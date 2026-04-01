@@ -62,7 +62,7 @@ struct GerenciadorModelos::Impl {
 
         QDir().mkpath(diretorioModelos);
 
-        modelosDisponiveis = {"tiny", "base", "small", "medium", "large-v3"};
+        modelosDisponiveis = {"tiny", "base", "small", "medium", "large-v3", "ecapa-tdnn"};
         manager = new QNetworkAccessManager();
     }
 
@@ -77,15 +77,24 @@ struct GerenciadorModelos::Impl {
     }
 
     QString urlParaModelo(const QString& nome) const {
+        if (nome == "ecapa-tdnn") {
+            return "https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb/resolve/main/embedding_model.onnx";
+        }
         // Usa modelo multilinguagem (sem .en) — melhor para PT-BR
         return QString("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-%1.bin").arg(nome);
     }
 
     QString caminhoFinal(const QString& nome) const {
+        if (nome == "ecapa-tdnn") {
+            return diretorioModelos + "/ecapa-tdnn.onnx";
+        }
         return diretorioModelos + "/ggml-" + nome + ".bin";
     }
 
     QString caminhoTemp(const QString& nome) const {
+        if (nome == "ecapa-tdnn") {
+            return diretorioModelos + "/ecapa-tdnn.onnx.part";
+        }
         return diretorioModelos + "/ggml-" + nome + ".bin.part";
     }
 
@@ -178,7 +187,7 @@ GerenciadorModelos::GerenciadorModelos(QObject* parent)
 GerenciadorModelos::~GerenciadorModelos() = default;
 
 std::vector<QString> GerenciadorModelos::listarModelosDisponiveis() {
-    return {"tiny", "base", "small", "medium", "large-v3"};
+    return {"tiny", "base", "small", "medium", "large-v3", "ecapa-tdnn"};
 }
 
 QString GerenciadorModelos::caminhoModelo(const QString& nomeModelo) const {

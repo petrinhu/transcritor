@@ -27,7 +27,7 @@
 - [ ] Vincular atalhos padrão (Ctrl+S, Ctrl+Z, F1) (ID 53)
 
 ## 🔴 Pendências de Longo Prazo
-- [ ] Diarização Real via ONNX (ECAPA-TDNN) (ID 47)
-- [ ] Comandos de Voz Estruturais (ID 37)
+- [x] Diarização Real via ONNX (ECAPA-TDNN) (ID 47)
+- [x] Comandos de Voz Estruturais (ID 37)
 - [ ] Dashboard de métricas WER/DER (ID 44)
 - [ ] Suíte de Auditoria Final (T1-A10)

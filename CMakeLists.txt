@@ -30,6 +30,7 @@ pkg_check_modules(AVFORMAT REQUIRED IMPORTED_TARGET libavformat)
 pkg_check_modules(AVUTIL REQUIRED IMPORTED_TARGET libavutil)
 pkg_check_modules(SWRESAMPLE REQUIRED IMPORTED_TARGET libswresample)
 pkg_check_modules(RNNOISE REQUIRED IMPORTED_TARGET rnnoise)
+pkg_check_modules(ONNXRUNTIME REQUIRED IMPORTED_TARGET libonnxruntime)
 
 # Optional: CUDA / Vulkan / ONNX
 find_package(CUDA QUIET)
@@ -192,6 +193,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     PkgConfig::AVUTIL
     PkgConfig::SWRESAMPLE
     PkgConfig::RNNOISE
+    PkgConfig::ONNXRUNTIME
     OpenSSL::Crypto
 )
 

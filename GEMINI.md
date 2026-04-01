@@ -25,7 +25,7 @@ Ambiente: Fedora 43 + KDE Plasma 6 (Wayland).
 | **52** | UI/UX | Criar Painel de Configurações (Abas) | Alta | Alta | ✅ |
 | **53** | UX | Vincular Atalhos Globais (Ctrl+S, etc) | Baixa | Fácil | ✅ |
 | **37** | ID 5 | Comandos de Voz Estruturais | Alta | Média | ✅ |
-| **47** | ID 3 | Diarização Real via ONNX | Alta | Alta | ❌ |
+| **47** | ID 3 | Diarização Real via ONNX | Alta | Alta | ✅ |
 | **T1** | TESTE | Testes Unitários (Cobertura 70%) | Alta | Média | ❌ |
 | **T2** | TESTE | Análise Estática (Clang-Tidy/CppCheck) | Alta | Média | ❌ |
 | **T3** | TESTE | Fuzzing de Inputs (AFL++) | Média | Alta | ❌ |

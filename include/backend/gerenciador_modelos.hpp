@@ -21,7 +21,7 @@
  *  - Hashes locais salvos em .hashes para referência futura
  *
  * Modelos suportados (multilinguagem, melhores para PT-BR):
- *  tiny, base, small, medium, large-v3
+ *  tiny, base, small, medium, large-v3, ecapa-tdnn (diarização)
  */
 class GerenciadorModelos : public QObject {
     Q_OBJECT

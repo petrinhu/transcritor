@@ -59,6 +59,7 @@ QString ModelChecksum::getHashEsperado(const QString& nomeModelo) {
         {"small",     ""},
         {"medium",    ""},
         {"large-v3",  ""},
+        {"ecapa-tdnn", ""},
     };
 
     return hashes.value(nomeModelo);
