@@ -26,19 +26,20 @@ Ambiente: Fedora 43 + KDE Plasma 6 (Wayland).
 | **53** | UX            | Vincular Atalhos Globais (Ctrl+S, etc)                 | Baixa     | Fácil      | ✅     |
 | **54** | UI/UX         | Ícone do tema dinâmico (Light/Dark)                    | Baixa     | Fácil      | ✅     |
 | **55** | UI/UX         | Configuração Pasta Exportação (RadioButtons)           | Média     | Média      | ❌     |
-| **56** | UI/UX         | Destaque Hover e Tooltips (Menus/Botões)               | Baixa     | Fácil      | ❌     |
-| **57** | DOC           | Refatorar Ajuda > Sobre (Dados Dr. Petrus)             | Baixa     | Fácil      | ❌     |
+| **56** | UI/UX         | Destaque Hover e Tooltips (Menus/Botões)               | Baixa     | Fácil      | ✅ |
+| **57** | DOC           | Refatorar Ajuda > Sobre (Dados Dr. Petrus)             | Baixa     | Fácil      | ✅ |
 | **58** | DOC           | Atualizar README.md (Guia + Help Integrado)            | Baixa     | Fácil      | ✅     |
-| **59** | UI/UX         | Modo Privacidade (Stealth) - Ctrl+P                    | Baixa     | Fácil      | ❌     |
+| **59** | UI/UX         | Modo Privacidade (Stealth) - Ctrl+P                    | Baixa     | Fácil      | ✅ |
 | **60** | AI            | Indicador de Confiança da Transcrição                  | Média     | Média      | ❌     |
 | **61** | UI/UX         | Visualizador FFT (Espectrograma)                       | Média     | Média      | ❌     |
 | **62** | MID           | Auto-Save Inteligente (Buffer Cripto)                  | Alta      | Média      | ❌     |
-| **63** | UI/UX         | Status Hardware na StatusBar (GPU/CPU)                 | Baixa     | Fácil      | ❌     |
+| **63** | UI/UX         | Status Hardware na StatusBar (GPU/CPU)                 | Baixa     | Fácil      | ✅ |
 | **64** | UX            | Quick Setup Wizard (Primeira Execução)                 | Média     | Média      | ❌     |
 | **65** | AI            | Comando de Voz "Abrir Ajuda"                           | Baixa     | Fácil      | ❌     |
-| **66** | UI/UX         | Animação "Falando agora" (ListaFalantes)               | Baixa     | Fácil      | ❌     |
-| **67** | UI/UX         | Ajuda (F1): Visualizador Interno de README             | Média     | Fácil      | ❌     |
-| **37** | ID 5          | Comandos de Voz Estruturais                            | Alta      | Média      | ✅     |
+| **66** | UI/UX         | Animação "Falando agora" (ListaFalantes)               | Baixa     | Fácil | ❌ |
+| **67** | UI/UX         | Ajuda (F1): Visualizador Interno de README             | Média     | Fácil | ✅ |
+| **37** | ID 5          | Comandos de Voz Estruturais                            | Alta      | Média      | ✅ |
+
 | **47** | ID 3          | Diarização Real via ONNX                               | Alta      | Alta       | ✅     |
 | **T1** | TESTE         | Testes Unitários (Cobertura 70%)                       | Alta      | Média      | ❌     |
 | **T2** | TESTE         | Análise Estática (Clang-Tidy/CppCheck)                 | Alta      | Média      | ❌     |

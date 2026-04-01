@@ -68,6 +68,7 @@ struct JanelaPrincipal::Impl {
     ListaFalantes* listaFalantes;
     QLabel* labelStatus;
     QLabel* labelBackend;
+    QLabel* labelHardwareStatus;
     PreviewAudio* waveform;
     
     // Actions
@@ -77,6 +78,7 @@ struct JanelaPrincipal::Impl {
     QAction* actSalvar;
     QAction* actTema;
     QAction* actMini;
+    QAction* actPrivacidade;
     QAction* actDicionario;
     QAction* actConfig;
     QAction* actSobre;
@@ -108,6 +110,7 @@ struct JanelaPrincipal::Impl {
 
     // Auto-Recuperação
     QTimer* timerBackup;
+    QTimer* timerHardware;
     const QString arquivoBackup = "session_recovery.enc";
 };
 
@@ -139,6 +142,10 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
     pimpl_->timerBackup = new QTimer(this);
     connect(pimpl_->timerBackup, &QTimer::timeout, this, &JanelaPrincipal::realizarBackupEmergencia);
     
+    pimpl_->timerHardware = new QTimer(this);
+    connect(pimpl_->timerHardware, &QTimer::timeout, this, &JanelaPrincipal::atualizarStatusHardware);
+    pimpl_->timerHardware->start(2000);
+
     setupActions();
     setupUI();
     setupMenu();
@@ -157,38 +164,64 @@ JanelaPrincipal::~JanelaPrincipal() = default;
 void JanelaPrincipal::setupActions() {
     pimpl_->actGravar = new QAction("🎤 Gravar", this);
     pimpl_->actGravar->setShortcut(QKeySequence("Ctrl+R"));
+    pimpl_->actGravar->setToolTip("Iniciar gravação de áudio");
+    pimpl_->actGravar->setStatusTip("Inicia a captura de áudio para transcrição");
     connect(pimpl_->actGravar, &QAction::triggered, this, &JanelaPrincipal::iniciarGravacao);
 
     pimpl_->actParar = new QAction("⏹ Parar", this);
     pimpl_->actParar->setShortcut(QKeySequence("Ctrl+T"));
+    pimpl_->actParar->setToolTip("Parar gravação");
+    pimpl_->actParar->setStatusTip("Encerra a captura de áudio atual");
     pimpl_->actParar->setEnabled(false);
     connect(pimpl_->actParar, &QAction::triggered, this, &JanelaPrincipal::pararGravacao);
 
     pimpl_->actCopiar = new QAction("📋 Copiar", this);
     pimpl_->actCopiar->setShortcut(QKeySequence::Copy);
+    pimpl_->actCopiar->setToolTip("Copiar transcrição");
+    pimpl_->actCopiar->setStatusTip("Copia o texto do editor para a área de transferência");
     connect(pimpl_->actCopiar, &QAction::triggered, this, &JanelaPrincipal::copiarParaClipboard);
 
     pimpl_->actSalvar = new QAction("💾 Salvar...", this);
     pimpl_->actSalvar->setShortcut(QKeySequence::Save);
+    pimpl_->actSalvar->setToolTip("Exportar transcrição");
+    pimpl_->actSalvar->setStatusTip("Salva a transcrição em um arquivo");
     connect(pimpl_->actSalvar, &QAction::triggered, this, &JanelaPrincipal::exportarTranscricao);
 
     pimpl_->actTema = new QAction(pimpl_->themeMgr->themeIconName(), this);
+    pimpl_->actTema->setToolTip("Alternar tema");
+    pimpl_->actTema->setStatusTip("Alterna entre os temas Light, Dark e Automático");
     connect(pimpl_->actTema, &QAction::triggered, this, &JanelaPrincipal::alternarTema);
 
     pimpl_->actMini = new QAction("🗗 Mini-UI", this);
+    pimpl_->actMini->setToolTip("Ativar modo compacto");
+    pimpl_->actMini->setStatusTip("Minimiza a interface para um painel flutuante");
     connect(pimpl_->actMini, &QAction::triggered, this, &JanelaPrincipal::alternarModoMini);
 
+    pimpl_->actPrivacidade = new QAction("🕶 Stealth", this);
+    pimpl_->actPrivacidade->setShortcut(QKeySequence("Ctrl+P"));
+    pimpl_->actPrivacidade->setToolTip("Modo Privacidade");
+    pimpl_->actPrivacidade->setStatusTip("Desfoca o texto para ocultar informações sensíveis");
+    pimpl_->actPrivacidade->setCheckable(true);
+    connect(pimpl_->actPrivacidade, &QAction::triggered, this, &JanelaPrincipal::alternarPrivacidade);
+
     pimpl_->actDicionario = new QAction("📖 Dicionário", this);
+    pimpl_->actDicionario->setShortcut(QKeySequence("Ctrl+D"));
+    pimpl_->actDicionario->setToolTip("Editor de termos médicos");
+    pimpl_->actDicionario->setStatusTip("Abre o editor para adicionar siglas e medicamentos");
     connect(pimpl_->actDicionario, &QAction::triggered, this, &JanelaPrincipal::adicionarTermoDicionario);
 
     pimpl_->actConfig = new QAction("⚙ Configurações", this);
     connect(pimpl_->actConfig, &QAction::triggered, this, &JanelaPrincipal::abrirConfiguracoes);
 
     pimpl_->actSobre = new QAction("ℹ Sobre", this);
+    pimpl_->actSobre->setToolTip("Sobre o projeto");
+    pimpl_->actSobre->setStatusTip("Mostra informações do autor, licença e tecnologias");
     connect(pimpl_->actSobre, &QAction::triggered, this, &JanelaPrincipal::sobre);
 
     pimpl_->actAjuda = new QAction("📖 Ajuda", this);
     pimpl_->actAjuda->setShortcut(QKeySequence("F1"));
+    pimpl_->actAjuda->setToolTip("Guia de uso");
+    pimpl_->actAjuda->setStatusTip("Abre o manual integrado e comandos de voz");
     connect(pimpl_->actAjuda, &QAction::triggered, this, &JanelaPrincipal::abrirAjuda);
 
     pimpl_->actAbrir = new QAction("📂 Abrir Áudio...", this);
@@ -312,6 +345,8 @@ void JanelaPrincipal::setupUI() {
     mainLayout->addWidget(bottomArea);
     
     pimpl_->labelStatus = new QLabel("Pronto");
+    pimpl_->labelHardwareStatus = new QLabel("");
+    statusBar()->addPermanentWidget(pimpl_->labelHardwareStatus);
     statusBar()->addPermanentWidget(pimpl_->labelStatus);
 
     // Sync buttons with actions
@@ -558,16 +593,65 @@ void JanelaPrincipal::copiarParaClipboard() {
 }
 
 void JanelaPrincipal::sobre() {
-    QMessageBox::about(this, "Sobre o Transcritor", 
-        "<b>Voice Medical Transcriber v1.0</b><br><br>"
-        "Desenvolvido para Fedora 43 / KDE Plasma 6 (Wayland).<br>"
-        "IA Local baseada em Whisper e RNNoise.");
+    QMessageBox::about(this, "Sobre o Transcritor Médico",
+        "<h2>🩺 Transcritor Médico (voice-medical-transcriber)</h2>"
+        "<p><b>Autor:</b> Dr. Petrus Silva Costa<br>"
+        "<b>Início do Projeto:</b> 29/03/2026<br>"
+        "<b>Licença:</b> PolyForm Noncommercial License 1.0.0 (Uso restrito)<br>"
+        "<b>Tecnologias:</b> C++20 / Qt6 / whisper.cpp / ONNX Runtime</p>"
+        "<hr>"
+        "<p>Transcritor local de alta performance com diarização e supressão de ruído neural.<br>"
+        "Focado em privacidade médica (LGPD) e produtividade clínica.</p>"
+        "<p><b>Contato:</b> <a href='mailto:psilva.md@gmail.com'>psilva.md@gmail.com</a><br>"
+        "<b>Repositório:</b> <a href='https://codeberg.org/drpetrus/voice-medical-transcriber'>Codeberg (Forks & Sugestões)</a></p>");
 }
-
 void JanelaPrincipal::abrirArquivo() {}
 void JanelaPrincipal::exportarTranscricao() {}
 
 void JanelaPrincipal::abrirAjuda() {
     JanelaAjuda ajuda(this);
     ajuda.exec();
+}
+
+#include <QGraphicsBlurEffect>
+#include <fstream>
+#include <sstream>
+
+void JanelaPrincipal::atualizarStatusHardware() {
+    static long long lastUser = 0, lastUserLow = 0, lastSys = 0, lastIdle = 0;
+    long long user = 0, userLow = 0, sys = 0, idle = 0;
+    
+    std::ifstream file("/proc/stat");
+    std::string line;
+    if (std::getline(file, line)) {
+        std::stringstream ss(line);
+        std::string cpu;
+        ss >> cpu >> user >> userLow >> sys >> idle;
+    }
+    
+    double percent = 0;
+    long long totalDiff = (user - lastUser) + (userLow - lastUserLow) + (sys - lastSys);
+    long long idleDiff = (idle - lastIdle);
+    
+    if (totalDiff + idleDiff > 0) {
+        percent = (static_cast<double>(totalDiff) / (totalDiff + idleDiff)) * 100.0;
+    }
+    
+    lastUser = user; lastUserLow = userLow; lastSys = sys; lastIdle = idle;
+
+    QString gpu = pimpl_->detector.getNomeBackend();
+    pimpl_->labelHardwareStatus->setText(QString("💻 CPU: %1% | 🚀 GPU: %2  ").arg(static_cast<int>(percent)).arg(gpu));
+}
+
+void JanelaPrincipal::alternarPrivacidade() {
+    if (pimpl_->actPrivacidade->isChecked()) {
+        auto* blur = new QGraphicsBlurEffect(this);
+        blur->setBlurRadius(10);
+        pimpl_->editorTranscricao->setGraphicsEffect(blur);
+        pimpl_->labelStatus->setText("🕶 Modo Stealth Ativo");
+    } else {
+        pimpl_->editorTranscricao->setGraphicsEffect(nullptr);
+        if (pimpl_->gravando) pimpl_->labelStatus->setText("🎤 Gravando...");
+        else pimpl_->labelStatus->setText("Pronto");
+    }
 }

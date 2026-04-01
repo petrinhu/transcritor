@@ -30,9 +30,11 @@ private slots:
     void copiarParaClipboard();
     void exportarTranscricao();
     void alternarModoMini();
+    void alternarPrivacidade();
     void adicionarTermoDicionario();
     void realizarBackupEmergencia();
     void verificarSessaoPerdida();
+    void atualizarStatusHardware();
     void abrirAjuda();
     void sobre();
 

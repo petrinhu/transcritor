@@ -31,11 +31,11 @@
 ## ⏳ Sprint 6: Polimento, UX e Documentação (Próximo)
 - [x] **Ícone Dinâmico:** Alternar ícone do tema (Light/Dark) (ID 54)
 - [ ] **Exportação Inteligente:** Opções de pasta (Default/Custom) via RadioButtons (ID 55)
-- [ ] **Feedback UI:** Hover effects em menus e Tooltips em botões (ID 56)
-- [ ] **Modo Privacidade:** Atalho Ctrl+P para borrar texto (ID 59)
-- [ ] **Status Bar:** Monitor de hardware (CPU/GPU) (ID 63)
+- [x] **Feedback UI:** Hover effects em menus e Tooltips em botões (ID 56)
+- [x] **Modo Privacidade:** Atalho Ctrl+P para borrar texto (ID 59)
+- [x] **Status Bar:** Monitor de hardware (CPU/GPU) (ID 63)
 - [x] **Ajuda Interna:** Visualizador de README (F1) e Menu Ajuda (ID 67)
-- [ ] **Refatoração Sobre:** Dados Dr. Petrus e projeto (ID 57)
+- [x] **Refatoração Sobre:** Dados Dr. Petrus e projeto (ID 57)
 - [x] **README.md:** Guia de ajuda e instalação integrado (ID 58)
 
 ## 🔴 Pendências de Longo Prazo e IA Avançada
