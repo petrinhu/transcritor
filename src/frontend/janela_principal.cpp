@@ -401,15 +401,19 @@ void JanelaPrincipal::setupMenu() {
 }
 
 void JanelaPrincipal::setupConexoes() {
-    connect(pimpl_->capturador.get(), &CapturadorAudio::nivelVolume, this, [this](float nivel) {
-        pimpl_->indicadorVolume->setValue(static_cast<int>(nivel * 100));
-    });
+    // Conexões do Capturador de Áudio
+    connect(pimpl_->capturador.get(), &CapturadorAudio::amostrasProntas, pimpl_->waveform, &PreviewAudio::appendAudioData);
+    connect(pimpl_->capturador.get(), &CapturadorAudio::nivelVolume, pimpl_->indicadorVolume, &QProgressBar::setValue);
+    connect(pimpl_->capturador.get(), &CapturadorAudio::capturaIniciada, this, &JanelaPrincipal::onCapturaIniciada);
+    connect(pimpl_->capturador.get(), &CapturadorAudio::capturaParada, this, &JanelaPrincipal::onCapturaParada);
+    connect(pimpl_->capturador.get(), &CapturadorAudio::erro, this, &JanelaPrincipal::onCapturaErro);
+    connect(pimpl_->capturador.get(), &CapturadorAudio::dispositivoDesconectado, this, &JanelaPrincipal::onDispositivoDesconectado);
 
     // Conexões do Processador de Comandos
     connect(pimpl_->comandos.get(), &ProcessadorComandos::comandoLimparSolicitado, pimpl_->editorTranscricao, &QTextEdit::clear);
     connect(pimpl_->comandos.get(), &ProcessadorComandos::comandoCopiarSolicitado, this, &JanelaPrincipal::copiarParaClipboard);
     connect(pimpl_->comandos.get(), &ProcessadorComandos::comandoSalvarSolicitado, this, &JanelaPrincipal::exportarTranscricao);
-    
+
     connect(pimpl_->comandos.get(), &ProcessadorComandos::pausarSolicitado, this, [this]() {
         if (pimpl_->gravando && !pimpl_->labelStatus->text().contains("Pausado")) {
             pimpl_->capturador->pausar();

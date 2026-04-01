@@ -17,10 +17,10 @@
 - [x] **ID 57/58:** Refatoração Sobre e README.md
 - [x] **ID 62:** Auto-Save Inteligente Criptografado
 - [x] **ID 60:** Indicador de Confiança da Transcrição (Parcialmente implementado - métrica placeholder)
+- [x] **ID 61:** Visualizador FFT (Espectrograma)
 
 ## ⏳ Próximos Passos (Pendências Reais)
 - [ ] **T13-T17:** Implementar Suíte de Testes Automáticos Sugeridos (DBus, Performance, Property-Based, Security, Screenshots)
-- [ ] **ID 61:** Visualizador FFT / Espectrograma
 - [ ] **ID 64:** Quick Setup Wizard
 - [ ] **ID 65-66:** Comandos de Voz "Ajuda" e Animação de Fala
 - [ ] **T1-T12:** Executar Suíte de Testes Padrão do TESTES.md

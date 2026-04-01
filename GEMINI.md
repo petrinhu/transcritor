@@ -32,7 +32,7 @@ Ambiente: Fedora 43 + KDE Plasma 6 (Wayland).
 | **58** | DOC | Atualizar README.md (Guia + Help Integrado) | Baixa | Fácil | ✅ |
 | **59** | UI/UX | Modo Privacidade (Stealth) - Ctrl+P | Baixa | Fácil | ✅ |
 | **60** | AI | Indicador de Confiança da Transcrição | Média | Média | ✅* |
-| **61** | UI/UX | Visualizador FFT (Espectrograma) | Média | Média | ❌ |
+| **61** | UI/UX | Visualizador FFT (Espectrograma) | Média | Média | ✅ |
 | **62** | MID | Auto-Save Inteligente (Buffer Cripto) | Alta | Média | ✅ |
 | **63** | UI/UX | Status Hardware na StatusBar (GPU/CPU) | Baixa | Fácil | ✅ |
 | **64** | UX | Quick Setup Wizard (Primeira Execução) | Média | Média | ❌ |
@@ -64,5 +64,5 @@ Ambiente: Fedora 43 + KDE Plasma 6 (Wayland).
 
 ---
 
-**Versão do Contrato:** UNIFICADO_v20260401_S6_ID60_Fix  
+**Versão do Contrato:** UNIFICADO_v20260401_S6_ID61_Update  
 **Referência principal:** GEMINI.md + CLAUDE.md + instructions.md
