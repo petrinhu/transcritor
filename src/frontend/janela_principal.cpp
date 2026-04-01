@@ -401,18 +401,36 @@ void JanelaPrincipal::setupMenu() {
 }
 
 void JanelaPrincipal::setupConexoes() {
-    // Conexões do Capturador de Áudio
-    connect(pimpl_->capturador.get(), &CapturadorAudio::amostrasProntas, pimpl_->waveform, &PreviewAudio::appendAudioData);
-    connect(pimpl_->capturador.get(), &CapturadorAudio::nivelVolume, pimpl_->indicadorVolume, &QProgressBar::setValue);
-    connect(pimpl_->capturador.get(), &CapturadorAudio::capturaIniciada, this, &JanelaPrincipal::onCapturaIniciada);
-    connect(pimpl_->capturador.get(), &CapturadorAudio::capturaParada, this, &JanelaPrincipal::onCapturaParada);
-    connect(pimpl_->capturador.get(), &CapturadorAudio::erro, this, &JanelaPrincipal::onCapturaErro);
-    connect(pimpl_->capturador.get(), &CapturadorAudio::dispositivoDesconectado, this, &JanelaPrincipal::onDispositivoDesconectado);
+void JanelaPrincipal::onCapturaIniciada() {
+    pimpl_->labelStatus->setText("🎤 Gravando...");
+    pimpl_->botaoGravar->setEnabled(false);
+    pimpl_->botaoParar->setEnabled(true);
+    pimpl_->botaoGravar->setStyleSheet("background-color: #e74c3c; color: white; font-weight: bold; border-radius: 4px;"); // Vermelho para Parar
+    pimpl_->botaoParar->setStyleSheet("background-color: #c0392b; color: white; font-weight: bold; border-radius: 4px;");
+    pimpl_->actGravar->setEnabled(false);
+    pimpl_->actParar->setEnabled(true);
+}
 
-    // Conexões do Processador de Comandos
-    connect(pimpl_->comandos.get(), &ProcessadorComandos::comandoLimparSolicitado, pimpl_->editorTranscricao, &QTextEdit::clear);
-    connect(pimpl_->comandos.get(), &ProcessadorComandos::comandoCopiarSolicitado, this, &JanelaPrincipal::copiarParaClipboard);
-    connect(pimpl_->comandos.get(), &ProcessadorComandos::comandoSalvarSolicitado, this, &JanelaPrincipal::exportarTranscricao);
+void JanelaPrincipal::onCapturaParada() {
+    pimpl_->labelStatus->setText("⏹ Parado");
+    pimpl_->botaoGravar->setEnabled(true);
+    pimpl_->botaoParar->setEnabled(false);
+    pimpl_->botaoGravar->setStyleSheet("background-color: #27ae60; color: white; font-weight: bold; border-radius: 4px;"); // Verde para Gravar
+    pimpl_->botaoParar->setStyleSheet("background-color: #c0392b; color: white; font-weight: bold; border-radius: 4px;");
+    pimpl_->actGravar->setEnabled(true);
+    pimpl_->actParar->setEnabled(false);
+}
+
+void JanelaPrincipal::onCapturaErro(const QString& mensagem) {
+    pimpl_->labelStatus->setText("❗ Erro: " + mensagem);
+    QMessageBox::critical(this, "Erro de Captura", mensagem);
+}
+
+void JanelaPrincipal::onDispositivoDesconectado() {
+    pimpl_->labelStatus->setText("🔌 Dispositivo desconectado");
+    QMessageBox::warning(this, "Dispositivo de Áudio", "O dispositivo de áudio foi desconectado.");
+    pararGravacao();
+}
 
     connect(pimpl_->comandos.get(), &ProcessadorComandos::pausarSolicitado, this, [this]() {
         if (pimpl_->gravando && !pimpl_->labelStatus->text().contains("Pausado")) {

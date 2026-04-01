@@ -35,8 +35,13 @@ private slots:
     void realizarBackupEmergencia();
     void verificarSessaoPerdida();
     void atualizarStatusHardware();
-    void abrirAjuda();
+    void alternarModoMini(); // Duplicado, removendo
+    void onCapturaIniciada();
+    void onCapturaParada();
+    void onCapturaErro(const QString& mensagem);
+    void onDispositivoDesconectado();
     void sobre();
+    void abrirAjuda();
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;
