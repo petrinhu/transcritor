@@ -50,6 +50,8 @@
 #include "middleware/processador_comandos.hpp"
 #include "middleware/sanitizador_medico.hpp"
 
+#include "frontend/janela_ajuda.hpp"
+
 // Headers de Formatação
 #include "utils/formatador_markdown.hpp"
 #include "utils/formatador_srt.hpp"
@@ -78,6 +80,7 @@ struct JanelaPrincipal::Impl {
     QAction* actDicionario;
     QAction* actConfig;
     QAction* actSobre;
+    QAction* actAjuda;
     QAction* actAbrir;
 
     // Componentes de Áudio e IA
@@ -183,6 +186,10 @@ void JanelaPrincipal::setupActions() {
 
     pimpl_->actSobre = new QAction("ℹ Sobre", this);
     connect(pimpl_->actSobre, &QAction::triggered, this, &JanelaPrincipal::sobre);
+
+    pimpl_->actAjuda = new QAction("📖 Ajuda", this);
+    pimpl_->actAjuda->setShortcut(QKeySequence("F1"));
+    connect(pimpl_->actAjuda, &QAction::triggered, this, &JanelaPrincipal::abrirAjuda);
 
     pimpl_->actAbrir = new QAction("📂 Abrir Áudio...", this);
     pimpl_->actAbrir->setShortcut(QKeySequence::Open);
@@ -332,6 +339,7 @@ void JanelaPrincipal::setupMenu() {
     menuConfig->addAction(pimpl_->actMini);
 
     auto* menuAjuda = menuBar()->addMenu("&Ajuda");
+    menuAjuda->addAction(pimpl_->actAjuda);
     menuAjuda->addAction(pimpl_->actSobre);
 }
 
@@ -558,3 +566,8 @@ void JanelaPrincipal::sobre() {
 
 void JanelaPrincipal::abrirArquivo() {}
 void JanelaPrincipal::exportarTranscricao() {}
+
+void JanelaPrincipal::abrirAjuda() {
+    JanelaAjuda ajuda(this);
+    ajuda.exec();
+}

@@ -113,6 +113,7 @@ set(SOURCES
     src/frontend/preview_audio.cpp
     src/frontend/lista_falantes.cpp
     src/frontend/mini_painel.cpp
+    src/frontend/janela_ajuda.cpp
     
     # Utils
     src/utils/criptografia.cpp
@@ -156,6 +157,7 @@ set(HEADERS
     include/frontend/doctor_lock.hpp
     include/frontend/preview_audio.hpp
     include/frontend/lista_falantes.hpp
+    include/frontend/janela_ajuda.hpp
     src/frontend/mini_painel.hpp
 
     # Utils

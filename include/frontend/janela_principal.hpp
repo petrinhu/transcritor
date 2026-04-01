@@ -33,6 +33,7 @@ private slots:
     void adicionarTermoDicionario();
     void realizarBackupEmergencia();
     void verificarSessaoPerdida();
+    void abrirAjuda();
     void sobre();
 
 protected:

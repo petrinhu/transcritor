@@ -34,7 +34,7 @@
 - [ ] **Feedback UI:** Hover effects em menus e Tooltips em botões (ID 56)
 - [ ] **Modo Privacidade:** Atalho Ctrl+P para borrar texto (ID 59)
 - [ ] **Status Bar:** Monitor de hardware (CPU/GPU) (ID 63)
-- [ ] **Ajuda Interna:** Visualizador de README (F1) e Menu Ajuda (ID 67)
+- [x] **Ajuda Interna:** Visualizador de README (F1) e Menu Ajuda (ID 67)
 - [ ] **Refatoração Sobre:** Dados Dr. Petrus e projeto (ID 57)
 - [x] **README.md:** Guia de ajuda e instalação integrado (ID 58)
 
