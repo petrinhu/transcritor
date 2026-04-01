@@ -16,7 +16,7 @@
 - [x] **ID 67:** Ajuda Interna (F1)
 - [x] **ID 57/58:** Refatoração Sobre e README.md
 - [x] **ID 62:** Auto-Save Inteligente Criptografado
-- [x] **ID 60:** Indicador de Confiança da Transcrição (Parcialmente implementado)
+- [x] **ID 60:** Indicador de Confiança da Transcrição (Parcialmente implementado - métrica placeholder)
 
 ## ⏳ Próximos Passos (Pendências Reais)
 - [ ] **T13-T17:** Implementar Suíte de Testes Automáticos Sugeridos (DBus, Performance, Property-Based, Security, Screenshots)

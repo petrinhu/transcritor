@@ -51,7 +51,7 @@ Ambiente: Fedora 43 + KDE Plasma 6 (Wayland).
 | **T17** | TESTE | Visual/Screenshot Testing (Headless Wayland) | Média | Alta | ❌ |
 | **A1-A10** | AUDIT | Auditoria Arquitetural e Final | Alta | Alta | ❌ |
 
-* \**ID 60 (Indicador de Confiança): Framework implementado, mas a métrica de confiança requer investigação adicional na API do whisper.cpp.*
+* \**ID 60 (Indicador de Confiança): Framework implementado. A métrica de confiança usa um placeholder (0.9f) pois `whisper_full_get_segment_probs` não está disponível na API atual. Necessário investigação futura.*
 
 ---
 
@@ -64,5 +64,5 @@ Ambiente: Fedora 43 + KDE Plasma 6 (Wayland).
 
 ---
 
-**Versão do Contrato:** UNIFICADO_v20260401_S6_ID60_Finalizado  
+**Versão do Contrato:** UNIFICADO_v20260401_S6_ID60_Update  
 **Referência principal:** GEMINI.md + CLAUDE.md + instructions.md
