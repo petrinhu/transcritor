@@ -64,5 +64,5 @@ Ambiente: Fedora 43 + KDE Plasma 6 (Wayland).
 
 ---
 
-**Versão do Contrato:** UNIFICADO_v20260401_S6_ID60_Update  
+**Versão do Contrato:** UNIFICADO_v20260401_S6_ID60_Fix  
 **Referência principal:** GEMINI.md + CLAUDE.md + instructions.md

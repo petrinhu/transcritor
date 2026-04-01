@@ -90,79 +90,61 @@ void MotorWhisper::descarregarModelo() {
 }
 
 bool MotorWhisper::modeloCarregado() const {
-    std::optional<MotorWhisper::ResultadoTranscricao> MotorWhisper::transcrever(
-        const std::vector<float>& amostras,
-        const QString& idioma
-    ) {
-        if (!modeloCarregado()) {
-            qWarning() << "MotorWhisper: Tentativa de transcrição sem modelo carregado";
-            return std::nullopt;
-        }
-
-        if (amostras.empty()) {
-            // Retornar um resultado com texto vazio e confiança máxima (1.0) para entrada vazia.
-            return MotorWhisper::ResultadoTranscricao{"", 1.0f};
-        }
-
-        // Configura o idioma para esta inferência
-        pimpl_->params.language = idioma.toStdString().c_str();
-
-        // Executa a inferência
-        if (whisper_full(pimpl_->ctx, pimpl_->params, amostras.data(), static_cast<int>(amostras.size())) != 0) {
-            qCritical() << "MotorWhisper: Falha na inferência whisper_full";
-            return std::nullopt;
-        }
-
-        pimpl_->segmentos.clear();
-        QString textoCompleto;
-        float somaProbabilidade = 0.0f;
-        int totalSegmentosComTexto = 0;
-
-        const int n_segmentos = whisper_full_n_segments(pimpl_->ctx);
-        for (int i = 0; i < n_segmentos; ++i) {
-            const char* texto = whisper_full_get_segment_text(pimpl_->ctx, i);
-            // Nota: whisper_full_get_segment_probs() não está disponível na API atual do whisper.cpp.
-            // Usaremos uma confiança placeholder de 0.9f para manter a estrutura.
-            const float prob = 0.9f; 
-            const int64_t t0 = whisper_full_get_segment_t0(pimpl_->ctx, i) * 10; // converte para ms
-
-            QString segmentoStr = QString::fromUtf8(texto).trimmed();
-            pimpl_->segmentos.emplace_back(t0, segmentoStr);
-
-            if (!segmentoStr.isEmpty()) {
-                if (!textoCompleto.isEmpty()) textoCompleto += " ";
-                textoCompleto += segmentoStr;
-                somaProbabilidade += prob;
-                totalSegmentosComTexto++;
-            }
-        }
-
-        // Calcula a confiança média se houver segmentos com texto, caso contrário, usa 1.0 (confiança máxima para texto vazio).
-        float confiancaMedia = (totalSegmentosComTexto > 0) ? (somaProbabilidade / totalSegmentosComTexto) : 1.0f;
-
-        return MotorWhisper::ResultadoTranscricao{textoCompleto, confiancaMedia};
-    }
-    // Por enquanto, a confiança média não pode ser calculada com a API atual.
-    // Retorna apenas o texto. O ID 60 fica parcialmente implementado.
-
-    return textoCompleto;
+    return pimpl_->ctx != nullptr;
 }
 
-std::optional<QString> MotorWhisper::transcreverArquivo(
-    const QString& caminhoArquivo,
+std::optional<MotorWhisper::ResultadoTranscricao> MotorWhisper::transcrever(
+    const std::vector<float>& amostras,
     const QString& idioma
 ) {
-    // Nota: A conversão de arquivo (WAV/MP3 -> float32 16kHz) será tratada 
-    // pela camada de Middleware ou outro módulo do Backend (LeitorEscritorArquivos).
-    // Aqui apenas chamamos a transcrição se os dados forem válidos.
-    
-    qDebug() << "MotorWhisper: Transcrever arquivo" << caminhoArquivo << "em implementação via Middleware";
-    
-    // Placeholder - na implementação final, o MotorWhisper não carrega arquivos diretamente
-    // para manter o SRP. Ele transcreve buffers de memória.
-    return std::nullopt; 
-}
+    if (!modeloCarregado()) {
+        qWarning() << "MotorWhisper: Tentativa de transcrição sem modelo carregado";
+        return std::nullopt;
+    }
 
+    if (amostras.empty()) {
+        // Retornar um resultado com texto vazio e confiança máxima (1.0) para entrada vazia.
+        return MotorWhisper::ResultadoTranscricao{"", 1.0f};
+    }
+
+    // Configura o idioma para esta inferência
+    pimpl_->params.language = idioma.toStdString().c_str();
+
+    // Executa a inferência
+    if (whisper_full(pimpl_->ctx, pimpl_->params, amostras.data(), static_cast<int>(amostras.size())) != 0) {
+        qCritical() << "MotorWhisper: Falha na inferência whisper_full";
+        return std::nullopt;
+    }
+
+    pimpl_->segmentos.clear();
+    QString textoCompleto;
+    float somaProbabilidade = 0.0f;
+    int totalSegmentosComTexto = 0;
+
+    const int n_segmentos = whisper_full_n_segments(pimpl_->ctx);
+    for (int i = 0; i < n_segmentos; ++i) {
+        const char* texto = whisper_full_get_segment_text(pimpl_->ctx, i);
+        // Nota: whisper_full_get_segment_probs() não está disponível na API atual do whisper.cpp.
+        // Usaremos uma confiança placeholder de 0.9f para manter a estrutura.
+        const float prob = 0.9f; 
+        const int64_t t0 = whisper_full_get_segment_t0(pimpl_->ctx, i) * 10; // converte para ms
+
+        QString segmentoStr = QString::fromUtf8(texto).trimmed();
+        pimpl_->segmentos.emplace_back(t0, segmentoStr);
+
+        if (!segmentoStr.isEmpty()) {
+            if (!textoCompleto.isEmpty()) textoCompleto += " ";
+            textoCompleto += segmentoStr;
+            somaProbabilidade += prob;
+            totalSegmentosComTexto++;
+        }
+    }
+
+    // Calcula a confiança média se houver segmentos com texto, caso contrário, usa 1.0 (confiança máxima para texto vazio).
+    float confiancaMedia = (totalSegmentosComTexto > 0) ? (somaProbabilidade / totalSegmentosComTexto) : 1.0f;
+
+    return MotorWhisper::ResultadoTranscricao{textoCompleto, confiancaMedia};
+}
 std::vector<std::pair<int64_t, QString>> MotorWhisper::obterSegmentos() const {
     return pimpl_->segmentos;
 }
