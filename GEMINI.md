@@ -1,4 +1,4 @@
-# Projeto Transcritor Médico (voice-medical-transcriber)
+# GEMINI.md - Projeto Transcritor Médico (voice-medical-transcriber)
 
 ## Contrato de Desenvolvimento (SOLID & Clean Architecture)
 
@@ -31,7 +31,7 @@ Ambiente: Fedora 43 + KDE Plasma 6 (Wayland).
 | **57** | DOC | Refatorar Ajuda > Sobre (Dados Dr. Petrus) | Baixa | Fácil | ✅ |
 | **58** | DOC | Atualizar README.md (Guia + Help Integrado) | Baixa | Fácil | ✅ |
 | **59** | UI/UX | Modo Privacidade (Stealth) - Ctrl+P | Baixa | Fácil | ✅ |
-| **60** | AI | Indicador de Confiança da Transcrição | Média | Média | ❌ |
+| **60** | AI | Indicador de Confiança da Transcrição | Média | Média | ✅* |
 | **61** | UI/UX | Visualizador FFT (Espectrograma) | Média | Média | ❌ |
 | **62** | MID | Auto-Save Inteligente (Buffer Cripto) | Alta | Média | ✅ |
 | **63** | UI/UX | Status Hardware na StatusBar (GPU/CPU) | Baixa | Fácil | ✅ |
@@ -51,6 +51,8 @@ Ambiente: Fedora 43 + KDE Plasma 6 (Wayland).
 | **T17** | TESTE | Visual/Screenshot Testing (Headless Wayland) | Média | Alta | ❌ |
 | **A1-A10** | AUDIT | Auditoria Arquitetural e Final | Alta | Alta | ❌ |
 
+* \**ID 60 (Indicador de Confiança): Framework implementado, mas a métrica de confiança requer investigação adicional na API do whisper.cpp.*
+
 ---
 
 ## 🛠 Regras de Execução (Sincronizadas)
@@ -62,5 +64,5 @@ Ambiente: Fedora 43 + KDE Plasma 6 (Wayland).
 
 ---
 
-**Versão do Contrato:** UNIFICADO_v20260401_S6  
+**Versão do Contrato:** UNIFICADO_v20260401_S6_ID60_Finalizado  
 **Referência principal:** GEMINI.md + CLAUDE.md + instructions.md

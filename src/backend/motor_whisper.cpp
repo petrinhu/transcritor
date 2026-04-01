@@ -93,7 +93,7 @@ bool MotorWhisper::modeloCarregado() const {
     return pimpl_->ctx != nullptr;
 }
 
-std::optional<MotorWhisper::ResultadoTranscricao> MotorWhisper::transcrever(
+std::optional<QString> MotorWhisper::transcrever(
     const std::vector<float>& amostras,
     const QString& idioma
 ) {
@@ -103,7 +103,7 @@ std::optional<MotorWhisper::ResultadoTranscricao> MotorWhisper::transcrever(
     }
 
     if (amostras.empty()) {
-        return ResultadoTranscricao{"", 1.0f};
+        return "";
     }
 
     // Configura o idioma para esta inferência
@@ -117,29 +117,24 @@ std::optional<MotorWhisper::ResultadoTranscricao> MotorWhisper::transcrever(
 
     pimpl_->segmentos.clear();
     QString textoCompleto;
-    float somaProbabilidade = 0.0f;
-    int totalSegmentosComTexto = 0;
     
     const int n_segmentos = whisper_full_n_segments(pimpl_->ctx);
     for (int i = 0; i < n_segmentos; ++i) {
         const char* texto = whisper_full_get_segment_text(pimpl_->ctx, i);
-        const float prob = whisper_full_get_segment_probs(pimpl_->ctx, i);
-        const int64_t t0 = whisper_full_get_segment_t0(pimpl_->ctx, i) * 10;
+        // const float prob = whisper_full_get_segment_probs(pimpl_->ctx, i); // Erro: Função não encontrada na API
+        const int64_t t0 = whisper_full_get_segment_t0(pimpl_->ctx, i) * 10; // converte para ms
         
         QString segmentoStr = QString::fromUtf8(texto).trimmed();
         pimpl_->segmentos.emplace_back(t0, segmentoStr);
         
-        if (!segmentoStr.isEmpty()) {
-            if (!textoCompleto.isEmpty()) textoCompleto += " ";
-            textoCompleto += segmentoStr;
-            somaProbabilidade += prob;
-            totalSegmentosComTexto++;
-        }
+        if (!textoCompleto.isEmpty()) textoCompleto += " ";
+        textoCompleto += segmentoStr;
     }
 
-    float confiancaMedia = (totalSegmentosComTexto > 0) ? (somaProbabilidade / totalSegmentosComTexto) : 1.0f;
+    // Por enquanto, a confiança média não pode ser calculada com a API atual.
+    // Retorna apenas o texto. O ID 60 fica parcialmente implementado.
 
-    return ResultadoTranscricao{textoCompleto, confiancaMedia};
+    return textoCompleto;
 }
 
 std::optional<QString> MotorWhisper::transcreverArquivo(
