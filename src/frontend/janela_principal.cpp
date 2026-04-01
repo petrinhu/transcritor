@@ -305,10 +305,22 @@ void JanelaPrincipal::setupUI() {
     auto* btnStack = new QVBoxLayout();
     pimpl_->botaoGravar = new QPushButton("🎤 Gravar");
     pimpl_->botaoGravar->setFixedSize(150, 45);
-    pimpl_->botaoGravar->setStyleSheet("background-color: #27ae60; color: white; font-weight: bold;");
+    pimpl_->botaoGravar->setToolTip("Clique para iniciar a gravação de áudio (Ctrl+R)");
+    pimpl_->botaoGravar->setStyleSheet(
+        "QPushButton { background-color: #27ae60; color: white; font-weight: bold; border-radius: 4px; }"
+        "QPushButton:hover { background-color: #2ecc71; }"
+        "QPushButton:pressed { background-color: #1e8449; }"
+    );
     pimpl_->botaoParar = new QPushButton("⏹ Parar");
     pimpl_->botaoParar->setFixedSize(150, 45);
+    pimpl_->botaoParar->setToolTip("Clique para parar ou pausar a gravação (Ctrl+T)");
     pimpl_->botaoParar->setEnabled(false);
+    pimpl_->botaoParar->setStyleSheet(
+        "QPushButton { background-color: #c0392b; color: white; font-weight: bold; border-radius: 4px; }"
+        "QPushButton:hover { background-color: #e74c3c; }"
+        "QPushButton:pressed { background-color: #962d22; }"
+        "QPushButton:disabled { background-color: #7f8c8d; }"
+    );
     btnStack->addWidget(pimpl_->botaoGravar);
     btnStack->addWidget(pimpl_->botaoParar);
     
@@ -325,6 +337,7 @@ void JanelaPrincipal::setupUI() {
     QStringList formatos = {"MD", "SRT", "TXT", "JSON", "PDF"};
     for (int i = 0; i < formatos.size(); ++i) {
         auto* rb = new QRadioButton(formatos[i]);
+        rb->setToolTip(QString("Exportar em formato %1").arg(formatos[i]));
         pimpl_->grupoFormatos->addButton(rb, i);
         formatsLayout->addWidget(rb);
     }
@@ -332,7 +345,16 @@ void JanelaPrincipal::setupUI() {
     
     auto* btnLayout = new QHBoxLayout();
     auto* btnCopiar = new QPushButton("📋 Copiar");
+    btnCopiar->setToolTip("Copiar texto para a área de transferência (Ctrl+C)");
+    btnCopiar->setMinimumHeight(35);
     pimpl_->botaoExportar = new QPushButton("💾 Salvar ▾");
+    pimpl_->botaoExportar->setToolTip("Exportar transcrição para o formato selecionado (Ctrl+S)");
+    pimpl_->botaoExportar->setMinimumHeight(35);
+    pimpl_->botaoExportar->setStyleSheet(
+        "QPushButton { background-color: #3daee9; color: white; font-weight: bold; border-radius: 4px; }"
+        "QPushButton:hover { background-color: #52b7ea; }"
+        "QPushButton:pressed { background-color: #2a8abd; }"
+    );
     btnLayout->addWidget(btnCopiar);
     btnLayout->addWidget(pimpl_->botaoExportar);
     
@@ -606,7 +628,51 @@ void JanelaPrincipal::sobre() {
         "<b>Repositório:</b> <a href='https://codeberg.org/drpetrus/voice-medical-transcriber'>Codeberg (Forks & Sugestões)</a></p>");
 }
 void JanelaPrincipal::abrirArquivo() {}
-void JanelaPrincipal::exportarTranscricao() {}
+void JanelaPrincipal::exportarTranscricao() {
+    QString texto = pimpl_->editorTranscricao->toPlainText();
+    if (texto.isEmpty()) {
+        QMessageBox::warning(this, "Aviso", "Não há texto para exportar.");
+        return;
+    }
+
+    QSettings settings("VoiceMedical", "Transcritor");
+    QString tipo = settings.value("ui/tipo_pasta_saida", "padrao").toString();
+    QString pasta;
+    
+    if (tipo == "desktop") {
+        pasta = QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
+    } else if (tipo == "custom") {
+        pasta = settings.value("ui/pasta_saida", QDir::homePath()).toString();
+    } else {
+        pasta = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    }
+
+    int idFormato = pimpl_->grupoFormatos->checkedId();
+    if (idFormato < 0) idFormato = 0; // Default to MD
+
+    QString extension = "txt";
+    if (pimpl_->formatadores.count(idFormato)) {
+        extension = pimpl_->formatadores[idFormato]->extensao();
+    }
+
+    QString timestamp = QDateTime::currentDateTime().toString("yyyy-MM-dd_HH-mm-ss");
+    QString fileName = QString("Transcricao_%1.%2").arg(timestamp, extension);
+    QString filePath = QDir(pasta).filePath(fileName);
+
+    // Como no momento o editor contém o texto final já processado e sem os segmentos estruturados,
+    // faremos uma exportação direta do conteúdo do editor para os formatos básicos.
+    // Em uma versão futura, usaremos pimpl_->segmentos para formatar adequadamente.
+    
+    QFile file(filePath);
+    if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        QTextStream out(&file);
+        out << texto;
+        file.close();
+        QMessageBox::information(this, "Sucesso", "Arquivo exportado com sucesso em:\n" + filePath);
+    } else {
+        QMessageBox::critical(this, "Erro", "Falha ao criar o arquivo em:\n" + filePath);
+    }
+}
 
 void JanelaPrincipal::abrirAjuda() {
     JanelaAjuda ajuda(this);

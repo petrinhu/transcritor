@@ -55,6 +55,7 @@ private:
     QComboBox* comboModelo_ = nullptr;
     
     QRadioButton* radioPastaPadrao_ = nullptr;
+    QRadioButton* radioPastaDesktop_ = nullptr;
     QRadioButton* radioPastaCustom_ = nullptr;
     QLineEdit* editPastaSaida_ = nullptr;
     QPushButton* btnSelecionarPasta_ = nullptr;
