@@ -20,14 +20,30 @@
 - [x] **Editor de Dicionário:** CRUD de termos via App (ID 49)
 - [x] **Vocabulário Médico:** 2200+ siglas e 800+ medicamentos integrados
 
-## ⏳ Sprint 5: Refatoração de Interface (Próximo)
-- [ ] Implementar `QToolBar` profissional com ícones (ID 50)
-- [ ] Expandir `QMenuBar` (Editar, Configurar, Help) (ID 51)
-- [ ] Criar Painel de Configurações Completo (Tabs HW/AI/UI) (ID 52)
-- [ ] Vincular atalhos padrão (Ctrl+S, Ctrl+Z, F1) (ID 53)
-
-## 🔴 Pendências de Longo Prazo
+## ✅ Sprint 5: Refatoração de Interface (Concluído)
+- [x] Implementar `QToolBar` profissional com ícones (ID 50)
+- [x] Expandir `QMenuBar` (Editar, Configurar, Help) (ID 51)
+- [x] Criar Painel de Configurações Completo (Tabs HW/AI/UI) (ID 52)
+- [x] Vincular atalhos padrão (Ctrl+S, Ctrl+Z, F1) (ID 53)
 - [x] Diarização Real via ONNX (ECAPA-TDNN) (ID 47)
 - [x] Comandos de Voz Estruturais (ID 37)
+
+## ⏳ Sprint 6: Polimento, UX e Documentação (Próximo)
+- [x] **Ícone Dinâmico:** Alternar ícone do tema (Light/Dark) (ID 54)
+- [ ] **Exportação Inteligente:** Opções de pasta (Default/Custom) via RadioButtons (ID 55)
+- [ ] **Feedback UI:** Hover effects em menus e Tooltips em botões (ID 56)
+- [ ] **Modo Privacidade:** Atalho Ctrl+P para borrar texto (ID 59)
+- [ ] **Status Bar:** Monitor de hardware (CPU/GPU) (ID 63)
+- [ ] **Ajuda Interna:** Visualizador de README (F1) e Menu Ajuda (ID 67)
+- [ ] **Refatoração Sobre:** Dados Dr. Petrus e projeto (ID 57)
+- [x] **README.md:** Guia de ajuda e instalação integrado (ID 58)
+
+## 🔴 Pendências de Longo Prazo e IA Avançada
+- [ ] Indicador de Confiança da Transcrição (Whisper) (ID 60)
+- [ ] Visualizador FFT / Espectrograma (ID 61)
+- [ ] Auto-Save Inteligente com Buffer Criptografado (ID 62)
+- [ ] Quick Setup Wizard para usuários novos (ID 64)
+- [ ] Comando de Voz: "Abrir Ajuda" (ID 65)
+- [ ] Animação "Falando agora" na Lista de Falantes (ID 66)
 - [ ] Dashboard de métricas WER/DER (ID 44)
 - [ ] Suíte de Auditoria Final (T1-A10)

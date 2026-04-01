@@ -48,11 +48,11 @@ void ThemeManager::applyTheme(Theme theme) {
 
 QString ThemeManager::themeIconName() const {
     switch (currentTheme_) {
-        case Theme::Light: return "sunny";     // Requer breeze-icons ou emoji
-        case Theme::Dark:  return "moon";
-        case Theme::Auto:  return "computer";
+        case Theme::Light: return "☀️ Light";
+        case Theme::Dark:  return "🌙 Dark";
+        case Theme::Auto:  return "🌓 Auto";
     }
-    return "computer";
+    return "🌓 Auto";
 }
 
 bool ThemeManager::isSystemDark() const {

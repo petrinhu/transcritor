@@ -169,7 +169,7 @@ void JanelaPrincipal::setupActions() {
     pimpl_->actSalvar->setShortcut(QKeySequence::Save);
     connect(pimpl_->actSalvar, &QAction::triggered, this, &JanelaPrincipal::exportarTranscricao);
 
-    pimpl_->actTema = new QAction("🌓 Tema", this);
+    pimpl_->actTema = new QAction(pimpl_->themeMgr->themeIconName(), this);
     connect(pimpl_->actTema, &QAction::triggered, this, &JanelaPrincipal::alternarTema);
 
     pimpl_->actMini = new QAction("🗗 Mini-UI", this);
@@ -508,7 +508,10 @@ void JanelaPrincipal::verificarSessaoPerdida() {
     }
 }
 
-void JanelaPrincipal::alternarTema() { pimpl_->themeMgr->nextTheme(); }
+void JanelaPrincipal::alternarTema() { 
+    pimpl_->themeMgr->nextTheme(); 
+    pimpl_->actTema->setText(pimpl_->themeMgr->themeIconName());
+}
 
 void JanelaPrincipal::abrirConfiguracoes() {
     PainelConfiguracoes dialog(this);
