@@ -40,12 +40,20 @@ public:
     bool modeloCarregado() const;
 
     /**
+     * @brief Estrutura de resultado da transcrição com confiança
+     */
+    struct ResultadoTranscricao {
+        QString texto;
+        float confianca; // 0.0 a 1.0
+    };
+
+    /**
      * @brief Transcreve amostras de áudio
      * @param amostras Áudio em float32, 16kHz, mono
      * @param idioma Código do idioma (ex: "pt", "en")
-     * @return Texto transcrito ou nulo se erro
+     * @return ResultadoTranscricao ou nulo se erro
      */
-    std::optional<QString> transcrever(
+    std::optional<ResultadoTranscricao> transcrever(
         const std::vector<float>& amostras,
         const QString& idioma = "pt"
     );

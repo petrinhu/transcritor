@@ -93,7 +93,7 @@ bool MotorWhisper::modeloCarregado() const {
     return pimpl_->ctx != nullptr;
 }
 
-std::optional<QString> MotorWhisper::transcrever(
+std::optional<MotorWhisper::ResultadoTranscricao> MotorWhisper::transcrever(
     const std::vector<float>& amostras,
     const QString& idioma
 ) {
@@ -103,14 +103,13 @@ std::optional<QString> MotorWhisper::transcrever(
     }
 
     if (amostras.empty()) {
-        return "";
+        return ResultadoTranscricao{"", 1.0f};
     }
 
     // Configura o idioma para esta inferência
     pimpl_->params.language = idioma.toStdString().c_str();
 
     // Executa a inferência
-    // whisper_full espera amostras em float32 a 16kHz
     if (whisper_full(pimpl_->ctx, pimpl_->params, amostras.data(), static_cast<int>(amostras.size())) != 0) {
         qCritical() << "MotorWhisper: Falha na inferência whisper_full";
         return std::nullopt;
@@ -118,20 +117,29 @@ std::optional<QString> MotorWhisper::transcrever(
 
     pimpl_->segmentos.clear();
     QString textoCompleto;
+    float somaProbabilidade = 0.0f;
+    int totalSegmentosComTexto = 0;
     
     const int n_segmentos = whisper_full_n_segments(pimpl_->ctx);
     for (int i = 0; i < n_segmentos; ++i) {
         const char* texto = whisper_full_get_segment_text(pimpl_->ctx, i);
-        const int64_t t0 = whisper_full_get_segment_t0(pimpl_->ctx, i) * 10; // converte para ms
+        const float prob = whisper_full_get_segment_probs(pimpl_->ctx, i);
+        const int64_t t0 = whisper_full_get_segment_t0(pimpl_->ctx, i) * 10;
         
         QString segmentoStr = QString::fromUtf8(texto).trimmed();
         pimpl_->segmentos.emplace_back(t0, segmentoStr);
         
-        if (!textoCompleto.isEmpty()) textoCompleto += " ";
-        textoCompleto += segmentoStr;
+        if (!segmentoStr.isEmpty()) {
+            if (!textoCompleto.isEmpty()) textoCompleto += " ";
+            textoCompleto += segmentoStr;
+            somaProbabilidade += prob;
+            totalSegmentosComTexto++;
+        }
     }
 
-    return textoCompleto;
+    float confiancaMedia = (totalSegmentosComTexto > 0) ? (somaProbabilidade / totalSegmentosComTexto) : 1.0f;
+
+    return ResultadoTranscricao{textoCompleto, confiancaMedia};
 }
 
 std::optional<QString> MotorWhisper::transcreverArquivo(

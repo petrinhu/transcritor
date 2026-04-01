@@ -463,9 +463,10 @@ void JanelaPrincipal::setupConexoes() {
                 auto falante = pimpl_->diarizacao->identificarFalante(embedding);
                 pimpl_->listaFalantes->adicionarFalante(falante, (falante == "MÉDICO" ? Qt::blue : Qt::red));
 
-                auto texto = pimpl_->motor->transcrever(pimpl_->bufferAudio);
-                if (texto) {
-                    QString textoProcessado = *texto;
+                auto resultado = pimpl_->motor->transcrever(pimpl_->bufferAudio);
+                if (resultado) {
+                    QString textoProcessado = resultado->texto;
+                    float confianca = resultado->confianca;
                     
                     // 1. Processar Comandos de Voz (Estruturais e de Ação)
                     textoProcessado = pimpl_->comandos->processar(textoProcessado);
@@ -475,6 +476,11 @@ void JanelaPrincipal::setupConexoes() {
                         textoProcessado = pimpl_->sanitizador->processar(textoProcessado);
                         
                         pimpl_->editorTranscricao->append(QString("<b>[%1]</b>: %2").arg(falante, textoProcessado));
+                        
+                        // Atualizar indicador de confiança (ID 60)
+                        int confPercent = static_cast<int>(confianca * 100);
+                        QString color = (confPercent > 80) ? "#27ae60" : (confPercent > 50 ? "#f39c12" : "#c0392b");
+                        pimpl_->labelStatus->setText(QString("🎤 Gravando... <span style='color:%1;'>[Confiança: %2%]</span>").arg(color).arg(confPercent));
                     }
                     
                     pimpl_->bufferAudio.clear();

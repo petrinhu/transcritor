@@ -13,14 +13,12 @@ sudo dnf install -y \
     qt6-qtbase-devel \
     qt6-qtmultimedia \
     qt6-qtmultimedia-devel \
-    pkg-config \
+    pkgconf-pkg-config \
     ffmpeg-libs \
     ffmpeg-devel \
-    libavcodec \
-    libavformat \
-    libavutil \
     glslang \
-    vulkan-headers
+    vulkan-headers \
+    --skip-unavailable
 
 echo ""
 echo "=== Verificando CUDA (opcional) ==="

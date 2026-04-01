@@ -1,59 +1,27 @@
-# TODO.md - Lista de Tarefas
+# TODO.md - Lista de Tarefas Consolidada
 
-## ✅ Sprint 1 & 2: Estrutura e IA Base (Concluído)
-- [x] Criar `CapturadorAudio` (QtMultimedia/PipeWire)
-- [x] Criar `MotorWhisper` (wrapper whisper.cpp)
-- [x] Implementar `DetectorGPU` (Detecção dinâmica CUDA/Vulkan/CPU)
-- [x] Camada de Persistência SQLite (`GerenciadorBanco`)
-- [x] Criptografia AES-256-GCM para arquivos e backup
+## ✅ Sprints 1 a 5 (Concluído)
+- [x] Áudio, IA (Whisper), GPU, Banco de Dados, Criptografia
+- [x] RNNoise, Sanitização, LGPD, Injeção Wayland
+- [x] Mini-UI, Atalho Espaço, Editor de Dicionário
+- [x] QToolBar, QMenuBar, Painel Configurações, Atalhos Globais
+- [x] Diarização ONNX, Comandos de Voz Estruturais
 
-## ✅ Sprint 3: Inteligência e Segurança (Concluído)
-- [x] **Supressão de Ruído Ativa:** Integração `RNNoise` (ID 45)
-- [x] **Sanitização Médica:** Expansão de siglas via JSON dinâmico (ID 36)
-- [x] **Anonimização LGPD:** Remoção de nomes, CPFs e IDs (ID 38)
-- [x] **Medical Prompting:** Especialidades médicas (ID 42)
-- [x] **Injeção Wayland:** Escrita direta via DBus KWin/FakeInput (ID 34)
+## ✅ Sprint 6: Polimento e UX (Concluído)
+- [x] **ID 54:** Ícone Dinâmico (Tema)
+- [x] **ID 55:** Exportação Inteligente (RadioButtons)
+- [x] **ID 56:** Hover Effects e Tooltips
+- [x] **ID 59:** Modo Privacidade (Stealth)
+- [x] **ID 63:** Monitor de Hardware (StatusBar)
+- [x] **ID 67:** Ajuda Interna (F1)
+- [x] **ID 57/58:** Refatoração Sobre e README.md
+- [x] **ID 62:** Auto-Save Inteligente Criptografado
 
-## ✅ Sprint 4: UX e Vocabulário (Concluído)
-- [x] **Mini-UI:** Widget flutuante Always-on-top para Wayland (ID 46)
-- [x] **Atalho Inteligente:** Barra de Espaço para Pausar/Retomar (ID 48)
-- [x] **Editor de Dicionário:** CRUD de termos via App (ID 49)
-- [x] **Vocabulário Médico:** 2200+ siglas e 800+ medicamentos integrados
-
-## ✅ Sprint 5: Refatoração de Interface (Concluído)
-- [x] Implementar `QToolBar` profissional com ícones (ID 50)
-- [x] Expandir `QMenuBar` (Editar, Configurar, Help) (ID 51)
-- [x] Criar Painel de Configurações Completo (Tabs HW/AI/UI) (ID 52)
-- [x] Vincular atalhos padrão (Ctrl+S, Ctrl+Z, F1) (ID 53)
-- [x] Diarização Real via ONNX (ECAPA-TDNN) (ID 47)
-- [x] Comandos de Voz Estruturais (ID 37)
-
-## ⏳ Sprint 6: Polimento, UX e Documentação (Próximo)
-- [x] **Ícone Dinâmico:** Alternar ícone do tema (Light/Dark) (ID 54)
-- [x] **Exportação Inteligente:** Opções de pasta (Default/Custom) via RadioButtons (ID 55)
-- [x] **Feedback UI:** Hover effects em menus e Tooltips em botões (ID 56)
-- [x] **Modo Privacidade:** Atalho Ctrl+P para borrar texto (ID 59)
-- [x] **Status Bar:** Monitor de hardware (CPU/GPU) (ID 63)
-- [x] **Ajuda Interna:** Visualizador de README (F1) e Menu Ajuda (ID 67)
-- [x] **Refatoração Sobre:** Dados Dr. Petrus e projeto (ID 57)
-- [x] **README.md:** Guia de ajuda e instalação integrado (ID 58)
-
-## 🔴 Pendências de Longo Prazo e IA Avançada
-- [ ] Indicador de Confiança da Transcrição (Whisper) (ID 60)
-- [ ] Visualizador FFT / Espectrograma (ID 61)
-- [ ] Auto-Save Inteligente com Buffer Criptografado (ID 62)
-- [ ] Quick Setup Wizard para usuários novos (ID 64)
-- [ ] Comando de Voz: "Abrir Ajuda" (ID 65)
-- [ ] Animação "Falando agora" na Lista de Falantes (ID 66)
-- [ ] Integração TTS (Piper) para revisão de notas (ID 68)
-- [ ] Machine Translation (Bergamot Translator) offline (ID 69)
-- [ ] Tray Icon (Ícone de Bandeja) para controle discreto (ID 70)
-- [ ] Gravação Paralela em WAV para Auditoria (ID 71)
-- [ ] Manifesto Flatpak para distribuição no Fedora (ID 72)
-- [ ] DBus Speech API (Compatibilidade net.mkiol.Speech) (ID 73)
-- [ ] Systemd Service para carregamento antecipado de modelos (ID 74)
-- [ ] Normalização profissional EBU R128 (ID 75)
-- [ ] Resumo Automático da Consulta via LLM Local (ID 76)
-- [ ] Heatmap de Fala (Diarização Visual) (ID 77)
-- [ ] Dashboard de métricas WER/DER (ID 44)
-- [ ] Suíte de Auditoria Final (T1-A10)
+## ⏳ Próximos Passos (Pendências Reais)
+- [ ] **T13-T17:** Implementar Suíte de Testes Automáticos Sugeridos (DBus, Performance, Property-Based, Security, Screenshots)
+- [ ] **ID 60:** Indicador de Confiança da Transcrição
+- [ ] **ID 61:** Visualizador FFT / Espectrograma
+- [ ] **ID 64:** Quick Setup Wizard
+- [ ] **ID 65-66:** Comandos de Voz "Ajuda" e Animação de Fala
+- [ ] **T1-T12:** Executar Suíte de Testes Padrão do TESTES.md
+- [ ] **A1-A10:** Auditoria Arquitetural Final
