@@ -1,4 +1,4 @@
-# Arquitetura do Sistema
+# Arquitetura do Sistema - Transcritor Médico
 
 ## Visão Geral
 
@@ -11,7 +11,7 @@ O **voice-medical-transcriber** segue **Clean Architecture** com 3 camadas bem d
 │  │ MainWindow  │  │ ConfigPanel │  │ LiveAudioPreview    │  │
 │  └─────────────┘  └─────────────┘  └─────────────────────┘  │
 │  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐  │
-│  │ SpeakerList │  │ MiniPanel   │  │ DictionaryEditor    │  │
+│  │ SpeakerList │  │ MiniPanel   │  │ Help/About Dialogs  │  │
 │  └─────────────┘  └─────────────┘  └─────────────────────┘  │
 └─────────────────────────────────────────────────────────────┘
                               ↓ (interfaces)
@@ -21,7 +21,7 @@ O **voice-medical-transcriber** segue **Clean Architecture** com 3 camadas bem d
 │  │ VADProcessor│  │ AudioNorm   │  │ NoiseSupressor (RNN)│  │
 │  └─────────────┘  └─────────────┘  └─────────────────────┘  │
 │  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐  │
-│  │ TextInjector│  │ MedSanitizer│  │ LGPDAnonimizer      │  │
+│  │ CommandProc │  │ MedSanitizer│  │ LGPDAnonimizer      │  │
 │  └─────────────┘  └─────────────┘  └─────────────────────┘  │
 │  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐  │
 │  │ PromptMgr   │  │ DictManager │  │ GPUDetector         │  │
@@ -31,7 +31,7 @@ O **voice-medical-transcriber** segue **Clean Architecture** com 3 camadas bem d
 ┌─────────────────────────────────────────────────────────────┐
 │                    BACKEND (Infraestrutura)                  │
 │  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐  │
-│  │AudioCapture │  │WhisperInfer │  │  DiarizationEngine  │  │
+│  │AudioCapture │  │Whisper (CPP)│  │ Diarization (ONNX)  │  │
 │  └─────────────┘  └─────────────┘  └─────────────────────┘  │
 │  ┌─────────────┐  ┌─────────────┐                           │
 │  │  FileIO     │  │  ModelMgr   │                           │
@@ -39,57 +39,40 @@ O **voice-medical-transcriber** segue **Clean Architecture** com 3 camadas bem d
 └─────────────────────────────────────────────────────────────┘
 ```
 
-## Princípios SOLID
+## Princípios SOLID Aplicados
 
-O projeto segue rigorosamente os princípios SOLID, com destaque para:
-- **SRP (Single Responsibility):** Cada classe do Middleware (ex: `SupressorRuido`) resolve apenas um problema técnico.
-- **DIP (Dependency Inversion):** O Frontend não conhece detalhes da implementação do Whisper ou do RNNoise.
+- **SRP (Single Responsibility):** O `ProcessadorComandos` cuida apenas da lógica de voz, enquanto o `InjetorTexto` cuida apenas da escrita no sistema.
+- **OCP (Open/Closed):** O sistema de formatadores (`IFormatador`) permite adicionar novos formatos (PDF, SRT, etc.) sem alterar o núcleo da `JanelaPrincipal`.
+- **DIP (Dependency Inversion):** O Frontend interage com abstrações de motores de IA, permitindo trocar o backend (ex: CPU para GPU) de forma transparente.
 
-## Camadas e Novos Componentes
+## Camadas e Componentes Recentes
 
-### Frontend (Qt6 Widgets)
-- **JanelaPrincipal:** Orquestrador da interface.
-- **MiniPainel:** Widget flutuante (Always-on-top) para uso discreto em Wayland.
-- **PreviewAudio:** Visualização de forma de onda em tempo real.
+### Frontend (Qt6)
+- **JanelaAjuda:** Renderizador de Markdown interno para o `README.md` (F1).
+- **Monitor de Hardware:** Timer integrado que monitora CPU (`/proc/stat`) e GPU.
+- **Modo Stealth:** Filtro de desfoque neural (`QGraphicsBlurEffect`) para privacidade.
 
-### Middleware (Lógica de Negócio e IA)
-- **SupressorRuido (RNNoise):** Limpeza neural de áudio para ambientes barulhentos.
-- **InjetorTexto:** Automação de escrita via DBus/FakeInput (compatível com Wayland/Plasma).
-- **SanitizadorMedico:** Expansão de siglas e correção de pontuação baseada em JSON.
-- **AnonimizadorLGPD:** Remoção automática de PII (CPF, Nomes, IDs) do texto.
-- **GerenciadorPrompts:** Injeção de contexto técnico para especialidades médicas.
-- **GerenciadorDicionario:** Gerencia a persistência de termos customizados no diretório de dados local.
+### Middleware (Inteligência)
+- **ProcessadorComandos:** Regex engine para comandos estruturais (seções, listas e ações).
+- **SupressorRuido:** Integração RNNoise para filtragem de ruído de fundo em tempo real.
 
-### Backend (Hardware e Motores)
-- **MotorWhisper:** Wrapper de inferência para o whisper.cpp.
-- **MotorDiarizacao:** Identificação de quem está falando.
-- **CapturadorAudio:** Interface com PipeWire via QtMultimedia.
+### Backend (Motores)
+- **MotorWhisper:** Inferência local utilizando `whisper.cpp`.
+- **MotorDiarizacao:** Inferência ONNX (ECAPA-TDNN) para identificação biométrica de falantes.
 
-## Fluxo de Dados Atualizado
+## Fluxo de Dados
 
 ```
 Microfone → RNNoise → Normalizador → VAD → Buffer → Whisper (c/ Prompt Médico)
+                                                      ↓
+                                            Processador de Comandos
                                                       ↓
                                             Sanitizador (Siglas)
                                                       ↓
                                             Anonimizador (LGPD)
                                                       ↓
-                                            Injetor de Texto (DBus) / UI
+                                            Injetor de Texto / UI
 ```
 
-## Estrutura de Diretórios
-
-```
-transcritor/
-├── src/
-│   ├── backend/      (Motores e Hardware)
-│   ├── middleware/   (Processamento e Segurança)
-│   ├── frontend/     (UI e Widgets)
-│   └── utils/        (Formatadores e Logs)
-├── include/          (Headers organizados por camadas)
-├── resources/        (QSS, Ícones e JSONs de Vocabulário)
-└── tests/            (Suíte de auditoria e unitários)
-```
-
-## Considerações Wayland
-Devido ao ambiente Fedora 43, componentes que exigem interação com o sistema (Injeção de Texto e Global Shortcuts) utilizam protocolos nativos do Wayland ou interfaces DBus do KWin, evitando o uso do X11/xdotool.
+## Considerações Wayland (Fedora 43)
+O sistema utiliza `org.kde.KWin.FakeInput` via DBus para garantir que a injeção de texto funcione nativamente no Wayland, evitando dependências obsoletas do X11.

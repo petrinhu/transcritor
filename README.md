@@ -1,82 +1,75 @@
 # 🩺 Transcritor Médico (voice-medical-transcriber)
 
-O **Transcritor Médico** é uma ferramenta de alta performance para transcrição local de consultas e procedimentos, desenvolvida com foco total em **privacidade (LGPD)** e **produtividade**. O sistema utiliza inteligência artificial de ponta (Whisper e ONNX) para garantir precisão técnica em ambiente **Fedora 43 + KDE Plasma 6 (Wayland)**.
+O **Transcritor Médico** é uma solução de ponta para transcrição clínica local, desenvolvida para unir **privacidade absoluta (LGPD)**, **precisão técnica** e **produtividade extrema**. Projetado especificamente para o ecossistema **Fedora 43 + KDE Plasma 6 (Wayland)**.
 
 ---
 
-## 📖 Guia de Ajuda e Comandos (F1)
+## 🌟 Diferenciais Tecnológicos
 
-### 🎤 Como Usar
-1.  **Iniciar Gravação:** Clique no ícone de microfone ou use `Ctrl+R`.
-2.  **Pausar/Retomar:** Pressione a **Barra de Espaço** (atalho rápido) ou use comandos de voz.
-3.  **Encerrar:** Clique no ícone de parar ou use `Ctrl+T`.
-4.  **Exportar:** O texto é injetado automaticamente no prontuário (via DBus/Wayland) e pode ser salvo em Markdown, PDF ou JSON via `Ctrl+S`.
-
-### 🗣️ Comandos de Voz Estruturais
-Você pode formatar o texto enquanto fala:
-*   **Pontuação:** "ponto", "vírgula", "dois pontos", "interrogação", "exclamação".
-*   **Parágrafos:** "nova linha", "novo parágrafo", "pular linha".
-*   **Seções Médicas:** 
-    *   "Nova seção [Nome]" (ex: "Nova seção Identificação").
-    *   "Queixa principal", "Histórico da doença" (HDA).
-    *   "Antecedentes pessoais", "Antecedentes familiares".
-    *   "Exame físico", "Hipótese diagnóstica", "Conduta", "Prescrição".
-*   **Listas:** 
-    *   "Iniciar lista" ou "Começar lista".
-    *   "Próximo item" ou "Novo item".
-    *   "Encerrar lista".
-*   **Ações:** 
-    *   "Apagar última frase" ou "Corrigir anterior" (remove o último bloco falado).
-    *   "Pausar gravação", "Continuar gravação".
-    *   "Copiar transcrição", "Limpar tudo", "Salvar transcrição".
-
-### ⌨️ Atalhos de Teclado
-*   `Espaço`: Pausar / Retomar Gravação (alterna estado).
-*   `Ctrl+R`: Iniciar Gravação.
-*   `Ctrl+T`: Parar Gravação.
-*   `Ctrl+S`: Salvar / Exportar Transcrição.
-*   `Ctrl+P`: **Modo Stealth** (Borrar texto na tela para privacidade rápida).
-*   `Ctrl+D`: Abrir Editor de Dicionário (Siglas/Medicamentos).
-*   `F1`: Abrir esta Ajuda.
+*   **Identificação Biométrica (Diarização):** Motor ONNX (ECAPA-TDNN) que distingue automaticamente o médico do paciente com alta precisão.
+*   **Privacidade Stealth (Ctrl+P):** Filtro de desfoque neural instantâneo para ocultar dados sensíveis em ambientes compartilhados.
+*   **Comandos de Voz Estruturais:** Formatação de seções médicas (HDA, Conduta, Exame Físico) e listas inteligentes por voz.
+*   **Injeção Nativa Wayland:** Integração via DBus com o KWin para escrita direta em qualquer prontuário eletrônico.
+*   **Processamento 100% Offline:** Nenhuma amostra de áudio ou texto sai do seu computador.
 
 ---
 
-## 🛠 Instalação e Requisitos (Fedora 43+)
+## 📖 Guia Rápido de Uso (F1)
 
-### Dependências do Sistema
+### 🎤 Operação Básica
+1.  **Iniciar:** `Ctrl+R` ou ícone de microfone.
+2.  **Pausar/Retomar:** `Barra de Espaço` (atalho tátil) ou comando de voz "Pausar gravação".
+3.  **Encerrar:** `Ctrl+T` ou ícone de parar.
+4.  **Limpeza:** Comando de voz "Limpar tudo" ou "Apagar última frase".
+
+### 🗣️ Comandos de Voz Médicos
+*   **Seções:** "Nova seção Exame Físico", "Histórico da doença", "Hipótese diagnóstica".
+*   **Listas:** "Iniciar lista", "Próximo item", "Encerrar lista".
+*   **Pontuação:** "ponto", "vírgula", "interrogação", "novo parágrafo".
+
+### ⌨️ Atalhos Principais
+*   `F1`: Abre este guia de Ajuda integrado.
+*   `Ctrl+S`: Salva a transcrição (Markdown, PDF, JSON).
+*   `Ctrl+P`: Ativa/Desativa o **Modo Stealth** (Desfoque).
+*   `Ctrl+D`: Abre o **Editor de Dicionário** (Siglas e Medicamentos).
+*   `🌗 Click`: Alterna entre temas Light, Dark e Automático.
+
+---
+
+## 🛠 Instalação (Fedora 43+)
+
+### 1. Dependências Críticas
 ```bash
 sudo dnf install qt6-qtmultimedia-devel qt6-qtwayland-devel cmake gcc-c++ \
                  portaudio-devel fftw-devel openssl-devel onnxruntime-devel \
                  rnnoise-devel ffmpeg-devel
 ```
 
-### Compilação
+### 2. Compilação e Execução
 ```bash
 git clone --recursive https://codeberg.org/drpetrus/voice-medical-transcriber.git
 cd voice-medical-transcriber
 mkdir build && cd build
-cmake ..
-make -j$(nproc)
+cmake .. && make -j$(nproc)
 ./transcritor
 ```
 
 ---
 
-## 🛡️ Privacidade e IA
-*   **Transcrição Offline:** O Whisper roda 100% local no seu hardware (GPU/CPU).
-*   **Diarização ONNX:** Identifica Médico vs Paciente automaticamente usando ECAPA-TDNN.
-*   **Anonimização LGPD:** Remove automaticamente nomes, CPFs e dados sensíveis se ativado.
-*   **Criptografia:** Backups e arquivos salvos são protegidos com AES-256-GCM.
+## 📊 Monitoramento de Hardware
+A Barra de Status exibe em tempo real:
+*   **CPU:** Carga atual do processador (via `/proc/stat`).
+*   **GPU:** Backend ativo (CUDA, Vulkan ou CPU) para inferência do Whisper.
 
 ---
 
-## 👨‍⚕️ Créditos e Licença
+## 👨‍⚕️ Autor e Licença
 *   **Autor:** Dr. Petrus Silva Costa.
-*   **Início do Projeto:** 29/03/2026.
+*   **Início do Projeto:** 29 de março de 2026.
 *   **Tecnologias:** C++20, Qt6, Whisper.cpp, RNNoise, ONNX Runtime.
-*   **Licença:** PolyForm Noncommercial License 1.0.0 (Uso restrito para o Dr. Petrus Silva Costa).
+*   **Licença:** PolyForm Noncommercial License 1.0.0.
 *   **Contato:** [psilva.md@gmail.com](mailto:psilva.md@gmail.com)
 *   **Repositório:** [Codeberg/drpetrus/voice-medical-transcriber](https://codeberg.org/drpetrus/voice-medical-transcriber)
 
 ---
-*Forks, sugestões e PRs são bem-vindos via Codeberg.*
+*Forks e sugestões técnicas são bem-vindos via repositório oficial.*
