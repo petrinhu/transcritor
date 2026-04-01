@@ -10,6 +10,9 @@ class QPushButton;
 class QTabWidget;
 class QCheckBox;
 
+class QRadioButton;
+class QButtonGroup;
+
 /**
  * @class PainelConfiguracoes
  * @brief Diálogo de configurações do aplicativo organizado em abas
@@ -36,6 +39,7 @@ private slots:
     void selecionarPasta();
     void detectarModelos();
     void detectarMicrofones();
+    void atualizarEstadoPasta();
 
 private:
     void setupUi();
@@ -49,7 +53,12 @@ private:
     QTabWidget* tabs_ = nullptr;
     QComboBox* comboMicrofone_ = nullptr;
     QComboBox* comboModelo_ = nullptr;
+    
+    QRadioButton* radioPastaPadrao_ = nullptr;
+    QRadioButton* radioPastaCustom_ = nullptr;
     QLineEdit* editPastaSaida_ = nullptr;
+    QPushButton* btnSelecionarPasta_ = nullptr;
+
     QLineEdit* editEmbeddingMedico_ = nullptr;
     QSpinBox* spinMaxFalantes_ = nullptr;
     QCheckBox* checkAutoInjetar_ = nullptr;

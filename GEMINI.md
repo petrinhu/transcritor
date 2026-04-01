@@ -24,9 +24,10 @@ Ambiente: Fedora 43 + KDE Plasma 6 (Wayland).
 | **51** | UI/UX         | Expandir QMenuBar (Editar, Help)                       | Média     | Fácil      | ✅     |
 | **52** | UI/UX         | Criar Painel de Configurações (Abas)                   | Alta      | Alta       | ✅     |
 | **53** | UX            | Vincular Atalhos Globais (Ctrl+S, etc)                 | Baixa     | Fácil      | ✅     |
-| **54** | UI/UX         | Ícone do tema dinâmico (Light/Dark)                    | Baixa     | Fácil      | ✅     |
-| **55** | UI/UX | Configuração Pasta Exportação (RadioButtons) | Média | Média | ❌ |
+| **54** | UI/UX | Ícone do tema dinâmico (Light/Dark) | Baixa | Fácil | ✅ |
+| **55** | UI/UX | Configuração Pasta Exportação (RadioButtons) | Média | Média | ✅ |
 | **56** | UI/UX | Destaque Hover e Tooltips (Menus/Botões) | Baixa | Fácil | ✅ |
+
 | **57** | DOC | Refatorar Ajuda > Sobre (Dados Dr. Petrus) | Baixa | Fácil | ✅ |
 | **58** | DOC | Atualizar README.md (Guia + Help Integrado) | Baixa | Fácil | ✅ |
 | **59** | UI/UX | Modo Privacidade (Stealth) - Ctrl+P | Baixa | Fácil | ✅ |
@@ -39,6 +40,16 @@ Ambiente: Fedora 43 + KDE Plasma 6 (Wayland).
 | **65** | AI            | Comando de Voz "Abrir Ajuda"                           | Baixa     | Fácil      | ❌     |
 | **66** | UI/UX | Animação "Falando agora" (ListaFalantes) | Baixa | Fácil | ❌ |
 | **67** | UI/UX | Ajuda (F1): Visualizador Interno de README | Média | Fácil | ✅ |
+| **68** | AI | Integração TTS (Piper) para leitura de notas | Média | Alta | ❌ |
+| **69** | AI | Machine Translation (Bergamot) para multilíngue | Baixa | Alta | ❌ |
+| **70** | UX | Tray Icon (Bandeja) para controle rápido | Média | Fácil | ❌ |
+| **71** | MID | Gravação Paralela em WAV (Auditoria) | Baixa | Média | ❌ |
+| **72** | CHORE | Suporte a Empacotamento Flatpak | Média | Média | ❌ |
+| **73** | MID | DBus Speech API (Interface net.mkiol.Speech) | Alta | Média | ❌ |
+| **74** | MID | Systemd Service para IA (Carregamento em background) | Baixa | Média | ❌ |
+| **75** | MID | Normalização EBU R128 (Áudio Profissional) | Média | Média | ❌ |
+| **76** | AI | LLM Summarizer Local (Resumo da Consulta) | Alta | Alta | ❌ |
+| **77** | UI/UX | Heatmap de Fala (Diarização Visual) | Baixa | Média | ❌ |
 | **37** | ID 5 | Comandos de Voz Estruturais | Alta | Média | ✅ |
 
 | **47** | ID 3          | Diarização Real via ONNX                               | Alta      | Alta       | ✅     |

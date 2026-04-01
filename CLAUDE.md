@@ -25,7 +25,7 @@ Ambiente: Fedora 43 + KDE Plasma 6 (Wayland).
 | **52** | UI/UX         | Criar Painel de Configurações (Abas)                   | Alta      | Alta       | ✅     |
 | **53** | UX            | Vincular Atalhos Globais (Ctrl+S, etc)                 | Baixa     | Fácil      | ✅     |
 | **54** | UI/UX         | Ícone do tema dinâmico (Light/Dark)                    | Baixa     | Fácil      | ✅     |
-| **55** | UI/UX         | Configuração Pasta Exportação (RadioButtons)           | Média     | Média      | ❌     |
+| **55** | UI/UX         | Configuração Pasta Exportação (RadioButtons)           | Média     | Média      | ✅ |
 | **56** | UI/UX         | Destaque Hover e Tooltips (Menus/Botões)               | Baixa     | Fácil      | ✅ |
 | **57** | DOC           | Refatorar Ajuda > Sobre (Dados Dr. Petrus)             | Baixa     | Fácil      | ✅ |
 | **58** | DOC           | Atualizar README.md (Guia + Help Integrado)            | Baixa     | Fácil      | ✅     |

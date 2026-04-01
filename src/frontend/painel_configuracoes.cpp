@@ -11,8 +11,13 @@
 #include <QLabel>
 #include <QTabWidget>
 #include <QCheckBox>
+#include <QGroupBox>
 #include <QDir>
 #include <QSettings>
+
+#include <QRadioButton>
+#include <QButtonGroup>
+#include <QStandardPaths>
 
 PainelConfiguracoes::PainelConfiguracoes(QWidget* parent)
     : QDialog(parent) {
@@ -93,37 +98,72 @@ QWidget* PainelConfiguracoes::createIATab() {
 
 QWidget* PainelConfiguracoes::createUITab() {
     auto* tab = new QWidget();
-    auto* layout = new QFormLayout(tab);
+    auto* layout = new QVBoxLayout(tab);
     
-    editPastaSaida_ = new QLineEdit(QDir::homePath(), this);
-    auto* btnPasta = new QPushButton("Selecionar...", this);
-    auto* pastaLayout = new QHBoxLayout();
-    pastaLayout->addWidget(editPastaSaida_);
-    pastaLayout->addWidget(btnPasta);
-    layout->addRow("Pasta de Exportação:", pastaLayout);
+    auto* groupPasta = new QGroupBox("Pasta de Exportação", tab);
+    auto* groupLayout = new QVBoxLayout(groupPasta);
     
+    QString pathDocs = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    radioPastaPadrao_ = new QRadioButton(QString("Padrão (Documentos): %1").arg(pathDocs), this);
+    radioPastaCustom_ = new QRadioButton("Personalizada:", this);
+    
+    auto* customLayout = new QHBoxLayout();
+    editPastaSaida_ = new QLineEdit(this);
+    btnSelecionarPasta_ = new QPushButton("📂", this);
+    btnSelecionarPasta_->setFixedWidth(40);
+    customLayout->addWidget(editPastaSaida_);
+    customLayout->addWidget(btnSelecionarPasta_);
+    
+    groupLayout->addWidget(radioPastaPadrao_);
+    groupLayout->addWidget(radioPastaCustom_);
+    groupLayout->addLayout(customLayout);
+    
+    layout->addWidget(groupPasta);
+    
+    auto* formExtras = new QFormLayout();
     checkAutoInjetar_ = new QCheckBox("Injetar texto automaticamente (DBus/Wayland)");
     checkAutoInjetar_->setChecked(true);
-    layout->addRow("Automação:", checkAutoInjetar_);
+    formExtras->addRow("Automação:", checkAutoInjetar_);
     
     checkNotificacoes_ = new QCheckBox("Mostrar notificações de sistema");
-    layout->addRow("Feedback:", checkNotificacoes_);
+    formExtras->addRow("Feedback:", checkNotificacoes_);
     
-    connect(btnPasta, &QPushButton::clicked, this, &PainelConfiguracoes::selecionarPasta);
+    layout->addLayout(formExtras);
+    layout->addStretch();
+    
+    connect(radioPastaPadrao_, &QRadioButton::toggled, this, &PainelConfiguracoes::atualizarEstadoPasta);
+    connect(radioPastaCustom_, &QRadioButton::toggled, this, &PainelConfiguracoes::atualizarEstadoPasta);
+    connect(btnSelecionarPasta_, &QPushButton::clicked, this, &PainelConfiguracoes::selecionarPasta);
     
     return tab;
 }
 
 void PainelConfiguracoes::carregarConfiguracoes() {
     QSettings settings("VoiceMedical", "Transcritor");
-    editPastaSaida_->setText(settings.value("ui/pasta_saida", QDir::homePath()).toString());
+    bool usarCustom = settings.value("ui/usar_pasta_custom", false).toBool();
+    QString customPath = settings.value("ui/pasta_saida", QDir::homePath()).toString();
+    
+    editPastaSaida_->setText(customPath);
+    if (usarCustom) {
+        radioPastaCustom_->setChecked(true);
+    } else {
+        radioPastaPadrao_->setChecked(true);
+    }
+    atualizarEstadoPasta();
 }
 
 void PainelConfiguracoes::aceitarConfig() {
     QSettings settings("VoiceMedical", "Transcritor");
+    settings.setValue("ui/usar_pasta_custom", radioPastaCustom_->isChecked());
     settings.setValue("ui/pasta_saida", editPastaSaida_->text());
     settings.setValue("ai/modelo", comboModelo_->currentText());
     accept();
+}
+
+void PainelConfiguracoes::atualizarEstadoPasta() {
+    bool custom = radioPastaCustom_->isChecked();
+    editPastaSaida_->setEnabled(custom);
+    btnSelecionarPasta_->setEnabled(custom);
 }
 
 void PainelConfiguracoes::detectarMicrofones() {
@@ -138,4 +178,10 @@ void PainelConfiguracoes::selecionarPasta() {
 
 QString PainelConfiguracoes::getMicrofone() const { return comboMicrofone_->currentText(); }
 QString PainelConfiguracoes::getModelo() const { return comboModelo_->currentText(); }
-QString PainelConfiguracoes::getPastaSaida() const { return editPastaSaida_->text(); }
+
+QString PainelConfiguracoes::getPastaSaida() const { 
+    if (radioPastaPadrao_->isChecked()) {
+        return QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    }
+    return editPastaSaida_->text(); 
+}
