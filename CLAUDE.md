@@ -131,6 +131,7 @@ Ordenada por prioridade. ✅ = feito | ❌ = não feito | 🟡 = parcial
 7. **Criptografia Obrigatória**: AES-256-GCM com seed aleatória em **toda** informação médica (segmentos, áudios, sessões, dicionários, logs).
 8. **LGPD**: Anonimização antes de logs ou persistência. Expurgo seguro disponível.
 9. **Pós-Sprint**: Build limpo → commit → tabela atualizada → memória salva.
+10. **Exibição Obrigatória da Tabela**: Após qualquer sprint, tarefa concluída ou atualização da tabela, **exibir a tabela completa atualizada** na resposta ao usuário, sem exceção.
 
 ---
 
