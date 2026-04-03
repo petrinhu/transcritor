@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Core Test Widgets Multimedia Sql Network DBus)
+find_package(Qt6 REQUIRED COMPONENTS Core Test Widgets Multimedia Sql Network DBus WaylandClient)
 
 include_directories(
     ${CMAKE_SOURCE_DIR}/include
@@ -52,5 +52,9 @@ add_test_exec(tests_whisper test_motor_whisper.cpp)
 
 # Formatadores de saída: Markdown, SRT e JSON
 add_test_exec(tests_formatadores test_formatador_markdown.cpp)
+
+# Infra: CMake config, deps, capabilities de build (ID 01)
+add_test_exec(tests_infra test_infra.cpp)
+target_link_libraries(tests_infra PRIVATE Qt6::WaylandClient)
 
 enable_testing()

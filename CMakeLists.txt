@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.20)
 project(transcritor VERSION 0.1.0 LANGUAGES CXX)
 
+# ── Requer Ninja: cmake -G Ninja -B build ────────────────────────────────────
+# Para reconfigurar: rm -rf build && cmake -G Ninja -B build
+if(NOT CMAKE_GENERATOR MATCHES "Ninja")
+    message(WARNING "Generator '${CMAKE_GENERATOR}' detectado. Use Ninja: cmake -G Ninja -B build")
+endif()
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
@@ -17,23 +23,26 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Wextra -Wpedantic")
 set(CMAKE_CXX_FLAGS_DEBUG "-g -O0")
 set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG")
 
-# Find Qt6
-find_package(Qt6 COMPONENTS Core Gui Widgets Multimedia Sql Network DBus Concurrent REQUIRED)
+# ── Qt6 ──────────────────────────────────────────────────────────────────────
+# Qt6WaylandClient obrigatório: CLAUDE.md global mandato Wayland-native
+find_package(Qt6 COMPONENTS
+    Core Gui Widgets Multimedia Sql Network DBus Concurrent WaylandClient
+    REQUIRED)
 
-# Find OpenSSL
+# ── OpenSSL ──────────────────────────────────────────────────────────────────
 find_package(OpenSSL REQUIRED)
 
-# Find dependencies
+# ── Dependências via pkg-config ───────────────────────────────────────────────
 find_package(PkgConfig REQUIRED)
-pkg_check_modules(AVCODEC REQUIRED IMPORTED_TARGET libavcodec)
-pkg_check_modules(AVFORMAT REQUIRED IMPORTED_TARGET libavformat)
-pkg_check_modules(AVUTIL REQUIRED IMPORTED_TARGET libavutil)
+pkg_check_modules(AVCODEC    REQUIRED IMPORTED_TARGET libavcodec)
+pkg_check_modules(AVFORMAT   REQUIRED IMPORTED_TARGET libavformat)
+pkg_check_modules(AVUTIL     REQUIRED IMPORTED_TARGET libavutil)
 pkg_check_modules(SWRESAMPLE REQUIRED IMPORTED_TARGET libswresample)
-pkg_check_modules(RNNOISE REQUIRED IMPORTED_TARGET rnnoise)
+pkg_check_modules(RNNOISE    REQUIRED IMPORTED_TARGET rnnoise)
 pkg_check_modules(ONNXRUNTIME REQUIRED IMPORTED_TARGET libonnxruntime)
-pkg_check_modules(FFTW3 REQUIRED IMPORTED_TARGET fftw3)
+pkg_check_modules(FFTW3      REQUIRED IMPORTED_TARGET fftw3)
 
-# Optional: CUDA / Vulkan / ONNX
+# ── GPU: CUDA / Vulkan ───────────────────────────────────────────────────────
 find_package(CUDA QUIET)
 if(CUDA_FOUND)
     add_definitions(-DHAS_CUDA)
@@ -44,46 +53,41 @@ if(Vulkan_FOUND)
     add_definitions(-DHAS_VULKAN)
 endif()
 
-# ============================================================
-# whisper.cpp FetchContent
-# ============================================================
+# ── whisper.cpp via FetchContent ─────────────────────────────────────────────
 include(FetchContent)
 FetchContent_Declare(
     whisper
     GIT_REPOSITORY https://github.com/ggerganov/whisper.cpp.git
     GIT_TAG v1.7.2
 )
-set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-set(WHISPER_BUILD_SHARED_LIB OFF CACHE BOOL "" FORCE)
-set(GGML_VULKAN ON CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_TESTS       OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_EXAMPLES    OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_SHARED_LIB  OFF CACHE BOOL "" FORCE)
+set(GGML_VULKAN               ON  CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(whisper)
 
-# Configurar RPATH para que o binário encontre bibliotecas no build dir
+# ── RPATH ────────────────────────────────────────────────────────────────────
 set(CMAKE_SKIP_BUILD_RPATH FALSE)
 set(CMAKE_BUILD_WITH_INSTALL_RPATH FALSE)
 set(CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_PREFIX}/lib")
 set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
-
-# Adicionar explicitamente os diretórios de build das dependências ao RPATH de build
 list(APPEND CMAKE_BUILD_RPATH "${CMAKE_BINARY_DIR}/_deps/whisper-build/src")
 list(APPEND CMAKE_BUILD_RPATH "${CMAKE_BINARY_DIR}/_deps/whisper-build/ggml/src")
 
-# ============================================================
-# OpenBLAS
-# ============================================================
+# ── OpenBLAS ─────────────────────────────────────────────────────────────────
 find_package(BLAS QUIET)
 if(NOT BLAS_FOUND)
     find_library(BLAS_LIBRARY NAMES openblas PATHS /usr/lib /usr/lib64)
 endif()
 
-# Include directories
+# ── Include directories ───────────────────────────────────────────────────────
 include_directories(
     ${CMAKE_SOURCE_DIR}/include
     ${CMAKE_SOURCE_DIR}/include/backend
     ${CMAKE_SOURCE_DIR}/include/middleware
     ${CMAKE_SOURCE_DIR}/include/frontend
     ${CMAKE_SOURCE_DIR}/include/utils
+    ${CMAKE_SOURCE_DIR}/include/foundation
     ${whisper_SOURCE_DIR}
     ${AVCODEC_INCLUDE_DIRS}
     ${AVFORMAT_INCLUDE_DIRS}
@@ -91,11 +95,11 @@ include_directories(
     ${SWRESAMPLE_INCLUDE_DIRS}
 )
 
-# Source files
+# ── Source files ──────────────────────────────────────────────────────────────
 set(SOURCES
     src/main.cpp
     src/foundation/foundation.cpp
-    
+
     # Backend
     src/backend/capturador_audio.cpp
     src/backend/motor_whisper.cpp
@@ -104,7 +108,7 @@ set(SOURCES
     src/backend/model_checksum.cpp
     src/backend/leitor_escritor_arquivos.cpp
     src/backend/gerenciador_banco.cpp
-    
+
     # Middleware
     src/middleware/processador_vad.cpp
     src/middleware/normalizador_audio.cpp
@@ -119,7 +123,7 @@ set(SOURCES
     src/middleware/supressor_ruido.cpp
     src/middleware/gerenciador_dicionario.cpp
     src/middleware/processador_comandos.cpp
-    
+
     # Frontend
     src/frontend/janela_principal.cpp
     src/frontend/setup_wizard.cpp
@@ -129,7 +133,7 @@ set(SOURCES
     src/frontend/lista_falantes.cpp
     src/frontend/mini_painel.cpp
     src/frontend/janela_ajuda.cpp
-    
+
     # Utils
     src/utils/criptografia.cpp
     src/utils/formatador_markdown.cpp
@@ -141,11 +145,15 @@ set(SOURCES
     src/utils/logger.cpp
 )
 
-# Headers
 set(HEADERS
     include/foundation/foundation.hpp
-    include/backend/capturador_audio.hpp
+    include/foundation/IMotorTranscricao.hpp
+    include/foundation/IMotorDiarizacao.hpp
+    include/foundation/IAudioCaptura.hpp
+    include/foundation/ICriptografia.hpp
+    include/foundation/IRepositorioSessao.hpp
 
+    include/backend/capturador_audio.hpp
     include/backend/motor_whisper.hpp
     include/backend/motor_diarizacao.hpp
     include/backend/gerenciador_modelos.hpp
@@ -178,7 +186,6 @@ set(HEADERS
     include/frontend/janela_ajuda.hpp
     src/frontend/mini_painel.hpp
 
-    # Utils
     include/utils/criptografia.hpp
     include/utils/iformatador.hpp
     include/utils/formatador_markdown.hpp
@@ -190,12 +197,11 @@ set(HEADERS
     include/utils/logger.hpp
 )
 
-# Resources
 set(RESOURCES
     resources/resources.qrc
 )
 
-# Create library for core logic
+# ── Core library ──────────────────────────────────────────────────────────────
 add_library(transcritor_core STATIC ${SOURCES} ${HEADERS} ${RESOURCES})
 target_link_libraries(transcritor_core PUBLIC
     Qt6::Core
@@ -206,6 +212,7 @@ target_link_libraries(transcritor_core PUBLIC
     Qt6::Network
     Qt6::DBus
     Qt6::Concurrent
+    Qt6::WaylandClient
     whisper
     PkgConfig::AVCODEC
     PkgConfig::AVFORMAT
@@ -225,19 +232,19 @@ if(Vulkan_FOUND)
     target_link_libraries(transcritor_core PUBLIC Vulkan::Vulkan)
 endif()
 
-# Create executable
+# ── Executable ────────────────────────────────────────────────────────────────
 add_executable(${PROJECT_NAME} src/main.cpp)
 target_link_libraries(${PROJECT_NAME} PRIVATE transcritor_core)
 
-# Install rules
+# ── Install ───────────────────────────────────────────────────────────────────
 install(TARGETS ${PROJECT_NAME} DESTINATION bin)
 install(DIRECTORY resources/ DESTINATION share/${PROJECT_NAME}/resources)
 
-# Tests
+# ── Tests ─────────────────────────────────────────────────────────────────────
 enable_testing()
 add_subdirectory(tests)
 
-# CPack
+# ── CPack ─────────────────────────────────────────────────────────────────────
 set(CPACK_PACKAGE_NAME "voice-medical-transcriber")
 set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
 set(CPACK_PACKAGE_VENDOR "Dr. Petrus Silva Costa")
