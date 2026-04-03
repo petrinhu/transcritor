@@ -72,7 +72,7 @@ Ambiente: Fedora 43 + KDE Plasma 6 (Wayland).
 | **66** | UI/UX | Animação "Falando agora" (ListaFalantes) | Baixa | Fácil | ✅ | Implementado (Pulsar + Sinal falanteAtivo) |
 | **67** | UI/UX | Ajuda (F1): Visualizador Interno de README | Média | Fácil | ✅ | Implementado (JanelaAjuda) |
 | **T1** | TESTE | Testes Unitários (Cobertura 70%) | Alta | Média | ✅ | Refeito: 9 exec, ~100 testes reais (era 5 exec com placeholders). Bugfix: ModelChecksum SIGSEGV corrigido. |
-| **T2** | TESTE | Análise Estática (Clang-Tidy/CppCheck) | Alta | Média | ✅ | Auditado (CppCheck/Clang-Tidy) |
+| **T2** | TESTE | Análise Estática (Clang-Tidy/CppCheck) | Alta | Média | ✅ | **COMPLETO v2:** 0 avisos bugprone/clang-diagnostic. 24 narrowing+widening corrigidos, dangling pointer eliminado, deprecated migrado, deadcode removido, UTF-8 fix. |
 | **T3** | TESTE | Fuzzing de Inputs (AFL++) | Média | Alta | ✅ | Infraestrutura e Simulador OK |
 | **T4** | TESTE | Análise Dinâmica (ASan/UBSan) | Alta | Alta | ✅ | Auditado (RPATH fixado + ASan) |
 | **T5** | TESTE | Scanning de Dependências (Trivy) | Média | Média | ✅ | Auditado (Versões estáveis) |

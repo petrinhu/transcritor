@@ -5,6 +5,17 @@ Todas as alterações notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.3] - 2026-04-03
+
+### Qualidade (T2 — Análise Estática Completa)
+- **Zero avisos bugprone/clang-diagnostic** em todos os 38 arquivos .cpp: 24 narrowing conversions corrigidas com `static_cast` explícito, 2 implicit-widening corrigidos.
+- **Dangling pointer eliminado:** `MotorWhisper::Impl` armazena `std::string idiomaCstr` para garantir lifetime do `params.language`.
+- **API deprecated migrada:** `whisper_init_from_file` → `whisper_init_from_file_with_params`.
+- **Nodiscard atendido:** `std::ignore = QtConcurrent::run(...)` em `Foundation`.
+- **Deadcode removido:** `ciphertext_len` em `criptografia.cpp`.
+- **UTF-8 fix:** `ruídoFundo` → `ruido_fundo` (CppCheck `unhandledChar` corrigido).
+- **Scripts temporários removidos:** `fix_*.py` deletados.
+
 ## [0.1.2] - 2026-04-03
 
 ### Testes (T1 — Refatoração Completa)
