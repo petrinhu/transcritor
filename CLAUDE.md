@@ -71,7 +71,7 @@ Ambiente: Fedora 43 + KDE Plasma 6 (Wayland).
 | **65** | AI | Comando de Voz "Abrir Ajuda" | Baixa | Fácil | ✅ | Implementado (Sinal ajudaSolicitada) |
 | **66** | UI/UX | Animação "Falando agora" (ListaFalantes) | Baixa | Fácil | ✅ | Implementado (Pulsar + Sinal falanteAtivo) |
 | **67** | UI/UX | Ajuda (F1): Visualizador Interno de README | Média | Fácil | ✅ | Implementado (JanelaAjuda) |
-| **T1** | TESTE | Testes Unitários (Cobertura 70%) | Alta | Média | ✅ | Implementados (QtTest + Core Lib) |
+| **T1** | TESTE | Testes Unitários (Cobertura 70%) | Alta | Média | ✅ | Refeito: 9 exec, ~100 testes reais (era 5 exec com placeholders). Bugfix: ModelChecksum SIGSEGV corrigido. |
 | **T2** | TESTE | Análise Estática (Clang-Tidy/CppCheck) | Alta | Média | ✅ | Auditado (CppCheck/Clang-Tidy) |
 | **T3** | TESTE | Fuzzing de Inputs (AFL++) | Média | Alta | ✅ | Infraestrutura e Simulador OK |
 | **T4** | TESTE | Análise Dinâmica (ASan/UBSan) | Alta | Alta | ✅ | Auditado (RPATH fixado + ASan) |

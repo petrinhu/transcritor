@@ -5,6 +5,17 @@ Todas as alterações notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.2] - 2026-04-03
+
+### Testes (T1 — Refatoração Completa)
+- **Suite de testes reescrita:** 4 arquivos skeleton (QVERIFY(true)) substituídos por testes reais; test_backend.cpp que era um `main()` placeholder completamente reescrito.
+- **9 executáveis de teste** (era 5): adicionados tests_vad, tests_diarizacao, tests_whisper, tests_formatadores.
+- **~100 testes reais** cobrindo: ProcessadorVAD (RMS/hangover/sensibilidade), MotorDiarizacao (compararEmbeddings/identificarFalante sem modelo), MotorWhisper (contrato de estado), Formatadores (Markdown/SRT/JSON), GerenciadorModelos, ModelChecksum (SHA-256), Criptografia (AES-256-GCM round-trip, IV não-determinístico), Middleware (30 testes: pontuação, seções médicas, sinais Qt, LGPD).
+- **CMakeLists.txt dos testes** refatorado com helper `add_test_exec()`.
+
+### Bugfix
+- **model_checksum.cpp:** Buffer de 64MB na stack causava SIGSEGV. Migrado para `std::vector<char>` de 8KB no heap. (`calcularSHA256` era inoperante em produção.)
+
 ## [0.1.1] - 2026-04-03
 
 ### Adicionado
