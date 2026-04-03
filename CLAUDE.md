@@ -33,7 +33,7 @@ Ordenada por prioridade. ✅ = feito | ❌ = não feito | 🟡 = parcial
 | **17** | DATAMODEL | Nome do médico configurável (QSettings + DoctorLock); não hardcoded | CRÍTICA | Fácil | ❌ | Hardcoded "MÉDICO" |
 | **18** | DATAMODEL | DoctorLock: captura 5s + embedding médico + nome médico → persiste criptografado | CRÍTICA | Média | ❌ | Pendente revisão |
 | **19** | DATAMODEL | DoctorLock → Foundation → `MotorDiarizacao::registrarMedico()` efetivamente conectado | CRÍTICA | Média | ❌ | Desconectado |
-| **20** | WIZARD | SetupWizard: lógica "mostrar ao iniciar" (checkbox padrão ✅; não só 1ª execução) | CRÍTICA | Fácil | ❌ | Bug: só 1ª exec |
+| **20** | WIZARD | SetupWizard: lógica "mostrar ao iniciar" (checkbox padrão ✅; não só 1ª execução) | CRÍTICA | Fácil | ✅ | ATDD+TDD: 11 testes verdes; checkbox WelcomePage; salva só no Finish |
 | **21** | WIZARD | SetupWizard: página download Whisper — lista de modelos oficiais (tiny/base/small/large) + campo URL/FTP para modelo customizado; nenhum modelo embarcado | CRÍTICA | Média | ❌ | Pendente revisão |
 | **22** | WIZARD | SetupWizard: página download ECAPA-TDNN (voice fingerprint) — lista de modelos compatíveis + campo URL/FTP para modelo customizado; nenhum modelo embarcado | CRÍTICA | Alta | ❌ | Ausente |
 | **23** | WIZARD | SetupWizard: configuração de microfone + teste de áudio ao vivo | CRÍTICA | Fácil | ❌ | Pendente revisão |
