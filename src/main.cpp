@@ -47,10 +47,9 @@ int main(int argc, char *argv[]) {
     LOG_INFO("=== Voice Medical Transcriber iniciado ===");
     LOG_INFO(QString("Versão: %1").arg(app.applicationVersion()));
 
-    // Verifica primeira execução
-    QSettings settings;
-    if (settings.value("geral/primeira_execucao", true).toBool()) {
-        LOG_INFO("Primeira execução detectada. Iniciando Wizard...");
+    // Exibe Wizard conforme preferência do usuário (padrão: sempre exibir)
+    if (SetupWizard::deveExibir()) {
+        LOG_INFO("Exibindo Wizard de configuração...");
         SetupWizard wizard;
         if (wizard.exec() == QDialog::Rejected) {
             LOG_INFO("Wizard cancelado pelo usuário. Encerrando.");
