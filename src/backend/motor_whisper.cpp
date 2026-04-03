@@ -1,4 +1,5 @@
 #include "backend/motor_whisper.hpp"
+#include "middleware/detector_gpu.hpp"
 #include <QDebug>
 #include <QFile>
 #include <vector>
@@ -23,11 +24,12 @@ struct MotorWhisper::Impl {
     std::string idiomaCstr;   // Mantém o std::string vivo enquanto params.language aponta para ele
     std::vector<std::pair<int64_t, QString>> segmentos;
     QString backend = "CPU";
+    bool temGpu = false;
 
     Impl() {
         // Inicializa parâmetros padrão
         params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
-        
+
         // Configurações recomendadas para transcrição médica/geral
         params.print_progress   = false;
         params.print_special    = false;
@@ -38,13 +40,11 @@ struct MotorWhisper::Impl {
         params.single_segment   = false;
         params.max_tokens       = 0;
         params.audio_ctx        = 0;
-        
-        // Detecção de GPU automática pelo whisper.cpp se compilado com suporte
-#if defined(HAS_CUDA)
-        backend = "NVIDIA CUDA";
-#elif defined(HAS_VULKAN)
-        backend = "Vulkan";
-#endif
+
+        // Detecção de backend em runtime (não em compile-time)
+        DetectorGPU detector;
+        backend = detector.getNomeBackend();
+        temGpu  = detector.temSuporteGpu();
     }
 
     ~Impl() {
@@ -69,9 +69,9 @@ bool MotorWhisper::carregarModelo(const QString& caminhoModelo) {
 
     qDebug() << "MotorWhisper: Carregando modelo GGML de" << caminhoModelo;
     
-    // Inicializa o contexto do whisper.cpp
-    // O whisper.cpp gerencia internamente a GPU se as flags de compilação estiverem ativas
+    // Inicializa o contexto: usa GPU se DetectorGPU detectou uma em runtime
     auto cparams = whisper_context_default_params();
+    cparams.use_gpu = pimpl_->temGpu;
     pimpl_->ctx = whisper_init_from_file_with_params(caminhoModelo.toStdString().c_str(), cparams);
     
     if (!pimpl_->ctx) {

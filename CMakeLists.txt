@@ -56,6 +56,7 @@ FetchContent_Declare(
 set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(WHISPER_BUILD_SHARED_LIB OFF CACHE BOOL "" FORCE)
+set(GGML_VULKAN ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(whisper)
 
 # Configurar RPATH para que o binário encontre bibliotecas no build dir
