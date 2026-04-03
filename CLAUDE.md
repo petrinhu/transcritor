@@ -20,7 +20,7 @@ Ordenada por prioridade. ✅ = feito | ❌ = não feito | 🟡 = parcial
 | **04** | INFRA | GPU runtime: GGML_VULKAN=ON, DetectorGPU Vulkan (NVIDIA/AMD/Intel → CPU fallback) | CRÍTICA | Média | ❌ | Pendente revisão |
 | **05** | SEGURANÇA | AES-256-GCM com seed aleatória por sessão — **toda informação médica é sensível e deve ser criptografada** | CRÍTICA | Alta | ❌ | Pendente revisão |
 | **06** | SEGURANÇA | Áudios sempre criptografados com seed aleatória por arquivo; nunca em plaintext em disco | CRÍTICA | Alta | ❌ | Pendente revisão |
-| **07** | DATABASE | SQLite único criptografado: sessões, segmentos, AliasMap, audit log, referências a áudios | CRÍTICA | Alta | ❌ | Ausente — crítico |
+| **07** | DATABASE | SQLite único criptografado: sessões, segmentos, AliasMap, audit log, refs áudio. Chave derivada via **PBKDF2-HMAC-SHA256** de senha do usuário → master-key (KEK) → chave de dados por sessão (DEK). DEK criptografado com KEK e armazenado no SQLite. Sem senha = sem acesso. | CRÍTICA | Alta | ❌ | Ausente — crítico |
 | **08** | BACKEND | MotorWhisper: wrapper whisper.cpp + runtime GPU via DetectorGPU + multi-modelo (**sem modelo incluso na distribuição**) | CRÍTICA | Alta | ❌ | Pendente revisão |
 | **09** | BACKEND | GerenciadorModelos: download assíncrono + listagem + SHA-256 — **nenhum modelo embarcado** | CRÍTICA | Alta | ❌ | Pendente revisão |
 | **10** | BACKEND | MotorDiarizacao: ECAPA-TDNN via ONNX Runtime + identificarFalante() + registrarMedico() (**sem modelo incluso**) | CRÍTICA | Alta | ❌ | Pendente revisão |
