@@ -11,15 +11,15 @@ QString ModelChecksum::calcularSHA256(const QString& caminhoArquivo) {
         return QString();
     }
 
-    // Leitura em blocos de 64 MB para não estourar memória com arquivos grandes
-    constexpr qint64 BLOCO = 64 * 1024 * 1024;
+    // Leitura em blocos de 8 KB (heap) para não estourar a stack
+    constexpr qint64 BLOCO = 8192;
     QCryptographicHash hash(QCryptographicHash::Sha256);
-    char buffer[BLOCO];
+    std::vector<char> buffer(BLOCO);
 
     while (true) {
-        qint64 lidos = file.read(buffer, BLOCO);
+        qint64 lidos = file.read(buffer.data(), BLOCO);
         if (lidos <= 0) break;
-        hash.addData(QByteArrayView(buffer, static_cast<qsizetype>(lidos)));
+        hash.addData(QByteArrayView(buffer.data(), static_cast<qsizetype>(lidos)));
     }
     return hash.result().toHex();
 }

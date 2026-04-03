@@ -17,29 +17,40 @@ include_directories(
     ${whisper_SOURCE_DIR}
 )
 
-# Teste de Aceitação (ATDD)
-add_executable(tests_acceptance test_acceptance.cpp)
-target_link_libraries(tests_acceptance PRIVATE transcritor_core Qt6::Test)
+# ─── Helpers de definição de executável de teste ──────────────────────────────
+function(add_test_exec target_name source_file)
+    add_executable(${target_name} ${source_file})
+    target_link_libraries(${target_name} PRIVATE transcritor_core Qt6::Test)
+    add_test(NAME ${target_name} COMMAND ${target_name})
+endfunction()
 
-# Teste de Utils (Criptografia, Log, Formatadores)
-add_executable(tests_utils test_utils.cpp)
-target_link_libraries(tests_utils PRIVATE transcritor_core Qt6::Test)
+# ─── Suite de Testes ─────────────────────────────────────────────────────────
 
-# Teste de Middleware (Sanitizador, Comandos, VAD)
-add_executable(tests_middleware test_middleware.cpp)
-target_link_libraries(tests_middleware PRIVATE transcritor_core Qt6::Test)
+# Teste de Aceitação (ATDD) — requer hardware de áudio
+add_test_exec(tests_acceptance test_acceptance.cpp)
 
-# Teste de Motores (Whisper, Diarização)
-add_executable(tests_backend test_backend.cpp)
-target_link_libraries(tests_backend PRIVATE transcritor_core Qt6::Test)
+# Utils: Criptografia AES-256-GCM e Logger
+add_test_exec(tests_utils test_utils.cpp)
 
-# Teste de Frontend (SetupWizard, etc)
-add_executable(tests_frontend test_frontend.cpp)
-target_link_libraries(tests_frontend PRIVATE transcritor_core Qt6::Test)
+# Middleware: SanitizadorMedico, ProcessadorComandos, AnonimizadorLGPD
+add_test_exec(tests_middleware test_middleware.cpp)
+
+# Backend: GerenciadorModelos e ModelChecksum
+add_test_exec(tests_backend test_backend.cpp)
+
+# Frontend: SetupWizard, ListaFalantes
+add_test_exec(tests_frontend test_frontend.cpp)
+
+# ProcessadorVAD — detecção de voz (matemática pura, sem hardware)
+add_test_exec(tests_vad test_processador_vad.cpp)
+
+# MotorDiarizacao — lógica pura (compararEmbeddings, identificarFalante)
+add_test_exec(tests_diarizacao test_motor_diarizacao.cpp)
+
+# MotorWhisper — contrato de estado sem modelo carregado
+add_test_exec(tests_whisper test_motor_whisper.cpp)
+
+# Formatadores de saída: Markdown, SRT e JSON
+add_test_exec(tests_formatadores test_formatador_markdown.cpp)
 
 enable_testing()
-add_test(NAME acceptanceTests COMMAND tests_acceptance)
-add_test(NAME utilsTests COMMAND tests_utils)
-add_test(NAME middlewareTests COMMAND tests_middleware)
-add_test(NAME backendTests COMMAND tests_backend)
-add_test(NAME frontendTests COMMAND tests_frontend)
