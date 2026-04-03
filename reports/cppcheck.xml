@@ -56,9 +56,6 @@
         <error id="cstyleCast" severity="style" msg="C-style pointer casting" verbose="C-style pointer casting detected. C++ offers four different kinds of casts as replacements: static_cast, const_cast, dynamic_cast and reinterpret_cast. A C-style cast could evaluate to any of those automatically, thus it is considered safer if the programmer explicitly states which kind of cast is expected." cwe="398" file0="src/backend/leitor_escritor_arquivos.cpp">
             <location file="src/backend/leitor_escritor_arquivos.cpp" line="95" column="81"/>
         </error>
-        <error id="invalidPointerCast" severity="portability" msg="Casting from float * to unsigned char * is not portable due to different binary data representations on different platforms." verbose="Casting from float * to unsigned char * is not portable due to different binary data representations on different platforms." cwe="704" inconclusive="true" file0="src/backend/leitor_escritor_arquivos.cpp">
-            <location file="src/backend/leitor_escritor_arquivos.cpp" line="93" column="35"/>
-        </error>
         <error id="missingInclude" severity="information" msg="Include file: &quot;backend/model_checksum.hpp&quot; not found." verbose="Include file: &quot;backend/model_checksum.hpp&quot; not found.">
             <location file="src/backend/model_checksum.cpp" line="1" column="2"/>
         </error>
@@ -79,7 +76,7 @@
             <location file="src/backend/motor_whisper.cpp" line="9" column="2"/>
         </error>
         <error id="useInitializationList" severity="performance" msg="Variable &apos;params&apos; is assigned in constructor body. Consider performing initialization in initialization list." verbose="When an object of a class is created, the constructors of all member variables are called consecutively in the order the variables are declared, even if you don&apos;t explicitly write them to the initialization list. You could avoid assigning &apos;params&apos; a value by passing the value to the constructor in the initialization list." cwe="398" file0="src/backend/motor_whisper.cpp">
-            <location file="src/backend/motor_whisper.cpp" line="28" column="9"/>
+            <location file="src/backend/motor_whisper.cpp" line="29" column="9"/>
             <symbol>params</symbol>
         </error>
         <error id="missingInclude" severity="information" msg="Include file: &quot;foundation/foundation.hpp&quot; not found." verbose="Include file: &quot;foundation/foundation.hpp&quot; not found.">
@@ -94,23 +91,26 @@
         <error id="missingInclude" severity="information" msg="Include file: &quot;backend/motor_diarizacao.hpp&quot; not found." verbose="Include file: &quot;backend/motor_diarizacao.hpp&quot; not found.">
             <location file="src/foundation/foundation.cpp" line="4" column="2"/>
         </error>
-        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/processador_vad.hpp&quot; not found." verbose="Include file: &quot;middleware/processador_vad.hpp&quot; not found.">
+        <error id="missingInclude" severity="information" msg="Include file: &quot;backend/gerenciador_modelos.hpp&quot; not found." verbose="Include file: &quot;backend/gerenciador_modelos.hpp&quot; not found.">
             <location file="src/foundation/foundation.cpp" line="5" column="2"/>
         </error>
-        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/supressor_ruido.hpp&quot; not found." verbose="Include file: &quot;middleware/supressor_ruido.hpp&quot; not found.">
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/processador_vad.hpp&quot; not found." verbose="Include file: &quot;middleware/processador_vad.hpp&quot; not found.">
             <location file="src/foundation/foundation.cpp" line="6" column="2"/>
         </error>
-        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/processador_comandos.hpp&quot; not found." verbose="Include file: &quot;middleware/processador_comandos.hpp&quot; not found.">
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/supressor_ruido.hpp&quot; not found." verbose="Include file: &quot;middleware/supressor_ruido.hpp&quot; not found.">
             <location file="src/foundation/foundation.cpp" line="7" column="2"/>
         </error>
-        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/sanitizador_medico.hpp&quot; not found." verbose="Include file: &quot;middleware/sanitizador_medico.hpp&quot; not found.">
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/processador_comandos.hpp&quot; not found." verbose="Include file: &quot;middleware/processador_comandos.hpp&quot; not found.">
             <location file="src/foundation/foundation.cpp" line="8" column="2"/>
         </error>
-        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/anonimizador_lgpd.hpp&quot; not found." verbose="Include file: &quot;middleware/anonimizador_lgpd.hpp&quot; not found.">
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/sanitizador_medico.hpp&quot; not found." verbose="Include file: &quot;middleware/sanitizador_medico.hpp&quot; not found.">
             <location file="src/foundation/foundation.cpp" line="9" column="2"/>
         </error>
-        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/detector_gpu.hpp&quot; not found." verbose="Include file: &quot;middleware/detector_gpu.hpp&quot; not found.">
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/anonimizador_lgpd.hpp&quot; not found." verbose="Include file: &quot;middleware/anonimizador_lgpd.hpp&quot; not found.">
             <location file="src/foundation/foundation.cpp" line="10" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/detector_gpu.hpp&quot; not found." verbose="Include file: &quot;middleware/detector_gpu.hpp&quot; not found.">
+            <location file="src/foundation/foundation.cpp" line="11" column="2"/>
         </error>
         <error id="missingInclude" severity="information" msg="Include file: &quot;frontend/doctor_lock.hpp&quot; not found." verbose="Include file: &quot;frontend/doctor_lock.hpp&quot; not found.">
             <location file="src/frontend/doctor_lock.cpp" line="1" column="2"/>
@@ -226,9 +226,6 @@
         <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/detector_gpu.hpp&quot; not found." verbose="Include file: &quot;middleware/detector_gpu.hpp&quot; not found.">
             <location file="src/middleware/detector_gpu.cpp" line="1" column="2"/>
         </error>
-        <error id="unreachableCode" severity="style" msg="Statements following &apos;return&apos; will never be executed." verbose="Statements following &apos;return&apos; will never be executed." cwe="561" inconclusive="true" file0="src/middleware/detector_gpu.cpp">
-            <location file="src/middleware/detector_gpu.cpp" line="52" column="5"/>
-        </error>
         <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/gerenciador_dicionario.hpp&quot; not found." verbose="Include file: &quot;middleware/gerenciador_dicionario.hpp&quot; not found.">
             <location file="src/middleware/gerenciador_dicionario.cpp" line="1" column="2"/>
         </error>
@@ -256,8 +253,14 @@
         <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/processador_comandos.hpp&quot; not found." verbose="Include file: &quot;middleware/processador_comandos.hpp&quot; not found.">
             <location file="src/middleware/processador_comandos.cpp" line="1" column="2"/>
         </error>
-        <error id="unhandledChar" severity="error" msg="The code contains unhandled character(s) (character code=195). Neither unicode nor extended ascii is supported." verbose="The code contains unhandled character(s) (character code=195). Neither unicode nor extended ascii is supported.">
-            <location file="src/middleware/processador_vad.cpp" line="18" column="13"/>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/processador_vad.hpp&quot; not found." verbose="Include file: &quot;middleware/processador_vad.hpp&quot; not found.">
+            <location file="src/middleware/processador_vad.cpp" line="1" column="2"/>
+        </error>
+        <error id="suspiciousFloatingPointCast" severity="style" msg="Floating-point cast causes loss of precision." verbose="If this cast is not intentional, remove it to avoid loss of precision" cwe="398" file0="src/middleware/processador_vad.cpp">
+            <location file="src/middleware/processador_vad.cpp" line="51" column="45"/>
+        </error>
+        <error id="useStlAlgorithm" severity="style" msg="Consider using std::accumulate algorithm instead of a raw loop." verbose="Consider using std::accumulate algorithm instead of a raw loop." cwe="398" file0="src/middleware/processador_vad.cpp">
+            <location file="src/middleware/processador_vad.cpp" line="49" column="23"/>
         </error>
         <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/sanitizador_medico.hpp&quot; not found." verbose="Include file: &quot;middleware/sanitizador_medico.hpp&quot; not found.">
             <location file="src/middleware/sanitizador_medico.cpp" line="1" column="2"/>
@@ -277,14 +280,6 @@
         </error>
         <error id="missingInclude" severity="information" msg="Include file: &quot;utils/criptografia.hpp&quot; not found." verbose="Include file: &quot;utils/criptografia.hpp&quot; not found.">
             <location file="src/utils/criptografia.cpp" line="1" column="2"/>
-        </error>
-        <error id="unreadVariable" severity="style" msg="Variable &apos;ciphertext_len&apos; is assigned a value that is never used." verbose="Variable &apos;ciphertext_len&apos; is assigned a value that is never used." cwe="563" file0="src/utils/criptografia.cpp">
-            <location file="src/utils/criptografia.cpp" line="47" column="20"/>
-            <symbol>ciphertext_len</symbol>
-        </error>
-        <error id="unreadVariable" severity="style" msg="Variable &apos;ciphertext_len&apos; is assigned a value that is never used." verbose="Variable &apos;ciphertext_len&apos; is assigned a value that is never used." cwe="563" file0="src/utils/criptografia.cpp">
-            <location file="src/utils/criptografia.cpp" line="50" column="20"/>
-            <symbol>ciphertext_len</symbol>
         </error>
         <error id="missingInclude" severity="information" msg="Include file: &quot;utils/formatador_json.hpp&quot; not found." verbose="Include file: &quot;utils/formatador_json.hpp&quot; not found.">
             <location file="src/utils/formatador_json.cpp" line="1" column="2"/>
@@ -307,6 +302,10 @@
         <error id="missingInclude" severity="information" msg="Include file: &quot;utils/theme_manager.hpp&quot; not found." verbose="Include file: &quot;utils/theme_manager.hpp&quot; not found.">
             <location file="src/utils/theme_manager.cpp" line="1" column="2"/>
         </error>
-        <error id="checkersReport" severity="information" msg="Active checkers: There was critical errors (use --checkers-report=&lt;filename&gt; to see details)" verbose="Active checkers: There was critical errors (use --checkers-report=&lt;filename&gt; to see details)"/>
+        <error id="unusedFunction" severity="style" msg="The function &apos;atualizarStatus&apos; is never used." verbose="The function &apos;atualizarStatus&apos; is never used." cwe="561">
+            <location file="src/frontend/mini_painel.cpp" line="93" column="18"/>
+            <symbol>atualizarStatus</symbol>
+        </error>
+        <error id="checkersReport" severity="information" msg="Active checkers: 173/975 (use --checkers-report=&lt;filename&gt; to see details)" verbose="Active checkers: 173/975 (use --checkers-report=&lt;filename&gt; to see details)"/>
     </errors>
 </results>

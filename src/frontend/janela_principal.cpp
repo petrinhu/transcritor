@@ -399,7 +399,7 @@ void JanelaPrincipal::setupConexoes() {
 
     connect(pimpl_->foundation->comandos(), &ProcessadorComandos::apagarUltimaSolicitado, this, [this]() {
         QString texto = pimpl_->editorTranscricao->toPlainText();
-        int lastPonto = texto.lastIndexOf(".");
+        qsizetype lastPonto = texto.lastIndexOf(".");
         if (lastPonto != -1) {
             texto = texto.left(lastPonto + 1);
             pimpl_->editorTranscricao->setPlainText(texto);
@@ -659,7 +659,7 @@ void JanelaPrincipal::atualizarStatusHardware() {
     long long idleDiff = (idle - lastIdle);
     
     if (totalDiff + idleDiff > 0) {
-        percent = (static_cast<double>(totalDiff) / (totalDiff + idleDiff)) * 100.0;
+        percent = (static_cast<double>(totalDiff) / static_cast<double>(totalDiff + idleDiff)) * 100.0;
     }
     
     lastUser = user; lastUserLow = userLow; lastSys = sys; lastIdle = idle;

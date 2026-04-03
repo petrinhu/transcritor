@@ -35,7 +35,6 @@ QByteArray Criptografia::criptografarTexto(const QString& texto) {
 
     QByteArray ciphertext(plaintext.size(), 0);
     int len = 0;
-    int ciphertext_len = 0;
     unsigned char tag[TAG_SIZE];
 
     EVP_CIPHER_CTX* ctx = EVP_CIPHER_CTX_new();
@@ -43,11 +42,11 @@ QByteArray Criptografia::criptografarTexto(const QString& texto) {
     EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, IV_SIZE, nullptr);
     EVP_EncryptInit_ex(ctx, nullptr, nullptr, reinterpret_cast<const unsigned char*>(chave_.constData()), reinterpret_cast<const unsigned char*>(iv.constData()));
 
-    EVP_EncryptUpdate(ctx, reinterpret_cast<unsigned char*>(ciphertext.data()), &len, reinterpret_cast<const unsigned char*>(plaintext.constData()), plaintext.size());
-    ciphertext_len = len;
+    EVP_EncryptUpdate(ctx, reinterpret_cast<unsigned char*>(ciphertext.data()), &len, reinterpret_cast<const unsigned char*>(plaintext.constData()), static_cast<int>(plaintext.size()));
 
-    EVP_EncryptFinal_ex(ctx, reinterpret_cast<unsigned char*>(ciphertext.data()) + len, &len);
-    ciphertext_len += len;
+    int finalLen = 0;
+    EVP_EncryptFinal_ex(ctx, reinterpret_cast<unsigned char*>(ciphertext.data()) + len, &finalLen);
+    ciphertext.resize(len + finalLen); // GCM: sem padding, mas resize garante tamanho correto
 
     EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_GET_TAG, TAG_SIZE, tag);
     EVP_CIPHER_CTX_free(ctx);
@@ -76,7 +75,7 @@ QString Criptografia::descriptografarTexto(const QByteArray& dados) {
     EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, IV_SIZE, nullptr);
     EVP_DecryptInit_ex(ctx, nullptr, nullptr, reinterpret_cast<const unsigned char*>(chave_.constData()), reinterpret_cast<const unsigned char*>(iv.constData()));
 
-    EVP_DecryptUpdate(ctx, reinterpret_cast<unsigned char*>(plaintext.data()), &len, reinterpret_cast<const unsigned char*>(ciphertext.constData()), ciphertext.size());
+    EVP_DecryptUpdate(ctx, reinterpret_cast<unsigned char*>(plaintext.data()), &len, reinterpret_cast<const unsigned char*>(ciphertext.constData()), static_cast<int>(ciphertext.size()));
     plaintext_len = len;
 
     EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_TAG, TAG_SIZE, const_cast<unsigned char*>(reinterpret_cast<const unsigned char*>(tag.constData())));

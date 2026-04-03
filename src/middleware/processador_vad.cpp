@@ -15,7 +15,7 @@
 struct ProcessadorVAD::Impl {
     int sampleRate = 16000;
     float threshold = 0.05f;      // Sensibilidade base (ajustável)
-    float ruídoFundo = 0.01f;     // Estimativa dinâmica do silêncio
+    float ruido_fundo = 0.01f;     // Estimativa dinâmica do silêncio
     bool inicializado = false;
     
     // Máquina de Estados
@@ -36,7 +36,7 @@ bool ProcessadorVAD::inicializar(int sampleRate) {
     pimpl_->sampleRate = sampleRate;
     pimpl_->inicializado = true;
     pimpl_->estadoVoz = false;
-    pimpl_->ruídoFundo = 0.01f;
+    pimpl_->ruido_fundo = 0.01f;
     return true;
 }
 
@@ -48,18 +48,18 @@ bool ProcessadorVAD::detectarVoz(const std::vector<float>& amostras) {
     for (float s : amostras) {
         somaQuadrados += static_cast<double>(s * s);
     }
-    float rms = std::sqrt(static_cast<float>(somaQuadrados / amostras.size()));
+    float rms = std::sqrt(static_cast<float>(somaQuadrados / static_cast<double>(amostras.size())));
 
     // 2. Atualizar estimativa de ruído de fundo (lentamente)
     // Se o sinal for muito baixo, assumimos que é o ruído do ambiente
-    if (rms < pimpl_->ruídoFundo) {
-        pimpl_->ruídoFundo = rms;
+    if (rms < pimpl_->ruido_fundo) {
+        pimpl_->ruido_fundo = rms;
     } else {
-        pimpl_->ruídoFundo = (pimpl_->ruídoFundo * 0.99f) + (rms * 0.01f);
+        pimpl_->ruido_fundo = (pimpl_->ruido_fundo * 0.99f) + (rms * 0.01f);
     }
 
     // 3. Critério de Detecção (Sinal deve estar acima do ruído + threshold)
-    bool vozPresenteNoFrame = rms > (pimpl_->ruídoFundo + pimpl_->threshold);
+    bool vozPresenteNoFrame = rms > (pimpl_->ruido_fundo + pimpl_->threshold);
 
     // 4. Lógica de Hangover (Hysteresis)
     if (vozPresenteNoFrame) {
@@ -87,7 +87,8 @@ std::vector<std::pair<int64_t, int64_t>> ProcessadorVAD::extrairSegmentosVoz(
     int64_t inicioMs = 0;
 
     for (size_t i = 0; i + tamanhoJanela <= amostras.size(); i += tamanhoJanela) {
-        std::vector<float> janela(amostras.begin() + i, amostras.begin() + i + tamanhoJanela);
+        std::vector<float> janela(amostras.begin() + static_cast<std::ptrdiff_t>(i),
+                                  amostras.begin() + static_cast<std::ptrdiff_t>(i + tamanhoJanela));
         bool vozDetectada = detectarVoz(janela);
         int64_t tempoAtualMs = (static_cast<int64_t>(i) * 1000) / pimpl_->sampleRate;
 

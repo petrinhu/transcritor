@@ -131,9 +131,9 @@ struct GerenciadorModelos::Impl {
             while (!in.atEnd()) {
                 QString linha = in.readLine().trimmed();
                 if (linha.isEmpty() || linha.startsWith('#')) continue;
-                int sep = linha.indexOf(' ');
+                qsizetype sep = linha.indexOf(' ');
                 if (sep > 0) {
-                    hashes[linha.left(sep)] = linha.mid(sep + 1);
+                    hashes[linha.left(sep)] = linha.mid(static_cast<int>(sep + 1));
                 }
             }
             f.close();
@@ -162,9 +162,9 @@ struct GerenciadorModelos::Impl {
         while (!in.atEnd()) {
             QString linha = in.readLine().trimmed();
             if (linha.isEmpty() || linha.startsWith('#')) continue;
-            int sep = linha.indexOf(' ');
+            qsizetype sep = linha.indexOf(' ');
             if (sep > 0) {
-                QString chave = linha.left(sep);
+                QString chave = linha.left(static_cast<int>(sep));
                 if (chave == nomeModelo) {
                     return linha.mid(sep + 1);
                 }

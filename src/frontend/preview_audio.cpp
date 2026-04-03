@@ -39,8 +39,8 @@ PreviewAudio::~PreviewAudio() {
 void PreviewAudio::appendAudioData(const std::vector<int16_t>& dados) {
     bufferAudio_.insert(bufferAudio_.end(), dados.begin(), dados.end());
     
-    if (bufferAudio_.size() > 4096 * 2) { // Manter cerca de 8192 amostras (para waveform display)
-        bufferAudio_.erase(bufferAudio_.begin(), bufferAudio_.begin() + (bufferAudio_.size() - 4096));
+    if (bufferAudio_.size() > static_cast<size_t>(4096 * 2)) { // Manter cerca de 8192 amostras (para waveform display)
+        bufferAudio_.erase(bufferAudio_.begin(), bufferAudio_.begin() + static_cast<std::ptrdiff_t>(bufferAudio_.size() - 4096));
     }
     
     atualizarFormaDeOnda(bufferAudio_); 
@@ -63,8 +63,8 @@ void PreviewAudio::atualizarFormaDeOnda(const std::vector<int16_t>& dados) {
     
     for (int i = 0; i < w && (i * passo) < static_cast<int>(dados.size()); ++i) {
         // Normalizar int16_t para a altura da view
-        float val = dados[i * passo] / 32768.0f;
-        path.lineTo(i, (h / 2.0) - (val * h / 2.0));
+        float val = static_cast<float>(dados[static_cast<size_t>(i * passo)]) / 32768.0f;
+        path.lineTo(i, (h / 2.0) - (val * static_cast<float>(h) / 2.0));
     }
 
     scene_->addPath(path, QPen(corOnda_, 1));

@@ -40,7 +40,7 @@ void SanitizadorMedico::carregarSiglasJson() {
 
     QJsonArray array = doc.array();
     int carregadas = 0;
-    for (const QJsonValue& val : array) {
+    for (const QJsonValue val : array) {
         QJsonObject obj = val.toObject();
         QString chave = obj["chave"].toString();
         QString significado = obj["significado"].toString();

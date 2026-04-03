@@ -5,7 +5,7 @@
 
 GerenciadorEmbeddings::GerenciadorEmbeddings() = default;
 
-std::vector<float> GerenciadorEmbeddings::extrairEmbedding(const std::vector<float>& audio) const {
+std::vector<float> GerenciadorEmbeddings::extrairEmbedding([[maybe_unused]] const std::vector<float>& audio) const {
     // TODO: Implementar extração com modelo ONNX
     qDebug() << "GerenciadorEmbeddings: Extraindo embedding (stub)";
     return std::vector<float>(512, 0.0f);  // 512-dim embedding

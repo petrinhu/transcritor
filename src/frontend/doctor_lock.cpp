@@ -66,7 +66,7 @@ void DoctorLock::processarAudio(const std::vector<int16_t>& amostrasInt) {
         somaQuad += s * s;
     }
     
-    float rms = std::sqrt(static_cast<float>(somaQuad / amostrasInt.size()));
+    float rms = std::sqrt(static_cast<float>(somaQuad / static_cast<double>(amostrasInt.size())));
     somaRMS_ += rms;
     contagemFrames_++;
     
@@ -77,7 +77,7 @@ void DoctorLock::processarAudio(const std::vector<int16_t>& amostrasInt) {
 void DoctorLock::finalizar() {
     capturador_->parar();
     
-    float avgRMS = (contagemFrames_ > 0) ? (somaRMS_ / contagemFrames_) : 0.05f;
+    float avgRMS = (contagemFrames_ > 0) ? (somaRMS_ / static_cast<float>(contagemFrames_)) : 0.05f;
     
     // Sugestão de threshold para o VAD (metade do RMS médio do médico)
     float suggestedThreshold = avgRMS * 0.5f;

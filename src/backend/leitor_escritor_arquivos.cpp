@@ -46,7 +46,7 @@ std::vector<float> LeitorEscritorArquivos::carregarAudio(const QString& caminho)
     int audio_stream_idx = -1;
     for (unsigned int i = 0; i < fmt_ctx->nb_streams; i++) {
         if (fmt_ctx->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO) {
-            audio_stream_idx = i;
+            audio_stream_idx = static_cast<int>(i);
             break;
         }
     }
@@ -87,7 +87,7 @@ std::vector<float> LeitorEscritorArquivos::carregarAudio(const QString& caminho)
             if (avcodec_send_packet(codec_ctx, pkt) >= 0) {
                 while (avcodec_receive_frame(codec_ctx, frame) >= 0) {
                     uint8_t* out_data[1];
-                    int out_samples = av_rescale_rnd(swr_get_delay(swr_ctx, codec_ctx->sample_rate) + frame->nb_samples, 16000, codec_ctx->sample_rate, AV_ROUND_UP);
+                    int out_samples = static_cast<int>(av_rescale_rnd(swr_get_delay(swr_ctx, codec_ctx->sample_rate) + frame->nb_samples, 16000, codec_ctx->sample_rate, AV_ROUND_UP));
                     
                     std::vector<float> temp_buf(out_samples);
                     out_data[0] = reinterpret_cast<uint8_t*>(temp_buf.data());

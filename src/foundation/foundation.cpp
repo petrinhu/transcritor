@@ -12,6 +12,7 @@
 #include <QDebug>
 #include <QSettings>
 #include <QFile>
+#include <tuple>  // std::ignore
 
 struct Foundation::Impl {
     std::unique_ptr<CapturadorAudio> capturador;
@@ -90,7 +91,7 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     // Convert samples to float for processing
     std::vector<float> samplesFloat(amostras.size());
     for (size_t i = 0; i < amostras.size(); ++i) {
-        samplesFloat[i] = amostras[i] / 32768.0f;
+        samplesFloat[i] = static_cast<float>(amostras[i]) / 32768.0f;
     }
 
     // 1. Supressão de Ruído (modifica in-place)
@@ -100,7 +101,7 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     pimpl_->bufferAcumulado.insert(pimpl_->bufferAcumulado.end(), samplesFloat.begin(), samplesFloat.end());
 
     // Para o modelo Large, precisamos de mais contexto. Vamos usar 3 segundos.
-    if (pimpl_->bufferAcumulado.size() < 16000 * 3) {
+    if (pimpl_->bufferAcumulado.size() < static_cast<size_t>(16000 * 3)) {
         return;
     }
 
@@ -108,7 +109,8 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     pimpl_->bufferAcumulado.clear();
 
     // Rodar em Thread separada para não travar a UI
-    QtConcurrent::run([this, audioParaProcessar]() {
+    // QFuture descartado intencionalmente — resultado processado via sinais Qt
+    std::ignore = QtConcurrent::run([this, audioParaProcessar]() {
         if (pimpl_->vad->detectarVoz(audioParaProcessar)) {
             auto res = pimpl_->motor->transcrever(audioParaProcessar);
             if (res.has_value() && !res->texto.isEmpty()) {

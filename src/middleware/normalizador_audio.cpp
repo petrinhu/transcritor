@@ -57,7 +57,7 @@ float NormalizadorAudio::getRmsAtual(const std::vector<float>& dados) const {
     for (float s : dados) {
         soma += static_cast<double>(s * s);
     }
-    return std::sqrt(static_cast<float>(soma / dados.size()));
+    return std::sqrt(static_cast<float>(soma / static_cast<double>(dados.size())));
 }
 
 float NormalizadorAudio::calcularFatorGanho(float rmsAtual) const {

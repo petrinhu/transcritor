@@ -195,7 +195,7 @@ void CapturadorAudio::processarTimeout() {
     
     float rms = 0.0f;
     if (numSamples > 0) {
-        rms = std::sqrt(static_cast<float>(somaQuadrados / numSamples));
+        rms = std::sqrt(static_cast<float>(somaQuadrados / static_cast<double>(numSamples)));
     }
     
     emit nivelVolume(qBound(0.0f, rms * 5.0f, 1.0f)); // Multiplica por 5 para melhor visualização
@@ -248,7 +248,7 @@ std::pair<QByteArray, bool> CapturadorAudio::lerAudio(char* buf, size_t maxSize)
         return {{}, true};
     }
     
-    qint64 bytesLidos = dispositivoAudio_->read(buf, maxSize);
+    qint64 bytesLidos = dispositivoAudio_->read(buf, static_cast<qint64>(maxSize));
     QByteArray dados;
     
     if (bytesLidos > 0) {

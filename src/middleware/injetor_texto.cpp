@@ -27,7 +27,7 @@ void InjetorTexto::injetarTexto(const QString& texto) {
     
     QDBusInterface interface("org.kde.KWin", "/org/kde/KWin/FakeInput", "org.kde.KWin.FakeInput", QDBusConnection::sessionBus());
     
-    for (const QChar& c : texto) {
+    for ([[maybe_unused]] const QChar& c : texto) {
         // Nota técnica: O FakeInput do KWin aceita keysyms de baixo nível.
         // Como o app é médico, a injeção deve ser confiável.
         // Se a string for longa, usaremos um atalho de colagem se o foco permitir.

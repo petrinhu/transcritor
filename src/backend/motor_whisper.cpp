@@ -20,6 +20,7 @@
 struct MotorWhisper::Impl {
     struct whisper_context* ctx = nullptr;
     whisper_full_params params;
+    std::string idiomaCstr;   // Mantém o std::string vivo enquanto params.language aponta para ele
     std::vector<std::pair<int64_t, QString>> segmentos;
     QString backend = "CPU";
 
@@ -70,7 +71,8 @@ bool MotorWhisper::carregarModelo(const QString& caminhoModelo) {
     
     // Inicializa o contexto do whisper.cpp
     // O whisper.cpp gerencia internamente a GPU se as flags de compilação estiverem ativas
-    pimpl_->ctx = whisper_init_from_file(caminhoModelo.toStdString().c_str());
+    auto cparams = whisper_context_default_params();
+    pimpl_->ctx = whisper_init_from_file_with_params(caminhoModelo.toStdString().c_str(), cparams);
     
     if (!pimpl_->ctx) {
         qCritical() << "MotorWhisper: Falha crítica ao carregar modelo GGML";
@@ -107,8 +109,9 @@ std::optional<MotorWhisper::ResultadoTranscricao> MotorWhisper::transcrever(
         return MotorWhisper::ResultadoTranscricao{"", 1.0f};
     }
 
-    // Configura o idioma para esta inferência
-    pimpl_->params.language = idioma.toStdString().c_str();
+    // Configura o idioma — armazenamos o std::string no Impl para evitar dangling pointer
+    pimpl_->idiomaCstr = idioma.toStdString();
+    pimpl_->params.language = pimpl_->idiomaCstr.c_str();
 
     // Executa a inferência
     if (whisper_full(pimpl_->ctx, pimpl_->params, amostras.data(), static_cast<int>(amostras.size())) != 0) {
@@ -131,7 +134,7 @@ std::optional<MotorWhisper::ResultadoTranscricao> MotorWhisper::transcrever(
         for (int j = 0; j < n_tokens; ++j) {
             probAcumulada += whisper_full_get_token_p(pimpl_->ctx, i, j);
         }
-        const float prob = (n_tokens > 0) ? (probAcumulada / n_tokens) : 0.0f;
+        const float prob = (n_tokens > 0) ? (probAcumulada / static_cast<float>(n_tokens)) : 0.0f;
 
         const int64_t t0 = whisper_full_get_segment_t0(pimpl_->ctx, i) * 10; // converte para ms
 
@@ -147,7 +150,7 @@ std::optional<MotorWhisper::ResultadoTranscricao> MotorWhisper::transcrever(
     }
 
     // Calcula a confiança média se houver segmentos com texto, caso contrário, usa 1.0 (confiança máxima para texto vazio).
-    float confiancaMedia = (totalSegmentosComTexto > 0) ? (somaProbabilidade / totalSegmentosComTexto) : 1.0f;
+    float confiancaMedia = (totalSegmentosComTexto > 0) ? (somaProbabilidade / static_cast<float>(totalSegmentosComTexto)) : 1.0f;
 
     return MotorWhisper::ResultadoTranscricao{textoCompleto, confiancaMedia};
 }
