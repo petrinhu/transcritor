@@ -89,6 +89,19 @@ Ambiente: Fedora 43 + KDE Plasma 6 (Wayland).
 | **T16** | TESTE | Auditoria de Permissões de Arquivos (Security) | Baixa | Fácil | ❌ | Não iniciado |
 | **T17** | TESTE | Visual/Screenshot Testing (Headless Wayland) | Média | Alta | ❌ | Não iniciado |
 | **A1-A10** | AUDIT | Auditoria Arquitetural e Final | Alta | Alta | ❌ | Não iniciado |
+| **68** | DIAR | **Data model central:** `SegmentoTranscricao {ts_ms, falante_id, texto}` + `AliasMap<id→nome>` — backbone de tela, export e session | Alta | Média | ❌ | Não iniciado |
+| **69** | DIAR | **Nome do médico configurável** via QSettings (não hardcoded `"MÉDICO"`); DoctorLock salva o nome | Alta | Fácil | ❌ | Não iniciado |
+| **70** | DIAR | **Display por segmento:** `[ddmmyyyy - hh:mm:ss.d - utc+x] - [nome]: texto` na tela de transcrição (HTML/rich text, não plain text) | Alta | Média | ❌ | Não iniciado |
+| **71** | DIAR | **ListaFalantes: rename** (duplo clique) → atualiza AliasMap → rebinda retroativamente toda a transcrição na tela; persiste na sessão | Alta | Média | ❌ | Não iniciado |
+| **72** | DIAR | **Export estruturado** (txt/md/json/srt/pdf) usando `SegmentoTranscricao` + AliasMap — falante + timestamp por linha | Alta | Média | ❌ | Não iniciado |
+| **73** | DIAR | **Clipboard export** com falante + timestamp (mesmo formato do export em arquivo) | Alta | Fácil | ❌ | Não iniciado |
+| **74** | DIAR | **Aviso de modelo não encontrado** ao iniciar: QDialog com link "Abrir Wizard"; aplica a Whisper e ECAPA-TDNN | Alta | Fácil | ❌ | Não iniciado |
+| **75** | UI | **Wizard: checkbox "mostrar ao iniciar"** (padrão: ✅). Atualmente só mostra na 1ª execução — corrigir lógica em `main.cpp` | Alta | Fácil | ❌ | Não iniciado |
+| **76** | UI | **Configurações: toggle "exibir wizard ao iniciar"** sincronizado com checkbox do Wizard | Baixa | Fácil | ❌ | Não iniciado |
+| **77** | SESS | **Diálogo ao iniciar** (após wizard): "Nova Sessão" / "Continuar sessão anterior" (somente se houver sessão salva) | Alta | Média | ❌ | Não iniciado |
+| **78** | SESS | **Salvar/carregar sessão:** segmentos + AliasMap + nome médico, criptografado AES-256-GCM | Alta | Alta | ❌ | Não iniciado |
+| **79** | DIAR | **Modelo ECAPA-TDNN no Wizard:** adicionar página de download do modelo de diarização (separado do Whisper); aviso se ausente | Alta | Alta | ❌ | Não iniciado |
+| **80** | DIAR | **DoctorLock → Foundation:** conectar embedding calibrado ao `MotorDiarizacao::registrarMedico()` efetivo (atualmente desconectado) | Alta | Média | ❌ | Não iniciado |
 
 ---
 
