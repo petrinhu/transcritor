@@ -14,6 +14,19 @@ O **Transcritor Médico** é uma solução de ponta para transcrição clínica 
 
 ---
 
+## 💻 Stack Tecnológica
+
+*   **Linguagem:** C++20 (Modern C++, Smart Pointers, RAII).
+*   **Interface:** Qt6 (Widgets) com suporte nativo a Wayland.
+*   **IA de Transcrição:** `whisper.cpp` (OpenAI Whisper local).
+*   **IA de Biometria:** `ONNX Runtime` (Modelo ECAPA-TDNN).
+*   **Processamento de Áudio:** `RNNoise` (Supressão), `FFmpeg` (libav), `FFTW3`.
+*   **Injeção de Texto:** `DBus` (`org.kde.KWin.FakeInput`).
+*   **Segurança:** `OpenSSL` (AES-256-GCM), `SQLite` (Persistência Criptografada).
+*   **Build System:** `CMake`.
+
+---
+
 ## 📖 Guia Rápido de Uso (F1)
 
 ### 🎤 Operação Básica

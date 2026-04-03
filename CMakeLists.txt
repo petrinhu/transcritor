@@ -18,7 +18,7 @@ set(CMAKE_CXX_FLAGS_DEBUG "-g -O0")
 set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG")
 
 # Find Qt6
-find_package(Qt6 COMPONENTS Core Gui Widgets Multimedia Sql Network REQUIRED)
+find_package(Qt6 COMPONENTS Core Gui Widgets Multimedia Sql Network DBus Concurrent REQUIRED)
 
 # Find OpenSSL
 find_package(OpenSSL REQUIRED)
@@ -31,6 +31,7 @@ pkg_check_modules(AVUTIL REQUIRED IMPORTED_TARGET libavutil)
 pkg_check_modules(SWRESAMPLE REQUIRED IMPORTED_TARGET libswresample)
 pkg_check_modules(RNNOISE REQUIRED IMPORTED_TARGET rnnoise)
 pkg_check_modules(ONNXRUNTIME REQUIRED IMPORTED_TARGET libonnxruntime)
+pkg_check_modules(FFTW3 REQUIRED IMPORTED_TARGET fftw3)
 
 # Optional: CUDA / Vulkan / ONNX
 find_package(CUDA QUIET)
@@ -54,7 +55,18 @@ FetchContent_Declare(
 )
 set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(WHISPER_BUILD_SHARED_LIB OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(whisper)
+
+# Configurar RPATH para que o binário encontre bibliotecas no build dir
+set(CMAKE_SKIP_BUILD_RPATH FALSE)
+set(CMAKE_BUILD_WITH_INSTALL_RPATH FALSE)
+set(CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_PREFIX}/lib")
+set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
+
+# Adicionar explicitamente os diretórios de build das dependências ao RPATH de build
+list(APPEND CMAKE_BUILD_RPATH "${CMAKE_BINARY_DIR}/_deps/whisper-build/src")
+list(APPEND CMAKE_BUILD_RPATH "${CMAKE_BINARY_DIR}/_deps/whisper-build/ggml/src")
 
 # ============================================================
 # OpenBLAS
@@ -81,6 +93,7 @@ include_directories(
 # Source files
 set(SOURCES
     src/main.cpp
+    src/foundation/foundation.cpp
     
     # Backend
     src/backend/capturador_audio.cpp
@@ -108,6 +121,7 @@ set(SOURCES
     
     # Frontend
     src/frontend/janela_principal.cpp
+    src/frontend/setup_wizard.cpp
     src/frontend/painel_configuracoes.cpp
     src/frontend/doctor_lock.cpp
     src/frontend/preview_audio.cpp
@@ -126,9 +140,11 @@ set(SOURCES
     src/utils/logger.cpp
 )
 
-# Header files
+# Headers
 set(HEADERS
+    include/foundation/foundation.hpp
     include/backend/capturador_audio.hpp
+
     include/backend/motor_whisper.hpp
     include/backend/motor_diarizacao.hpp
     include/backend/gerenciador_modelos.hpp
@@ -153,6 +169,7 @@ set(HEADERS
     include/middleware/processador_comandos.hpp
 
     include/frontend/janela_principal.hpp
+    include/frontend/setup_wizard.hpp
     include/frontend/painel_configuracoes.hpp
     include/frontend/doctor_lock.hpp
     include/frontend/preview_audio.hpp
@@ -177,11 +194,9 @@ set(RESOURCES
     resources/resources.qrc
 )
 
-# Create executable
-add_executable(${PROJECT_NAME} ${SOURCES} ${HEADERS} ${RESOURCES})
-
-# Link libraries
-target_link_libraries(${PROJECT_NAME} PRIVATE
+# Create library for core logic
+add_library(transcritor_core STATIC ${SOURCES} ${HEADERS} ${RESOURCES})
+target_link_libraries(transcritor_core PUBLIC
     Qt6::Core
     Qt6::Gui
     Qt6::Widgets
@@ -189,6 +204,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     Qt6::Sql
     Qt6::Network
     Qt6::DBus
+    Qt6::Concurrent
     whisper
     PkgConfig::AVCODEC
     PkgConfig::AVFORMAT
@@ -196,16 +212,21 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     PkgConfig::SWRESAMPLE
     PkgConfig::RNNOISE
     PkgConfig::ONNXRUNTIME
+    PkgConfig::FFTW3
     OpenSSL::Crypto
 )
 
 if(BLAS_LIBRARY)
-    target_link_libraries(${PROJECT_NAME} PRIVATE ${BLAS_LIBRARY})
+    target_link_libraries(transcritor_core PUBLIC ${BLAS_LIBRARY})
 endif()
 
 if(Vulkan_FOUND)
-    target_link_libraries(${PROJECT_NAME} PRIVATE Vulkan::Vulkan)
+    target_link_libraries(transcritor_core PUBLIC Vulkan::Vulkan)
 endif()
+
+# Create executable
+add_executable(${PROJECT_NAME} src/main.cpp)
+target_link_libraries(${PROJECT_NAME} PRIVATE transcritor_core)
 
 # Install rules
 install(TARGETS ${PROJECT_NAME} DESTINATION bin)

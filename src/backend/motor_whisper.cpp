@@ -124,9 +124,15 @@ std::optional<MotorWhisper::ResultadoTranscricao> MotorWhisper::transcrever(
     const int n_segmentos = whisper_full_n_segments(pimpl_->ctx);
     for (int i = 0; i < n_segmentos; ++i) {
         const char* texto = whisper_full_get_segment_text(pimpl_->ctx, i);
-        // Nota: whisper_full_get_segment_probs() não está disponível na API atual do whisper.cpp.
-        // Usaremos uma confiança placeholder de 0.9f para manter a estrutura.
-        const float prob = 0.9f; 
+        
+        // Calcula a probabilidade média do segmento a partir dos tokens
+        float probAcumulada = 0.0f;
+        const int n_tokens = whisper_full_n_tokens(pimpl_->ctx, i);
+        for (int j = 0; j < n_tokens; ++j) {
+            probAcumulada += whisper_full_get_token_p(pimpl_->ctx, i, j);
+        }
+        const float prob = (n_tokens > 0) ? (probAcumulada / n_tokens) : 0.0f;
+
         const int64_t t0 = whisper_full_get_segment_t0(pimpl_->ctx, i) * 10; // converte para ms
 
         QString segmentoStr = QString::fromUtf8(texto).trimmed();

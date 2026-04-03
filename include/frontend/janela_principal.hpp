@@ -3,16 +3,14 @@
 
 #include <QMainWindow>
 #include <memory>
+#include <vector>
+#include <QString>
 
 class QKeyEvent;
-class QAction;
 
 /**
- * @brief Janela principal da aplicação
- * 
- * Responsabilidade única: Gerenciar interface principal e orquestrar UI
- * 
- * Segue SRP e DIP - delega processamento para middleware/backend
+ * @class JanelaPrincipal
+ * @brief Janela principal da aplicação Transcritor Médico.
  */
 class JanelaPrincipal : public QMainWindow {
     Q_OBJECT
@@ -21,9 +19,17 @@ public:
     explicit JanelaPrincipal(QWidget* parent = nullptr);
     ~JanelaPrincipal() override;
 
+protected:
+    void keyPressEvent(QKeyEvent* event) override;
+
 private slots:
     void iniciarGravacao();
     void pararGravacao();
+    void onCapturaIniciada();
+    void onCapturaParada();
+    void onCapturaErro(const QString& mensagem);
+    void onDispositivoDesconectado();
+
     void abrirConfiguracoes();
     void abrirArquivo();
     void alternarTema();
@@ -35,16 +41,8 @@ private slots:
     void realizarBackupEmergencia();
     void verificarSessaoPerdida();
     void atualizarStatusHardware();
-    void alternarModoMini(); // Duplicado, removendo
-    void onCapturaIniciada();
-    void onCapturaParada();
-    void onCapturaErro(const QString& mensagem);
-    void onDispositivoDesconectado();
     void sobre();
     void abrirAjuda();
-
-protected:
-    void keyPressEvent(QKeyEvent* event) override;
 
 private:
     void setupActions();

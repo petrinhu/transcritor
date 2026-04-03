@@ -1,3 +1,4 @@
+#include "foundation/foundation.hpp"
 #include "frontend/janela_principal.hpp"
 #include <QMenuBar>
 #include <QMenu>
@@ -71,7 +72,6 @@ struct JanelaPrincipal::Impl {
     QLabel* labelHardwareStatus;
     PreviewAudio* waveform;
     
-    // Actions
     QAction* actGravar;
     QAction* actParar;
     QAction* actCopiar;
@@ -85,34 +85,21 @@ struct JanelaPrincipal::Impl {
     QAction* actAjuda;
     QAction* actAbrir;
 
-    // Componentes de Áudio e IA
-    std::unique_ptr<CapturadorAudio> capturador;
-    std::unique_ptr<MotorWhisper> motor;
-    std::unique_ptr<NormalizadorAudio> normalizador;
-    std::unique_ptr<ProcessadorVAD> vad;
-    std::unique_ptr<MotorDiarizacao> diarizacao;
-    std::unique_ptr<SupressorRuido> supressor;
-    std::unique_ptr<ProcessadorComandos> comandos;
-    std::unique_ptr<SanitizadorMedico> sanitizador;
-    
-    // UI Helpers
+    std::unique_ptr<Foundation> foundation;
     ThemeManager* themeMgr;
     MiniPainel* miniPainel = nullptr;
     QButtonGroup* grupoFormatos;
     QPushButton* botaoExportar;
     QCheckBox* checkSalvarAudio;
     
-    DetectorGPU detector;
     bool gravando;
-    std::vector<float> bufferAudio;
-    
     std::map<int, std::unique_ptr<IFormatador>> formatadores;
 
-    // Auto-Recuperação
     QTimer* timerBackup;
     QTimer* timerHardware;
     const QString arquivoBackup = "session_recovery.enc";
 };
+
 
 JanelaPrincipal::JanelaPrincipal(QWidget* parent)
     : QMainWindow(parent)
@@ -121,17 +108,8 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
     pimpl_->gravando = false;
     pimpl_->themeMgr = new ThemeManager(this);
     
-    pimpl_->capturador = std::make_unique<CapturadorAudio>(this);
-    pimpl_->motor = std::make_unique<MotorWhisper>();
-    pimpl_->normalizador = std::make_unique<NormalizadorAudio>(-16.0f);
-    pimpl_->vad = std::make_unique<ProcessadorVAD>();
-    pimpl_->vad->inicializar(16000);
-    pimpl_->diarizacao = std::make_unique<MotorDiarizacao>();
-    pimpl_->diarizacao->inicializar();
-    pimpl_->supressor = std::make_unique<SupressorRuido>();
-    pimpl_->supressor->inicializar(16000);
-    pimpl_->comandos = std::make_unique<ProcessadorComandos>(this);
-    pimpl_->sanitizador = std::make_unique<SanitizadorMedico>();
+    pimpl_->foundation = std::make_unique<Foundation>(this);
+    pimpl_->foundation->inicializar();
     
     pimpl_->formatadores[0] = std::make_unique<FormatadorMarkdown>();
     pimpl_->formatadores[1] = std::make_unique<FormatadorSRT>();
@@ -152,11 +130,8 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
     setupToolBar();
     setupConexoes();
     
-    setWindowTitle("Voice Medical Transcriber");
-    resize(1024, 768);
     verificarHardware();
-
-    QTimer::singleShot(500, this, &JanelaPrincipal::verificarSessaoPerdida);
+    verificarSessaoPerdida();
 }
 
 JanelaPrincipal::~JanelaPrincipal() = default;
@@ -192,7 +167,7 @@ void JanelaPrincipal::setupActions() {
     pimpl_->actTema->setStatusTip("Alterna entre os temas Light, Dark e Automático");
     connect(pimpl_->actTema, &QAction::triggered, this, &JanelaPrincipal::alternarTema);
 
-    pimpl_->actMini = new QAction("🗗 Mini-UI", this);
+    pimpl_->actMini = new QAction("❐ Mini-UI", this);
     pimpl_->actMini->setToolTip("Ativar modo compacto");
     pimpl_->actMini->setStatusTip("Minimiza a interface para um painel flutuante");
     connect(pimpl_->actMini, &QAction::triggered, this, &JanelaPrincipal::alternarModoMini);
@@ -401,6 +376,53 @@ void JanelaPrincipal::setupMenu() {
 }
 
 void JanelaPrincipal::setupConexoes() {
+    // Conexões de captura
+    connect(pimpl_->foundation->capturador(), &CapturadorAudio::capturaIniciada, this, &JanelaPrincipal::onCapturaIniciada);
+    connect(pimpl_->foundation->capturador(), &CapturadorAudio::capturaParada, this, &JanelaPrincipal::onCapturaParada);
+    connect(pimpl_->foundation->capturador(), &CapturadorAudio::erro, this, &JanelaPrincipal::onCapturaErro);
+    connect(pimpl_->foundation->capturador(), &CapturadorAudio::dispositivoDesconectado, this, &JanelaPrincipal::onDispositivoDesconectado);
+
+    // Conexões de comandos
+    connect(pimpl_->foundation->comandos(), &ProcessadorComandos::pausarSolicitado, this, [this]() {
+        if (pimpl_->gravando && !pimpl_->labelStatus->text().contains("Pausado")) {
+            pimpl_->foundation->capturador()->pausar();
+            pimpl_->labelStatus->setText("⏸ Pausado (Comando de Voz)");
+        }
+    });
+
+    connect(pimpl_->foundation->comandos(), &ProcessadorComandos::continuarSolicitado, this, [this]() {
+        if (pimpl_->gravando && pimpl_->labelStatus->text().contains("Pausado")) {
+            pimpl_->foundation->capturador()->retomar();
+            pimpl_->labelStatus->setText("🎤 Gravando...");
+        }
+    });
+
+    connect(pimpl_->foundation->comandos(), &ProcessadorComandos::apagarUltimaSolicitado, this, [this]() {
+        QString texto = pimpl_->editorTranscricao->toPlainText();
+        int lastPonto = texto.lastIndexOf(".");
+        if (lastPonto != -1) {
+            texto = texto.left(lastPonto + 1);
+            pimpl_->editorTranscricao->setPlainText(texto);
+        }
+    });
+
+    connect(pimpl_->foundation.get(), &Foundation::ajudaSolicitada, this, &JanelaPrincipal::abrirAjuda);
+    connect(pimpl_->foundation.get(), &Foundation::falanteAtivoAlterado, pimpl_->listaFalantes, &ListaFalantes::setFalanteAtivo);
+    
+    connect(pimpl_->foundation.get(), &Foundation::novaTranscricao, this, [this](const QString& texto, float confianca) {
+        qDebug() << "JanelaPrincipal: Transcrição recebida:" << texto << "Confiança:" << confianca;
+        pimpl_->editorTranscricao->append(texto);
+        pimpl_->labelStatus->setText(QString("🎤 Capturando... (Confiança: %1%)").arg(static_cast<int>(confianca * 100)));
+    });
+
+    // Conexão de áudio para waveform
+    connect(pimpl_->foundation->capturador(), &CapturadorAudio::amostrasProntas, this, [this](const std::vector<int16_t>& amostrasInt) {
+        pimpl_->waveform->appendAudioData(amostrasInt);
+    });
+}
+
+
+
 void JanelaPrincipal::onCapturaIniciada() {
     pimpl_->labelStatus->setText("🎤 Gravando...");
     pimpl_->botaoGravar->setEnabled(false);
@@ -432,98 +454,16 @@ void JanelaPrincipal::onDispositivoDesconectado() {
     pararGravacao();
 }
 
-    connect(pimpl_->comandos.get(), &ProcessadorComandos::pausarSolicitado, this, [this]() {
-        if (pimpl_->gravando && !pimpl_->labelStatus->text().contains("Pausado")) {
-            pimpl_->capturador->pausar();
-            pimpl_->labelStatus->setText("⏸ Pausado (Voz)");
-            pimpl_->botaoParar->setText("▶ Retomar");
-            if (pimpl_->miniPainel) pimpl_->miniPainel->setGravando(false);
-        }
-    });
-
-    connect(pimpl_->comandos.get(), &ProcessadorComandos::continuarSolicitado, this, [this]() {
-        if (pimpl_->gravando && pimpl_->labelStatus->text().contains("Pausado")) {
-            pimpl_->capturador->retomar();
-            pimpl_->labelStatus->setText("🎤 Gravando...");
-            pimpl_->botaoParar->setText("⏹ Parar");
-            if (pimpl_->miniPainel) pimpl_->miniPainel->setGravando(true);
-        }
-    });
-
-    connect(pimpl_->comandos.get(), &ProcessadorComandos::apagarUltimaSolicitado, this, [this]() {
-        QTextCursor cursor = pimpl_->editorTranscricao->textCursor();
-        cursor.movePosition(QTextCursor::End);
-        cursor.select(QTextCursor::BlockUnderCursor);
-        cursor.removeSelectedText();
-        // Se após a remoção houver uma linha em branco no final, remova-a também
-        cursor.movePosition(QTextCursor::End);
-        if (pimpl_->editorTranscricao->toPlainText().endsWith('\n')) {
-             cursor.deletePreviousChar();
-        }
-        pimpl_->editorTranscricao->setTextCursor(cursor);
-        pimpl_->labelStatus->setText("🗑 Última frase removida");
-        QTimer::singleShot(2000, this, [this]() { 
-            if (pimpl_->gravando && !pimpl_->labelStatus->text().contains("Pausado"))
-                pimpl_->labelStatus->setText("🎤 Gravando..."); 
-        });
-    });
-
-    connect(pimpl_->capturador.get(), &CapturadorAudio::amostrasProntas, this, [this](const std::vector<int16_t>& amostrasInt) {
-        std::vector<float> amostrasFloat(amostrasInt.size());
-        for (size_t i = 0; i < amostrasInt.size(); ++i) amostrasFloat[i] = static_cast<float>(amostrasInt[i]) / 32768.0f;
-        
-        pimpl_->supressor->processar(amostrasFloat);
-        pimpl_->normalizador->normalizar(amostrasFloat);
-        pimpl_->waveform->atualizarFormaDeOnda(amostrasFloat);
-        
-        if (pimpl_->vad->detectarVoz(amostrasFloat)) {
-            pimpl_->labelStatus->setText("🎤 Gravando...");
-            pimpl_->bufferAudio.insert(pimpl_->bufferAudio.end(), amostrasFloat.begin(), amostrasFloat.end());
-            
-            if (pimpl_->bufferAudio.size() > 16000 * 3) {
-                auto embedding = pimpl_->diarizacao->extrairEmbedding(pimpl_->bufferAudio);
-                auto falante = pimpl_->diarizacao->identificarFalante(embedding);
-                pimpl_->listaFalantes->adicionarFalante(falante, (falante == "MÉDICO" ? Qt::blue : Qt::red));
-
-                auto resultado = pimpl_->motor->transcrever(pimpl_->bufferAudio);
-                if (resultado) {
-                    QString textoProcessado = resultado->texto;
-                    float confianca = resultado->confianca;
-                    
-                    // 1. Processar Comandos de Voz (Estruturais e de Ação)
-                    textoProcessado = pimpl_->comandos->processar(textoProcessado);
-                    
-                    if (!textoProcessado.isEmpty()) {
-                        // 2. Sanitização Médica (Siglas e Pontuação automática)
-                        textoProcessado = pimpl_->sanitizador->processar(textoProcessado);
-                        
-                        pimpl_->editorTranscricao->append(QString("<b>[%1]</b>: %2").arg(falante, textoProcessado));
-                        
-                        // Atualizar indicador de confiança (ID 60)
-                        int confPercent = static_cast<int>(confianca * 100);
-                        QString color = (confPercent > 80) ? "#27ae60" : (confPercent > 50 ? "#f39c12" : "#c0392b");
-                        pimpl_->labelStatus->setText(QString("🎤 Gravando... <span style='color:%1;'>[Confiança: %2%]</span>").arg(color).arg(confPercent));
-                    }
-                    
-                    pimpl_->bufferAudio.clear();
-                }
-            }
-        } else {
-            pimpl_->labelStatus->setText("⏹ Silêncio");
-        }
-    });
-}
-
 void JanelaPrincipal::keyPressEvent(QKeyEvent* event) {
     if (event->key() == Qt::Key_Space) {
         if (pimpl_->gravando) {
             bool estaPausado = pimpl_->labelStatus->text().contains("Pausado");
             if (estaPausado) {
-                pimpl_->capturador->retomar();
+                pimpl_->foundation->capturador()->retomar();
                 pimpl_->labelStatus->setText("🎤 Gravando...");
                 pimpl_->botaoParar->setText("⏹ Parar");
             } else {
-                pimpl_->capturador->pausar();
+                pimpl_->foundation->capturador()->pausar();
                 pimpl_->labelStatus->setText("⏸ Pausado (Espaço para retomar)");
                 pimpl_->botaoParar->setText("▶ Retomar");
             }
@@ -537,7 +477,7 @@ void JanelaPrincipal::keyPressEvent(QKeyEvent* event) {
 void JanelaPrincipal::alternarModoMini() {
     if (!pimpl_->miniPainel) {
         pimpl_->miniPainel = new MiniPainel();
-        connect(pimpl_->capturador.get(), &CapturadorAudio::nivelVolume, pimpl_->miniPainel, &MiniPainel::atualizarVolume);
+        connect(pimpl_->foundation->capturador(), &CapturadorAudio::nivelVolume, pimpl_->miniPainel, &MiniPainel::atualizarVolume);
         connect(pimpl_->miniPainel, &MiniPainel::solicitarGravacao, this, &JanelaPrincipal::iniciarGravacao);
         connect(pimpl_->miniPainel, &MiniPainel::solicitarParada, this, &JanelaPrincipal::pararGravacao);
         connect(pimpl_->miniPainel, &MiniPainel::solicitarRestaurar, this, [this]() {
@@ -551,31 +491,22 @@ void JanelaPrincipal::alternarModoMini() {
 }
 
 void JanelaPrincipal::verificarHardware() {
-    pimpl_->labelBackend->setText("<b>Hardware:</b> " + pimpl_->detector.getNomeBackend());
+    pimpl_->labelBackend->setText("<b>Hardware:</b> " + pimpl_->foundation->infoHardware());
 }
 
 void JanelaPrincipal::iniciarGravacao() {
-    if (pimpl_->capturador->iniciar()) {
+    if (pimpl_->foundation->iniciarSessao()) {
         pimpl_->gravando = true;
-        pimpl_->actGravar->setEnabled(false);
-        pimpl_->actParar->setEnabled(true);
-        pimpl_->botaoGravar->setEnabled(false);
-        pimpl_->botaoParar->setEnabled(true);
         pimpl_->editorTranscricao->clear();
-        pimpl_->bufferAudio.clear();
+        // bufferAudio movido
         pimpl_->timerBackup->start(30000);
     }
 }
 
 void JanelaPrincipal::pararGravacao() {
-    pimpl_->capturador->parar();
+    pimpl_->foundation->pararSessao();
     pimpl_->timerBackup->stop();
     pimpl_->gravando = false;
-    pimpl_->actGravar->setEnabled(true);
-    pimpl_->actParar->setEnabled(false);
-    pimpl_->botaoGravar->setEnabled(true);
-    pimpl_->botaoParar->setEnabled(false);
-    pimpl_->labelStatus->setText("Pronto");
 }
 
 void JanelaPrincipal::realizarBackupEmergencia() {
@@ -663,7 +594,7 @@ void JanelaPrincipal::exportarTranscricao() {
         return;
     }
 
-    QSettings settings("VoiceMedical", "Transcritor");
+    QSettings settings;
     QString tipo = settings.value("ui/tipo_pasta_saida", "padrao").toString();
     QString pasta;
     
@@ -733,7 +664,7 @@ void JanelaPrincipal::atualizarStatusHardware() {
     
     lastUser = user; lastUserLow = userLow; lastSys = sys; lastIdle = idle;
 
-    QString gpu = pimpl_->detector.getNomeBackend();
+    QString gpu = pimpl_->foundation->infoHardware();
     pimpl_->labelHardwareStatus->setText(QString("💻 CPU: %1% | 🚀 GPU: %2  ").arg(static_cast<int>(percent)).arg(gpu));
 }
 

@@ -1,0 +1,64 @@
+19 warnings and 1 error generated.
+Error while processing /home/petrus/IDrive/Documentos/projetos_dev/transcritor/src/main.cpp.
+/home/petrus/IDrive/Documentos/projetos_dev/transcritor/src/main.cpp:1:10: error: 'frontend/janela_principal.hpp' file not found [clang-diagnostic-error]
+    1 | #include "frontend/janela_principal.hpp"
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/home/petrus/IDrive/Documentos/projetos_dev/transcritor/src/main.cpp:16:5: warning: use a trailing return type for this function [modernize-use-trailing-return-type]
+   16 | int main(int argc, char *argv[]) {
+      | ~~~ ^
+      | auto                             -> int
+/home/petrus/IDrive/Documentos/projetos_dev/transcritor/src/main.cpp:31:47: warning: 30 is a magic number; consider replacing it with a named constant [readability-magic-numbers]
+   31 |     palette.setColor(QPalette::Window, QColor(30, 30, 30));
+      |                                               ^
+/home/petrus/IDrive/Documentos/projetos_dev/transcritor/src/main.cpp:31:51: warning: 30 is a magic number; consider replacing it with a named constant [readability-magic-numbers]
+   31 |     palette.setColor(QPalette::Window, QColor(30, 30, 30));
+      |                                                   ^
+/home/petrus/IDrive/Documentos/projetos_dev/transcritor/src/main.cpp:31:55: warning: 30 is a magic number; consider replacing it with a named constant [readability-magic-numbers]
+   31 |     palette.setColor(QPalette::Window, QColor(30, 30, 30));
+      |                                                       ^
+/home/petrus/IDrive/Documentos/projetos_dev/transcritor/src/main.cpp:33:45: warning: 20 is a magic number; consider replacing it with a named constant [readability-magic-numbers]
+   33 |     palette.setColor(QPalette::Base, QColor(20, 20, 20));
+      |                                             ^
+/home/petrus/IDrive/Documentos/projetos_dev/transcritor/src/main.cpp:33:49: warning: 20 is a magic number; consider replacing it with a named constant [readability-magic-numbers]
+   33 |     palette.setColor(QPalette::Base, QColor(20, 20, 20));
+      |                                                 ^
+/home/petrus/IDrive/Documentos/projetos_dev/transcritor/src/main.cpp:33:53: warning: 20 is a magic number; consider replacing it with a named constant [readability-magic-numbers]
+   33 |     palette.setColor(QPalette::Base, QColor(20, 20, 20));
+      |                                                     ^
+/home/petrus/IDrive/Documentos/projetos_dev/transcritor/src/main.cpp:34:54: warning: 45 is a magic number; consider replacing it with a named constant [readability-magic-numbers]
+   34 |     palette.setColor(QPalette::AlternateBase, QColor(45, 45, 45));
+      |                                                      ^
+/home/petrus/IDrive/Documentos/projetos_dev/transcritor/src/main.cpp:34:58: warning: 45 is a magic number; consider replacing it with a named constant [readability-magic-numbers]
+   34 |     palette.setColor(QPalette::AlternateBase, QColor(45, 45, 45));
+      |                                                          ^
+/home/petrus/IDrive/Documentos/projetos_dev/transcritor/src/main.cpp:34:62: warning: 45 is a magic number; consider replacing it with a named constant [readability-magic-numbers]
+   34 |     palette.setColor(QPalette::AlternateBase, QColor(45, 45, 45));
+      |                                                              ^
+/home/petrus/IDrive/Documentos/projetos_dev/transcritor/src/main.cpp:38:47: warning: 53 is a magic number; consider replacing it with a named constant [readability-magic-numbers]
+   38 |     palette.setColor(QPalette::Button, QColor(53, 53, 53));
+      |                                               ^
+/home/petrus/IDrive/Documentos/projetos_dev/transcritor/src/main.cpp:38:51: warning: 53 is a magic number; consider replacing it with a named constant [readability-magic-numbers]
+   38 |     palette.setColor(QPalette::Button, QColor(53, 53, 53));
+      |                                                   ^
+/home/petrus/IDrive/Documentos/projetos_dev/transcritor/src/main.cpp:38:55: warning: 53 is a magic number; consider replacing it with a named constant [readability-magic-numbers]
+   38 |     palette.setColor(QPalette::Button, QColor(53, 53, 53));
+      |                                                       ^
+/home/petrus/IDrive/Documentos/projetos_dev/transcritor/src/main.cpp:41:45: warning: 42 is a magic number; consider replacing it with a named constant [readability-magic-numbers]
+   41 |     palette.setColor(QPalette::Link, QColor(42, 130, 218));
+      |                                             ^
+/home/petrus/IDrive/Documentos/projetos_dev/transcritor/src/main.cpp:41:49: warning: 130 is a magic number; consider replacing it with a named constant [readability-magic-numbers]
+   41 |     palette.setColor(QPalette::Link, QColor(42, 130, 218));
+      |                                                 ^
+/home/petrus/IDrive/Documentos/projetos_dev/transcritor/src/main.cpp:41:54: warning: 218 is a magic number; consider replacing it with a named constant [readability-magic-numbers]
+   41 |     palette.setColor(QPalette::Link, QColor(42, 130, 218));
+      |                                                      ^
+/home/petrus/IDrive/Documentos/projetos_dev/transcritor/src/main.cpp:42:50: warning: 42 is a magic number; consider replacing it with a named constant [readability-magic-numbers]
+   42 |     palette.setColor(QPalette::Highlight, QColor(42, 130, 218));
+      |                                                  ^
+/home/petrus/IDrive/Documentos/projetos_dev/transcritor/src/main.cpp:42:54: warning: 130 is a magic number; consider replacing it with a named constant [readability-magic-numbers]
+   42 |     palette.setColor(QPalette::Highlight, QColor(42, 130, 218));
+      |                                                      ^
+/home/petrus/IDrive/Documentos/projetos_dev/transcritor/src/main.cpp:42:59: warning: 218 is a magic number; consider replacing it with a named constant [readability-magic-numbers]
+   42 |     palette.setColor(QPalette::Highlight, QColor(42, 130, 218));
+      |                                                           ^
+Found compiler error(s).

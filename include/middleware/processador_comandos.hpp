@@ -32,6 +32,7 @@ signals:
     void pausarSolicitado();
     void continuarSolicitado();
     void apagarUltimaSolicitado();
+    void ajudaSolicitada();
 
 private:
     void inicializarDicionario();

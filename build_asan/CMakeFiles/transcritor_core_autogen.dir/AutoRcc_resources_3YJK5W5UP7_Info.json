@@ -1,0 +1,28 @@
+{
+	"BUILD_DIR" : "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_asan/transcritor_core_autogen",
+	"CMAKE_BINARY_DIR" : "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_asan",
+	"CMAKE_CURRENT_BINARY_DIR" : "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_asan",
+	"CMAKE_CURRENT_SOURCE_DIR" : "/home/petrus/IDrive/Documentos/projetos_dev/transcritor",
+	"CMAKE_SOURCE_DIR" : "/home/petrus/IDrive/Documentos/projetos_dev/transcritor",
+	"CROSS_CONFIG" : false,
+	"GENERATOR" : "Unix Makefiles",
+	"INCLUDE_DIR" : "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_asan/transcritor_core_autogen/include",
+	"INPUTS" : 
+	[
+		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/resources/data/medicamentos.json",
+		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/resources/data/siglas.json",
+		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/resources/styles/breeze_light.qss",
+		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/resources/styles/breeze_dark.qss"
+	],
+	"LOCK_FILE" : "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_asan/CMakeFiles/transcritor_core_autogen.dir/AutoRcc_resources_3YJK5W5UP7_Lock.lock",
+	"MULTI_CONFIG" : false,
+	"OPTIONS" : [ "-name", "resources" ],
+	"OUTPUT_CHECKSUM" : "3YJK5W5UP7",
+	"OUTPUT_NAME" : "qrc_resources.cpp",
+	"RCC_EXECUTABLE" : "/usr/lib64/qt6/libexec/rcc",
+	"RCC_LIST_OPTIONS" : [ "--list" ],
+	"SETTINGS_FILE" : "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_asan/CMakeFiles/transcritor_core_autogen.dir/AutoRcc_resources_3YJK5W5UP7_Used.txt",
+	"SOURCE" : "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/resources/resources.qrc",
+	"USE_BETTER_GRAPH" : true,
+	"VERBOSITY" : 0
+}

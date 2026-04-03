@@ -1,0 +1,1 @@
+/usr/bin/bash: linha 1: grype: comando não encontrado

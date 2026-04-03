@@ -4,5 +4,8 @@
     <file>styles/breeze_dark.qss</file>
     <file>data/medicamentos.json</file>
     <file>data/siglas.json</file>
+    <file alias="icons/record.png">icons/record.png</file>
+    <file alias="icons/stop.png">icons/stop.png</file>
+    <file alias="icons/restore.png">icons/restore.png</file>
 </qresource>
 </RCC>

@@ -1,0 +1,5 @@
+whisper_autogen/timestamp: \
+	/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_asan/_deps/whisper-src/include/whisper.h \
+	/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_asan/_deps/whisper-src/src/CMakeLists.txt \
+	/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_asan/_deps/whisper-src/src/whisper.cpp \
+	/usr/bin/cmake

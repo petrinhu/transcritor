@@ -1,8 +1,8 @@
 # Guia Completo de Testes, Qualidade e Auditoria
 
-> Documento instrucional para qualquer agente de IA ou engenheiro executar a suíte
-> completa de verificação em **qualquer projeto C++/Qt/CMake**.
-> Adapte os caminhos e nomes de módulos conforme o projeto alvo.
+> Documento instrucional para qualquer agente de IA ou engenheiro executar a suíte  
+> completa de verificação em **qualquer projeto C++/Qt/CMake**.  
+> Adapte os caminhos, nomes de módulos, executáveis e APIs conforme o projeto alvo.
 
 ---
 
@@ -36,9 +36,35 @@
 
 ---
 
+## 🛠 Ecossistema de Testes & QA (Mandatos TDD/ATDD)
+
+Para **qualquer projeto C++/Qt/CMake**, utilizaremos as seguintes ferramentas integradas ao ciclo de desenvolvimento:
+
+### 1. TDD (Test-Driven Development) - Unidade e Lógica
+*   **QtTest Framework**: Testes de classes Qt (QString, QSignalSpy) e integração com o Event Loop.
+*   **GoogleTest (GTest)**: Mocking complexo para motores de IA e abstrações de hardware.
+*   **LCOV / Gcovr**: Geração de relatórios de cobertura de código (Alvo: 70%+).
+
+### 2. ATDD (Acceptance Test-Driven Development) - Requisitos e Usuário
+*   **Cucumber-cpp / Gherkin**: Definição de cenários de aceitação em linguagem natural.
+*   **Scripts Python (PySide6)**: Automação de interface e simulação de fluxos.
+*   **DBus Spy / KWin FakeInput**: Validação de injeção de texto nativa em ambiente Wayland.
+
+### 3. QA & Análise Estática (Segurança e Qualidade)
+*   **Clang-Tidy & CppCheck**: Verificação de conformidade com Modern C++20 e detecção de bugs latentes.
+*   **Gitleaks**: Prevenção de exposição de segredos e chaves no histórico Git.
+*   **Trivy / Grype**: Auditoria de vulnerabilidades (CVEs) em bibliotecas do projeto.
+
+### 4. Análise Dinâmica e Estresse
+*   **ASan / UBSan / TSan**: Detecção de vazamentos de memória, comportamento indefinido e *data races*.
+*   **AFL++ (Fuzzing)**: Testes de estresse com inputs malformados.
+*   **Valgrind / Perf**: Baseline de performance e telemetria de hardware.
+
+---
+
 ## 1. Pré-requisitos e Instalação
 
-Instale todas as ferramentas antes de executar qualquer etapa.
+Instale todas as ferramentas antes de executar qualquer etapa.  
 Comandos equivalentes para as três distribuições principais:
 
 ```bash
@@ -83,7 +109,7 @@ cmake --build build_test -j$(nproc)
 cd build_test && ctest --output-on-failure -j$(nproc)
 
 # Executar módulo específico
-./build_test/tests/test_servico_consulta_cartas
+./build_test/tests/test_[seu_modulo]
 ```
 
 **Critério de aprovação:** 0 falhas. Cobertura mínima de 70% nos módulos críticos.
@@ -136,14 +162,14 @@ find src -name "*.cpp" | xargs clang-tidy \
 ```bash
 # Compilar alvo para fuzzing com afl++
 AFL_USE_ASAN=1 afl-g++ -std=c++20 -o fuzz_target \
-    src/infraestrutura/repositorios/repositorio_cartas_tcgdex.cpp \
+    src/[seu_modulo_para_fuzz].cpp \
     -I src -lQt6Core -lQt6Network
 
 # Criar corpus inicial
 mkdir -p fuzz/corpus fuzz/findings
-echo '{"name":"pikachu"}' > fuzz/corpus/seed1.json
-echo '{"name":""}' > fuzz/corpus/seed2.json
-echo '{"name":"A"}' > fuzz/corpus/seed3.json
+echo '{"campo":"valor_exemplo"}' > fuzz/corpus/seed1.json
+echo '{"campo":""}' > fuzz/corpus/seed2.json
+echo '{"campo":"A"}' > fuzz/corpus/seed3.json
 
 # Executar fuzzer (Ctrl+C para parar)
 afl-fuzz -i fuzz/corpus -o fuzz/findings -- ./fuzz_target @@
@@ -183,7 +209,7 @@ cmake --build build_asan -j$(nproc)
 # Executar com variáveis de ambiente dos sanitizers
 ASAN_OPTIONS="detect_leaks=1:halt_on_error=0:log_path=reports/asan" \
 UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=0:log_path=reports/ubsan" \
-./build_asan/PokemonTCGViewer 2>&1 | tee reports/sanitizers.txt
+./build_asan/[SEU_EXECUTÁVEL] 2>&1 | tee reports/sanitizers.txt
 
 # Verificar relatórios gerados
 ls reports/asan.* reports/ubsan.*
@@ -197,7 +223,7 @@ valgrind --leak-check=full \
          --track-origins=yes \
          --xml=yes \
          --xml-file=reports/valgrind.xml \
-         ./build/PokemonTCGViewer
+         ./build/[SEU_EXECUTÁVEL]
 ```
 
 **Critério de aprovação:** zero `ERROR SUMMARY` do ASan. Zero `definitely lost` no Valgrind.
@@ -226,7 +252,7 @@ trivy fs . \
 
 # dependency-check (OWASP)
 dependency-check \
-    --project "PokemonTCGViewer" \
+    --project "[NOME_DO_PROJETO]" \
     --scan . \
     --format HTML \
     --out reports/dependency_check/
@@ -247,28 +273,28 @@ dependency-check \
 ```bash
 # hurl — teste declarativo de endpoints
 # Criar arquivo de teste
-cat > tests/api_tcgdex.hurl << 'EOF'
-GET https://api.tcgdex.net/v2/en/cards?name=pikachu
+cat > tests/api_externa.hurl << 'EOF'
+GET https://sua-api-externa.com/endpoint?param=exemplo
 HTTP 200
 [Asserts]
 header "Content-Type" contains "application/json"
-jsonpath "$[0].name" exists
+jsonpath "$[0].campo" exists
 jsonpath "$[0].id" exists
 EOF
 
-hurl --test tests/api_tcgdex.hurl \
+hurl --test tests/api_externa.hurl \
      --report-html reports/hurl_html/ \
      --report-json reports/hurl.json
 
 # ffuf — fuzzing de endpoints da API (parâmetros inválidos)
-ffuf -u "https://api.tcgdex.net/v2/en/cards?name=FUZZ" \
+ffuf -u "https://sua-api-externa.com/endpoint?param=FUZZ" \
      -w /usr/share/wordlists/dirb/common.txt \
      -mc 200,400,500 \
      -o reports/ffuf_api.json \
      -of json
 ```
 
-**Critério de aprovação:** endpoints retornam 200 com JSON válido para entradas normais.
+**Critério de aprovação:** endpoints retornam 200 com JSON válido para entradas normais.  
 Entradas malformadas não devem retornar 500 nem expor stack traces.
 
 **Por que é crítico:** falhas de API causam crash em cascata se o cliente não trata os erros.
@@ -284,22 +310,22 @@ Entradas malformadas não devem retornar 500 nem expor stack traces.
 ```bash
 # radare2 — análise rápida do binário
 r2 -A -q -c "afl~sym; iz~password; iz~token; iz~key; iI" \
-    build/PokemonTCGViewer 2>&1 | tee reports/r2_analysis.txt
+    build/[SEU_EXECUTÁVEL] 2>&1 | tee reports/r2_analysis.txt
 
 # Verificar proteções do binário (NX, PIE, RELRO, stack canary)
-r2 -q -c "iI" build/PokemonTCGViewer | grep -E "nx|pic|relro|canary"
+r2 -q -c "iI" build/[SEU_EXECUTÁVEL] | grep -E "nx|pic|relro|canary"
 
 # checksec (alternativa rápida)
-checksec --file=build/PokemonTCGViewer 2>/dev/null || \
+checksec --file=build/[SEU_EXECUTÁVEL] 2>/dev/null || \
     python3 -c "
 import subprocess, json
-r = subprocess.run(['readelf','-l','build/PokemonTCGViewer'], capture_output=True, text=True)
+r = subprocess.run(['readelf','-l','build/[SEU_EXECUTÁVEL]'], capture_output=True, text=True)
 print('GNU_STACK' in r.stdout and 'RWE' not in r.stdout and 'NX: habilitado' or 'NX: DESABILITADO')
 "
 
 # ghidra headless (requer ghidra instalado)
-ghidra_headless /tmp/ghidra_proj PokemonTCGViewer \
-    -import build/PokemonTCGViewer \
+ghidra_headless /tmp/ghidra_proj [SEU_EXECUTÁVEL] \
+    -import build/[SEU_EXECUTÁVEL] \
     -postScript HeadlessAnalyzer.java \
     -scriptLog reports/ghidra.log 2>/dev/null || \
     echo "ghidra não instalado — use r2 como fallback"
@@ -356,7 +382,7 @@ else:
 
 ```bash
 # Verificar portas abertas pelo processo da aplicação
-APP_PID=$(pgrep -f PokemonTCGViewer) && echo "PID: $APP_PID"
+APP_PID=$(pgrep -f [SEU_EXECUTÁVEL]) && echo "PID: $APP_PID"
 
 # Listar conexões de rede abertas pelo processo
 ss -tupn | grep "$APP_PID" | tee reports/conexoes_rede.txt
@@ -371,7 +397,7 @@ strace -f -e trace=network -p "$APP_PID" 2>&1 | \
     grep -E "connect|sendto" | tee reports/strace_rede.txt
 ```
 
-**Critério de aprovação:** aplicação não deve abrir portas de escuta. Conexões apenas para APIs conhecidas (tcgdex.net, scrydex.com, limitlesstcg.com).
+**Critério de aprovação:** aplicação não deve abrir portas de escuta. Conexões apenas para APIs conhecidas do projeto.
 
 **Por que é crítico:** portas abertas inesperadas indicam backdoor ou configuração incorreta.
 
@@ -389,7 +415,7 @@ find . -name "*.db" -o -name "*.sqlite" 2>/dev/null
 
 # sqlmap contra banco local (se a app expuser alguma interface HTTP)
 # Adapte a URL e parâmetro conforme o projeto
-sqlmap -u "http://localhost:PORT/api?query=pikachu" \
+sqlmap -u "http://localhost:PORT/api?query=exemplo" \
        --dbms=sqlite \
        --level=5 \
        --risk=3 \
@@ -431,11 +457,11 @@ import http.server, random, string
 PAYLOADS = [
     b'',                          # resposta vazia
     b'null',                      # JSON nulo
-    b'{"name": ' + b'A'*100000,  # JSON truncado gigante
+    b'{"campo": ' + b'A'*100000,  # JSON truncado gigante
     b'<html>erro 500</html>',     # HTML onde se espera JSON
     b'\x00\xFF\xFE' * 100,       # bytes inválidos
     b'[]',                        # array vazio
-    b'[{"id": null, "name": null}]',  # campos nulos
+    b'[{"id": null, "campo": null}]',  # campos nulos
 ]
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -453,7 +479,7 @@ MOCK_PID=$!
 
 # Executar aplicação apontando para o mock (ajuste variável de ambiente ou config)
 # Observar se crasha ou trata o erro graciosamente
-timeout 30 ./build/PokemonTCGViewer --api-url=http://localhost:18080 2>&1 | \
+timeout 30 ./build/[SEU_EXECUTÁVEL] --api-url=http://localhost:18080 2>&1 | \
     tee reports/fuzzing_rede.txt || true
 
 kill $MOCK_PID 2>/dev/null
@@ -600,7 +626,7 @@ pip3 install wcag-contrast-ratio 2>/dev/null
 python3 << 'EOF'
 import wcag_contrast_ratio as contrast
 
-# Pares de cores do tema Breeze (texto/fundo) — adapte conforme o projeto
+# Pares de cores do tema do projeto — adapte conforme o projeto
 pares = [
     ("Texto escuro / fundo escuro",    "#EFF0F1", "#31363B"),
     ("Texto claro / fundo claro",      "#232629", "#EFF0F1"),
@@ -721,7 +747,7 @@ lcov --remove reports/cobertura.info \
 # Gerar relatório HTML
 genhtml reports/cobertura_filtrada.info \
         --output-directory reports/cobertura_html \
-        --title "PokemonTCGViewer — Cobertura de Testes"
+        --title "[NOME_DO_PROJETO] — Cobertura de Testes"
 
 # Exibir resumo
 lcov --summary reports/cobertura_filtrada.info 2>&1 | grep -E "lines|functions|branches"
@@ -767,6 +793,7 @@ for file, deps in includes.items():
                 print(f"  CICLO: {file} ↔ {dep_full}")
 EOF
 
+
 # Gerar grafo visual com graphviz (opcional)
 which dot 2>/dev/null && python3 << 'GVEOF'
 import os, re
@@ -796,6 +823,7 @@ GVEOF
 **Objetivo:** garantir que declarações e implementações estão alinhadas.
 
 ```bash
+
 python3 << 'EOF'
 import re
 from pathlib import Path
@@ -829,9 +857,9 @@ EOF | tee reports/consistencia_hcpp.txt
 # Verificar const-correctness básica
 grep -rn "void.*get\|QString.*get\|int.*get" src/ | \
     grep -v "const$\|const ;" | tee reports/const_correctness.txt
+    
 ```
 
----
 
 ## A9 — Análise Arquitetural Geral
 
@@ -949,14 +977,15 @@ REPORT
 Todo problema com correção deve incluir patch unificado:
 
 ```diff
---- a/src/infraestrutura/repositorios/repositorio_cartas_tcgdex.cpp
-+++ b/src/infraestrutura/repositorios/repositorio_cartas_tcgdex.cpp
+--- a/src/[caminho_do_arquivo].cpp
++++ b/src/[caminho_do_arquivo].cpp
 @@ -45,7 +45,7 @@
--    void processar(DadosCarta d);
-+    void processar(const DadosCarta& d);
+-    void processar(Dados d);
++    void processar(const Dados& d);
 ```
 
 ---
 
-*Documento gerado para o projeto PokemonTCGViewer — adapte caminhos, módulos e ferramentas conforme o projeto alvo.*
+*Documento genérico para qualquer projeto C++/Qt/CMake — adapte caminhos, módulos, executáveis e ferramentas conforme o projeto alvo.*  
 *Ferramentas: cppcheck · clang-tidy · afl++ · ASan/UBSan · trivy · grype · gitleaks · nmap · sqlmap · hurl · ffuf · radare2 · lcov · gcovr*
+```

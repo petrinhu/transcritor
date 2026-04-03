@@ -1,0 +1,312 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<results version="2">
+    <cppcheck version="2.19.1"/>
+    <errors>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;backend/capturador_audio.hpp&quot; not found." verbose="Include file: &quot;backend/capturador_audio.hpp&quot; not found.">
+            <location file="src/backend/capturador_audio.cpp" line="1" column="2"/>
+        </error>
+        <error id="suspiciousFloatingPointCast" severity="style" msg="Floating-point cast causes loss of precision." verbose="If this cast is not intentional, remove it to avoid loss of precision" cwe="398" file0="src/backend/capturador_audio.cpp">
+            <location file="src/backend/capturador_audio.cpp" line="198" column="43"/>
+        </error>
+        <error id="redundantContinue" severity="style" msg="&apos;continue&apos; is redundant since it is the last statement in a loop." verbose="&apos;continue&apos; is redundant since it is the last statement in a loop." cwe="561" file0="src/backend/capturador_audio.cpp">
+            <location file="src/backend/capturador_audio.cpp" line="119" column="9"/>
+        </error>
+        <error id="useStlAlgorithm" severity="style" msg="Consider using std::find_if algorithm instead of a raw loop." verbose="Consider using std::find_if algorithm instead of a raw loop." cwe="398" file0="src/backend/capturador_audio.cpp">
+            <location file="src/backend/capturador_audio.cpp" line="220" column="55"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;backend/gerenciador_banco.hpp&quot; not found." verbose="Include file: &quot;backend/gerenciador_banco.hpp&quot; not found.">
+            <location file="src/backend/gerenciador_banco.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;backend/gerenciador_modelos.hpp&quot; not found." verbose="Include file: &quot;backend/gerenciador_modelos.hpp&quot; not found.">
+            <location file="src/backend/gerenciador_modelos.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;backend/model_checksum.hpp&quot; not found." verbose="Include file: &quot;backend/model_checksum.hpp&quot; not found.">
+            <location file="src/backend/gerenciador_modelos.cpp" line="2" column="2"/>
+        </error>
+        <error id="normalCheckLevelMaxBranches" severity="information" msg="Limiting analysis of branches. Use --check-level=exhaustive to analyze all branches." verbose="Limiting analysis of branches. Use --check-level=exhaustive to analyze all branches." file0="src/backend/gerenciador_modelos.cpp">
+            <location file="src/backend/gerenciador_modelos.cpp" line="0" column="0"/>
+        </error>
+        <error id="useInitializationList" severity="performance" msg="Variable &apos;diretorioModelos&apos; is assigned in constructor body. Consider performing initialization in initialization list." verbose="When an object of a class is created, the constructors of all member variables are called consecutively in the order the variables are declared, even if you don&apos;t explicitly write them to the initialization list. You could avoid assigning &apos;diretorioModelos&apos; a value by passing the value to the constructor in the initialization list." cwe="398" file0="src/backend/gerenciador_modelos.cpp">
+            <location file="src/backend/gerenciador_modelos.cpp" line="59" column="9"/>
+            <symbol>diretorioModelos</symbol>
+        </error>
+        <error id="functionStatic" severity="style" msg="The member function &apos;Impl::urlParaModelo&apos; can be static." verbose="The member function &apos;Impl::urlParaModelo&apos; can be static." cwe="398" file0="src/backend/gerenciador_modelos.cpp">
+            <location file="src/backend/gerenciador_modelos.cpp" line="79" column="13"/>
+            <symbol>Impl::urlParaModelo</symbol>
+        </error>
+        <error id="noCopyConstructor" severity="warning" msg="Struct &apos;Impl&apos; does not have a copy constructor which is recommended since it has dynamic memory/resource management." verbose="Struct &apos;Impl&apos; does not have a copy constructor which is recommended since it has dynamic memory/resource management." cwe="398" file0="src/backend/gerenciador_modelos.cpp">
+            <location file="src/backend/gerenciador_modelos.cpp" line="66" column="9"/>
+            <symbol>Impl</symbol>
+        </error>
+        <error id="noOperatorEq" severity="warning" msg="Struct &apos;Impl&apos; does not have a operator= which is recommended since it has dynamic memory/resource management." verbose="Struct &apos;Impl&apos; does not have a operator= which is recommended since it has dynamic memory/resource management." cwe="398" file0="src/backend/gerenciador_modelos.cpp">
+            <location file="src/backend/gerenciador_modelos.cpp" line="66" column="9"/>
+            <symbol>Impl</symbol>
+        </error>
+        <error id="redundantAssignment" severity="style" msg="Variable &apos;downloadEmProgresso&apos; is reassigned a value before the old one has been used." verbose="Variable &apos;downloadEmProgresso&apos; is reassigned a value before the old one has been used." cwe="563" file0="src/backend/gerenciador_modelos.cpp">
+            <location file="src/backend/gerenciador_modelos.cpp" line="117" column="29" info="downloadEmProgresso is overwritten"/>
+            <location file="src/backend/gerenciador_modelos.cpp" line="116" column="29" info="downloadEmProgresso is assigned"/>
+            <symbol>downloadEmProgresso</symbol>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;backend/leitor_escritor_arquivos.hpp&quot; not found." verbose="Include file: &quot;backend/leitor_escritor_arquivos.hpp&quot; not found.">
+            <location file="src/backend/leitor_escritor_arquivos.cpp" line="1" column="2"/>
+        </error>
+        <error id="normalCheckLevelMaxBranches" severity="information" msg="Limiting analysis of branches. Use --check-level=exhaustive to analyze all branches." verbose="Limiting analysis of branches. Use --check-level=exhaustive to analyze all branches." file0="src/backend/leitor_escritor_arquivos.cpp">
+            <location file="src/backend/leitor_escritor_arquivos.cpp" line="0" column="0"/>
+        </error>
+        <error id="cstyleCast" severity="style" msg="C-style pointer casting" verbose="C-style pointer casting detected. C++ offers four different kinds of casts as replacements: static_cast, const_cast, dynamic_cast and reinterpret_cast. A C-style cast could evaluate to any of those automatically, thus it is considered safer if the programmer explicitly states which kind of cast is expected." cwe="398" file0="src/backend/leitor_escritor_arquivos.cpp">
+            <location file="src/backend/leitor_escritor_arquivos.cpp" line="95" column="81"/>
+        </error>
+        <error id="invalidPointerCast" severity="portability" msg="Casting from float * to unsigned char * is not portable due to different binary data representations on different platforms." verbose="Casting from float * to unsigned char * is not portable due to different binary data representations on different platforms." cwe="704" inconclusive="true" file0="src/backend/leitor_escritor_arquivos.cpp">
+            <location file="src/backend/leitor_escritor_arquivos.cpp" line="93" column="35"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;backend/model_checksum.hpp&quot; not found." verbose="Include file: &quot;backend/model_checksum.hpp&quot; not found.">
+            <location file="src/backend/model_checksum.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;backend/motor_diarizacao.hpp&quot; not found." verbose="Include file: &quot;backend/motor_diarizacao.hpp&quot; not found.">
+            <location file="src/backend/motor_diarizacao.cpp" line="1" column="2"/>
+        </error>
+        <error id="useStlAlgorithm" severity="style" msg="Consider using std::transform algorithm instead of a raw loop." verbose="Consider using std::transform algorithm instead of a raw loop." cwe="398" file0="src/backend/motor_diarizacao.cpp">
+            <location file="src/backend/motor_diarizacao.cpp" line="102" column="42"/>
+        </error>
+        <error id="unusedStructMember" severity="style" msg="struct member &apos;Impl::SAMPLE_RATE&apos; is never used." verbose="struct member &apos;Impl::SAMPLE_RATE&apos; is never used." cwe="563" file0="src/backend/motor_diarizacao.cpp">
+            <location file="src/backend/motor_diarizacao.cpp" line="32" column="19"/>
+            <symbol>Impl::SAMPLE_RATE</symbol>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;backend/motor_whisper.hpp&quot; not found." verbose="Include file: &quot;backend/motor_whisper.hpp&quot; not found.">
+            <location file="src/backend/motor_whisper.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;whisper.h&quot; not found." verbose="Include file: &quot;whisper.h&quot; not found.">
+            <location file="src/backend/motor_whisper.cpp" line="9" column="2"/>
+        </error>
+        <error id="useInitializationList" severity="performance" msg="Variable &apos;params&apos; is assigned in constructor body. Consider performing initialization in initialization list." verbose="When an object of a class is created, the constructors of all member variables are called consecutively in the order the variables are declared, even if you don&apos;t explicitly write them to the initialization list. You could avoid assigning &apos;params&apos; a value by passing the value to the constructor in the initialization list." cwe="398" file0="src/backend/motor_whisper.cpp">
+            <location file="src/backend/motor_whisper.cpp" line="28" column="9"/>
+            <symbol>params</symbol>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;foundation/foundation.hpp&quot; not found." verbose="Include file: &quot;foundation/foundation.hpp&quot; not found.">
+            <location file="src/foundation/foundation.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;backend/capturador_audio.hpp&quot; not found." verbose="Include file: &quot;backend/capturador_audio.hpp&quot; not found.">
+            <location file="src/foundation/foundation.cpp" line="2" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;backend/motor_whisper.hpp&quot; not found." verbose="Include file: &quot;backend/motor_whisper.hpp&quot; not found.">
+            <location file="src/foundation/foundation.cpp" line="3" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;backend/motor_diarizacao.hpp&quot; not found." verbose="Include file: &quot;backend/motor_diarizacao.hpp&quot; not found.">
+            <location file="src/foundation/foundation.cpp" line="4" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/processador_vad.hpp&quot; not found." verbose="Include file: &quot;middleware/processador_vad.hpp&quot; not found.">
+            <location file="src/foundation/foundation.cpp" line="5" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/supressor_ruido.hpp&quot; not found." verbose="Include file: &quot;middleware/supressor_ruido.hpp&quot; not found.">
+            <location file="src/foundation/foundation.cpp" line="6" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/processador_comandos.hpp&quot; not found." verbose="Include file: &quot;middleware/processador_comandos.hpp&quot; not found.">
+            <location file="src/foundation/foundation.cpp" line="7" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/sanitizador_medico.hpp&quot; not found." verbose="Include file: &quot;middleware/sanitizador_medico.hpp&quot; not found.">
+            <location file="src/foundation/foundation.cpp" line="8" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/anonimizador_lgpd.hpp&quot; not found." verbose="Include file: &quot;middleware/anonimizador_lgpd.hpp&quot; not found.">
+            <location file="src/foundation/foundation.cpp" line="9" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/detector_gpu.hpp&quot; not found." verbose="Include file: &quot;middleware/detector_gpu.hpp&quot; not found.">
+            <location file="src/foundation/foundation.cpp" line="10" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;frontend/doctor_lock.hpp&quot; not found." verbose="Include file: &quot;frontend/doctor_lock.hpp&quot; not found.">
+            <location file="src/frontend/doctor_lock.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;backend/capturador_audio.hpp&quot; not found." verbose="Include file: &quot;backend/capturador_audio.hpp&quot; not found.">
+            <location file="src/frontend/doctor_lock.cpp" line="2" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;frontend/janela_ajuda.hpp&quot; not found." verbose="Include file: &quot;frontend/janela_ajuda.hpp&quot; not found.">
+            <location file="src/frontend/janela_ajuda.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;foundation/foundation.hpp&quot; not found." verbose="Include file: &quot;foundation/foundation.hpp&quot; not found.">
+            <location file="src/frontend/janela_principal.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;frontend/janela_principal.hpp&quot; not found." verbose="Include file: &quot;frontend/janela_principal.hpp&quot; not found.">
+            <location file="src/frontend/janela_principal.cpp" line="2" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;backend/leitor_escritor_arquivos.hpp&quot; not found." verbose="Include file: &quot;backend/leitor_escritor_arquivos.hpp&quot; not found.">
+            <location file="src/frontend/janela_principal.cpp" line="36" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;backend/motor_diarizacao.hpp&quot; not found." verbose="Include file: &quot;backend/motor_diarizacao.hpp&quot; not found.">
+            <location file="src/frontend/janela_principal.cpp" line="37" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;frontend/lista_falantes.hpp&quot; not found." verbose="Include file: &quot;frontend/lista_falantes.hpp&quot; not found.">
+            <location file="src/frontend/janela_principal.cpp" line="38" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;backend/capturador_audio.hpp&quot; not found." verbose="Include file: &quot;backend/capturador_audio.hpp&quot; not found.">
+            <location file="src/frontend/janela_principal.cpp" line="39" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;backend/motor_whisper.hpp&quot; not found." verbose="Include file: &quot;backend/motor_whisper.hpp&quot; not found.">
+            <location file="src/frontend/janela_principal.cpp" line="40" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/detector_gpu.hpp&quot; not found." verbose="Include file: &quot;middleware/detector_gpu.hpp&quot; not found.">
+            <location file="src/frontend/janela_principal.cpp" line="41" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/normalizador_audio.hpp&quot; not found." verbose="Include file: &quot;middleware/normalizador_audio.hpp&quot; not found.">
+            <location file="src/frontend/janela_principal.cpp" line="42" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/processador_vad.hpp&quot; not found." verbose="Include file: &quot;middleware/processador_vad.hpp&quot; not found.">
+            <location file="src/frontend/janela_principal.cpp" line="43" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/supressor_ruido.hpp&quot; not found." verbose="Include file: &quot;middleware/supressor_ruido.hpp&quot; not found.">
+            <location file="src/frontend/janela_principal.cpp" line="44" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;utils/theme_manager.hpp&quot; not found." verbose="Include file: &quot;utils/theme_manager.hpp&quot; not found.">
+            <location file="src/frontend/janela_principal.cpp" line="46" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;frontend/preview_audio.hpp&quot; not found." verbose="Include file: &quot;frontend/preview_audio.hpp&quot; not found.">
+            <location file="src/frontend/janela_principal.cpp" line="47" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;utils/criptografia.hpp&quot; not found." verbose="Include file: &quot;utils/criptografia.hpp&quot; not found.">
+            <location file="src/frontend/janela_principal.cpp" line="48" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;frontend/painel_configuracoes.hpp&quot; not found." verbose="Include file: &quot;frontend/painel_configuracoes.hpp&quot; not found.">
+            <location file="src/frontend/janela_principal.cpp" line="49" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/gerenciador_dicionario.hpp&quot; not found." verbose="Include file: &quot;middleware/gerenciador_dicionario.hpp&quot; not found.">
+            <location file="src/frontend/janela_principal.cpp" line="50" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/processador_comandos.hpp&quot; not found." verbose="Include file: &quot;middleware/processador_comandos.hpp&quot; not found.">
+            <location file="src/frontend/janela_principal.cpp" line="51" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/sanitizador_medico.hpp&quot; not found." verbose="Include file: &quot;middleware/sanitizador_medico.hpp&quot; not found.">
+            <location file="src/frontend/janela_principal.cpp" line="52" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;frontend/janela_ajuda.hpp&quot; not found." verbose="Include file: &quot;frontend/janela_ajuda.hpp&quot; not found.">
+            <location file="src/frontend/janela_principal.cpp" line="54" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;utils/formatador_markdown.hpp&quot; not found." verbose="Include file: &quot;utils/formatador_markdown.hpp&quot; not found.">
+            <location file="src/frontend/janela_principal.cpp" line="57" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;utils/formatador_srt.hpp&quot; not found." verbose="Include file: &quot;utils/formatador_srt.hpp&quot; not found.">
+            <location file="src/frontend/janela_principal.cpp" line="58" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;utils/formatador_txt.hpp&quot; not found." verbose="Include file: &quot;utils/formatador_txt.hpp&quot; not found.">
+            <location file="src/frontend/janela_principal.cpp" line="59" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;utils/formatador_json.hpp&quot; not found." verbose="Include file: &quot;utils/formatador_json.hpp&quot; not found.">
+            <location file="src/frontend/janela_principal.cpp" line="60" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;utils/formatador_pdf.hpp&quot; not found." verbose="Include file: &quot;utils/formatador_pdf.hpp&quot; not found.">
+            <location file="src/frontend/janela_principal.cpp" line="61" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;frontend/lista_falantes.hpp&quot; not found." verbose="Include file: &quot;frontend/lista_falantes.hpp&quot; not found.">
+            <location file="src/frontend/lista_falantes.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;frontend/painel_configuracoes.hpp&quot; not found." verbose="Include file: &quot;frontend/painel_configuracoes.hpp&quot; not found.">
+            <location file="src/frontend/painel_configuracoes.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;frontend/preview_audio.hpp&quot; not found." verbose="Include file: &quot;frontend/preview_audio.hpp&quot; not found.">
+            <location file="src/frontend/preview_audio.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;frontend/setup_wizard.hpp&quot; not found." verbose="Include file: &quot;frontend/setup_wizard.hpp&quot; not found.">
+            <location file="src/frontend/setup_wizard.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;backend/capturador_audio.hpp&quot; not found." verbose="Include file: &quot;backend/capturador_audio.hpp&quot; not found.">
+            <location file="src/frontend/setup_wizard.cpp" line="2" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;backend/gerenciador_modelos.hpp&quot; not found." verbose="Include file: &quot;backend/gerenciador_modelos.hpp&quot; not found.">
+            <location file="src/frontend/setup_wizard.cpp" line="3" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;frontend/janela_principal.hpp&quot; not found." verbose="Include file: &quot;frontend/janela_principal.hpp&quot; not found.">
+            <location file="src/main.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;frontend/setup_wizard.hpp&quot; not found." verbose="Include file: &quot;frontend/setup_wizard.hpp&quot; not found.">
+            <location file="src/main.cpp" line="2" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;utils/logger.hpp&quot; not found." verbose="Include file: &quot;utils/logger.hpp&quot; not found.">
+            <location file="src/main.cpp" line="3" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/anonimizador_lgpd.hpp&quot; not found." verbose="Include file: &quot;middleware/anonimizador_lgpd.hpp&quot; not found.">
+            <location file="src/middleware/anonimizador_lgpd.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/detector_gpu.hpp&quot; not found." verbose="Include file: &quot;middleware/detector_gpu.hpp&quot; not found.">
+            <location file="src/middleware/detector_gpu.cpp" line="1" column="2"/>
+        </error>
+        <error id="unreachableCode" severity="style" msg="Statements following &apos;return&apos; will never be executed." verbose="Statements following &apos;return&apos; will never be executed." cwe="561" inconclusive="true" file0="src/middleware/detector_gpu.cpp">
+            <location file="src/middleware/detector_gpu.cpp" line="52" column="5"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/gerenciador_dicionario.hpp&quot; not found." verbose="Include file: &quot;middleware/gerenciador_dicionario.hpp&quot; not found.">
+            <location file="src/middleware/gerenciador_dicionario.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/gerenciador_embeddings.hpp&quot; not found." verbose="Include file: &quot;middleware/gerenciador_embeddings.hpp&quot; not found.">
+            <location file="src/middleware/gerenciador_embeddings.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/gerenciador_prompts.hpp&quot; not found." verbose="Include file: &quot;middleware/gerenciador_prompts.hpp&quot; not found.">
+            <location file="src/middleware/gerenciador_prompts.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/hot_swap_model.hpp&quot; not found." verbose="Include file: &quot;middleware/hot_swap_model.hpp&quot; not found.">
+            <location file="src/middleware/hot_swap_model.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/injetor_texto.hpp&quot; not found." verbose="Include file: &quot;middleware/injetor_texto.hpp&quot; not found.">
+            <location file="src/middleware/injetor_texto.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/normalizador_audio.hpp&quot; not found." verbose="Include file: &quot;middleware/normalizador_audio.hpp&quot; not found.">
+            <location file="src/middleware/normalizador_audio.cpp" line="1" column="2"/>
+        </error>
+        <error id="useStlAlgorithm" severity="style" msg="Consider using std::transform algorithm instead of a raw loop." verbose="Consider using std::transform algorithm instead of a raw loop." cwe="398" file0="src/middleware/normalizador_audio.cpp">
+            <location file="src/middleware/normalizador_audio.cpp" line="45" column="11"/>
+        </error>
+        <error id="useStlAlgorithm" severity="style" msg="Consider using std::accumulate algorithm instead of a raw loop." verbose="Consider using std::accumulate algorithm instead of a raw loop." cwe="398" file0="src/middleware/normalizador_audio.cpp">
+            <location file="src/middleware/normalizador_audio.cpp" line="58" column="14"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/processador_comandos.hpp&quot; not found." verbose="Include file: &quot;middleware/processador_comandos.hpp&quot; not found.">
+            <location file="src/middleware/processador_comandos.cpp" line="1" column="2"/>
+        </error>
+        <error id="unhandledChar" severity="error" msg="The code contains unhandled character(s) (character code=195). Neither unicode nor extended ascii is supported." verbose="The code contains unhandled character(s) (character code=195). Neither unicode nor extended ascii is supported.">
+            <location file="src/middleware/processador_vad.cpp" line="18" column="13"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/sanitizador_medico.hpp&quot; not found." verbose="Include file: &quot;middleware/sanitizador_medico.hpp&quot; not found.">
+            <location file="src/middleware/sanitizador_medico.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/gerenciador_dicionario.hpp&quot; not found." verbose="Include file: &quot;middleware/gerenciador_dicionario.hpp&quot; not found.">
+            <location file="src/middleware/sanitizador_medico.cpp" line="21" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/supressor_ruido.hpp&quot; not found." verbose="Include file: &quot;middleware/supressor_ruido.hpp&quot; not found.">
+            <location file="src/middleware/supressor_ruido.cpp" line="1" column="2"/>
+        </error>
+        <error id="unusedStructMember" severity="style" msg="struct member &apos;Impl::buffer_sobra&apos; is never used." verbose="struct member &apos;Impl::buffer_sobra&apos; is never used." cwe="563" file0="src/middleware/supressor_ruido.cpp">
+            <location file="src/middleware/supressor_ruido.cpp" line="8" column="24"/>
+            <symbol>Impl::buffer_sobra</symbol>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;middleware/thread_pool.hpp&quot; not found." verbose="Include file: &quot;middleware/thread_pool.hpp&quot; not found.">
+            <location file="src/middleware/thread_pool.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;utils/criptografia.hpp&quot; not found." verbose="Include file: &quot;utils/criptografia.hpp&quot; not found.">
+            <location file="src/utils/criptografia.cpp" line="1" column="2"/>
+        </error>
+        <error id="unreadVariable" severity="style" msg="Variable &apos;ciphertext_len&apos; is assigned a value that is never used." verbose="Variable &apos;ciphertext_len&apos; is assigned a value that is never used." cwe="563" file0="src/utils/criptografia.cpp">
+            <location file="src/utils/criptografia.cpp" line="47" column="20"/>
+            <symbol>ciphertext_len</symbol>
+        </error>
+        <error id="unreadVariable" severity="style" msg="Variable &apos;ciphertext_len&apos; is assigned a value that is never used." verbose="Variable &apos;ciphertext_len&apos; is assigned a value that is never used." cwe="563" file0="src/utils/criptografia.cpp">
+            <location file="src/utils/criptografia.cpp" line="50" column="20"/>
+            <symbol>ciphertext_len</symbol>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;utils/formatador_json.hpp&quot; not found." verbose="Include file: &quot;utils/formatador_json.hpp&quot; not found.">
+            <location file="src/utils/formatador_json.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;utils/formatador_markdown.hpp&quot; not found." verbose="Include file: &quot;utils/formatador_markdown.hpp&quot; not found.">
+            <location file="src/utils/formatador_markdown.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;utils/formatador_pdf.hpp&quot; not found." verbose="Include file: &quot;utils/formatador_pdf.hpp&quot; not found.">
+            <location file="src/utils/formatador_pdf.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;utils/formatador_srt.hpp&quot; not found." verbose="Include file: &quot;utils/formatador_srt.hpp&quot; not found.">
+            <location file="src/utils/formatador_srt.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;utils/formatador_txt.hpp&quot; not found." verbose="Include file: &quot;utils/formatador_txt.hpp&quot; not found.">
+            <location file="src/utils/formatador_txt.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;utils/logger.hpp&quot; not found." verbose="Include file: &quot;utils/logger.hpp&quot; not found.">
+            <location file="src/utils/logger.cpp" line="1" column="2"/>
+        </error>
+        <error id="missingInclude" severity="information" msg="Include file: &quot;utils/theme_manager.hpp&quot; not found." verbose="Include file: &quot;utils/theme_manager.hpp&quot; not found.">
+            <location file="src/utils/theme_manager.cpp" line="1" column="2"/>
+        </error>
+        <error id="checkersReport" severity="information" msg="Active checkers: There was critical errors (use --checkers-report=&lt;filename&gt; to see details)" verbose="Active checkers: There was critical errors (use --checkers-report=&lt;filename&gt; to see details)"/>
+    </errors>
+</results>

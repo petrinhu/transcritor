@@ -1,0 +1,54 @@
+# CHANGELOG - Transcritor Médico (voice-medical-transcriber)
+
+Todas as alterações notáveis neste projeto serão documentadas neste arquivo.
+
+O formato é baseado em [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+e este projeto adere ao [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.1.1] - 2026-04-03
+
+### Adicionado
+- **Auditoria Detalhada:** Expansão da tabela de controle de pendências para 70+ itens individuais (IDs 01-67 e T1-T5) 100% auditados.
+- **Documentação Unificada:** Sincronização de Roadmap entre `GEMINI.md`, `CLAUDE.md` e `TODO.md`.
+
+### Alterado
+- **Sprint 6:** Conclusão formal das tarefas de polimento, UX e estabilidade assíncrona.
+
+## [0.1.0] - 2026-04-02
+
+### Adicionado
+- **Motor de Transcrição:** Integração com `whisper.cpp` para transcrição offline de alta fidelidade.
+- **Confiança Real (ID 60):** Implementado cálculo estatístico de confiança baseado na média de probabilidade dos tokens do Whisper.
+- **Diarização de Voz:** Motor ONNX (ECAPA-TDNN) para identificação de múltiplos falantes.
+- **Supressão de Ruído:** Implementação de RNNoise para limpeza de áudio em tempo real.
+- **Injeção Wayland:** Módulo DBus utilizando `org.kde.KWin.FakeInput` para escrita direta no sistema.
+- **Comandos de Voz (ID 65):** Processador de comandos estruturais, ações de edição e novo comando para abrir ajuda/manual via voz ("abrir ajuda", "mostrar manual").
+- **Sanitização Médica:** Sistema de dicionário dinâmico (JSON) para expansão de siglas e correção de termos.
+- **Privacidade (Modo Stealth):** Funcionalidade de desfoque (Blur) da interface via `Ctrl+P` para proteção de dados sensíveis.
+- **Segurança:** Criptografia AES-256-GCM para buffers de áudio e persistência de dados.
+- **Testes Unitários (T1):** Cobertura completa das camadas de Utils, Middleware e lógica de Backend via QtTest.
+- **Análise Estática (T2):** Integração de CppCheck e Clang-Tidy ao ciclo de auditoria.
+- **Fuzzing (T3):** Infraestrutura de testes de estresse para carregamento de áudio malformado.
+- **Interface (Qt6):**
+    - Janela principal com monitoramento de hardware (CPU/GPU).
+    - Mini-UI flutuante ("Always-on-top").
+    - Visualizador de espectrograma (FFT) em tempo real via FFTW3.
+    - Animação "Falando agora" (ID 66) na lista de falantes para feedback visual de diarização.
+    - Painel de configurações completo com abas.
+    - Suporte a temas Light/Dark dinâmicos.
+- **Assistente de Configuração (ID 64):** Implementado `SetupWizard` para guiar o usuário na primeira execução (microfone, download de modelos e LGPD).
+- **Documentação:** Sistema de ajuda integrado (F1) que renderiza o `README.md` internamente.
+
+### Alterado
+- **Arquitetura de Build:** Refatoração do `CMakeLists.txt` para utilizar uma biblioteca estática (`transcritor_core`), facilitando a linkagem de testes e a modularização.
+- **Captura de Áudio:** Melhoria na estabilidade com normalização e VAD (Voice Activity Detection) integrados.
+
+### Corrigido
+- **Linkagem Dinâmica (ID T4):** Corrigido erro de carregamento de `libwhisper.so` e `libggml.so` através da configuração correta de RPATH ($ORIGIN).
+- **Renderização UI:** Corrigida exibição de tags HTML na tela de boas-vindas do assistente.
+- **Janela Principal:** Reparada estrutura de código quebrada, corrigidos slots de captura e sincronização de botões.
+- **Atalho de Espaço:** Implementada lógica correta de Pausar/Retomar apenas durante a gravação ativa.
+- **Compatibilidade Wayland:** Ajustes finos para execução nativa no KDE Plasma 6.
+
+---
+*Baseado na auditoria técnica e ciclo de estabilização realizados em 02 de abril de 2026.*

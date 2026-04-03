@@ -1,0 +1,1 @@
+/usr/bin/bash: linha 1: trivy: comando não encontrado

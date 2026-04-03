@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<results version="2">
+    <cppcheck version="2.19.1"/>
+    <errors>
+        <error id="unknownMacro" severity="error" msg="There is an unknown macro here somewhere. Configuration is required. If slots is a macro then please configure it." verbose="There is an unknown macro here somewhere. Configuration is required. If slots is a macro then please configure it." file0="src/backend/capturador_audio.cpp">
+            <location file="include/backend/capturador_audio.hpp" line="55" column="9"/>
+        </error>
+        <error id="funcArgNamesDifferent" severity="style" msg="Function &apos;inicializar&apos; argument 1 names different: declaration &apos;caminhoDb&apos; definition &apos;nomeDb&apos;." verbose="Function &apos;inicializar&apos; argument 1 names different: declaration &apos;caminhoDb&apos; definition &apos;nomeDb&apos;." cwe="628" inconclusive="true" file0="src/backend/gerenciador_banco.cpp">
+            <location file="src/backend/gerenciador_banco.cpp" line="16" column="51"/>
+            <location file="include/backend/gerenciador_banco.hpp" line="38" column="37"/>
+            <symbol>inicializar</symbol>
+        </error>
+        <error id="normalCheckLevelMaxBranches" severity="information" msg="Limiting analysis of branches. Use --check-level=exhaustive to analyze all branches." verbose="Limiting analysis of branches. Use --check-level=exhaustive to analyze all branches." file0="src/backend/gerenciador_modelos.cpp">
+            <location file="src/backend/gerenciador_modelos.cpp" line="0" column="0"/>
+        </error>
+        <error id="useInitializationList" severity="performance" msg="Variable &apos;diretorioModelos&apos; is assigned in constructor body. Consider performing initialization in initialization list." verbose="When an object of a class is created, the constructors of all member variables are called consecutively in the order the variables are declared, even if you don&apos;t explicitly write them to the initialization list. You could avoid assigning &apos;diretorioModelos&apos; a value by passing the value to the constructor in the initialization list." cwe="398" file0="src/backend/gerenciador_modelos.cpp">
+            <location file="src/backend/gerenciador_modelos.cpp" line="59" column="9"/>
+            <symbol>diretorioModelos</symbol>
+        </error>
+        <error id="functionStatic" severity="style" msg="The member function &apos;GerenciadorModelos::Impl::urlParaModelo&apos; can be static." verbose="The member function &apos;GerenciadorModelos::Impl::urlParaModelo&apos; can be static." cwe="398" file0="src/backend/gerenciador_modelos.cpp">
+            <location file="src/backend/gerenciador_modelos.cpp" line="79" column="13"/>
+            <symbol>GerenciadorModelos::Impl::urlParaModelo</symbol>
+        </error>
+        <error id="noCopyConstructor" severity="warning" msg="Struct &apos;Impl&apos; does not have a copy constructor which is recommended since it has dynamic memory/resource management." verbose="Struct &apos;Impl&apos; does not have a copy constructor which is recommended since it has dynamic memory/resource management." cwe="398" file0="src/backend/gerenciador_modelos.cpp">
+            <location file="src/backend/gerenciador_modelos.cpp" line="66" column="9"/>
+            <symbol>Impl</symbol>
+        </error>
+        <error id="noOperatorEq" severity="warning" msg="Struct &apos;Impl&apos; does not have a operator= which is recommended since it has dynamic memory/resource management." verbose="Struct &apos;Impl&apos; does not have a operator= which is recommended since it has dynamic memory/resource management." cwe="398" file0="src/backend/gerenciador_modelos.cpp">
+            <location file="src/backend/gerenciador_modelos.cpp" line="66" column="9"/>
+            <symbol>Impl</symbol>
+        </error>
+        <error id="redundantAssignment" severity="style" msg="Variable &apos;downloadEmProgresso&apos; is reassigned a value before the old one has been used." verbose="Variable &apos;downloadEmProgresso&apos; is reassigned a value before the old one has been used." cwe="563" file0="src/backend/gerenciador_modelos.cpp">
+            <location file="src/backend/gerenciador_modelos.cpp" line="117" column="29" info="downloadEmProgresso is overwritten"/>
+            <location file="src/backend/gerenciador_modelos.cpp" line="116" column="29" info="downloadEmProgresso is assigned"/>
+            <symbol>downloadEmProgresso</symbol>
+        </error>
+        <error id="shadowFunction" severity="style" msg="Local variable &apos;downloadErro&apos; shadows outer function" verbose="Local variable &apos;downloadErro&apos; shadows outer function" cwe="398" file0="src/backend/gerenciador_modelos.cpp">
+            <location file="src/backend/gerenciador_modelos.cpp" line="227" column="14" info="Shadow variable"/>
+            <location file="include/backend/gerenciador_modelos.hpp" line="80" column="10" info="Shadowed declaration"/>
+            <symbol>downloadErro</symbol>
+        </error>
+        <error id="shadowFunction" severity="style" msg="Local variable &apos;downloadErro&apos; shadows outer function" verbose="Local variable &apos;downloadErro&apos; shadows outer function" cwe="398" file0="src/backend/gerenciador_modelos.cpp">
+            <location file="src/backend/gerenciador_modelos.cpp" line="233" column="14" info="Shadow variable"/>
+            <location file="include/backend/gerenciador_modelos.hpp" line="80" column="10" info="Shadowed declaration"/>
+            <symbol>downloadErro</symbol>
+        </error>
+        <error id="shadowFunction" severity="style" msg="Local variable &apos;downloadConcluido&apos; shadows outer function" verbose="Local variable &apos;downloadConcluido&apos; shadows outer function" cwe="398" file0="src/backend/gerenciador_modelos.cpp">
+            <location file="src/backend/gerenciador_modelos.cpp" line="240" column="14" info="Shadow variable"/>
+            <location file="include/backend/gerenciador_modelos.hpp" line="77" column="10" info="Shadowed declaration"/>
+            <symbol>downloadConcluido</symbol>
+        </error>
+        <error id="shadowFunction" severity="style" msg="Local variable &apos;downloadErro&apos; shadows outer function" verbose="Local variable &apos;downloadErro&apos; shadows outer function" cwe="398" file0="src/backend/gerenciador_modelos.cpp">
+            <location file="src/backend/gerenciador_modelos.cpp" line="429" column="10" info="Shadow variable"/>
+            <location file="include/backend/gerenciador_modelos.hpp" line="80" column="10" info="Shadowed declaration"/>
+            <symbol>downloadErro</symbol>
+        </error>
+        <error id="shadowFunction" severity="style" msg="Local variable &apos;downloadErro&apos; shadows outer function" verbose="Local variable &apos;downloadErro&apos; shadows outer function" cwe="398" file0="src/backend/gerenciador_modelos.cpp">
+            <location file="src/backend/gerenciador_modelos.cpp" line="337" column="18" info="Shadow variable"/>
+            <location file="include/backend/gerenciador_modelos.hpp" line="80" column="10" info="Shadowed declaration"/>
+            <symbol>downloadErro</symbol>
+        </error>
+        <error id="shadowFunction" severity="style" msg="Local variable &apos;downloadErro&apos; shadows outer function" verbose="Local variable &apos;downloadErro&apos; shadows outer function" cwe="398" file0="src/backend/gerenciador_modelos.cpp">
+            <location file="src/backend/gerenciador_modelos.cpp" line="357" column="14" info="Shadow variable"/>
+            <location file="include/backend/gerenciador_modelos.hpp" line="80" column="10" info="Shadowed declaration"/>
+            <symbol>downloadErro</symbol>
+        </error>
+        <error id="shadowFunction" severity="style" msg="Local variable &apos;downloadConcluido&apos; shadows outer function" verbose="Local variable &apos;downloadConcluido&apos; shadows outer function" cwe="398" file0="src/backend/gerenciador_modelos.cpp">
+            <location file="src/backend/gerenciador_modelos.cpp" line="449" column="14" info="Shadow variable"/>
+            <location file="include/backend/gerenciador_modelos.hpp" line="77" column="10" info="Shadowed declaration"/>
+            <symbol>downloadConcluido</symbol>
+        </error>
+        <error id="useStlAlgorithm" severity="style" msg="Consider using std::copy_if algorithm instead of a raw loop." verbose="Consider using std::copy_if algorithm instead of a raw loop." cwe="398" file0="src/backend/gerenciador_modelos.cpp">
+            <location file="src/backend/gerenciador_modelos.cpp" line="515" column="21"/>
+        </error>
+        <error id="normalCheckLevelMaxBranches" severity="information" msg="Limiting analysis of branches. Use --check-level=exhaustive to analyze all branches." verbose="Limiting analysis of branches. Use --check-level=exhaustive to analyze all branches." file0="src/backend/leitor_escritor_arquivos.cpp">
+            <location file="src/backend/leitor_escritor_arquivos.cpp" line="0" column="0"/>
+        </error>
+        <error id="functionStatic" severity="style" msg="The member function &apos;LeitorEscritorArquivos::carregarAudio&apos; can be static." verbose="The member function &apos;LeitorEscritorArquivos::carregarAudio&apos; can be static." cwe="398" file0="src/backend/leitor_escritor_arquivos.cpp">
+            <location file="src/backend/leitor_escritor_arquivos.cpp" line="32" column="44"/>
+            <location file="include/backend/leitor_escritor_arquivos.hpp" line="21" column="38"/>
+            <symbol>LeitorEscritorArquivos::carregarAudio</symbol>
+        </error>
+        <error id="functionStatic" severity="style" msg="The member function &apos;LeitorEscritorArquivos::salvarAudio&apos; can be static." verbose="The member function &apos;LeitorEscritorArquivos::salvarAudio&apos; can be static." cwe="398" file0="src/backend/leitor_escritor_arquivos.cpp">
+            <location file="src/backend/leitor_escritor_arquivos.cpp" line="114" column="30"/>
+            <location file="include/backend/leitor_escritor_arquivos.hpp" line="22" column="24"/>
+            <symbol>LeitorEscritorArquivos::salvarAudio</symbol>
+        </error>
+        <error id="functionStatic" severity="style" msg="The member function &apos;LeitorEscritorArquivos::salvarMarkdown&apos; can be static." verbose="The member function &apos;LeitorEscritorArquivos::salvarMarkdown&apos; can be static." cwe="398" file0="src/backend/leitor_escritor_arquivos.cpp">
+            <location file="src/backend/leitor_escritor_arquivos.cpp" line="146" column="30"/>
+            <location file="include/backend/leitor_escritor_arquivos.hpp" line="25" column="24"/>
+            <symbol>LeitorEscritorArquivos::salvarMarkdown</symbol>
+        </error>
+        <error id="functionStatic" severity="style" msg="The member function &apos;LeitorEscritorArquivos::carregarArquivo&apos; can be static." verbose="The member function &apos;LeitorEscritorArquivos::carregarArquivo&apos; can be static." cwe="398" file0="src/backend/leitor_escritor_arquivos.cpp">
+            <location file="src/backend/leitor_escritor_arquivos.cpp" line="161" column="33"/>
+            <location file="include/backend/leitor_escritor_arquivos.hpp" line="27" column="27"/>
+            <symbol>LeitorEscritorArquivos::carregarArquivo</symbol>
+        </error>
+        <error id="cstyleCast" severity="style" msg="C-style pointer casting" verbose="C-style pointer casting detected. C++ offers four different kinds of casts as replacements: static_cast, const_cast, dynamic_cast and reinterpret_cast. A C-style cast could evaluate to any of those automatically, thus it is considered safer if the programmer explicitly states which kind of cast is expected." cwe="398" file0="src/backend/leitor_escritor_arquivos.cpp">
+            <location file="src/backend/leitor_escritor_arquivos.cpp" line="95" column="81"/>
+        </error>
+        <error id="invalidPointerCast" severity="portability" msg="Casting from float * to unsigned char * is not portable due to different binary data representations on different platforms." verbose="Casting from float * to unsigned char * is not portable due to different binary data representations on different platforms." cwe="704" inconclusive="true" file0="src/backend/leitor_escritor_arquivos.cpp">
+            <location file="src/backend/leitor_escritor_arquivos.cpp" line="93" column="35"/>
+        </error>
+        <error id="functionStatic" severity="style" msg="The member function &apos;MotorDiarizacao::compararEmbeddings&apos; can be static." verbose="The member function &apos;MotorDiarizacao::compararEmbeddings&apos; can be static." cwe="398" file0="src/backend/motor_diarizacao.cpp">
+            <location file="src/backend/motor_diarizacao.cpp" line="112" column="24"/>
+            <location file="include/backend/motor_diarizacao.hpp" line="39" column="11"/>
+            <symbol>MotorDiarizacao::compararEmbeddings</symbol>
+        </error>
+        <error id="useStlAlgorithm" severity="style" msg="Consider using std::transform algorithm instead of a raw loop." verbose="Consider using std::transform algorithm instead of a raw loop." cwe="398" file0="src/backend/motor_diarizacao.cpp">
+            <location file="src/backend/motor_diarizacao.cpp" line="102" column="42"/>
+        </error>
+        <error id="unusedStructMember" severity="style" msg="struct member &apos;Impl::SAMPLE_RATE&apos; is never used." verbose="struct member &apos;Impl::SAMPLE_RATE&apos; is never used." cwe="563" file0="src/backend/motor_diarizacao.cpp">
+            <location file="src/backend/motor_diarizacao.cpp" line="32" column="19"/>
+            <symbol>Impl::SAMPLE_RATE</symbol>
+        </error>
+        <error id="useInitializationList" severity="performance" msg="Variable &apos;params&apos; is assigned in constructor body. Consider performing initialization in initialization list." verbose="When an object of a class is created, the constructors of all member variables are called consecutively in the order the variables are declared, even if you don&apos;t explicitly write them to the initialization list. You could avoid assigning &apos;params&apos; a value by passing the value to the constructor in the initialization list." cwe="398" file0="src/backend/motor_whisper.cpp">
+            <location file="src/backend/motor_whisper.cpp" line="28" column="9"/>
+            <symbol>params</symbol>
+        </error>
+        <error id="returnByReference" severity="performance" msg="Function &apos;obterSegmentos()&apos; should return member &apos;segmentos&apos; by const reference." verbose="Function &apos;obterSegmentos()&apos; should return member &apos;segmentos&apos; by const reference." file0="src/backend/motor_whisper.cpp">
+            <location file="include/backend/motor_whisper.hpp" line="82" column="46"/>
+        </error>
+        <error id="unknownMacro" severity="error" msg="There is an unknown macro here somewhere. Configuration is required. If slots is a macro then please configure it." verbose="There is an unknown macro here somewhere. Configuration is required. If slots is a macro then please configure it." file0="src/frontend/doctor_lock.cpp">
+            <location file="include/frontend/doctor_lock.hpp" line="37" column="9"/>
+        </error>
+        <error id="unknownMacro" severity="error" msg="There is an unknown macro here somewhere. Configuration is required. If slots is a macro then please configure it." verbose="There is an unknown macro here somewhere. Configuration is required. If slots is a macro then please configure it." file0="src/frontend/janela_principal.cpp">
+            <location file="include/frontend/janela_principal.hpp" line="25" column="9"/>
+        </error>
+        <error id="unknownMacro" severity="error" msg="There is an unknown macro here somewhere. Configuration is required. If slots is a macro then please configure it." verbose="There is an unknown macro here somewhere. Configuration is required. If slots is a macro then please configure it." file0="src/frontend/lista_falantes.cpp">
+            <location file="include/frontend/lista_falantes.hpp" line="32" column="9"/>
+        </error>
+        <error id="unknownMacro" severity="error" msg="There is an unknown macro here somewhere. Configuration is required. If slots is a macro then please configure it." verbose="There is an unknown macro here somewhere. Configuration is required. If slots is a macro then please configure it." file0="src/frontend/painel_configuracoes.cpp">
+            <location file="include/frontend/painel_configuracoes.hpp" line="35" column="8"/>
+        </error>
+        <error id="functionStatic" severity="style" msg="Either there is a missing &apos;override&apos;, or the member function &apos;PreviewAudio::renderWaveform&apos; can be static." verbose="Either there is a missing &apos;override&apos;, or the member function &apos;PreviewAudio::renderWaveform&apos; can be static." cwe="398" file0="src/frontend/preview_audio.cpp">
+            <location file="src/frontend/preview_audio.cpp" line="82" column="20"/>
+            <location file="include/frontend/preview_audio.hpp" line="33" column="10"/>
+            <symbol>PreviewAudio::renderWaveform</symbol>
+        </error>
+        <error id="functionStatic" severity="style" msg="Either there is a missing &apos;override&apos;, or the member function &apos;PreviewAudio::renderSpectrogram&apos; can be static." verbose="Either there is a missing &apos;override&apos;, or the member function &apos;PreviewAudio::renderSpectrogram&apos; can be static." cwe="398" file0="src/frontend/preview_audio.cpp">
+            <location file="src/frontend/preview_audio.cpp" line="86" column="20"/>
+            <location file="include/frontend/preview_audio.hpp" line="34" column="10"/>
+            <symbol>PreviewAudio::renderSpectrogram</symbol>
+        </error>
+        <error id="unknownMacro" severity="error" msg="There is an unknown macro here somewhere. Configuration is required. If slots is a macro then please configure it." verbose="There is an unknown macro here somewhere. Configuration is required. If slots is a macro then please configure it." file0="src/frontend/setup_wizard.cpp">
+            <location file="include/frontend/setup_wizard.hpp" line="52" column="9"/>
+        </error>
+        <error id="functionConst" severity="style" msg="Technically the member function &apos;AnonimizadorLGPD::anonimizar&apos; can be const." verbose="The member function &apos;AnonimizadorLGPD::anonimizar&apos; can be made a const function. Making this function &apos;const&apos; should not cause compiler errors. Even though the function can be made const function technically it may not make sense conceptually. Think about your design and the task of the function first - is it a function that must not change object internal state?" cwe="398" inconclusive="true" file0="src/middleware/anonimizador_lgpd.cpp">
+            <location file="src/middleware/anonimizador_lgpd.cpp" line="30" column="27"/>
+            <location file="include/middleware/anonimizador_lgpd.hpp" line="25" column="13"/>
+            <symbol>AnonimizadorLGPD::anonimizar</symbol>
+        </error>
+        <error id="unreachableCode" severity="style" msg="Statements following &apos;return&apos; will never be executed." verbose="Statements following &apos;return&apos; will never be executed." cwe="561" inconclusive="true" file0="src/middleware/detector_gpu.cpp">
+            <location file="src/middleware/detector_gpu.cpp" line="52" column="5"/>
+        </error>
+        <error id="useStlAlgorithm" severity="style" msg="Consider using std::any_of algorithm instead of a raw loop." verbose="Consider using std::any_of algorithm instead of a raw loop." cwe="398" file0="src/middleware/gerenciador_dicionario.cpp">
+            <location file="src/middleware/gerenciador_dicionario.cpp" line="48" column="78"/>
+        </error>
+        <error id="functionStatic" severity="style" msg="The member function &apos;GerenciadorEmbeddings::similaridade&apos; can be static." verbose="The member function &apos;GerenciadorEmbeddings::similaridade&apos; can be static." cwe="398" file0="src/middleware/gerenciador_embeddings.cpp">
+            <location file="src/middleware/gerenciador_embeddings.cpp" line="14" column="30"/>
+            <location file="include/middleware/gerenciador_embeddings.hpp" line="22" column="25"/>
+            <symbol>GerenciadorEmbeddings::similaridade</symbol>
+        </error>
+        <error id="functionStatic" severity="style" msg="The member function &apos;NormalizadorAudio::getRmsAtual&apos; can be static." verbose="The member function &apos;NormalizadorAudio::getRmsAtual&apos; can be static." cwe="398" file0="src/middleware/normalizador_audio.cpp">
+            <location file="src/middleware/normalizador_audio.cpp" line="54" column="26"/>
+            <location file="include/middleware/normalizador_audio.hpp" line="34" column="25"/>
+            <symbol>NormalizadorAudio::getRmsAtual</symbol>
+        </error>
+        <error id="suspiciousFloatingPointCast" severity="style" msg="Floating-point cast causes loss of precision." verbose="If this cast is not intentional, remove it to avoid loss of precision" cwe="398" file0="src/middleware/normalizador_audio.cpp">
+            <location file="src/middleware/normalizador_audio.cpp" line="60" column="40"/>
+        </error>
+        <error id="useStlAlgorithm" severity="style" msg="Consider using std::transform algorithm instead of a raw loop." verbose="Consider using std::transform algorithm instead of a raw loop." cwe="398" file0="src/middleware/normalizador_audio.cpp">
+            <location file="src/middleware/normalizador_audio.cpp" line="45" column="11"/>
+        </error>
+        <error id="useStlAlgorithm" severity="style" msg="Consider using std::accumulate algorithm instead of a raw loop." verbose="Consider using std::accumulate algorithm instead of a raw loop." cwe="398" file0="src/middleware/normalizador_audio.cpp">
+            <location file="src/middleware/normalizador_audio.cpp" line="58" column="14"/>
+        </error>
+        <error id="unhandledChar" severity="error" msg="The code contains unhandled character(s) (character code=195). Neither unicode nor extended ascii is supported." verbose="The code contains unhandled character(s) (character code=195). Neither unicode nor extended ascii is supported.">
+            <location file="src/middleware/processador_vad.cpp" line="18" column="13"/>
+        </error>
+        <error id="functionStatic" severity="style" msg="The member function &apos;SanitizadorMedico::corrigirPontuacao&apos; can be static." verbose="The member function &apos;SanitizadorMedico::corrigirPontuacao&apos; can be static." cwe="398" file0="src/middleware/sanitizador_medico.cpp">
+            <location file="src/middleware/sanitizador_medico.cpp" line="77" column="28"/>
+            <location file="include/middleware/sanitizador_medico.hpp" line="31" column="13"/>
+            <symbol>SanitizadorMedico::corrigirPontuacao</symbol>
+        </error>
+        <error id="unusedStructMember" severity="style" msg="struct member &apos;Impl::buffer_sobra&apos; is never used." verbose="struct member &apos;Impl::buffer_sobra&apos; is never used." cwe="563" file0="src/middleware/supressor_ruido.cpp">
+            <location file="src/middleware/supressor_ruido.cpp" line="8" column="24"/>
+            <symbol>Impl::buffer_sobra</symbol>
+        </error>
+        <error id="functionStatic" severity="style" msg="The member function &apos;Criptografia::gerarChaveDerivada&apos; can be static." verbose="The member function &apos;Criptografia::gerarChaveDerivada&apos; can be static." cwe="398" file0="src/utils/criptografia.cpp">
+            <location file="src/utils/criptografia.cpp" line="25" column="26"/>
+            <location file="include/utils/criptografia.hpp" line="47" column="16"/>
+            <symbol>Criptografia::gerarChaveDerivada</symbol>
+        </error>
+        <error id="funcArgNamesDifferent" severity="style" msg="Function &apos;criptografarArquivo&apos; argument 1 names different: declaration &apos;caminhoOrigem&apos; definition &apos;origem&apos;." verbose="Function &apos;criptografarArquivo&apos; argument 1 names different: declaration &apos;caminhoOrigem&apos; definition &apos;origem&apos;." cwe="628" inconclusive="true" file0="src/utils/criptografia.cpp">
+            <location file="src/utils/criptografia.cpp" line="97" column="55"/>
+            <location file="include/utils/criptografia.hpp" line="39" column="45"/>
+            <symbol>criptografarArquivo</symbol>
+        </error>
+        <error id="funcArgNamesDifferent" severity="style" msg="Function &apos;criptografarArquivo&apos; argument 2 names different: declaration &apos;caminhoDestino&apos; definition &apos;destino&apos;." verbose="Function &apos;criptografarArquivo&apos; argument 2 names different: declaration &apos;caminhoDestino&apos; definition &apos;destino&apos;." cwe="628" inconclusive="true" file0="src/utils/criptografia.cpp">
+            <location file="src/utils/criptografia.cpp" line="97" column="78"/>
+            <location file="include/utils/criptografia.hpp" line="39" column="75"/>
+            <symbol>criptografarArquivo</symbol>
+        </error>
+        <error id="funcArgNamesDifferent" severity="style" msg="Function &apos;descriptografarArquivo&apos; argument 1 names different: declaration &apos;caminhoCriptografado&apos; definition &apos;caminho&apos;." verbose="Function &apos;descriptografarArquivo&apos; argument 1 names different: declaration &apos;caminhoCriptografado&apos; definition &apos;caminho&apos;." cwe="628" inconclusive="true" file0="src/utils/criptografia.cpp">
+            <location file="src/utils/criptografia.cpp" line="114" column="64"/>
+            <location file="include/utils/criptografia.hpp" line="44" column="54"/>
+            <symbol>descriptografarArquivo</symbol>
+        </error>
+        <error id="unreadVariable" severity="style" msg="Variable &apos;ciphertext_len&apos; is assigned a value that is never used." verbose="Variable &apos;ciphertext_len&apos; is assigned a value that is never used." cwe="563" file0="src/utils/criptografia.cpp">
+            <location file="src/utils/criptografia.cpp" line="47" column="20"/>
+            <symbol>ciphertext_len</symbol>
+        </error>
+        <error id="unreadVariable" severity="style" msg="Variable &apos;ciphertext_len&apos; is assigned a value that is never used." verbose="Variable &apos;ciphertext_len&apos; is assigned a value that is never used." cwe="563" file0="src/utils/criptografia.cpp">
+            <location file="src/utils/criptografia.cpp" line="50" column="20"/>
+            <symbol>ciphertext_len</symbol>
+        </error>
+        <error id="unmatchedSuppression" severity="information" msg="Unmatched suppression: missingIncludeSystem" verbose="Unmatched suppression: missingIncludeSystem"/>
+        <error id="checkersReport" severity="information" msg="Active checkers: There was critical errors (use --checkers-report=&lt;filename&gt; to see details)" verbose="Active checkers: There was critical errors (use --checkers-report=&lt;filename&gt; to see details)"/>
+    </errors>
+</results>

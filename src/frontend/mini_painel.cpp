@@ -38,6 +38,7 @@ void MiniPainel::setupUI() {
     m_labelStatus->setStyleSheet("color: white; font-size: 11px;");
     
     m_btnRestaurar = new QPushButton("⇱");
+    m_btnRestaurar->setIcon(QIcon(":/icons/restore.png"));
     m_btnRestaurar->setFixedSize(22, 22);
     m_btnRestaurar->setStyleSheet("background-color: #4d5052; color: white; border-radius: 3px;");
     
@@ -47,6 +48,7 @@ void MiniPainel::setupUI() {
     
     auto* bottomRow = new QHBoxLayout();
     m_btnGravar = new QPushButton("🎤 GRAVAR");
+    m_btnGravar->setIcon(QIcon(":/icons/record.png"));
     m_btnGravar->setFixedHeight(32);
     m_btnGravar->setStyleSheet("background-color: #27ae60; color: white; font-weight: bold; border-radius: 5px;");
     

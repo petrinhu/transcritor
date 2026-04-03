@@ -75,6 +75,11 @@ QString ProcessadorComandos::processar(const QString& texto) {
         return QString();
     }
 
+    if (textoNormalizado.contains(" abrir ajuda ") || textoNormalizado.contains(" mostrar manual ") || textoNormalizado.contains(" abrir manual ") || textoNormalizado.contains(" comando de ajuda ")) {
+        emit ajudaSolicitada();
+        return QString();
+    }
+
     // 2. Processar Seções (ex: "nova seção identificação")
     QString resultado = processarSecoes(texto);
 

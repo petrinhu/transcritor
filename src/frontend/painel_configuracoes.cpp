@@ -157,7 +157,7 @@ QWidget* PainelConfiguracoes::createUITab() {
 }
 
 void PainelConfiguracoes::carregarConfiguracoes() {
-    QSettings settings("VoiceMedical", "Transcritor");
+    QSettings settings;
     QString tipoPasta = settings.value("ui/tipo_pasta_saida", "padrao").toString();
     QString customPath = settings.value("ui/pasta_saida", QDir::homePath()).toString();
     
@@ -174,7 +174,7 @@ void PainelConfiguracoes::carregarConfiguracoes() {
 }
 
 void PainelConfiguracoes::aceitarConfig() {
-    QSettings settings("VoiceMedical", "Transcritor");
+    QSettings settings;
     
     QString tipo = "padrao";
     if (radioPastaDesktop_->isChecked()) tipo = "desktop";

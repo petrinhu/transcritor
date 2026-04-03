@@ -1,0 +1,3 @@
+/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/_deps/whisper-subbuild/CMakeFiles/whisper-populate.dir
+/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/_deps/whisper-subbuild/CMakeFiles/edit_cache.dir
+/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/_deps/whisper-subbuild/CMakeFiles/rebuild_cache.dir

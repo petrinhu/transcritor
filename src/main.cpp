@@ -1,8 +1,10 @@
 #include "frontend/janela_principal.hpp"
+#include "frontend/setup_wizard.hpp"
 #include "utils/logger.hpp"
 #include <QApplication>
 #include <QStyleFactory>
 #include <QDebug>
+#include <QSettings>
 
 /**
  * @file main.cpp
@@ -24,7 +26,7 @@ int main(int argc, char *argv[]) {
     // Estilo (Fusion para consistência cross-distro)
     app.setStyle(QStyleFactory::create("Fusion"));
     
-    // Configura dark palette (opcional)
+    // Configura dark palette
     QPalette palette;
     palette.setColor(QPalette::Window, QColor(30, 30, 30));
     palette.setColor(QPalette::WindowText, Qt::white);
@@ -44,6 +46,17 @@ int main(int argc, char *argv[]) {
     // Log inicial
     LOG_INFO("=== Voice Medical Transcriber iniciado ===");
     LOG_INFO(QString("Versão: %1").arg(app.applicationVersion()));
+
+    // Verifica primeira execução
+    QSettings settings;
+    if (settings.value("geral/primeira_execucao", true).toBool()) {
+        LOG_INFO("Primeira execução detectada. Iniciando Wizard...");
+        SetupWizard wizard;
+        if (wizard.exec() == QDialog::Rejected) {
+            LOG_INFO("Wizard cancelado pelo usuário. Encerrando.");
+            return 0;
+        }
+    }
     
     // Cria janela principal
     JanelaPrincipal janela;
