@@ -29,6 +29,7 @@ private slots:
     void onCapturaParada();
     void onCapturaErro(const QString& mensagem);
     void onDispositivoDesconectado();
+    void onAmostrasProntas(const std::vector<int16_t>& amostras);
 
     void abrirConfiguracoes();
     void abrirArquivo();

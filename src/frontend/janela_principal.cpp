@@ -36,7 +36,7 @@
 #include "backend/leitor_escritor_arquivos.hpp"
 #include "backend/motor_diarizacao.hpp"
 #include "frontend/lista_falantes.hpp"
-#include "backend/capturador_audio.hpp"
+// capturador_audio.hpp removido — JanelaPrincipal acessa IAudioCaptura via Foundation (DIP)
 #include "backend/motor_whisper.hpp"
 #include "middleware/detector_gpu.hpp"
 #include "middleware/normalizador_audio.hpp"
@@ -377,10 +377,12 @@ void JanelaPrincipal::setupMenu() {
 
 void JanelaPrincipal::setupConexoes() {
     // Conexões de captura
-    connect(pimpl_->foundation->capturador(), &CapturadorAudio::capturaIniciada, this, &JanelaPrincipal::onCapturaIniciada);
-    connect(pimpl_->foundation->capturador(), &CapturadorAudio::capturaParada, this, &JanelaPrincipal::onCapturaParada);
-    connect(pimpl_->foundation->capturador(), &CapturadorAudio::erro, this, &JanelaPrincipal::onCapturaErro);
-    connect(pimpl_->foundation->capturador(), &CapturadorAudio::dispositivoDesconectado, this, &JanelaPrincipal::onDispositivoDesconectado);
+    // Conexões via asQObject() — IAudioCaptura não expõe sinais Qt diretamente (DIP)
+    QObject* cap = pimpl_->foundation->capturador()->asQObject();
+    connect(cap, SIGNAL(capturaIniciada()),              this, SLOT(onCapturaIniciada()));
+    connect(cap, SIGNAL(capturaParada()),                this, SLOT(onCapturaParada()));
+    connect(cap, SIGNAL(erro(QString)),                  this, SLOT(onCapturaErro(QString)));
+    connect(cap, SIGNAL(dispositivoDesconectado()),      this, SLOT(onDispositivoDesconectado()));
 
     // Conexões de comandos
     connect(pimpl_->foundation->comandos(), &ProcessadorComandos::pausarSolicitado, this, [this]() {
@@ -415,10 +417,9 @@ void JanelaPrincipal::setupConexoes() {
         pimpl_->labelStatus->setText(QString("🎤 Capturando... (Confiança: %1%)").arg(static_cast<int>(confianca * 100)));
     });
 
-    // Conexão de áudio para waveform
-    connect(pimpl_->foundation->capturador(), &CapturadorAudio::amostrasProntas, this, [this](const std::vector<int16_t>& amostrasInt) {
-        pimpl_->waveform->appendAudioData(amostrasInt);
-    });
+    // Conexão de áudio para waveform via asQObject()
+    connect(cap, SIGNAL(amostrasProntas(std::vector<int16_t>)),
+            this, SLOT(onAmostrasProntas(std::vector<int16_t>)));
 }
 
 
@@ -454,6 +455,10 @@ void JanelaPrincipal::onDispositivoDesconectado() {
     pararGravacao();
 }
 
+void JanelaPrincipal::onAmostrasProntas(const std::vector<int16_t>& amostras) {
+    pimpl_->waveform->appendAudioData(amostras);
+}
+
 void JanelaPrincipal::keyPressEvent(QKeyEvent* event) {
     if (event->key() == Qt::Key_Space) {
         if (pimpl_->gravando) {
@@ -477,7 +482,8 @@ void JanelaPrincipal::keyPressEvent(QKeyEvent* event) {
 void JanelaPrincipal::alternarModoMini() {
     if (!pimpl_->miniPainel) {
         pimpl_->miniPainel = new MiniPainel();
-        connect(pimpl_->foundation->capturador(), &CapturadorAudio::nivelVolume, pimpl_->miniPainel, &MiniPainel::atualizarVolume);
+        connect(pimpl_->foundation->capturador()->asQObject(), SIGNAL(nivelVolume(float)),
+                pimpl_->miniPainel, SLOT(atualizarVolume(float)));
         connect(pimpl_->miniPainel, &MiniPainel::solicitarGravacao, this, &JanelaPrincipal::iniciarGravacao);
         connect(pimpl_->miniPainel, &MiniPainel::solicitarParada, this, &JanelaPrincipal::pararGravacao);
         connect(pimpl_->miniPainel, &MiniPainel::solicitarRestaurar, this, [this]() {

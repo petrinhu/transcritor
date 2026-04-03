@@ -3,6 +3,7 @@
 #include "backend/motor_whisper.hpp"
 #include "backend/motor_diarizacao.hpp"
 #include "backend/gerenciador_modelos.hpp"
+#include "utils/criptografia.hpp"
 #include "middleware/processador_vad.hpp"
 #include "middleware/supressor_ruido.hpp"
 #include "middleware/processador_comandos.hpp"
@@ -14,53 +15,115 @@
 #include <QFile>
 #include <tuple>  // std::ignore
 
+/**
+ * @file foundation.cpp
+ * @brief Implementação do orquestrador Foundation.
+ *
+ * Camada: Foundation (Core)
+ * Depende apenas de interfaces (IMotorTranscricao, IAudioCaptura, etc.).
+ * Os adapters concretos são criados em inicializar() ou injetados pelo
+ * construtor de teste.
+ */
+
 struct Foundation::Impl {
-    std::unique_ptr<CapturadorAudio> capturador;
-    std::unique_ptr<MotorWhisper> motor;
-    std::unique_ptr<MotorDiarizacao> diarizacao;
-    std::unique_ptr<ProcessadorVAD> vad;
-    std::unique_ptr<SupressorRuido> supressor;
+    // Ports — armazenados como abstrações (DIP)
+    std::unique_ptr<IMotorTranscricao> motor;
+    std::unique_ptr<IMotorDiarizacao>  diarizacao;
+    std::unique_ptr<IAudioCaptura>     capturador;
+    std::unique_ptr<ICriptografia>     cripto;
+    std::unique_ptr<IRepositorioSessao> repositorio; // nullptr até ID 07
+
+    // Middleware sem interface própria ainda
+    std::unique_ptr<ProcessadorVAD>     vad;
+    std::unique_ptr<SupressorRuido>     supressor;
     std::unique_ptr<ProcessadorComandos> comandos;
-    std::unique_ptr<SanitizadorMedico> sanitizador;
-    std::unique_ptr<AnonimizadorLGPD> lgpd;
+    std::unique_ptr<SanitizadorMedico>  sanitizador;
+    std::unique_ptr<AnonimizadorLGPD>   lgpd;
     std::unique_ptr<GerenciadorModelos> gerenciadorModelos;
+
     DetectorGPU detector;
     bool ativa = false;
     std::vector<float> bufferAcumulado;
 };
+
+// ── Construtor de produção ────────────────────────────────────────────────────
 
 Foundation::Foundation(QObject* parent)
     : QObject(parent)
     , pimpl_(std::make_unique<Impl>()) {
 }
 
+// ── Construtor de teste (DI) ──────────────────────────────────────────────────
+
+Foundation::Foundation(
+    std::unique_ptr<IMotorTranscricao> motor,
+    std::unique_ptr<IMotorDiarizacao>  diarizacao,
+    std::unique_ptr<IAudioCaptura>     capturador,
+    QObject* parent)
+    : QObject(parent)
+    , pimpl_(std::make_unique<Impl>())
+{
+    pimpl_->motor      = std::move(motor);
+    pimpl_->diarizacao = std::move(diarizacao);
+    pimpl_->capturador = std::move(capturador);
+
+    // Conectar sinal do capturador injetado (se fornecido)
+    if (pimpl_->capturador) {
+        QObject::connect(
+            pimpl_->capturador->asQObject(),
+            SIGNAL(amostrasProntas(std::vector<int16_t>)),
+            this,
+            SLOT(processarAudio(std::vector<int16_t>)));
+    }
+}
+
 Foundation::~Foundation() = default;
+
+// ── inicializar() ─────────────────────────────────────────────────────────────
 
 bool Foundation::inicializar() {
     try {
-        pimpl_->capturador = std::make_unique<CapturadorAudio>(this);
-        pimpl_->motor = std::make_unique<MotorWhisper>();
-        pimpl_->diarizacao = std::make_unique<MotorDiarizacao>();
+        // Criar adapters concretos apenas se não foram injetados (path de produção)
+        if (!pimpl_->capturador) {
+            auto cap = std::make_unique<CapturadorAudio>(this);
+            // Conectar antes de mover para interface — type seguro
+            connect(cap.get(), &CapturadorAudio::amostrasProntas,
+                    this, &Foundation::processarAudio);
+            pimpl_->capturador = std::move(cap);
+        }
+
+        if (!pimpl_->motor) {
+            pimpl_->motor = std::make_unique<MotorWhisper>();
+        }
+
+        if (!pimpl_->diarizacao) {
+            pimpl_->diarizacao = std::make_unique<MotorDiarizacao>();
+        }
+
+        if (!pimpl_->cripto) {
+            pimpl_->cripto = std::make_unique<Criptografia>();
+        }
+
+        // Middleware (sem interfaces próprias ainda)
         pimpl_->vad = std::make_unique<ProcessadorVAD>();
         pimpl_->vad->inicializar(16000);
+
         pimpl_->supressor = std::make_unique<SupressorRuido>();
         pimpl_->supressor->inicializar(16000);
+
         pimpl_->comandos = std::make_unique<ProcessadorComandos>(this);
         pimpl_->sanitizador = std::make_unique<SanitizadorMedico>();
         pimpl_->lgpd = std::make_unique<AnonimizadorLGPD>();
         pimpl_->gerenciadorModelos = std::make_unique<GerenciadorModelos>(this);
-        
-        // Conectar sinais internos
-        connect(pimpl_->comandos.get(), &ProcessadorComandos::ajudaSolicitada, this, &Foundation::ajudaSolicitada);
-        
-        // Pipeline de Áudio: Capturador -> Foundation::processarAudio
-        connect(pimpl_->capturador.get(), &CapturadorAudio::amostrasProntas, this, &Foundation::processarAudio);
+
+        connect(pimpl_->comandos.get(), &ProcessadorComandos::ajudaSolicitada,
+                this, &Foundation::ajudaSolicitada);
 
         // Carregar modelo padrão do QSettings
         QSettings settings;
         QString nomeModelo = settings.value("ai/modelo_padrao", "base").toString();
         QString path = pimpl_->gerenciadorModelos->caminhoModelo(nomeModelo);
-        
+
         qDebug() << "Foundation: Tentando carregar modelo:" << nomeModelo << "em" << path;
 
         if (!path.isEmpty() && QFile::exists(path)) {
@@ -71,16 +134,18 @@ bool Foundation::inicializar() {
             }
         } else {
             qWarning() << "Foundation: Arquivo do modelo não encontrado em:" << path;
-            qWarning() << "Foundation: Por favor, execute o Assistente de Configuração ou baixe o modelo manualmente.";
+            qWarning() << "Foundation: Execute o Assistente de Configuração ou baixe o modelo.";
         }
-        
-        qDebug() << "Foundation: Processo de Fundação inicializado com sucesso.";
+
+        qDebug() << "Foundation: inicializado. Backend:" << pimpl_->detector.getNomeBackend();
         return true;
     } catch (const std::exception& e) {
-        emit erroOcorrido(QString("Falha na inicialização da fundação: %1").arg(e.what()));
+        emit erroOcorrido(QString("Falha na inicialização: %1").arg(e.what()));
         return false;
     }
 }
+
+// ── Pipeline de Áudio ─────────────────────────────────────────────────────────
 
 #include <QtConcurrent>
 #include <QFuture>
@@ -88,19 +153,16 @@ bool Foundation::inicializar() {
 void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     if (!pimpl_->ativa) return;
 
-    // Convert samples to float for processing
     std::vector<float> samplesFloat(amostras.size());
     for (size_t i = 0; i < amostras.size(); ++i) {
         samplesFloat[i] = static_cast<float>(amostras[i]) / 32768.0f;
     }
 
-    // 1. Supressão de Ruído (modifica in-place)
     pimpl_->supressor->processar(samplesFloat);
 
-    // Acumula no buffer
-    pimpl_->bufferAcumulado.insert(pimpl_->bufferAcumulado.end(), samplesFloat.begin(), samplesFloat.end());
+    pimpl_->bufferAcumulado.insert(pimpl_->bufferAcumulado.end(),
+                                   samplesFloat.begin(), samplesFloat.end());
 
-    // Para o modelo Large, precisamos de mais contexto. Vamos usar 3 segundos.
     if (pimpl_->bufferAcumulado.size() < static_cast<size_t>(16000 * 3)) {
         return;
     }
@@ -108,18 +170,17 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     std::vector<float> audioParaProcessar = std::move(pimpl_->bufferAcumulado);
     pimpl_->bufferAcumulado.clear();
 
-    // Rodar em Thread separada para não travar a UI
-    // QFuture descartado intencionalmente — resultado processado via sinais Qt
     std::ignore = QtConcurrent::run([this, audioParaProcessar]() {
         if (pimpl_->vad->detectarVoz(audioParaProcessar)) {
             auto res = pimpl_->motor->transcrever(audioParaProcessar);
             if (res.has_value() && !res->texto.isEmpty()) {
-                // Sinais de QObject são thread-safe quando conectados via QueuedConnection (padrão)
                 emit novaTranscricao(res->texto, res->confianca);
             }
         }
     });
 }
+
+// ── Controle de Sessão ────────────────────────────────────────────────────────
 
 bool Foundation::iniciarSessao() {
     if (pimpl_->capturador->iniciar()) {
@@ -140,9 +201,19 @@ bool Foundation::estaAtiva() const {
     return pimpl_->ativa;
 }
 
-CapturadorAudio* Foundation::capturador() const { return pimpl_->capturador.get(); }
-ProcessadorComandos* Foundation::comandos() const { return pimpl_->comandos.get(); }
-MotorWhisper* Foundation::motor() const { return pimpl_->motor.get(); }
+// ── Acessores ────────────────────────────────────────────────────────────────
+
+IMotorTranscricao* Foundation::motor() const {
+    return pimpl_->motor.get();
+}
+
+IAudioCaptura* Foundation::capturador() const {
+    return pimpl_->capturador.get();
+}
+
+ProcessadorComandos* Foundation::comandos() const {
+    return pimpl_->comandos.get();
+}
 
 QString Foundation::infoHardware() const {
     return pimpl_->detector.getNomeBackend();

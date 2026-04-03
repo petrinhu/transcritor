@@ -1,0 +1,34 @@
+#ifndef IMOTORTRANSCRICAO_HPP
+#define IMOTORTRANSCRICAO_HPP
+
+#include <QString>
+#include <vector>
+#include <optional>
+
+/**
+ * @brief Port: contrato de transcrição de voz (STT).
+ *
+ * Camada: Foundation (porta de entrada para Backend STT)
+ * Implementado por: MotorWhisper
+ * ISP: ≤5 métodos de responsabilidade única (transcrição).
+ */
+class IMotorTranscricao {
+public:
+    virtual ~IMotorTranscricao() = default;
+
+    /** Tipo de resultado compartilhado entre interface e implementações. */
+    struct ResultadoTranscricao {
+        QString texto;
+        float confianca; // 0.0 a 1.0
+    };
+
+    virtual bool carregarModelo(const QString& caminho) = 0;
+    virtual bool modeloCarregado() const = 0;
+    virtual std::optional<ResultadoTranscricao> transcrever(
+        const std::vector<float>& amostras,
+        const QString& idioma = "pt") = 0;
+    virtual void definirPromptInicial(const QString& prompt) = 0;
+    virtual QString backendAtivo() const = 0;
+};
+
+#endif // IMOTORTRANSCRICAO_HPP

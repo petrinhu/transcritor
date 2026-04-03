@@ -1,51 +1,31 @@
 #ifndef CRIPTOGRAFIA_HPP
 #define CRIPTOGRAFIA_HPP
 
-#include <QString>
-#include <QByteArray>
+#include "foundation/ICriptografia.hpp"
 #include <vector>
 
 /**
- * @brief Utilitário de Criptografia AES-256-GCM
- * 
+ * @brief Adapter: implementação concreta de ICriptografia via OpenSSL AES-256-GCM
+ *
  * Camada: Utils
  * Responsabilidade: Criptografar e descriptografar textos e arquivos (LGPD)
- * Segurança: AES-256 bits com Autenticação GCM
+ * Depende de: ICriptografia (port definido em Foundation)
  */
-class Criptografia {
+class Criptografia : public ICriptografia {
 public:
     Criptografia();
-    ~Criptografia();
+    ~Criptografia() override;
 
-    /**
-     * @brief Define a chave mestre para criptografia
-     * @param chave String de texto (será feito hash SHA-256 internamente)
-     */
-    void setChaveMestre(const QString& chave);
-
-    /**
-     * @brief Criptografa uma string
-     */
-    QByteArray criptografarTexto(const QString& texto);
-
-    /**
-     * @brief Descriptografa um buffer para string
-     */
-    QString descriptografarTexto(const QByteArray& dados);
-
-    /**
-     * @brief Criptografa um arquivo inteiro em disco
-     */
-    bool criptografarArquivo(const QString& caminhoOrigem, const QString& caminhoDestino);
-
-    /**
-     * @brief Descriptografa um arquivo para um buffer temporário
-     */
-    QByteArray descriptografarArquivo(const QString& caminhoCriptografado);
+    // ICriptografia
+    void setChaveMestre(const QString& chave) override;
+    QByteArray criptografarTexto(const QString& texto) override;
+    QString descriptografarTexto(const QByteArray& dados) override;
+    bool criptografarArquivo(const QString& caminhoOrigem, const QString& caminhoDestino) override;
+    QByteArray descriptografarArquivo(const QString& caminhoCriptografado) override;
 
 private:
     QByteArray gerarChaveDerivada(const QString& raw);
-    
+
     QByteArray chave_; // 256 bits
 };
 

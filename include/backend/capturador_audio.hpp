@@ -2,6 +2,7 @@
 #define CAPTURADOR_AUDIO_HPP
 
 #include "backend/audio_raii.hpp"
+#include "foundation/IAudioCaptura.hpp"
 #include <QObject>
 #include <QAudioDevice>
 #include <QMediaDevices>
@@ -15,13 +16,16 @@
 
 /**
  * @class CapturadorAudio
- * @brief Captura de áudio do microfone usando Qt6 Multimedia
- * 
+ * @brief Adapter: implementação concreta de IAudioCaptura via Qt6 Multimedia
+ *
  * Camada: Backend
  * Responsabilidade: Capturar áudio do microfone em 16kHz mono Int16
- * e fornecer amostras para o middleware (VAD/Whisper).
+ * Depende de: IAudioCaptura (port definido em Foundation)
+ *
+ * Herança múltipla: QObject (sinais Qt) + IAudioCaptura (port).
+ * asQObject() retorna this para permitir connect() via ponteiro de interface.
  */
-class CapturadorAudio : public QObject {
+class CapturadorAudio : public QObject, public IAudioCaptura {
     Q_OBJECT
 
 public:
@@ -34,11 +38,14 @@ public:
     CapturadorAudio(const CapturadorAudio&) = delete;
     CapturadorAudio& operator=(const CapturadorAudio&) = delete;
 
-    bool iniciar(const QString& dispositivo = QString());
-    void parar();
-    [[nodiscard]] bool estaCapturando() const;
-    void pausar();
-    void retomar();
+    // IAudioCaptura
+    bool iniciar(const QString& dispositivo = QString()) override;
+    void parar() override;
+    [[nodiscard]] bool estaCapturando() const override;
+    void pausar() override;
+    void retomar() override;
+    QObject* asQObject() override { return this; }
+
     void limpar();
     [[nodiscard]] static QStringList listaDispositivos();
     [[nodiscard]] QString dispositivoAtual() const;

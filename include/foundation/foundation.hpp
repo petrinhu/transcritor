@@ -1,34 +1,43 @@
 #ifndef FOUNDATION_HPP
 #define FOUNDATION_HPP
 
+#include "foundation/IMotorTranscricao.hpp"
+#include "foundation/IMotorDiarizacao.hpp"
+#include "foundation/IAudioCaptura.hpp"
+#include "foundation/ICriptografia.hpp"
+#include "foundation/IRepositorioSessao.hpp"
 #include <QObject>
 #include <memory>
 #include <vector>
 #include <QString>
 
-// Forward declarations para manter o header limpo
-class MotorWhisper;
-class MotorDiarizacao;
-class CapturadorAudio;
-class ProcessadorVAD;
-class SupressorRuido;
-class ProcessadorComandos;
-class SanitizadorMedico;
-class AnonimizadorLGPD;
-class DetectorGPU;
+class ProcessadorComandos; // ainda sem interface em ID 00
 
 /**
  * @class Foundation
- * @brief Fachada principal que encapsula todo o "Processo de Fundação" do app.
- * 
- * Responsável por: Áudio, IA (Transcrição/Diarização), Segurança e Processamento.
- * Camada: Fundação (Core)
+ * @brief Orquestrador central — depende exclusivamente de abstrações (DIP).
+ *
+ * Camada: Foundation (Core)
+ * Responsabilidade: Coordenar o pipeline de áudio → STT → diarização → texto.
+ *
+ * Construtor de produção: Foundation(parent) — cria concretos internamente.
+ * Construtor de teste:    Foundation(motor, diarizacao, capturador, parent)
+ *                         — aceita mocks para ATDD sem hardware.
  */
 class Foundation : public QObject {
     Q_OBJECT
 
 public:
+    /** Construtor de produção — cria os adapters concretos em inicializar(). */
     explicit Foundation(QObject* parent = nullptr);
+
+    /** Construtor de teste — recebe mocks via DI para ATDD sem hardware. */
+    Foundation(
+        std::unique_ptr<IMotorTranscricao> motor,
+        std::unique_ptr<IMotorDiarizacao>  diarizacao,
+        std::unique_ptr<IAudioCaptura>     capturador,
+        QObject* parent = nullptr);
+
     ~Foundation() override;
 
     // Controle de Fluxo
@@ -37,11 +46,11 @@ public:
     void pararSessao();
     bool estaAtiva() const;
 
-    // Acessores de Motores (para conexão de sinais)
-    CapturadorAudio* capturador() const;
-    ProcessadorComandos* comandos() const;
-    MotorWhisper* motor() const;
-    
+    // Acessores — retornam ponteiros de interface (DIP)
+    IMotorTranscricao* motor()      const;
+    IAudioCaptura*     capturador() const;
+    ProcessadorComandos* comandos() const; // sem interface ainda — ID futuro
+
     // Status e Telemetria
     QString infoHardware() const;
 
