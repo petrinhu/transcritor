@@ -34,8 +34,8 @@ Ordenada por prioridade. ✅ = feito | ❌ = não feito | 🟡 = parcial
 | **18** | DATAMODEL | DoctorLock: captura 5s + embedding médico + nome médico → persiste criptografado | CRÍTICA | Média | ❌ | Pendente revisão |
 | **19** | DATAMODEL | DoctorLock → Foundation → `MotorDiarizacao::registrarMedico()` efetivamente conectado | CRÍTICA | Média | ❌ | Desconectado |
 | **20** | WIZARD | SetupWizard: lógica "mostrar ao iniciar" (checkbox padrão ✅; não só 1ª execução) | CRÍTICA | Fácil | ❌ | Bug: só 1ª exec |
-| **21** | WIZARD | SetupWizard: página download Whisper (tiny/base/small/large) — nenhum modelo embarcado | CRÍTICA | Média | ❌ | Pendente revisão |
-| **22** | WIZARD | SetupWizard: página download ECAPA-TDNN — nenhum modelo embarcado | CRÍTICA | Alta | ❌ | Ausente |
+| **21** | WIZARD | SetupWizard: página download Whisper — lista de modelos oficiais (tiny/base/small/large) + campo URL/FTP para modelo customizado; nenhum modelo embarcado | CRÍTICA | Média | ❌ | Pendente revisão |
+| **22** | WIZARD | SetupWizard: página download ECAPA-TDNN (voice fingerprint) — lista de modelos compatíveis + campo URL/FTP para modelo customizado; nenhum modelo embarcado | CRÍTICA | Alta | ❌ | Ausente |
 | **23** | WIZARD | SetupWizard: configuração de microfone + teste de áudio ao vivo | CRÍTICA | Fácil | ❌ | Pendente revisão |
 | **24** | WIZARD | Aviso ao iniciar se modelo Whisper ou ECAPA-TDNN não encontrado → link para Wizard | CRÍTICA | Fácil | ❌ | Ausente |
 | **25** | SESSÃO | Diálogo ao iniciar: "Nova Sessão" / "Continuar sessão anterior" (somente se houver sessão salva) | CRÍTICA | Média | ❌ | Ausente |
@@ -65,7 +65,7 @@ Ordenada por prioridade. ✅ = feito | ❌ = não feito | 🟡 = parcial
 | **49** | CONFIG | PainelConfiguracoes: abas (Áudio, IA, Modelos, Privacidade, Exportação, Aparência) | Alta | Alta | ❌ | Pendente revisão |
 | **50** | CONFIG | Aba "Sessões": lista de todas as sessões salvas, visualizar, deletar (exclusão segura) | Alta | Alta | ❌ | Ausente |
 | **51** | CONFIG | Config: toggle "exibir wizard ao iniciar" (sincronizado com checkbox do Wizard) | Alta | Fácil | ❌ | Ausente |
-| **52** | CONFIG | Config: seleção de modelo Whisper ativo + download direto das configs | Alta | Média | ❌ | Pendente revisão |
+| **52** | CONFIG | Aba "Modelos" nas Config: lista de modelos Whisper baixados (radiobutton seleção ativo) + lista de modelos voice fingerprint (radiobutton seleção ativo) + botão download por URL/FTP manual para ambos os tipos + deletar modelo do disco | Alta | Alta | ❌ | Ausente |
 | **53** | CONFIG | Config: seleção de dispositivo de áudio + teste ao vivo | Alta | Fácil | ❌ | Pendente revisão |
 | **54** | UI | JanelaPrincipal: editor QTextEdit rich text, ListaFalantes, PreviewAudio, StatusBar | Alta | Alta | ❌ | Pendente revisão |
 | **55** | UI | Atalhos teclado: Espaço (pausar/continuar), Ctrl+S, Ctrl+P (stealth), F1 (ajuda) | Alta | Fácil | ❌ | Pendente revisão |
@@ -87,6 +87,8 @@ Ordenada por prioridade. ✅ = feito | ❌ = não feito | 🟡 = parcial
 | **71** | UI | JanelaAjuda (F1): visualizador interno de README.md com Markdown renderizado | Baixa | Fácil | ❌ | Pendente revisão |
 | **72** | UI | Assets: ícones SVG médicos, sistema .qrc integrado com temas | Baixa | Fácil | ❌ | Pendente revisão |
 | **73** | UI | Ícone de tema dinâmico no toolbar (sol/lua) | Baixa | Fácil | ❌ | Pendente revisão |
+| **74** | BACKEND | GerenciadorDownload: download assíncrono por URL/FTP (HTTP/HTTPS/FTP), progresso, SHA-256 pós-download, cancelamento, retry; usado pelo Wizard e pela aba Modelos nas Config | Alta | Alta | ❌ | Ausente |
+| **75** | BACKEND | Catálogo de modelos: lista curada de modelos Whisper e voice fingerprint (nome, URL oficial, SHA-256 esperado, tamanho) — mantida localmente em JSON, atualizável manualmente | Alta | Média | ❌ | Ausente |
 | **T01** | TESTE | Testes Unitários: cobertura ≥70% (QtTest + GTest + LCOV) | Alta | Alta | ❌ | Pendente revisão |
 | **T02** | TESTE | Análise Estática: Clang-Tidy (bugprone-*, modernize-*) + CppCheck zero erros reais | Alta | Média | ❌ | Pendente revisão |
 | **T03** | TESTE | Fuzzing de Inputs: AFL++ nos parsers (JSON, sanitizador, comandos) | Média | Alta | ❌ | Não iniciado |
