@@ -3,7 +3,7 @@
 > **Audience:** AI coding agents (Claude, GPT, Gemini, Copilot, etc.)
 > **Purpose:** Mandatory reference before writing, modifying, or reviewing any code.
 > **Authority:** Rules use RFC 2119 keywords — MUST, MUST NOT, SHOULD, SHOULD NOT, MAY.
-> **Testing & Audit:** All testing, quality and audit procedures are defined in [TESTES.md](TESTES.md).
+> **Testing & Audit:** Run tests via skill: `/testes_completos [--all|--quick|--security|...]` (T1-T12 automático)
 
 ---
 
@@ -53,7 +53,7 @@ Apply SOLID + Design Pattern rules
 Write code → Build → No errors/warnings?
       │
       ▼
-Run applicable tests from TESTES.md
+Run /testes_completos --quick (ou --all conforme necessidade)
       │
       ▼
 Commit with Conventional Commits format
@@ -487,7 +487,7 @@ Contrast check reference:
 
 ## 8. Security
 
-> Full procedures in [TESTES.md](TESTES.md) — sections T8, T10, T12.
+> Executar via skill: `/testes_completos --security` (T2, T5, T8, T10, T12)
 
 ### 8.1 OWASP Top 10 — AI Coder Checklist
 
@@ -498,7 +498,7 @@ Contrast check reference:
 | A03 | Injection | MUST use prepared statements for ALL SQL. MUST sanitize all inputs before use in commands/queries. |
 | A04 | Insecure Design | MUST threat-model new features before implementing. |
 | A05 | Security Misconfiguration | MUST NOT ship with debug flags, default passwords, or verbose error messages in production. |
-| A06 | Vulnerable Components | MUST check CVEs before adding any dependency (see T12 in TESTES.md). |
+| A06 | Vulnerable Components | MUST check CVEs before adding any dependency (via `/testes_completos --all`, T12 Grype). |
 | A07 | Auth Failures | MUST use established auth libraries. NEVER roll your own crypto. |
 | A08 | Software Integrity | MUST verify integrity of downloaded dependencies (checksums, signatures). |
 | A09 | Logging Failures | MUST log security events. MUST NOT log passwords, tokens, or PII. |
@@ -585,7 +585,7 @@ Format: `<type>(<scope>): <description>`
 # CORRECT examples
 git commit -m "feat(filtros): add real-time chip filter applied to loaded grid"
 git commit -m "fix(tema): type icon not rendering in QLabel RichText via data URI"
-git commit -m "docs: add TESTES.md with complete audit and quality guide"
+git commit -m "feat: run /testes_completos --all to validate all changes"
 git commit -m "chore: convert type images webp→png, remove webp files"
 
 # INCORRECT
@@ -641,7 +641,7 @@ test/modulo-testado
 
 ## Checklist
 - [ ] Build passes
-- [ ] Tests pass (reference TESTES.md sections run)
+- [ ] Tests pass: `/testes_completos --quick` (mínimo) ou `--all` (completo)
 - [ ] No new warnings
 - [ ] No secrets committed
 - [ ] CHANGELOG.md updated (if user-facing change)
@@ -651,7 +651,8 @@ test/modulo-testado
 
 ## 11. Testing & Audit Mandate
 
-> Full procedures, commands, and tools: **[TESTES.md](TESTES.md)**
+> **Execute via skill:** `/testes_completos [--all|--quick|--security|--unit|--coverage|--report]`
+> **Matriz T1-T12:** Veja `~/.claude/skills/testes-completos/references/test-matrix.md`
 
 ### When to Run Tests
 
@@ -1047,4 +1048,4 @@ $resultado = mysqli_query($conn, "SELECT * FROM cartas WHERE nome = '$nome'");  
 ---
 
 *This contract is the authoritative reference for all code written in this project.*
-*Last updated: 2026-03-29 — sync with TESTES.md for testing procedures.*
+*Last updated: 2026-04-04 — Testes via `/testes_completos` skill (T1-T12 automático).*

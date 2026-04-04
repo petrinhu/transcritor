@@ -3,7 +3,7 @@
 ## Contrato de Desenvolvimento (SOLID & Clean Architecture)
 
 Ambiente: Fedora 43 + KDE Plasma 6 (Wayland).
-Referência completa de regras: CONTRACT.md | ARCHITECTURE.md | TESTES.md | CLAUDE.md global
+Referência completa de regras: CONTRACT.md | ARCHITECTURE.md | CLAUDE.md global
 
 ---
 
@@ -211,7 +211,8 @@ Todos automatizados. Veja `~/.claude/CLAUDE.md` seção 7 para lista completa de
 
 - **Contrato Global**: `~/.claude/CLAUDE.md` — Persona, stack, tools globais
 - **Contrato Projeto**: Este arquivo (CLAUDE.md) — Arquitetura, segurança, aprendizados
-- **Especificação**: CONTRACT.md + ARCHITECTURE.md + TESTES.md
+- **Especificação**: CONTRACT.md + ARCHITECTURE.md
+- **Testes**: `/testes_completos` skill — Testes, QA e auditoria T1-T12 automáticos
 - **Pendências**: `/tabela_pendencias` skill — TODO.md gerenciado
 - **Hooks**: `~/.claude/hookify.*.local.md` — 7 hooks para TDD/build/sprint/git
 - **Skills**: `~/.claude/skills/` — `/tabela_pendencias`, etc
