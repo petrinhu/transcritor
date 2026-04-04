@@ -250,6 +250,10 @@ IMotorTranscricao* Foundation::motor() const {
     return pimpl_->motor.get();
 }
 
+IMotorDiarizacao* Foundation::diarizacao() const {
+    return pimpl_->diarizacao.get();
+}
+
 IAudioCaptura* Foundation::capturador() const {
     return pimpl_->capturador.get();
 }

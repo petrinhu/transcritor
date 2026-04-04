@@ -129,7 +129,7 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
     pimpl_->timerHardware->start(2000);
 
     // ID-18+19: Criar instância de DoctorLock para calibração do médico
-    pimpl_->doctorLock_ = new DoctorLock(this);
+    pimpl_->doctorLock_ = new DoctorLock(pimpl_->foundation->diarizacao(), this);
 
     setupActions();
     setupUI();
