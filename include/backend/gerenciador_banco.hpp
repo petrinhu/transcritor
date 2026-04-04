@@ -5,6 +5,7 @@
 #include <QString>
 #include <QStringList>
 #include <QByteArray>
+#include <QMap>
 #include <vector>
 #include <cstdint>
 #include "foundation/IRepositorioSessao.hpp"
@@ -51,6 +52,13 @@ public:
     std::vector<Segmento> carregarSegmentos(int sessaoId);
     int                   sessaoAtualId() const;
     QString               journalMode() const;
+
+    // ── AliasMap (ID-16): falante_id → display_name criptografado ─────────────
+    bool                    salvarAlias(int sessaoId, const QString& falanteId,
+                                        const QString& displayName);
+    bool                    atualizarAlias(int sessaoId, const QString& falanteId,
+                                           const QString& novoNome);
+    QMap<QString, QString>  carregarAliasMap(int sessaoId);
 
 private:
     void       criarTabelas();

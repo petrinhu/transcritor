@@ -66,4 +66,7 @@ add_test_exec(tests_banco test_banco.cpp)
 # SegmentoTranscricao: data model central Foundation (ID 15)
 add_test_exec(tests_segmento test_segmento_transcricao.cpp)
 
+# AliasMap: falante_id -> display_name persistido no SQLite criptografado (ID 16)
+add_test_exec(tests_alias_map test_alias_map.cpp)
+
 enable_testing()

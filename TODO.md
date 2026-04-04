@@ -33,7 +33,7 @@ Itens ordenados por prioridade. Ver tabela completa em `CLAUDE.md`.
 | 13 | AUDIO | Buffer circular 3s zero-copy para Whisper Large |
 | 14 | AUDIO | SupressorRuido: RNNoise integration |
 | ~~15~~ | ~~DATAMODEL~~ | ~~SegmentoTranscricao {ts_ms, falante_id, texto}~~ ✅ |
-| 16 | DATAMODEL | AliasMap<falante_id → display_name> persistido no SQLite |
+| ~~16~~ | ~~DATAMODEL~~ | ~~AliasMap falante_id → display_name persistido no SQLite~~ ✅ |
 | 18 | DATAMODEL | DoctorLock: captura 5s + embedding + nome → persiste criptografado |
 | 19 | DATAMODEL | DoctorLock → Foundation → MotorDiarizacao::registrarMedico() conectado |
 | 21 | WIZARD | SetupWizard: página download Whisper (tiny/base/small/large + URL/FTP) |
@@ -78,4 +78,4 @@ Itens ordenados por prioridade. Ver tabela completa em `CLAUDE.md`.
 
 ---
 
-*Atualizado em: 2026-04-04 — ID-10 (MotorDiarizacao) + ID-15 (SegmentoTranscricao) concluídos. Bloqueadores liberados: ID-18, 19, 22.*
+*Atualizado em: 2026-04-04 — ID-16 (AliasMap) concluído. Bloqueadores liberados: ID-26, 27, 28, 29, 32.*

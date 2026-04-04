@@ -11,6 +11,7 @@
 /**
  * @file gerenciador_banco.cpp
  * @brief SQLite criptografado com PBKDF2 KEK/DEK e WAL mode (ID-07)
+ *        AliasMap falante_id → display_name criptografado por sessão (ID-16)
  */
 
 // ── Construtor / Destrutor ────────────────────────────────────────────────────
@@ -68,6 +69,15 @@ void GerenciadorBanco::criarTabelas() {
            "timestamp_ms INTEGER NOT NULL,"
            "falante      TEXT    NOT NULL,"
            "texto_enc    BLOB    NOT NULL,"
+           "FOREIGN KEY(sessao_id) REFERENCES sessoes(id) ON DELETE CASCADE)");
+
+    // ID-16: AliasMap — falante_id -> display_name criptografado por sessão
+    q.exec("CREATE TABLE IF NOT EXISTS alias_map ("
+           "id               INTEGER PRIMARY KEY AUTOINCREMENT,"
+           "sessao_id        INTEGER NOT NULL,"
+           "falante_id       TEXT    NOT NULL,"
+           "display_name_enc BLOB    NOT NULL,"
+           "UNIQUE(sessao_id, falante_id),"
            "FOREIGN KEY(sessao_id) REFERENCES sessoes(id) ON DELETE CASCADE)");
 }
 
@@ -235,4 +245,56 @@ QString GerenciadorBanco::journalMode() const {
     QSqlQuery q(QSqlDatabase::database(connectionName_));
     q.exec("PRAGMA journal_mode");
     return q.next() ? q.value(0).toString() : QString{};
+}
+
+// ── AliasMap (ID-16) ──────────────────────────────────────────────────────────
+
+bool GerenciadorBanco::salvarAlias(int sessaoId, const QString& falanteId,
+                                   const QString& displayName) {
+    QSqlDatabase db = QSqlDatabase::database(connectionName_);
+    if (!db.isOpen()) return false;
+
+    QByteArray enc = criptoDek_.criptografarTexto(displayName);
+    QSqlQuery q(db);
+    q.prepare("INSERT INTO alias_map (sessao_id, falante_id, display_name_enc)"
+              " VALUES (?, ?, ?)");
+    q.addBindValue(sessaoId);
+    q.addBindValue(falanteId);
+    q.addBindValue(enc);
+    return q.exec();
+}
+
+bool GerenciadorBanco::atualizarAlias(int sessaoId, const QString& falanteId,
+                                      const QString& novoNome) {
+    QSqlDatabase db = QSqlDatabase::database(connectionName_);
+    if (!db.isOpen()) return false;
+
+    QByteArray enc = criptoDek_.criptografarTexto(novoNome);
+    QSqlQuery q(db);
+    // INSERT OR REPLACE faz upsert: cria se não existe, substitui se existe
+    q.prepare("INSERT OR REPLACE INTO alias_map (sessao_id, falante_id, display_name_enc)"
+              " VALUES (?, ?, ?)");
+    q.addBindValue(sessaoId);
+    q.addBindValue(falanteId);
+    q.addBindValue(enc);
+    return q.exec();
+}
+
+QMap<QString, QString> GerenciadorBanco::carregarAliasMap(int sessaoId) {
+    QMap<QString, QString> mapa;
+    QSqlDatabase db = QSqlDatabase::database(connectionName_);
+    if (!db.isOpen()) return mapa;
+
+    QSqlQuery q(db);
+    q.prepare("SELECT falante_id, display_name_enc FROM alias_map WHERE sessao_id = ?");
+    q.addBindValue(sessaoId);
+
+    if (q.exec()) {
+        while (q.next()) {
+            QString falanteId   = q.value(0).toString();
+            QString displayName = criptoDek_.descriptografarTexto(q.value(1).toByteArray());
+            mapa[falanteId] = displayName;
+        }
+    }
+    return mapa;
 }
