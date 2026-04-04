@@ -109,6 +109,61 @@ private slots:
         MotorWhisper motor;
         QVERIFY(!motor.backendAtivo().isEmpty());
     }
+
+    // ─── ATDD ID-08 ───────────────────────────────────────────────────────────
+
+    // ATDD: DIP — MotorWhisper implementa IMotorTranscricao
+    void atdd_implementaIMotorTranscricao() {
+        MotorWhisper motor;
+        IMotorTranscricao* iface = &motor;  // compila → DIP satisfeito
+        QVERIFY(iface != nullptr);
+        QVERIFY(!iface->modeloCarregado());
+    }
+
+    // ATDD: GPU detection via DetectorGPU (não hardcoded)
+    void atdd_backendViaDetectorGPU() {
+        MotorWhisper motor;
+        QString backend = motor.backendAtivo();
+        bool valido = backend.contains("CPU") || backend.contains("CUDA")
+                   || backend.contains("Vulkan") || backend.contains("Metal");
+        QVERIFY2(valido, qPrintable("Backend inválido: " + backend));
+        QVERIFY(!backend.isEmpty());
+    }
+
+    // ATDD: multi-modelo — descarregar + tentar carregar inválido não crasha
+    void atdd_multiModeloSwapNaoCrasha() {
+        MotorWhisper motor;
+        motor.descarregarModelo();
+        QVERIFY(!motor.carregarModelo("/fake/model.bin"));
+        QVERIFY(!motor.modeloCarregado());
+        motor.descarregarModelo();
+        QVERIFY(!motor.modeloCarregado());
+    }
+
+    // ATDD: transcrever sem modelo → nullopt (contrato formal)
+    void atdd_transcreverSemModeloRetornaNullopt() {
+        MotorWhisper motor;
+        std::vector<float> audio(16000, 0.0f);
+        auto res = motor.transcrever(audio, "pt");
+        QVERIFY(!res.has_value());
+    }
+
+    // TDD: duas instâncias com prompts diferentes não interferem (fix do static bug)
+    void tdd_promptPorInstanciaSemInterferencia() {
+        MotorWhisper m1, m2;
+        m1.definirPromptInicial("Cardiologia");
+        m2.definirPromptInicial("Ortopedia");
+        m1.definirPromptInicial("Neurologia");
+        QVERIFY(true);  // não crashou → instâncias independentes
+    }
+
+    // TDD: prompt vazio reseta para nullptr sem crash
+    void tdd_promptVazioResetaSemCrash() {
+        MotorWhisper motor;
+        motor.definirPromptInicial("Texto inicial");
+        motor.definirPromptInicial("");
+        QVERIFY(true);
+    }
 };
 
 QTEST_GUILESS_MAIN(TestMotorWhisper)

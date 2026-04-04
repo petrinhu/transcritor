@@ -21,7 +21,8 @@
 struct MotorWhisper::Impl {
     struct whisper_context* ctx = nullptr;
     whisper_full_params params;
-    std::string idiomaCstr;   // Mantém o std::string vivo enquanto params.language aponta para ele
+    std::string idiomaCstr;    // lifetime garantido: params.language aponta para cá
+    std::string promptBuffer_; // lifetime por instância: params.initial_prompt aponta para cá
     std::vector<std::pair<int64_t, QString>> segmentos;
     QString backend = "CPU";
     bool temGpu = false;
@@ -166,13 +167,11 @@ QString MotorWhisper::backendAtivo() const {
 
 void MotorWhisper::definirPromptInicial(const QString& prompt) {
     if (prompt.isEmpty()) {
+        pimpl_->promptBuffer_.clear();
         pimpl_->params.initial_prompt = nullptr;
     } else {
-        // whisper_full_params.initial_prompt deve persistir até a inferência.
-        // Usamos uma variável membro ou estática para garantir persistência do ponteiro.
-        static std::string prompt_buffer;
-        prompt_buffer = prompt.toStdString();
-        pimpl_->params.initial_prompt = prompt_buffer.c_str();
+        pimpl_->promptBuffer_ = prompt.toStdString();
+        pimpl_->params.initial_prompt = pimpl_->promptBuffer_.c_str();
     }
     qDebug() << "MotorWhisper: Prompt inicial médico configurado.";
 }
