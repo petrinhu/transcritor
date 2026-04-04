@@ -30,7 +30,7 @@ Ordenada por prioridade. ✅ = feito | ❌ = não feito | 🟡 = parcial
 | **14** | AUDIO | SupressorRuido: RNNoise integration, processamento in-place | CRÍTICA | Média | ❌ | Pendente revisão |
 | **15** | DATAMODEL | `SegmentoTranscricao {ts_ms, falante_id, texto}` — data model central em Foundation | CRÍTICA | Média | ❌ | Ausente — crítico |
 | **16** | DATAMODEL | `AliasMap<falante_id → display_name>` persistido no SQLite criptografado por sessão | CRÍTICA | Média | ❌ | Ausente — crítico |
-| **17** | DATAMODEL | Nome do médico configurável (QSettings + DoctorLock); não hardcoded | CRÍTICA | Fácil | ❌ | Hardcoded "MÉDICO" |
+| **17** | DATAMODEL | Nome do médico configurável (QSettings + DoctorLock); não hardcoded | CRÍTICA | Fácil | ✅ | ATDD+TDD: 6 novos testes verdes (37 total); QSettings "doctor/nome_medico"; DoctorLock tem QLineEdit "nomeInput" |
 | **18** | DATAMODEL | DoctorLock: captura 5s + embedding médico + nome médico → persiste criptografado | CRÍTICA | Média | ❌ | Pendente revisão |
 | **19** | DATAMODEL | DoctorLock → Foundation → `MotorDiarizacao::registrarMedico()` efetivamente conectado | CRÍTICA | Média | ❌ | Desconectado |
 | **20** | WIZARD | SetupWizard: lógica "mostrar ao iniciar" (checkbox padrão ✅; não só 1ª execução) | CRÍTICA | Fácil | ✅ | ATDD+TDD: 11 testes verdes; checkbox WelcomePage; salva só no Finish |
