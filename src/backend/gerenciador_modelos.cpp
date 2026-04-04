@@ -114,7 +114,6 @@ struct GerenciadorModelos::Impl {
             arquivoTemp.close();
         }
         downloadEmProgresso = false;
-        downloadEmProgresso = false;
     }
 
     // Salva hash calculado localmente (pos-download) para referencia futura
@@ -473,6 +472,7 @@ void GerenciadorModelos::validarEmThread(const QString& nomeModelo, const QStrin
         });
     });
 
+    emit validacaoIniciada(nomeModelo);
     impl.threadValidacao->start();
 }
 
