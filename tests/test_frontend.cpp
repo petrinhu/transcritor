@@ -14,6 +14,7 @@
 #include "frontend/setup_wizard.hpp"
 #include "frontend/lista_falantes.hpp"
 #include "frontend/doctor_lock.hpp"
+#include "frontend/dialogo_sessao.hpp"
 #include "backend/gerenciador_modelos.hpp"
 
 class TestFrontend : public QObject {
@@ -307,6 +308,41 @@ private slots:
 
         auto lineEdits = page.findChildren<QLineEdit*>();
         QVERIFY2(!lineEdits.isEmpty(), "EcapaPage deve ter QLineEdit para URL");
+    }
+
+    // ── ATDD ID-25: DialogoSessao ────────────────────────────────────────
+
+    void atdd_dialogoSessaoEscolhaPadraoNovaSessao() {
+        // ID-25: sem sessões disponíveis, escolha padrão deve ser NovaSessao
+        DialogoSessao dlg({});
+        QCOMPARE(dlg.escolha(), DialogoSessao::Escolha::NovaSessao);
+    }
+
+    void atdd_dialogoSessaoExibeLista() {
+        // ID-25: com sessões, deve exibir QListWidget com itens
+        QStringList sessoes = {"Sessao 01/04", "Sessao 31/03"};
+        DialogoSessao dlg(sessoes);
+        dlg.show();
+
+        QListWidget* lista = dlg.findChild<QListWidget*>();
+        QVERIFY2(lista != nullptr, "DialogoSessao deve ter QListWidget");
+        QCOMPARE(lista->count(), 2);
+    }
+
+    void tdd_dialogoSessaoTemBotaoNova() {
+        // ID-25: deve ter botão "Nova Sessão"
+        DialogoSessao dlg({"Sessao anterior"});
+        dlg.show();
+
+        auto buttons = dlg.findChildren<QPushButton*>();
+        bool temNova = false;
+        for (auto* b : buttons) {
+            if (b->text().contains("Nova")) {
+                temNova = true;
+                break;
+            }
+        }
+        QVERIFY2(temNova, "DialogoSessao deve ter botao Nova Sessao");
     }
 };
 
