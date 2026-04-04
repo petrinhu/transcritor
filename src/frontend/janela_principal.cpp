@@ -50,6 +50,7 @@
 #include "middleware/gerenciador_dicionario.hpp"
 #include "middleware/processador_comandos.hpp"
 #include "middleware/sanitizador_medico.hpp"
+#include "frontend/doctor_lock.hpp"
 
 #include "frontend/janela_ajuda.hpp"
 
@@ -88,6 +89,7 @@ struct JanelaPrincipal::Impl {
     std::unique_ptr<Foundation> foundation;
     ThemeManager* themeMgr;
     MiniPainel* miniPainel = nullptr;
+    DoctorLock* doctorLock_ = nullptr;  // ID-18+19: DoctorLock para calibração de médico
     QButtonGroup* grupoFormatos;
     QPushButton* botaoExportar;
     QCheckBox* checkSalvarAudio;
@@ -123,6 +125,9 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
     pimpl_->timerHardware = new QTimer(this);
     connect(pimpl_->timerHardware, &QTimer::timeout, this, &JanelaPrincipal::atualizarStatusHardware);
     pimpl_->timerHardware->start(2000);
+
+    // ID-18+19: Criar instância de DoctorLock para calibração do médico
+    pimpl_->doctorLock_ = new DoctorLock(this);
 
     setupActions();
     setupUI();
@@ -416,6 +421,12 @@ void JanelaPrincipal::setupConexoes() {
         pimpl_->editorTranscricao->append(seg.texto);
         pimpl_->labelStatus->setText(QString("🎤 Capturando... (Confiança: %1%)").arg(static_cast<int>(seg.confianca * 100)));
     });
+
+    // ID-18+19: Conectar DoctorLock calibração ao slot registrarMedico em Foundation
+    connect(pimpl_->doctorLock_,
+            QOverload<float, const std::vector<float>&>::of(&DoctorLock::calibracaoConcluida),
+            pimpl_->foundation.get(),
+            &Foundation::registrarMedico);
 
     // Conexão de áudio para waveform via asQObject()
     connect(cap, SIGNAL(amostrasProntas(std::vector<int16_t>)),

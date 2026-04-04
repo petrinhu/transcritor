@@ -7,7 +7,7 @@ events:
       - "/usr/share/cmake/Modules/CMakeDetermineSystem.cmake:205 (message)"
       - "CMakeLists.txt:2 (project)"
     message: |
-      The system is: Linux - 6.19.9-200.fc43.x86_64 - x86_64
+      The system is: Linux - 6.19.10-200.fc43.x86_64 - x86_64
   -
     kind: "message-v1"
     backtrace:
@@ -39,8 +39,8 @@ events:
     checks:
       - "Detecting CXX compiler ABI info"
     directories:
-      source: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-Ovq75D"
-      binary: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-Ovq75D"
+      source: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-0EMC7M"
+      binary: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-0EMC7M"
     cmakeVariables:
       CMAKE_CXX_FLAGS: ""
       CMAKE_CXX_FLAGS_DEBUG: "-g"
@@ -50,13 +50,10 @@ events:
       variable: "CMAKE_CXX_ABI_COMPILED"
       cached: true
       stdout: |
-        Change Dir: '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-Ovq75D'
+        Change Dir: '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-0EMC7M'
         
-        Run Build Command(s): /usr/bin/cmake -E env VERBOSE=1 /usr/bin/gmake -f Makefile cmTC_1287a/fast
-        /usr/bin/gmake  -f CMakeFiles/cmTC_1287a.dir/build.make CMakeFiles/cmTC_1287a.dir/build
-        gmake[1]: Entering directory '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-Ovq75D'
-        Building CXX object CMakeFiles/cmTC_1287a.dir/CMakeCXXCompilerABI.cpp.o
-        /usr/bin/c++   -v -o CMakeFiles/cmTC_1287a.dir/CMakeCXXCompilerABI.cpp.o -c /usr/share/cmake/Modules/CMakeCXXCompilerABI.cpp
+        Run Build Command(s): /usr/bin/ninja-build -v cmTC_57b93
+        [1/2] /usr/bin/c++   -v -o CMakeFiles/cmTC_57b93.dir/CMakeCXXCompilerABI.cpp.o -c /usr/share/cmake/Modules/CMakeCXXCompilerABI.cpp
         Using built-in specs.
         COLLECT_GCC=/usr/bin/c++
         OFFLOAD_TARGET_NAMES=nvptx-none:amdgcn-amdhsa
@@ -66,8 +63,8 @@ events:
         Thread model: posix
         Supported LTO compression algorithms: zlib zstd
         gcc version 15.2.1 20260123 (Red Hat 15.2.1-7) (GCC) 
-        COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_1287a.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_1287a.dir/'
-         /usr/libexec/gcc/x86_64-redhat-linux/15/cc1plus -quiet -v -D_GNU_SOURCE /usr/share/cmake/Modules/CMakeCXXCompilerABI.cpp -quiet -dumpdir CMakeFiles/cmTC_1287a.dir/ -dumpbase CMakeCXXCompilerABI.cpp.cpp -dumpbase-ext .cpp -mtune=generic -march=x86-64 -version -o /tmp/ccfqtTfW.s
+        COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_57b93.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_57b93.dir/'
+         /usr/libexec/gcc/x86_64-redhat-linux/15/cc1plus -quiet -v -D_GNU_SOURCE /usr/share/cmake/Modules/CMakeCXXCompilerABI.cpp -quiet -dumpdir CMakeFiles/cmTC_57b93.dir/ -dumpbase CMakeCXXCompilerABI.cpp.cpp -dumpbase-ext .cpp -mtune=generic -march=x86-64 -version -o /tmp/ccJerIvu.s
         GNU C++17 (GCC) version 15.2.1 20260123 (Red Hat 15.2.1-7) (x86_64-redhat-linux)
         	compiled by GNU C version 15.2.1 20260123 (Red Hat 15.2.1-7), GMP version 6.3.0, MPFR version 4.2.2, MPC version 1.3.1, isl version isl-0.24-GMP
         
@@ -84,14 +81,13 @@ events:
          /usr/include
         End of search list.
         Compiler executable checksum: 61fbb778c0a8c441a1c0ce3e680cc1db
-        COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_1287a.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_1287a.dir/'
-         as -v --64 -o CMakeFiles/cmTC_1287a.dir/CMakeCXXCompilerABI.cpp.o /tmp/ccfqtTfW.s
+        COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_57b93.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_57b93.dir/'
+         as -v --64 -o CMakeFiles/cmTC_57b93.dir/CMakeCXXCompilerABI.cpp.o /tmp/ccJerIvu.s
         GNU assembler version 2.45.1 (x86_64-redhat-linux) using BFD version version 2.45.1-4.fc43
         COMPILER_PATH=/usr/libexec/gcc/x86_64-redhat-linux/15/:/usr/libexec/gcc/x86_64-redhat-linux/15/:/usr/libexec/gcc/x86_64-redhat-linux/:/usr/lib/gcc/x86_64-redhat-linux/15/:/usr/lib/gcc/x86_64-redhat-linux/
         LIBRARY_PATH=/usr/lib/gcc/x86_64-redhat-linux/15/:/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/:/lib/../lib64/:/usr/lib/../lib64/:/usr/lib/gcc/x86_64-redhat-linux/15/../../../:/lib/:/usr/lib/
-        COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_1287a.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_1287a.dir/CMakeCXXCompilerABI.cpp.'
-        Linking CXX executable cmTC_1287a
-        /usr/bin/cmake -E cmake_link_script CMakeFiles/cmTC_1287a.dir/link.txt --verbose=1
+        COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_57b93.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_57b93.dir/CMakeCXXCompilerABI.cpp.'
+        [2/2] : && /usr/bin/c++  -v -Wl,-v CMakeFiles/cmTC_57b93.dir/CMakeCXXCompilerABI.cpp.o -o cmTC_57b93   && :
         Using built-in specs.
         COLLECT_GCC=/usr/bin/c++
         COLLECT_LTO_WRAPPER=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper
@@ -104,14 +100,12 @@ events:
         gcc version 15.2.1 20260123 (Red Hat 15.2.1-7) (GCC) 
         COMPILER_PATH=/usr/libexec/gcc/x86_64-redhat-linux/15/:/usr/libexec/gcc/x86_64-redhat-linux/15/:/usr/libexec/gcc/x86_64-redhat-linux/:/usr/lib/gcc/x86_64-redhat-linux/15/:/usr/lib/gcc/x86_64-redhat-linux/
         LIBRARY_PATH=/usr/lib/gcc/x86_64-redhat-linux/15/:/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/:/lib/../lib64/:/usr/lib/../lib64/:/usr/lib/gcc/x86_64-redhat-linux/15/../../../:/lib/:/usr/lib/
-        COLLECT_GCC_OPTIONS='-v' '-o' 'cmTC_1287a' '-foffload-options=-l_GCC_stdc++' '-foffload-options=-l_GCC_m' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'cmTC_1287a.'
-         /usr/libexec/gcc/x86_64-redhat-linux/15/collect2 -plugin /usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper -plugin-opt=-fresolution=/tmp/ccpU7Xu9.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --no-add-needed --eh-frame-hdr --hash-style=gnu -m elf_x86_64 -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTC_1287a /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o -L/usr/lib/gcc/x86_64-redhat-linux/15 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../.. -L/lib -L/usr/lib -v CMakeFiles/cmTC_1287a.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-redhat-linux/15/crtend.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o
+        COLLECT_GCC_OPTIONS='-v' '-o' 'cmTC_57b93' '-foffload-options=-l_GCC_stdc++' '-foffload-options=-l_GCC_m' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'cmTC_57b93.'
+         /usr/libexec/gcc/x86_64-redhat-linux/15/collect2 -plugin /usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper -plugin-opt=-fresolution=/tmp/ccJB5jwB.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --no-add-needed --eh-frame-hdr --hash-style=gnu -m elf_x86_64 -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTC_57b93 /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o -L/usr/lib/gcc/x86_64-redhat-linux/15 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../.. -L/lib -L/usr/lib -v CMakeFiles/cmTC_57b93.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-redhat-linux/15/crtend.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o
         collect2 version 15.2.1 20260123 (Red Hat 15.2.1-7)
-        /usr/bin/ld -plugin /usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper -plugin-opt=-fresolution=/tmp/ccpU7Xu9.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --no-add-needed --eh-frame-hdr --hash-style=gnu -m elf_x86_64 -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTC_1287a /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o -L/usr/lib/gcc/x86_64-redhat-linux/15 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../.. -L/lib -L/usr/lib -v CMakeFiles/cmTC_1287a.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-redhat-linux/15/crtend.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o
+        /usr/bin/ld -plugin /usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper -plugin-opt=-fresolution=/tmp/ccJB5jwB.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --no-add-needed --eh-frame-hdr --hash-style=gnu -m elf_x86_64 -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTC_57b93 /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o -L/usr/lib/gcc/x86_64-redhat-linux/15 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../.. -L/lib -L/usr/lib -v CMakeFiles/cmTC_57b93.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-redhat-linux/15/crtend.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o
         GNU ld version 2.45.1-4.fc43
-        COLLECT_GCC_OPTIONS='-v' '-o' 'cmTC_1287a' '-foffload-options=-l_GCC_stdc++' '-foffload-options=-l_GCC_m' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'cmTC_1287a.'
-        /usr/bin/c++  -v -Wl,-v CMakeFiles/cmTC_1287a.dir/CMakeCXXCompilerABI.cpp.o -o cmTC_1287a
-        gmake[1]: Leaving directory '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-Ovq75D'
+        COLLECT_GCC_OPTIONS='-v' '-o' 'cmTC_57b93' '-foffload-options=-l_GCC_stdc++' '-foffload-options=-l_GCC_m' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'cmTC_57b93.'
         
       exitCode: 0
   -
@@ -150,13 +144,10 @@ events:
       Parsed CXX implicit link information:
         link line regex: [^( *|.*[/\\])(ld[0-9]*(\\.[a-z]+)?|CMAKE_LINK_STARTFILE-NOTFOUND|([^/\\]+-)?ld|collect2)[^/\\]*( |$)]
         linker tool regex: [^[ 	]*(->|")?[ 	]*(([^"]*[/\\])?(ld[0-9]*(\\.[a-z]+)?))("|,| |$)]
-        ignore line: [Change Dir: '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-Ovq75D']
+        ignore line: [Change Dir: '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-0EMC7M']
         ignore line: []
-        ignore line: [Run Build Command(s): /usr/bin/cmake -E env VERBOSE=1 /usr/bin/gmake -f Makefile cmTC_1287a/fast]
-        ignore line: [/usr/bin/gmake  -f CMakeFiles/cmTC_1287a.dir/build.make CMakeFiles/cmTC_1287a.dir/build]
-        ignore line: [gmake[1]: Entering directory '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-Ovq75D']
-        ignore line: [Building CXX object CMakeFiles/cmTC_1287a.dir/CMakeCXXCompilerABI.cpp.o]
-        ignore line: [/usr/bin/c++   -v -o CMakeFiles/cmTC_1287a.dir/CMakeCXXCompilerABI.cpp.o -c /usr/share/cmake/Modules/CMakeCXXCompilerABI.cpp]
+        ignore line: [Run Build Command(s): /usr/bin/ninja-build -v cmTC_57b93]
+        ignore line: [[1/2] /usr/bin/c++   -v -o CMakeFiles/cmTC_57b93.dir/CMakeCXXCompilerABI.cpp.o -c /usr/share/cmake/Modules/CMakeCXXCompilerABI.cpp]
         ignore line: [Using built-in specs.]
         ignore line: [COLLECT_GCC=/usr/bin/c++]
         ignore line: [OFFLOAD_TARGET_NAMES=nvptx-none:amdgcn-amdhsa]
@@ -166,8 +157,8 @@ events:
         ignore line: [Thread model: posix]
         ignore line: [Supported LTO compression algorithms: zlib zstd]
         ignore line: [gcc version 15.2.1 20260123 (Red Hat 15.2.1-7) (GCC) ]
-        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_1287a.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_1287a.dir/']
-        ignore line: [ /usr/libexec/gcc/x86_64-redhat-linux/15/cc1plus -quiet -v -D_GNU_SOURCE /usr/share/cmake/Modules/CMakeCXXCompilerABI.cpp -quiet -dumpdir CMakeFiles/cmTC_1287a.dir/ -dumpbase CMakeCXXCompilerABI.cpp.cpp -dumpbase-ext .cpp -mtune=generic -march=x86-64 -version -o /tmp/ccfqtTfW.s]
+        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_57b93.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_57b93.dir/']
+        ignore line: [ /usr/libexec/gcc/x86_64-redhat-linux/15/cc1plus -quiet -v -D_GNU_SOURCE /usr/share/cmake/Modules/CMakeCXXCompilerABI.cpp -quiet -dumpdir CMakeFiles/cmTC_57b93.dir/ -dumpbase CMakeCXXCompilerABI.cpp.cpp -dumpbase-ext .cpp -mtune=generic -march=x86-64 -version -o /tmp/ccJerIvu.s]
         ignore line: [GNU C++17 (GCC) version 15.2.1 20260123 (Red Hat 15.2.1-7) (x86_64-redhat-linux)]
         ignore line: [	compiled by GNU C version 15.2.1 20260123 (Red Hat 15.2.1-7)  GMP version 6.3.0  MPFR version 4.2.2  MPC version 1.3.1  isl version isl-0.24-GMP]
         ignore line: []
@@ -184,14 +175,13 @@ events:
         ignore line: [ /usr/include]
         ignore line: [End of search list.]
         ignore line: [Compiler executable checksum: 61fbb778c0a8c441a1c0ce3e680cc1db]
-        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_1287a.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_1287a.dir/']
-        ignore line: [ as -v --64 -o CMakeFiles/cmTC_1287a.dir/CMakeCXXCompilerABI.cpp.o /tmp/ccfqtTfW.s]
+        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_57b93.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_57b93.dir/']
+        ignore line: [ as -v --64 -o CMakeFiles/cmTC_57b93.dir/CMakeCXXCompilerABI.cpp.o /tmp/ccJerIvu.s]
         ignore line: [GNU assembler version 2.45.1 (x86_64-redhat-linux) using BFD version version 2.45.1-4.fc43]
         ignore line: [COMPILER_PATH=/usr/libexec/gcc/x86_64-redhat-linux/15/:/usr/libexec/gcc/x86_64-redhat-linux/15/:/usr/libexec/gcc/x86_64-redhat-linux/:/usr/lib/gcc/x86_64-redhat-linux/15/:/usr/lib/gcc/x86_64-redhat-linux/]
         ignore line: [LIBRARY_PATH=/usr/lib/gcc/x86_64-redhat-linux/15/:/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/:/lib/../lib64/:/usr/lib/../lib64/:/usr/lib/gcc/x86_64-redhat-linux/15/../../../:/lib/:/usr/lib/]
-        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_1287a.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_1287a.dir/CMakeCXXCompilerABI.cpp.']
-        ignore line: [Linking CXX executable cmTC_1287a]
-        ignore line: [/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTC_1287a.dir/link.txt --verbose=1]
+        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_57b93.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_57b93.dir/CMakeCXXCompilerABI.cpp.']
+        ignore line: [[2/2] : && /usr/bin/c++  -v -Wl -v CMakeFiles/cmTC_57b93.dir/CMakeCXXCompilerABI.cpp.o -o cmTC_57b93   && :]
         ignore line: [Using built-in specs.]
         ignore line: [COLLECT_GCC=/usr/bin/c++]
         ignore line: [COLLECT_LTO_WRAPPER=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper]
@@ -204,13 +194,13 @@ events:
         ignore line: [gcc version 15.2.1 20260123 (Red Hat 15.2.1-7) (GCC) ]
         ignore line: [COMPILER_PATH=/usr/libexec/gcc/x86_64-redhat-linux/15/:/usr/libexec/gcc/x86_64-redhat-linux/15/:/usr/libexec/gcc/x86_64-redhat-linux/:/usr/lib/gcc/x86_64-redhat-linux/15/:/usr/lib/gcc/x86_64-redhat-linux/]
         ignore line: [LIBRARY_PATH=/usr/lib/gcc/x86_64-redhat-linux/15/:/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/:/lib/../lib64/:/usr/lib/../lib64/:/usr/lib/gcc/x86_64-redhat-linux/15/../../../:/lib/:/usr/lib/]
-        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'cmTC_1287a' '-foffload-options=-l_GCC_stdc++' '-foffload-options=-l_GCC_m' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'cmTC_1287a.']
-        link line: [ /usr/libexec/gcc/x86_64-redhat-linux/15/collect2 -plugin /usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper -plugin-opt=-fresolution=/tmp/ccpU7Xu9.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --no-add-needed --eh-frame-hdr --hash-style=gnu -m elf_x86_64 -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTC_1287a /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o -L/usr/lib/gcc/x86_64-redhat-linux/15 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../.. -L/lib -L/usr/lib -v CMakeFiles/cmTC_1287a.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-redhat-linux/15/crtend.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o]
+        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'cmTC_57b93' '-foffload-options=-l_GCC_stdc++' '-foffload-options=-l_GCC_m' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'cmTC_57b93.']
+        link line: [ /usr/libexec/gcc/x86_64-redhat-linux/15/collect2 -plugin /usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper -plugin-opt=-fresolution=/tmp/ccJB5jwB.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --no-add-needed --eh-frame-hdr --hash-style=gnu -m elf_x86_64 -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTC_57b93 /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o -L/usr/lib/gcc/x86_64-redhat-linux/15 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../.. -L/lib -L/usr/lib -v CMakeFiles/cmTC_57b93.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-redhat-linux/15/crtend.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o]
           arg [/usr/libexec/gcc/x86_64-redhat-linux/15/collect2] ==> ignore
           arg [-plugin] ==> ignore
           arg [/usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so] ==> ignore
           arg [-plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper] ==> ignore
-          arg [-plugin-opt=-fresolution=/tmp/ccpU7Xu9.res] ==> ignore
+          arg [-plugin-opt=-fresolution=/tmp/ccJB5jwB.res] ==> ignore
           arg [-plugin-opt=-pass-through=-lgcc_s] ==> ignore
           arg [-plugin-opt=-pass-through=-lgcc] ==> ignore
           arg [-plugin-opt=-pass-through=-lc] ==> ignore
@@ -225,7 +215,7 @@ events:
           arg [-dynamic-linker] ==> ignore
           arg [/lib64/ld-linux-x86-64.so.2] ==> ignore
           arg [-o] ==> ignore
-          arg [cmTC_1287a] ==> ignore
+          arg [cmTC_57b93] ==> ignore
           arg [/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o] ==> obj [/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o]
           arg [/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o] ==> obj [/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o]
           arg [/usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o] ==> obj [/usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o]
@@ -237,7 +227,7 @@ events:
           arg [-L/lib] ==> dir [/lib]
           arg [-L/usr/lib] ==> dir [/usr/lib]
           arg [-v] ==> ignore
-          arg [CMakeFiles/cmTC_1287a.dir/CMakeCXXCompilerABI.cpp.o] ==> ignore
+          arg [CMakeFiles/cmTC_57b93.dir/CMakeCXXCompilerABI.cpp.o] ==> ignore
           arg [-lstdc++] ==> lib [stdc++]
           arg [-lm] ==> lib [m]
           arg [-lgcc_s] ==> lib [gcc_s]
@@ -248,7 +238,7 @@ events:
           arg [/usr/lib/gcc/x86_64-redhat-linux/15/crtend.o] ==> obj [/usr/lib/gcc/x86_64-redhat-linux/15/crtend.o]
           arg [/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o] ==> obj [/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o]
         ignore line: [collect2 version 15.2.1 20260123 (Red Hat 15.2.1-7)]
-        ignore line: [/usr/bin/ld -plugin /usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper -plugin-opt=-fresolution=/tmp/ccpU7Xu9.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --no-add-needed --eh-frame-hdr --hash-style=gnu -m elf_x86_64 -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTC_1287a /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o -L/usr/lib/gcc/x86_64-redhat-linux/15 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../.. -L/lib -L/usr/lib -v CMakeFiles/cmTC_1287a.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-redhat-linux/15/crtend.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o]
+        ignore line: [/usr/bin/ld -plugin /usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper -plugin-opt=-fresolution=/tmp/ccJB5jwB.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --no-add-needed --eh-frame-hdr --hash-style=gnu -m elf_x86_64 -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTC_57b93 /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o -L/usr/lib/gcc/x86_64-redhat-linux/15 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../.. -L/lib -L/usr/lib -v CMakeFiles/cmTC_57b93.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-redhat-linux/15/crtend.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o]
         linker tool for 'CXX': /usr/bin/ld
         collapse obj [/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o] ==> [/usr/lib64/crt1.o]
         collapse obj [/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o] ==> [/usr/lib64/crti.o]
@@ -287,12 +277,12 @@ events:
       - "/usr/lib64/cmake/Qt6/QtPublicDependencyHelpers.cmake:36 (find_dependency)"
       - "/usr/lib64/cmake/Qt6/Qt6Dependencies.cmake:38 (_qt_internal_find_third_party_dependencies)"
       - "/usr/lib64/cmake/Qt6/Qt6Config.cmake:190 (include)"
-      - "CMakeLists.txt:21 (find_package)"
+      - "CMakeLists.txt:28 (find_package)"
     checks:
       - "Performing Test CMAKE_HAVE_LIBC_PTHREAD"
     directories:
-      source: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-lwiDb4"
-      binary: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-lwiDb4"
+      source: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-lIUkfC"
+      binary: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-lIUkfC"
     cmakeVariables:
       CMAKE_CXX_FLAGS: " -Wall -Wextra -Wpedantic"
       CMAKE_CXX_FLAGS_DEBUG: "-g -O0"
@@ -302,19 +292,11 @@ events:
       variable: "CMAKE_HAVE_LIBC_PTHREAD"
       cached: true
       stdout: |
-        Change Dir: '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-lwiDb4'
+        Change Dir: '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-lIUkfC'
         
-        Run Build Command(s): /usr/bin/cmake -E env VERBOSE=1 /usr/bin/gmake -f Makefile cmTC_075a9/fast
-        /usr/bin/gmake  -f CMakeFiles/cmTC_075a9.dir/build.make CMakeFiles/cmTC_075a9.dir/build
-        gmake[1]: Entrando no diretório '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-lwiDb4'
-        
-        Building CXX object CMakeFiles/cmTC_075a9.dir/src.cxx.o
-        /usr/bin/c++ -DCMAKE_HAVE_LIBC_PTHREAD  -Wall -Wextra -Wpedantic  -std=gnu++20 -o CMakeFiles/cmTC_075a9.dir/src.cxx.o -c /home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-lwiDb4/src.cxx
-        Linking CXX executable cmTC_075a9
-        /usr/bin/cmake -E cmake_link_script CMakeFiles/cmTC_075a9.dir/link.txt --verbose=1
-        /usr/bin/c++  -Wall -Wextra -Wpedantic  CMakeFiles/cmTC_075a9.dir/src.cxx.o -o cmTC_075a9
-        gmake[1]: Saindo do diretório '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-lwiDb4'
-        
+        Run Build Command(s): /usr/bin/ninja-build -v cmTC_5db81
+        [1/2] /usr/bin/c++ -DCMAKE_HAVE_LIBC_PTHREAD  -Wall -Wextra -Wpedantic  -std=gnu++20 -o CMakeFiles/cmTC_5db81.dir/src.cxx.o -c /home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-lIUkfC/src.cxx
+        [2/2] : && /usr/bin/c++ -Wall -Wextra -Wpedantic  CMakeFiles/cmTC_5db81.dir/src.cxx.o -o cmTC_5db81   && :
         
       exitCode: 0
   -
@@ -328,12 +310,12 @@ events:
       - "/usr/lib64/cmake/Qt6Core/Qt6CoreDependencies.cmake:36 (_qt_internal_find_third_party_dependencies)"
       - "/usr/lib64/cmake/Qt6Core/Qt6CoreConfig.cmake:52 (include)"
       - "/usr/lib64/cmake/Qt6/Qt6Config.cmake:251 (find_package)"
-      - "CMakeLists.txt:21 (find_package)"
+      - "CMakeLists.txt:28 (find_package)"
     checks:
       - "Performing Test HAVE_STDATOMIC"
     directories:
-      source: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-k4h0Y2"
-      binary: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-k4h0Y2"
+      source: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-nLMjim"
+      binary: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-nLMjim"
     cmakeVariables:
       CMAKE_CXX_FLAGS: " -Wall -Wextra -Wpedantic"
       CMAKE_CXX_FLAGS_DEBUG: "-g -O0"
@@ -343,19 +325,11 @@ events:
       variable: "HAVE_STDATOMIC"
       cached: true
       stdout: |
-        Change Dir: '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-k4h0Y2'
+        Change Dir: '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-nLMjim'
         
-        Run Build Command(s): /usr/bin/cmake -E env VERBOSE=1 /usr/bin/gmake -f Makefile cmTC_f8bd2/fast
-        /usr/bin/gmake  -f CMakeFiles/cmTC_f8bd2.dir/build.make CMakeFiles/cmTC_f8bd2.dir/build
-        gmake[1]: Entrando no diretório '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-k4h0Y2'
-        
-        Building CXX object CMakeFiles/cmTC_f8bd2.dir/src.cxx.o
-        /usr/bin/c++ -DHAVE_STDATOMIC  -Wall -Wextra -Wpedantic  -std=gnu++20 -o CMakeFiles/cmTC_f8bd2.dir/src.cxx.o -c /home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-k4h0Y2/src.cxx
-        Linking CXX executable cmTC_f8bd2
-        /usr/bin/cmake -E cmake_link_script CMakeFiles/cmTC_f8bd2.dir/link.txt --verbose=1
-        /usr/bin/c++  -Wall -Wextra -Wpedantic  CMakeFiles/cmTC_f8bd2.dir/src.cxx.o -o cmTC_f8bd2
-        gmake[1]: Saindo do diretório '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-k4h0Y2'
-        
+        Run Build Command(s): /usr/bin/ninja-build -v cmTC_e615c
+        [1/2] /usr/bin/c++ -DHAVE_STDATOMIC  -Wall -Wextra -Wpedantic  -std=gnu++20 -o CMakeFiles/cmTC_e615c.dir/src.cxx.o -c /home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-nLMjim/src.cxx
+        [2/2] : && /usr/bin/c++ -Wall -Wextra -Wpedantic  CMakeFiles/cmTC_e615c.dir/src.cxx.o -o cmTC_e615c   && :
         
       exitCode: 0
   -
@@ -389,8 +363,8 @@ events:
     checks:
       - "Detecting C compiler ABI info"
     directories:
-      source: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-UDSbWW"
-      binary: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-UDSbWW"
+      source: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-VgBZ8I"
+      binary: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-VgBZ8I"
     cmakeVariables:
       CMAKE_C_FLAGS: ""
       CMAKE_EXE_LINKER_FLAGS: ""
@@ -399,13 +373,10 @@ events:
       variable: "CMAKE_C_ABI_COMPILED"
       cached: true
       stdout: |
-        Change Dir: '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-UDSbWW'
+        Change Dir: '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-VgBZ8I'
         
-        Run Build Command(s): /usr/bin/cmake -E env VERBOSE=1 /usr/bin/gmake -f Makefile cmTC_c1fab/fast
-        /usr/bin/gmake  -f CMakeFiles/cmTC_c1fab.dir/build.make CMakeFiles/cmTC_c1fab.dir/build
-        gmake[1]: Entering directory '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-UDSbWW'
-        Building C object CMakeFiles/cmTC_c1fab.dir/CMakeCCompilerABI.c.o
-        /usr/bin/cc   -v -o CMakeFiles/cmTC_c1fab.dir/CMakeCCompilerABI.c.o -c /usr/share/cmake/Modules/CMakeCCompilerABI.c
+        Run Build Command(s): /usr/bin/ninja-build -v cmTC_6445d
+        [1/2] /usr/bin/cc   -v -o CMakeFiles/cmTC_6445d.dir/CMakeCCompilerABI.c.o -c /usr/share/cmake/Modules/CMakeCCompilerABI.c
         Using built-in specs.
         COLLECT_GCC=/usr/bin/cc
         OFFLOAD_TARGET_NAMES=nvptx-none:amdgcn-amdhsa
@@ -415,8 +386,8 @@ events:
         Thread model: posix
         Supported LTO compression algorithms: zlib zstd
         gcc version 15.2.1 20260123 (Red Hat 15.2.1-7) (GCC) 
-        COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_c1fab.dir/CMakeCCompilerABI.c.o' '-c' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_c1fab.dir/'
-         /usr/libexec/gcc/x86_64-redhat-linux/15/cc1 -quiet -v /usr/share/cmake/Modules/CMakeCCompilerABI.c -quiet -dumpdir CMakeFiles/cmTC_c1fab.dir/ -dumpbase CMakeCCompilerABI.c.c -dumpbase-ext .c -mtune=generic -march=x86-64 -version -o /tmp/ccQbb2iY.s
+        COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_6445d.dir/CMakeCCompilerABI.c.o' '-c' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_6445d.dir/'
+         /usr/libexec/gcc/x86_64-redhat-linux/15/cc1 -quiet -v /usr/share/cmake/Modules/CMakeCCompilerABI.c -quiet -dumpdir CMakeFiles/cmTC_6445d.dir/ -dumpbase CMakeCCompilerABI.c.c -dumpbase-ext .c -mtune=generic -march=x86-64 -version -o /tmp/ccP2mgtW.s
         GNU C23 (GCC) version 15.2.1 20260123 (Red Hat 15.2.1-7) (x86_64-redhat-linux)
         	compiled by GNU C version 15.2.1 20260123 (Red Hat 15.2.1-7), GMP version 6.3.0, MPFR version 4.2.2, MPC version 1.3.1, isl version isl-0.24-GMP
         
@@ -430,14 +401,13 @@ events:
          /usr/include
         End of search list.
         Compiler executable checksum: 26be2a77f083688cd617fb87abbd954c
-        COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_c1fab.dir/CMakeCCompilerABI.c.o' '-c' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_c1fab.dir/'
-         as -v --64 -o CMakeFiles/cmTC_c1fab.dir/CMakeCCompilerABI.c.o /tmp/ccQbb2iY.s
+        COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_6445d.dir/CMakeCCompilerABI.c.o' '-c' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_6445d.dir/'
+         as -v --64 -o CMakeFiles/cmTC_6445d.dir/CMakeCCompilerABI.c.o /tmp/ccP2mgtW.s
         GNU assembler version 2.45.1 (x86_64-redhat-linux) using BFD version version 2.45.1-4.fc43
         COMPILER_PATH=/usr/libexec/gcc/x86_64-redhat-linux/15/:/usr/libexec/gcc/x86_64-redhat-linux/15/:/usr/libexec/gcc/x86_64-redhat-linux/:/usr/lib/gcc/x86_64-redhat-linux/15/:/usr/lib/gcc/x86_64-redhat-linux/
         LIBRARY_PATH=/usr/lib/gcc/x86_64-redhat-linux/15/:/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/:/lib/../lib64/:/usr/lib/../lib64/:/usr/lib/gcc/x86_64-redhat-linux/15/../../../:/lib/:/usr/lib/
-        COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_c1fab.dir/CMakeCCompilerABI.c.o' '-c' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_c1fab.dir/CMakeCCompilerABI.c.'
-        Linking C executable cmTC_c1fab
-        /usr/bin/cmake -E cmake_link_script CMakeFiles/cmTC_c1fab.dir/link.txt --verbose=1
+        COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_6445d.dir/CMakeCCompilerABI.c.o' '-c' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_6445d.dir/CMakeCCompilerABI.c.'
+        [2/2] : && /usr/bin/cc  -v -Wl,-v CMakeFiles/cmTC_6445d.dir/CMakeCCompilerABI.c.o -o cmTC_6445d   && :
         Using built-in specs.
         COLLECT_GCC=/usr/bin/cc
         COLLECT_LTO_WRAPPER=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper
@@ -450,14 +420,12 @@ events:
         gcc version 15.2.1 20260123 (Red Hat 15.2.1-7) (GCC) 
         COMPILER_PATH=/usr/libexec/gcc/x86_64-redhat-linux/15/:/usr/libexec/gcc/x86_64-redhat-linux/15/:/usr/libexec/gcc/x86_64-redhat-linux/:/usr/lib/gcc/x86_64-redhat-linux/15/:/usr/lib/gcc/x86_64-redhat-linux/
         LIBRARY_PATH=/usr/lib/gcc/x86_64-redhat-linux/15/:/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/:/lib/../lib64/:/usr/lib/../lib64/:/usr/lib/gcc/x86_64-redhat-linux/15/../../../:/lib/:/usr/lib/
-        COLLECT_GCC_OPTIONS='-v' '-o' 'cmTC_c1fab' '-mtune=generic' '-march=x86-64' '-dumpdir' 'cmTC_c1fab.'
-         /usr/libexec/gcc/x86_64-redhat-linux/15/collect2 -plugin /usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper -plugin-opt=-fresolution=/tmp/ccwmJE88.res -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s --build-id --no-add-needed --eh-frame-hdr --hash-style=gnu -m elf_x86_64 -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTC_c1fab /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o -L/usr/lib/gcc/x86_64-redhat-linux/15 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../.. -L/lib -L/usr/lib -v CMakeFiles/cmTC_c1fab.dir/CMakeCCompilerABI.c.o -lgcc --push-state --as-needed -lgcc_s --pop-state -lc -lgcc --push-state --as-needed -lgcc_s --pop-state /usr/lib/gcc/x86_64-redhat-linux/15/crtend.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o
+        COLLECT_GCC_OPTIONS='-v' '-o' 'cmTC_6445d' '-mtune=generic' '-march=x86-64' '-dumpdir' 'cmTC_6445d.'
+         /usr/libexec/gcc/x86_64-redhat-linux/15/collect2 -plugin /usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper -plugin-opt=-fresolution=/tmp/ccHldXeU.res -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s --build-id --no-add-needed --eh-frame-hdr --hash-style=gnu -m elf_x86_64 -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTC_6445d /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o -L/usr/lib/gcc/x86_64-redhat-linux/15 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../.. -L/lib -L/usr/lib -v CMakeFiles/cmTC_6445d.dir/CMakeCCompilerABI.c.o -lgcc --push-state --as-needed -lgcc_s --pop-state -lc -lgcc --push-state --as-needed -lgcc_s --pop-state /usr/lib/gcc/x86_64-redhat-linux/15/crtend.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o
         collect2 version 15.2.1 20260123 (Red Hat 15.2.1-7)
-        /usr/bin/ld -plugin /usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper -plugin-opt=-fresolution=/tmp/ccwmJE88.res -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s --build-id --no-add-needed --eh-frame-hdr --hash-style=gnu -m elf_x86_64 -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTC_c1fab /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o -L/usr/lib/gcc/x86_64-redhat-linux/15 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../.. -L/lib -L/usr/lib -v CMakeFiles/cmTC_c1fab.dir/CMakeCCompilerABI.c.o -lgcc --push-state --as-needed -lgcc_s --pop-state -lc -lgcc --push-state --as-needed -lgcc_s --pop-state /usr/lib/gcc/x86_64-redhat-linux/15/crtend.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o
+        /usr/bin/ld -plugin /usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper -plugin-opt=-fresolution=/tmp/ccHldXeU.res -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s --build-id --no-add-needed --eh-frame-hdr --hash-style=gnu -m elf_x86_64 -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTC_6445d /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o -L/usr/lib/gcc/x86_64-redhat-linux/15 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../.. -L/lib -L/usr/lib -v CMakeFiles/cmTC_6445d.dir/CMakeCCompilerABI.c.o -lgcc --push-state --as-needed -lgcc_s --pop-state -lc -lgcc --push-state --as-needed -lgcc_s --pop-state /usr/lib/gcc/x86_64-redhat-linux/15/crtend.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o
         GNU ld version 2.45.1-4.fc43
-        COLLECT_GCC_OPTIONS='-v' '-o' 'cmTC_c1fab' '-mtune=generic' '-march=x86-64' '-dumpdir' 'cmTC_c1fab.'
-        /usr/bin/cc  -v -Wl,-v CMakeFiles/cmTC_c1fab.dir/CMakeCCompilerABI.c.o -o cmTC_c1fab
-        gmake[1]: Leaving directory '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-UDSbWW'
+        COLLECT_GCC_OPTIONS='-v' '-o' 'cmTC_6445d' '-mtune=generic' '-march=x86-64' '-dumpdir' 'cmTC_6445d.'
         
       exitCode: 0
   -
@@ -490,13 +458,10 @@ events:
       Parsed C implicit link information:
         link line regex: [^( *|.*[/\\])(ld[0-9]*(\\.[a-z]+)?|CMAKE_LINK_STARTFILE-NOTFOUND|([^/\\]+-)?ld|collect2)[^/\\]*( |$)]
         linker tool regex: [^[ 	]*(->|")?[ 	]*(([^"]*[/\\])?(ld[0-9]*(\\.[a-z]+)?))("|,| |$)]
-        ignore line: [Change Dir: '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-UDSbWW']
+        ignore line: [Change Dir: '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-VgBZ8I']
         ignore line: []
-        ignore line: [Run Build Command(s): /usr/bin/cmake -E env VERBOSE=1 /usr/bin/gmake -f Makefile cmTC_c1fab/fast]
-        ignore line: [/usr/bin/gmake  -f CMakeFiles/cmTC_c1fab.dir/build.make CMakeFiles/cmTC_c1fab.dir/build]
-        ignore line: [gmake[1]: Entering directory '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-UDSbWW']
-        ignore line: [Building C object CMakeFiles/cmTC_c1fab.dir/CMakeCCompilerABI.c.o]
-        ignore line: [/usr/bin/cc   -v -o CMakeFiles/cmTC_c1fab.dir/CMakeCCompilerABI.c.o -c /usr/share/cmake/Modules/CMakeCCompilerABI.c]
+        ignore line: [Run Build Command(s): /usr/bin/ninja-build -v cmTC_6445d]
+        ignore line: [[1/2] /usr/bin/cc   -v -o CMakeFiles/cmTC_6445d.dir/CMakeCCompilerABI.c.o -c /usr/share/cmake/Modules/CMakeCCompilerABI.c]
         ignore line: [Using built-in specs.]
         ignore line: [COLLECT_GCC=/usr/bin/cc]
         ignore line: [OFFLOAD_TARGET_NAMES=nvptx-none:amdgcn-amdhsa]
@@ -506,8 +471,8 @@ events:
         ignore line: [Thread model: posix]
         ignore line: [Supported LTO compression algorithms: zlib zstd]
         ignore line: [gcc version 15.2.1 20260123 (Red Hat 15.2.1-7) (GCC) ]
-        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_c1fab.dir/CMakeCCompilerABI.c.o' '-c' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_c1fab.dir/']
-        ignore line: [ /usr/libexec/gcc/x86_64-redhat-linux/15/cc1 -quiet -v /usr/share/cmake/Modules/CMakeCCompilerABI.c -quiet -dumpdir CMakeFiles/cmTC_c1fab.dir/ -dumpbase CMakeCCompilerABI.c.c -dumpbase-ext .c -mtune=generic -march=x86-64 -version -o /tmp/ccQbb2iY.s]
+        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_6445d.dir/CMakeCCompilerABI.c.o' '-c' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_6445d.dir/']
+        ignore line: [ /usr/libexec/gcc/x86_64-redhat-linux/15/cc1 -quiet -v /usr/share/cmake/Modules/CMakeCCompilerABI.c -quiet -dumpdir CMakeFiles/cmTC_6445d.dir/ -dumpbase CMakeCCompilerABI.c.c -dumpbase-ext .c -mtune=generic -march=x86-64 -version -o /tmp/ccP2mgtW.s]
         ignore line: [GNU C23 (GCC) version 15.2.1 20260123 (Red Hat 15.2.1-7) (x86_64-redhat-linux)]
         ignore line: [	compiled by GNU C version 15.2.1 20260123 (Red Hat 15.2.1-7)  GMP version 6.3.0  MPFR version 4.2.2  MPC version 1.3.1  isl version isl-0.24-GMP]
         ignore line: []
@@ -521,14 +486,13 @@ events:
         ignore line: [ /usr/include]
         ignore line: [End of search list.]
         ignore line: [Compiler executable checksum: 26be2a77f083688cd617fb87abbd954c]
-        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_c1fab.dir/CMakeCCompilerABI.c.o' '-c' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_c1fab.dir/']
-        ignore line: [ as -v --64 -o CMakeFiles/cmTC_c1fab.dir/CMakeCCompilerABI.c.o /tmp/ccQbb2iY.s]
+        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_6445d.dir/CMakeCCompilerABI.c.o' '-c' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_6445d.dir/']
+        ignore line: [ as -v --64 -o CMakeFiles/cmTC_6445d.dir/CMakeCCompilerABI.c.o /tmp/ccP2mgtW.s]
         ignore line: [GNU assembler version 2.45.1 (x86_64-redhat-linux) using BFD version version 2.45.1-4.fc43]
         ignore line: [COMPILER_PATH=/usr/libexec/gcc/x86_64-redhat-linux/15/:/usr/libexec/gcc/x86_64-redhat-linux/15/:/usr/libexec/gcc/x86_64-redhat-linux/:/usr/lib/gcc/x86_64-redhat-linux/15/:/usr/lib/gcc/x86_64-redhat-linux/]
         ignore line: [LIBRARY_PATH=/usr/lib/gcc/x86_64-redhat-linux/15/:/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/:/lib/../lib64/:/usr/lib/../lib64/:/usr/lib/gcc/x86_64-redhat-linux/15/../../../:/lib/:/usr/lib/]
-        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_c1fab.dir/CMakeCCompilerABI.c.o' '-c' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_c1fab.dir/CMakeCCompilerABI.c.']
-        ignore line: [Linking C executable cmTC_c1fab]
-        ignore line: [/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTC_c1fab.dir/link.txt --verbose=1]
+        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_6445d.dir/CMakeCCompilerABI.c.o' '-c' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_6445d.dir/CMakeCCompilerABI.c.']
+        ignore line: [[2/2] : && /usr/bin/cc  -v -Wl -v CMakeFiles/cmTC_6445d.dir/CMakeCCompilerABI.c.o -o cmTC_6445d   && :]
         ignore line: [Using built-in specs.]
         ignore line: [COLLECT_GCC=/usr/bin/cc]
         ignore line: [COLLECT_LTO_WRAPPER=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper]
@@ -541,13 +505,13 @@ events:
         ignore line: [gcc version 15.2.1 20260123 (Red Hat 15.2.1-7) (GCC) ]
         ignore line: [COMPILER_PATH=/usr/libexec/gcc/x86_64-redhat-linux/15/:/usr/libexec/gcc/x86_64-redhat-linux/15/:/usr/libexec/gcc/x86_64-redhat-linux/:/usr/lib/gcc/x86_64-redhat-linux/15/:/usr/lib/gcc/x86_64-redhat-linux/]
         ignore line: [LIBRARY_PATH=/usr/lib/gcc/x86_64-redhat-linux/15/:/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/:/lib/../lib64/:/usr/lib/../lib64/:/usr/lib/gcc/x86_64-redhat-linux/15/../../../:/lib/:/usr/lib/]
-        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'cmTC_c1fab' '-mtune=generic' '-march=x86-64' '-dumpdir' 'cmTC_c1fab.']
-        link line: [ /usr/libexec/gcc/x86_64-redhat-linux/15/collect2 -plugin /usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper -plugin-opt=-fresolution=/tmp/ccwmJE88.res -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s --build-id --no-add-needed --eh-frame-hdr --hash-style=gnu -m elf_x86_64 -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTC_c1fab /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o -L/usr/lib/gcc/x86_64-redhat-linux/15 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../.. -L/lib -L/usr/lib -v CMakeFiles/cmTC_c1fab.dir/CMakeCCompilerABI.c.o -lgcc --push-state --as-needed -lgcc_s --pop-state -lc -lgcc --push-state --as-needed -lgcc_s --pop-state /usr/lib/gcc/x86_64-redhat-linux/15/crtend.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o]
+        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'cmTC_6445d' '-mtune=generic' '-march=x86-64' '-dumpdir' 'cmTC_6445d.']
+        link line: [ /usr/libexec/gcc/x86_64-redhat-linux/15/collect2 -plugin /usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper -plugin-opt=-fresolution=/tmp/ccHldXeU.res -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s --build-id --no-add-needed --eh-frame-hdr --hash-style=gnu -m elf_x86_64 -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTC_6445d /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o -L/usr/lib/gcc/x86_64-redhat-linux/15 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../.. -L/lib -L/usr/lib -v CMakeFiles/cmTC_6445d.dir/CMakeCCompilerABI.c.o -lgcc --push-state --as-needed -lgcc_s --pop-state -lc -lgcc --push-state --as-needed -lgcc_s --pop-state /usr/lib/gcc/x86_64-redhat-linux/15/crtend.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o]
           arg [/usr/libexec/gcc/x86_64-redhat-linux/15/collect2] ==> ignore
           arg [-plugin] ==> ignore
           arg [/usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so] ==> ignore
           arg [-plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper] ==> ignore
-          arg [-plugin-opt=-fresolution=/tmp/ccwmJE88.res] ==> ignore
+          arg [-plugin-opt=-fresolution=/tmp/ccHldXeU.res] ==> ignore
           arg [-plugin-opt=-pass-through=-lgcc] ==> ignore
           arg [-plugin-opt=-pass-through=-lgcc_s] ==> ignore
           arg [-plugin-opt=-pass-through=-lc] ==> ignore
@@ -562,7 +526,7 @@ events:
           arg [-dynamic-linker] ==> ignore
           arg [/lib64/ld-linux-x86-64.so.2] ==> ignore
           arg [-o] ==> ignore
-          arg [cmTC_c1fab] ==> ignore
+          arg [cmTC_6445d] ==> ignore
           arg [/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o] ==> obj [/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o]
           arg [/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o] ==> obj [/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o]
           arg [/usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o] ==> obj [/usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o]
@@ -574,7 +538,7 @@ events:
           arg [-L/lib] ==> dir [/lib]
           arg [-L/usr/lib] ==> dir [/usr/lib]
           arg [-v] ==> ignore
-          arg [CMakeFiles/cmTC_c1fab.dir/CMakeCCompilerABI.c.o] ==> ignore
+          arg [CMakeFiles/cmTC_6445d.dir/CMakeCCompilerABI.c.o] ==> ignore
           arg [-lgcc] ==> lib [gcc]
           arg [--push-state] ==> ignore
           arg [--as-needed] ==> ignore
@@ -589,7 +553,7 @@ events:
           arg [/usr/lib/gcc/x86_64-redhat-linux/15/crtend.o] ==> obj [/usr/lib/gcc/x86_64-redhat-linux/15/crtend.o]
           arg [/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o] ==> obj [/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o]
         ignore line: [collect2 version 15.2.1 20260123 (Red Hat 15.2.1-7)]
-        ignore line: [/usr/bin/ld -plugin /usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper -plugin-opt=-fresolution=/tmp/ccwmJE88.res -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s --build-id --no-add-needed --eh-frame-hdr --hash-style=gnu -m elf_x86_64 -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTC_c1fab /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o -L/usr/lib/gcc/x86_64-redhat-linux/15 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../.. -L/lib -L/usr/lib -v CMakeFiles/cmTC_c1fab.dir/CMakeCCompilerABI.c.o -lgcc --push-state --as-needed -lgcc_s --pop-state -lc -lgcc --push-state --as-needed -lgcc_s --pop-state /usr/lib/gcc/x86_64-redhat-linux/15/crtend.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o]
+        ignore line: [/usr/bin/ld -plugin /usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper -plugin-opt=-fresolution=/tmp/ccHldXeU.res -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s --build-id --no-add-needed --eh-frame-hdr --hash-style=gnu -m elf_x86_64 -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTC_6445d /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o -L/usr/lib/gcc/x86_64-redhat-linux/15 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../.. -L/lib -L/usr/lib -v CMakeFiles/cmTC_6445d.dir/CMakeCCompilerABI.c.o -lgcc --push-state --as-needed -lgcc_s --pop-state -lc -lgcc --push-state --as-needed -lgcc_s --pop-state /usr/lib/gcc/x86_64-redhat-linux/15/crtend.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o]
         linker tool for 'C': /usr/bin/ld
         collapse obj [/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o] ==> [/usr/lib64/crt1.o]
         collapse obj [/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o] ==> [/usr/lib64/crti.o]
@@ -625,8 +589,8 @@ events:
       - "build_test/_deps/whisper-src/ggml/src/CMakeLists.txt:161 (find_package)"
     description: "Detecting C OpenMP compiler info"
     directories:
-      source: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-kVmMqI"
-      binary: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-kVmMqI"
+      source: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-IcmKvL"
+      binary: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-IcmKvL"
     cmakeVariables:
       CMAKE_C_FLAGS: ""
       CMAKE_C_FLAGS_DEBUG: "-g"
@@ -636,16 +600,11 @@ events:
       variable: "OpenMP_COMPILE_RESULT_C_fopenmp"
       cached: true
       stdout: |
-        Change Dir: '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-kVmMqI'
+        Change Dir: '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-IcmKvL'
         
-        Run Build Command(s): /usr/bin/cmake -E env VERBOSE=1 /usr/bin/gmake -f Makefile cmTC_c0928/fast
-        /usr/bin/gmake  -f CMakeFiles/cmTC_c0928.dir/build.make CMakeFiles/cmTC_c0928.dir/build
-        gmake[1]: Entrando no diretório '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-kVmMqI'
-        
-        Building C object CMakeFiles/cmTC_c0928.dir/OpenMPTryFlag.c.o
-        /usr/bin/cc   -fopenmp -std=gnu11 -o CMakeFiles/cmTC_c0928.dir/OpenMPTryFlag.c.o -c /home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-kVmMqI/OpenMPTryFlag.c
-        Linking C executable cmTC_c0928
-        /usr/bin/cmake -E cmake_link_script CMakeFiles/cmTC_c0928.dir/link.txt --verbose=1
+        Run Build Command(s): /usr/bin/ninja-build -v cmTC_cfda1
+        [1/2] /usr/bin/cc   -fopenmp -std=gnu11 -o CMakeFiles/cmTC_cfda1.dir/OpenMPTryFlag.c.o -c /home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-IcmKvL/OpenMPTryFlag.c
+        [2/2] : && /usr/bin/cc -fopenmp -v CMakeFiles/cmTC_cfda1.dir/OpenMPTryFlag.c.o -o cmTC_cfda1   && :
         Using built-in specs.
         COLLECT_GCC=/usr/bin/cc
         COLLECT_LTO_WRAPPER=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper
@@ -659,12 +618,9 @@ events:
         COMPILER_PATH=/usr/libexec/gcc/x86_64-redhat-linux/15/:/usr/libexec/gcc/x86_64-redhat-linux/15/:/usr/libexec/gcc/x86_64-redhat-linux/:/usr/lib/gcc/x86_64-redhat-linux/15/:/usr/lib/gcc/x86_64-redhat-linux/
         LIBRARY_PATH=/usr/lib/gcc/x86_64-redhat-linux/15/:/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/:/lib/../lib64/:/usr/lib/../lib64/:/usr/lib/gcc/x86_64-redhat-linux/15/../../../:/lib/:/usr/lib/
         Reading specs from /usr/lib/gcc/x86_64-redhat-linux/15/libgomp.spec
-        COLLECT_GCC_OPTIONS='-fopenmp' '-v' '-o' 'cmTC_c0928' '-mtune=generic' '-march=x86-64' '-pthread' '-dumpdir' 'cmTC_c0928.'
-         /usr/libexec/gcc/x86_64-redhat-linux/15/collect2 -plugin /usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper -plugin-opt=-fresolution=/tmp/cc1vAx96.res -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lpthread -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s --build-id --no-add-needed --eh-frame-hdr --hash-style=gnu -m elf_x86_64 -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTC_c0928 /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o /usr/lib/gcc/x86_64-redhat-linux/15/crtoffloadbegin.o -L/usr/lib/gcc/x86_64-redhat-linux/15 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../.. -L/lib -L/usr/lib CMakeFiles/cmTC_c0928.dir/OpenMPTryFlag.c.o -lgomp -lgcc --push-state --as-needed -lgcc_s --pop-state -lpthread -lc -lgcc --push-state --as-needed -lgcc_s --pop-state /usr/lib/gcc/x86_64-redhat-linux/15/crtend.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o /usr/lib/gcc/x86_64-redhat-linux/15/crtoffloadend.o
-        COLLECT_GCC_OPTIONS='-fopenmp' '-v' '-o' 'cmTC_c0928' '-mtune=generic' '-march=x86-64' '-pthread' '-dumpdir' 'cmTC_c0928.'
-        /usr/bin/cc  -fopenmp -v CMakeFiles/cmTC_c0928.dir/OpenMPTryFlag.c.o -o cmTC_c0928
-        gmake[1]: Saindo do diretório '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-kVmMqI'
-        
+        COLLECT_GCC_OPTIONS='-fopenmp' '-v' '-o' 'cmTC_cfda1' '-mtune=generic' '-march=x86-64' '-pthread' '-dumpdir' 'cmTC_cfda1.'
+         /usr/libexec/gcc/x86_64-redhat-linux/15/collect2 -plugin /usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper -plugin-opt=-fresolution=/tmp/ccmHSuPr.res -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lpthread -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s --build-id --no-add-needed --eh-frame-hdr --hash-style=gnu -m elf_x86_64 -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTC_cfda1 /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o /usr/lib/gcc/x86_64-redhat-linux/15/crtoffloadbegin.o -L/usr/lib/gcc/x86_64-redhat-linux/15 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../.. -L/lib -L/usr/lib CMakeFiles/cmTC_cfda1.dir/OpenMPTryFlag.c.o -lgomp -lgcc --push-state --as-needed -lgcc_s --pop-state -lpthread -lc -lgcc --push-state --as-needed -lgcc_s --pop-state /usr/lib/gcc/x86_64-redhat-linux/15/crtend.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o /usr/lib/gcc/x86_64-redhat-linux/15/crtoffloadend.o
+        COLLECT_GCC_OPTIONS='-fopenmp' '-v' '-o' 'cmTC_cfda1' '-mtune=generic' '-march=x86-64' '-pthread' '-dumpdir' 'cmTC_cfda1.'
         
       exitCode: 0
   -
@@ -676,16 +632,11 @@ events:
     message: |
       Parsed C OpenMP implicit link information from above output:
         link line regex: [^( *|.*[/\\])(ld[0-9]*(\\.[a-z]+)?|CMAKE_LINK_STARTFILE-NOTFOUND|([^/\\]+-)?ld|collect2)[^/\\]*( |$)]
-        ignore line: [Change Dir: '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-kVmMqI']
+        ignore line: [Change Dir: '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-IcmKvL']
         ignore line: []
-        ignore line: [Run Build Command(s): /usr/bin/cmake -E env VERBOSE=1 /usr/bin/gmake -f Makefile cmTC_c0928/fast]
-        ignore line: [/usr/bin/gmake  -f CMakeFiles/cmTC_c0928.dir/build.make CMakeFiles/cmTC_c0928.dir/build]
-        ignore line: [gmake[1]: Entrando no diretório '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-kVmMqI']
-        ignore line: []
-        ignore line: [Building C object CMakeFiles/cmTC_c0928.dir/OpenMPTryFlag.c.o]
-        ignore line: [/usr/bin/cc   -fopenmp -std=gnu11 -o CMakeFiles/cmTC_c0928.dir/OpenMPTryFlag.c.o -c /home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-kVmMqI/OpenMPTryFlag.c]
-        ignore line: [Linking C executable cmTC_c0928]
-        ignore line: [/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTC_c0928.dir/link.txt --verbose=1]
+        ignore line: [Run Build Command(s): /usr/bin/ninja-build -v cmTC_cfda1]
+        ignore line: [[1/2] /usr/bin/cc   -fopenmp -std=gnu11 -o CMakeFiles/cmTC_cfda1.dir/OpenMPTryFlag.c.o -c /home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-IcmKvL/OpenMPTryFlag.c]
+        ignore line: [[2/2] : && /usr/bin/cc -fopenmp -v CMakeFiles/cmTC_cfda1.dir/OpenMPTryFlag.c.o -o cmTC_cfda1   && :]
         ignore line: [Using built-in specs.]
         ignore line: [COLLECT_GCC=/usr/bin/cc]
         ignore line: [COLLECT_LTO_WRAPPER=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper]
@@ -699,13 +650,13 @@ events:
         ignore line: [COMPILER_PATH=/usr/libexec/gcc/x86_64-redhat-linux/15/:/usr/libexec/gcc/x86_64-redhat-linux/15/:/usr/libexec/gcc/x86_64-redhat-linux/:/usr/lib/gcc/x86_64-redhat-linux/15/:/usr/lib/gcc/x86_64-redhat-linux/]
         ignore line: [LIBRARY_PATH=/usr/lib/gcc/x86_64-redhat-linux/15/:/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/:/lib/../lib64/:/usr/lib/../lib64/:/usr/lib/gcc/x86_64-redhat-linux/15/../../../:/lib/:/usr/lib/]
         ignore line: [Reading specs from /usr/lib/gcc/x86_64-redhat-linux/15/libgomp.spec]
-        ignore line: [COLLECT_GCC_OPTIONS='-fopenmp' '-v' '-o' 'cmTC_c0928' '-mtune=generic' '-march=x86-64' '-pthread' '-dumpdir' 'cmTC_c0928.']
-        link line: [ /usr/libexec/gcc/x86_64-redhat-linux/15/collect2 -plugin /usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper -plugin-opt=-fresolution=/tmp/cc1vAx96.res -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lpthread -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s --build-id --no-add-needed --eh-frame-hdr --hash-style=gnu -m elf_x86_64 -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTC_c0928 /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o /usr/lib/gcc/x86_64-redhat-linux/15/crtoffloadbegin.o -L/usr/lib/gcc/x86_64-redhat-linux/15 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../.. -L/lib -L/usr/lib CMakeFiles/cmTC_c0928.dir/OpenMPTryFlag.c.o -lgomp -lgcc --push-state --as-needed -lgcc_s --pop-state -lpthread -lc -lgcc --push-state --as-needed -lgcc_s --pop-state /usr/lib/gcc/x86_64-redhat-linux/15/crtend.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o /usr/lib/gcc/x86_64-redhat-linux/15/crtoffloadend.o]
+        ignore line: [COLLECT_GCC_OPTIONS='-fopenmp' '-v' '-o' 'cmTC_cfda1' '-mtune=generic' '-march=x86-64' '-pthread' '-dumpdir' 'cmTC_cfda1.']
+        link line: [ /usr/libexec/gcc/x86_64-redhat-linux/15/collect2 -plugin /usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper -plugin-opt=-fresolution=/tmp/ccmHSuPr.res -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lpthread -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s --build-id --no-add-needed --eh-frame-hdr --hash-style=gnu -m elf_x86_64 -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTC_cfda1 /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o /usr/lib/gcc/x86_64-redhat-linux/15/crtoffloadbegin.o -L/usr/lib/gcc/x86_64-redhat-linux/15 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../.. -L/lib -L/usr/lib CMakeFiles/cmTC_cfda1.dir/OpenMPTryFlag.c.o -lgomp -lgcc --push-state --as-needed -lgcc_s --pop-state -lpthread -lc -lgcc --push-state --as-needed -lgcc_s --pop-state /usr/lib/gcc/x86_64-redhat-linux/15/crtend.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o /usr/lib/gcc/x86_64-redhat-linux/15/crtoffloadend.o]
           arg [/usr/libexec/gcc/x86_64-redhat-linux/15/collect2] ==> ignore
           arg [-plugin] ==> ignore
           arg [/usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so] ==> ignore
           arg [-plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper] ==> ignore
-          arg [-plugin-opt=-fresolution=/tmp/cc1vAx96.res] ==> ignore
+          arg [-plugin-opt=-fresolution=/tmp/ccmHSuPr.res] ==> ignore
           arg [-plugin-opt=-pass-through=-lgcc] ==> ignore
           arg [-plugin-opt=-pass-through=-lgcc_s] ==> ignore
           arg [-plugin-opt=-pass-through=-lpthread] ==> ignore
@@ -721,7 +672,7 @@ events:
           arg [-dynamic-linker] ==> ignore
           arg [/lib64/ld-linux-x86-64.so.2] ==> ignore
           arg [-o] ==> ignore
-          arg [cmTC_c0928] ==> ignore
+          arg [cmTC_cfda1] ==> ignore
           arg [-L/usr/lib/gcc/x86_64-redhat-linux/15] ==> dir [/usr/lib/gcc/x86_64-redhat-linux/15]
           arg [-L/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64] ==> dir [/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64]
           arg [-L/lib/../lib64] ==> dir [/lib/../lib64]
@@ -729,7 +680,7 @@ events:
           arg [-L/usr/lib/gcc/x86_64-redhat-linux/15/../../..] ==> dir [/usr/lib/gcc/x86_64-redhat-linux/15/../../..]
           arg [-L/lib] ==> dir [/lib]
           arg [-L/usr/lib] ==> dir [/usr/lib]
-          arg [CMakeFiles/cmTC_c0928.dir/OpenMPTryFlag.c.o] ==> ignore
+          arg [CMakeFiles/cmTC_cfda1.dir/OpenMPTryFlag.c.o] ==> ignore
           arg [-lgomp] ==> lib [gomp]
           arg [-lgcc] ==> lib [gcc]
           arg [--push-state] ==> ignore
@@ -764,8 +715,8 @@ events:
       - "build_test/_deps/whisper-src/ggml/src/CMakeLists.txt:161 (find_package)"
     description: "Detecting CXX OpenMP compiler info"
     directories:
-      source: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-dJO96S"
-      binary: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-dJO96S"
+      source: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-n8m8HK"
+      binary: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-n8m8HK"
     cmakeVariables:
       CMAKE_CXX_FLAGS: " -Wall -Wextra -Wpedantic"
       CMAKE_CXX_FLAGS_DEBUG: "-g -O0"
@@ -775,16 +726,11 @@ events:
       variable: "OpenMP_COMPILE_RESULT_CXX_fopenmp"
       cached: true
       stdout: |
-        Change Dir: '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-dJO96S'
+        Change Dir: '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-n8m8HK'
         
-        Run Build Command(s): /usr/bin/cmake -E env VERBOSE=1 /usr/bin/gmake -f Makefile cmTC_84e5d/fast
-        /usr/bin/gmake  -f CMakeFiles/cmTC_84e5d.dir/build.make CMakeFiles/cmTC_84e5d.dir/build
-        gmake[1]: Entrando no diretório '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-dJO96S'
-        
-        Building CXX object CMakeFiles/cmTC_84e5d.dir/OpenMPTryFlag.cpp.o
-        /usr/bin/c++   -Wall -Wextra -Wpedantic -fopenmp -std=gnu++11 -o CMakeFiles/cmTC_84e5d.dir/OpenMPTryFlag.cpp.o -c /home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-dJO96S/OpenMPTryFlag.cpp
-        Linking CXX executable cmTC_84e5d
-        /usr/bin/cmake -E cmake_link_script CMakeFiles/cmTC_84e5d.dir/link.txt --verbose=1
+        Run Build Command(s): /usr/bin/ninja-build -v cmTC_38f4a
+        [1/2] /usr/bin/c++   -Wall -Wextra -Wpedantic -fopenmp -std=gnu++11 -o CMakeFiles/cmTC_38f4a.dir/OpenMPTryFlag.cpp.o -c /home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-n8m8HK/OpenMPTryFlag.cpp
+        [2/2] : && /usr/bin/c++ -Wall -Wextra -Wpedantic -fopenmp -v CMakeFiles/cmTC_38f4a.dir/OpenMPTryFlag.cpp.o -o cmTC_38f4a   && :
         Using built-in specs.
         COLLECT_GCC=/usr/bin/c++
         COLLECT_LTO_WRAPPER=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper
@@ -798,12 +744,9 @@ events:
         COMPILER_PATH=/usr/libexec/gcc/x86_64-redhat-linux/15/:/usr/libexec/gcc/x86_64-redhat-linux/15/:/usr/libexec/gcc/x86_64-redhat-linux/:/usr/lib/gcc/x86_64-redhat-linux/15/:/usr/lib/gcc/x86_64-redhat-linux/
         LIBRARY_PATH=/usr/lib/gcc/x86_64-redhat-linux/15/:/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/:/lib/../lib64/:/usr/lib/../lib64/:/usr/lib/gcc/x86_64-redhat-linux/15/../../../:/lib/:/usr/lib/
         Reading specs from /usr/lib/gcc/x86_64-redhat-linux/15/libgomp.spec
-        COLLECT_GCC_OPTIONS='-Wall' '-Wextra' '-Wpedantic' '-fopenmp' '-v' '-o' 'cmTC_84e5d' '-foffload-options=-l_GCC_stdc++' '-foffload-options=-l_GCC_m' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-pthread' '-dumpdir' 'cmTC_84e5d.'
-         /usr/libexec/gcc/x86_64-redhat-linux/15/collect2 -plugin /usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper -plugin-opt=-fresolution=/tmp/ccv4bu3Y.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lpthread -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --no-add-needed --eh-frame-hdr --hash-style=gnu -m elf_x86_64 -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTC_84e5d /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o /usr/lib/gcc/x86_64-redhat-linux/15/crtoffloadbegin.o -L/usr/lib/gcc/x86_64-redhat-linux/15 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../.. -L/lib -L/usr/lib CMakeFiles/cmTC_84e5d.dir/OpenMPTryFlag.cpp.o -lstdc++ -lm -lgomp -lgcc_s -lgcc -lpthread -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-redhat-linux/15/crtend.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o /usr/lib/gcc/x86_64-redhat-linux/15/crtoffloadend.o
-        COLLECT_GCC_OPTIONS='-Wall' '-Wextra' '-Wpedantic' '-fopenmp' '-v' '-o' 'cmTC_84e5d' '-foffload-options=-l_GCC_stdc++' '-foffload-options=-l_GCC_m' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-pthread' '-dumpdir' 'cmTC_84e5d.'
-        /usr/bin/c++  -Wall -Wextra -Wpedantic -fopenmp -v CMakeFiles/cmTC_84e5d.dir/OpenMPTryFlag.cpp.o -o cmTC_84e5d
-        gmake[1]: Saindo do diretório '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-dJO96S'
-        
+        COLLECT_GCC_OPTIONS='-Wall' '-Wextra' '-Wpedantic' '-fopenmp' '-v' '-o' 'cmTC_38f4a' '-foffload-options=-l_GCC_stdc++' '-foffload-options=-l_GCC_m' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-pthread' '-dumpdir' 'cmTC_38f4a.'
+         /usr/libexec/gcc/x86_64-redhat-linux/15/collect2 -plugin /usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper -plugin-opt=-fresolution=/tmp/ccjBrhbK.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lpthread -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --no-add-needed --eh-frame-hdr --hash-style=gnu -m elf_x86_64 -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTC_38f4a /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o /usr/lib/gcc/x86_64-redhat-linux/15/crtoffloadbegin.o -L/usr/lib/gcc/x86_64-redhat-linux/15 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../.. -L/lib -L/usr/lib CMakeFiles/cmTC_38f4a.dir/OpenMPTryFlag.cpp.o -lstdc++ -lm -lgomp -lgcc_s -lgcc -lpthread -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-redhat-linux/15/crtend.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o /usr/lib/gcc/x86_64-redhat-linux/15/crtoffloadend.o
+        COLLECT_GCC_OPTIONS='-Wall' '-Wextra' '-Wpedantic' '-fopenmp' '-v' '-o' 'cmTC_38f4a' '-foffload-options=-l_GCC_stdc++' '-foffload-options=-l_GCC_m' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-pthread' '-dumpdir' 'cmTC_38f4a.'
         
       exitCode: 0
   -
@@ -815,16 +758,11 @@ events:
     message: |
       Parsed CXX OpenMP implicit link information from above output:
         link line regex: [^( *|.*[/\\])(ld[0-9]*(\\.[a-z]+)?|CMAKE_LINK_STARTFILE-NOTFOUND|([^/\\]+-)?ld|collect2)[^/\\]*( |$)]
-        ignore line: [Change Dir: '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-dJO96S']
+        ignore line: [Change Dir: '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-n8m8HK']
         ignore line: []
-        ignore line: [Run Build Command(s): /usr/bin/cmake -E env VERBOSE=1 /usr/bin/gmake -f Makefile cmTC_84e5d/fast]
-        ignore line: [/usr/bin/gmake  -f CMakeFiles/cmTC_84e5d.dir/build.make CMakeFiles/cmTC_84e5d.dir/build]
-        ignore line: [gmake[1]: Entrando no diretório '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-dJO96S']
-        ignore line: []
-        ignore line: [Building CXX object CMakeFiles/cmTC_84e5d.dir/OpenMPTryFlag.cpp.o]
-        ignore line: [/usr/bin/c++   -Wall -Wextra -Wpedantic -fopenmp -std=gnu++11 -o CMakeFiles/cmTC_84e5d.dir/OpenMPTryFlag.cpp.o -c /home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-dJO96S/OpenMPTryFlag.cpp]
-        ignore line: [Linking CXX executable cmTC_84e5d]
-        ignore line: [/usr/bin/cmake -E cmake_link_script CMakeFiles/cmTC_84e5d.dir/link.txt --verbose=1]
+        ignore line: [Run Build Command(s): /usr/bin/ninja-build -v cmTC_38f4a]
+        ignore line: [[1/2] /usr/bin/c++   -Wall -Wextra -Wpedantic -fopenmp -std=gnu++11 -o CMakeFiles/cmTC_38f4a.dir/OpenMPTryFlag.cpp.o -c /home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-n8m8HK/OpenMPTryFlag.cpp]
+        ignore line: [[2/2] : && /usr/bin/c++ -Wall -Wextra -Wpedantic -fopenmp -v CMakeFiles/cmTC_38f4a.dir/OpenMPTryFlag.cpp.o -o cmTC_38f4a   && :]
         ignore line: [Using built-in specs.]
         ignore line: [COLLECT_GCC=/usr/bin/c++]
         ignore line: [COLLECT_LTO_WRAPPER=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper]
@@ -838,13 +776,13 @@ events:
         ignore line: [COMPILER_PATH=/usr/libexec/gcc/x86_64-redhat-linux/15/:/usr/libexec/gcc/x86_64-redhat-linux/15/:/usr/libexec/gcc/x86_64-redhat-linux/:/usr/lib/gcc/x86_64-redhat-linux/15/:/usr/lib/gcc/x86_64-redhat-linux/]
         ignore line: [LIBRARY_PATH=/usr/lib/gcc/x86_64-redhat-linux/15/:/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/:/lib/../lib64/:/usr/lib/../lib64/:/usr/lib/gcc/x86_64-redhat-linux/15/../../../:/lib/:/usr/lib/]
         ignore line: [Reading specs from /usr/lib/gcc/x86_64-redhat-linux/15/libgomp.spec]
-        ignore line: [COLLECT_GCC_OPTIONS='-Wall' '-Wextra' '-Wpedantic' '-fopenmp' '-v' '-o' 'cmTC_84e5d' '-foffload-options=-l_GCC_stdc++' '-foffload-options=-l_GCC_m' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-pthread' '-dumpdir' 'cmTC_84e5d.']
-        link line: [ /usr/libexec/gcc/x86_64-redhat-linux/15/collect2 -plugin /usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper -plugin-opt=-fresolution=/tmp/ccv4bu3Y.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lpthread -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --no-add-needed --eh-frame-hdr --hash-style=gnu -m elf_x86_64 -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTC_84e5d /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o /usr/lib/gcc/x86_64-redhat-linux/15/crtoffloadbegin.o -L/usr/lib/gcc/x86_64-redhat-linux/15 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../.. -L/lib -L/usr/lib CMakeFiles/cmTC_84e5d.dir/OpenMPTryFlag.cpp.o -lstdc++ -lm -lgomp -lgcc_s -lgcc -lpthread -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-redhat-linux/15/crtend.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o /usr/lib/gcc/x86_64-redhat-linux/15/crtoffloadend.o]
+        ignore line: [COLLECT_GCC_OPTIONS='-Wall' '-Wextra' '-Wpedantic' '-fopenmp' '-v' '-o' 'cmTC_38f4a' '-foffload-options=-l_GCC_stdc++' '-foffload-options=-l_GCC_m' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-pthread' '-dumpdir' 'cmTC_38f4a.']
+        link line: [ /usr/libexec/gcc/x86_64-redhat-linux/15/collect2 -plugin /usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so -plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper -plugin-opt=-fresolution=/tmp/ccjBrhbK.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lpthread -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --no-add-needed --eh-frame-hdr --hash-style=gnu -m elf_x86_64 -dynamic-linker /lib64/ld-linux-x86-64.so.2 -o cmTC_38f4a /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crt1.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crti.o /usr/lib/gcc/x86_64-redhat-linux/15/crtbegin.o /usr/lib/gcc/x86_64-redhat-linux/15/crtoffloadbegin.o -L/usr/lib/gcc/x86_64-redhat-linux/15 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64 -L/lib/../lib64 -L/usr/lib/../lib64 -L/usr/lib/gcc/x86_64-redhat-linux/15/../../.. -L/lib -L/usr/lib CMakeFiles/cmTC_38f4a.dir/OpenMPTryFlag.cpp.o -lstdc++ -lm -lgomp -lgcc_s -lgcc -lpthread -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-redhat-linux/15/crtend.o /usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64/crtn.o /usr/lib/gcc/x86_64-redhat-linux/15/crtoffloadend.o]
           arg [/usr/libexec/gcc/x86_64-redhat-linux/15/collect2] ==> ignore
           arg [-plugin] ==> ignore
           arg [/usr/libexec/gcc/x86_64-redhat-linux/15/liblto_plugin.so] ==> ignore
           arg [-plugin-opt=/usr/libexec/gcc/x86_64-redhat-linux/15/lto-wrapper] ==> ignore
-          arg [-plugin-opt=-fresolution=/tmp/ccv4bu3Y.res] ==> ignore
+          arg [-plugin-opt=-fresolution=/tmp/ccjBrhbK.res] ==> ignore
           arg [-plugin-opt=-pass-through=-lgcc_s] ==> ignore
           arg [-plugin-opt=-pass-through=-lgcc] ==> ignore
           arg [-plugin-opt=-pass-through=-lpthread] ==> ignore
@@ -860,7 +798,7 @@ events:
           arg [-dynamic-linker] ==> ignore
           arg [/lib64/ld-linux-x86-64.so.2] ==> ignore
           arg [-o] ==> ignore
-          arg [cmTC_84e5d] ==> ignore
+          arg [cmTC_38f4a] ==> ignore
           arg [-L/usr/lib/gcc/x86_64-redhat-linux/15] ==> dir [/usr/lib/gcc/x86_64-redhat-linux/15]
           arg [-L/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64] ==> dir [/usr/lib/gcc/x86_64-redhat-linux/15/../../../../lib64]
           arg [-L/lib/../lib64] ==> dir [/lib/../lib64]
@@ -868,7 +806,7 @@ events:
           arg [-L/usr/lib/gcc/x86_64-redhat-linux/15/../../..] ==> dir [/usr/lib/gcc/x86_64-redhat-linux/15/../../..]
           arg [-L/lib] ==> dir [/lib]
           arg [-L/usr/lib] ==> dir [/usr/lib]
-          arg [CMakeFiles/cmTC_84e5d.dir/OpenMPTryFlag.cpp.o] ==> ignore
+          arg [CMakeFiles/cmTC_38f4a.dir/OpenMPTryFlag.cpp.o] ==> ignore
           arg [-lstdc++] ==> lib [stdc++]
           arg [-lm] ==> lib [m]
           arg [-lgomp] ==> lib [gomp]
@@ -899,8 +837,8 @@ events:
       - "build_test/_deps/whisper-src/ggml/src/CMakeLists.txt:161 (find_package)"
     description: "Detecting C OpenMP version"
     directories:
-      source: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-lHgjul"
-      binary: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-lHgjul"
+      source: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-KVYozz"
+      binary: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-KVYozz"
     cmakeVariables:
       CMAKE_C_FLAGS: ""
       CMAKE_C_FLAGS_DEBUG: "-g"
@@ -910,19 +848,11 @@ events:
       variable: "OpenMP_SPECTEST_C_"
       cached: true
       stdout: |
-        Change Dir: '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-lHgjul'
+        Change Dir: '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-KVYozz'
         
-        Run Build Command(s): /usr/bin/cmake -E env VERBOSE=1 /usr/bin/gmake -f Makefile cmTC_0d6f3/fast
-        /usr/bin/gmake  -f CMakeFiles/cmTC_0d6f3.dir/build.make CMakeFiles/cmTC_0d6f3.dir/build
-        gmake[1]: Entrando no diretório '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-lHgjul'
-        
-        Building C object CMakeFiles/cmTC_0d6f3.dir/OpenMPCheckVersion.c.o
-        /usr/bin/cc   -fopenmp -std=gnu11 -o CMakeFiles/cmTC_0d6f3.dir/OpenMPCheckVersion.c.o -c /home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-lHgjul/OpenMPCheckVersion.c
-        Linking C executable cmTC_0d6f3
-        /usr/bin/cmake -E cmake_link_script CMakeFiles/cmTC_0d6f3.dir/link.txt --verbose=1
-        /usr/bin/cc  -fopenmp CMakeFiles/cmTC_0d6f3.dir/OpenMPCheckVersion.c.o -o cmTC_0d6f3
-        gmake[1]: Saindo do diretório '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-lHgjul'
-        
+        Run Build Command(s): /usr/bin/ninja-build -v cmTC_b76bc
+        [1/2] /usr/bin/cc   -fopenmp -std=gnu11 -o CMakeFiles/cmTC_b76bc.dir/OpenMPCheckVersion.c.o -c /home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-KVYozz/OpenMPCheckVersion.c
+        [2/2] : && /usr/bin/cc -fopenmp  CMakeFiles/cmTC_b76bc.dir/OpenMPCheckVersion.c.o -o cmTC_b76bc   && :
         
       exitCode: 0
   -
@@ -933,8 +863,8 @@ events:
       - "build_test/_deps/whisper-src/ggml/src/CMakeLists.txt:161 (find_package)"
     description: "Detecting CXX OpenMP version"
     directories:
-      source: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-XyG0mD"
-      binary: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-XyG0mD"
+      source: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-OObvKx"
+      binary: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-OObvKx"
     cmakeVariables:
       CMAKE_CXX_FLAGS: " -Wall -Wextra -Wpedantic"
       CMAKE_CXX_FLAGS_DEBUG: "-g -O0"
@@ -944,19 +874,11 @@ events:
       variable: "OpenMP_SPECTEST_CXX_"
       cached: true
       stdout: |
-        Change Dir: '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-XyG0mD'
+        Change Dir: '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-OObvKx'
         
-        Run Build Command(s): /usr/bin/cmake -E env VERBOSE=1 /usr/bin/gmake -f Makefile cmTC_09e5e/fast
-        /usr/bin/gmake  -f CMakeFiles/cmTC_09e5e.dir/build.make CMakeFiles/cmTC_09e5e.dir/build
-        gmake[1]: Entrando no diretório '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-XyG0mD'
-        
-        Building CXX object CMakeFiles/cmTC_09e5e.dir/OpenMPCheckVersion.cpp.o
-        /usr/bin/c++   -Wall -Wextra -Wpedantic -fopenmp -std=gnu++11 -o CMakeFiles/cmTC_09e5e.dir/OpenMPCheckVersion.cpp.o -c /home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-XyG0mD/OpenMPCheckVersion.cpp
-        Linking CXX executable cmTC_09e5e
-        /usr/bin/cmake -E cmake_link_script CMakeFiles/cmTC_09e5e.dir/link.txt --verbose=1
-        /usr/bin/c++  -Wall -Wextra -Wpedantic -fopenmp CMakeFiles/cmTC_09e5e.dir/OpenMPCheckVersion.cpp.o -o cmTC_09e5e
-        gmake[1]: Saindo do diretório '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-XyG0mD'
-        
+        Run Build Command(s): /usr/bin/ninja-build -v cmTC_7d8ed
+        [1/2] /usr/bin/c++   -Wall -Wextra -Wpedantic -fopenmp -std=gnu++11 -o CMakeFiles/cmTC_7d8ed.dir/OpenMPCheckVersion.cpp.o -c /home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-OObvKx/OpenMPCheckVersion.cpp
+        [2/2] : && /usr/bin/c++ -Wall -Wextra -Wpedantic -fopenmp  CMakeFiles/cmTC_7d8ed.dir/OpenMPCheckVersion.cpp.o -o cmTC_7d8ed   && :
         
       exitCode: 0
   -
@@ -965,10 +887,10 @@ events:
       - "/usr/share/cmake/Modules/CheckFunctionExists.cmake:93 (try_compile)"
       - "/usr/share/cmake/Modules/FindBLAS.cmake:379 (check_function_exists)"
       - "/usr/share/cmake/Modules/FindBLAS.cmake:423 (check_blas_libraries)"
-      - "CMakeLists.txt:62 (find_package)"
+      - "CMakeLists.txt:92 (find_package)"
     directories:
-      source: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-UL0J0C"
-      binary: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-UL0J0C"
+      source: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-fnjoK3"
+      binary: "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-fnjoK3"
     cmakeVariables:
       CMAKE_CXX_FLAGS: " -Wall -Wextra -Wpedantic"
       CMAKE_CXX_FLAGS_DEBUG: "-g -O0"
@@ -978,24 +900,17 @@ events:
       variable: "BLAS_WORKS"
       cached: true
       stdout: |
-        Change Dir: '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-UL0J0C'
+        Change Dir: '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-fnjoK3'
         
-        Run Build Command(s): /usr/bin/cmake -E env VERBOSE=1 /usr/bin/gmake -f Makefile cmTC_34a8c/fast
-        /usr/bin/gmake  -f CMakeFiles/cmTC_34a8c.dir/build.make CMakeFiles/cmTC_34a8c.dir/build
-        gmake[1]: Entrando no diretório '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-UL0J0C'
-        
-        Building CXX object CMakeFiles/cmTC_34a8c.dir/CheckFunctionExists.cxx.o
-        /usr/bin/c++   -Wall -Wextra -Wpedantic -DCHECK_FUNCTION_EXISTS=sgemm_ -std=gnu++20 -o CMakeFiles/cmTC_34a8c.dir/CheckFunctionExists.cxx.o -c /home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-UL0J0C/CheckFunctionExists.cxx
-        Linking CXX executable cmTC_34a8c
-        /usr/bin/cmake -E cmake_link_script CMakeFiles/cmTC_34a8c.dir/link.txt --verbose=1
-        /usr/bin/ld: CMakeFiles/cmTC_34a8c.dir/CheckFunctionExists.cxx.o: na função "main":
+        Run Build Command(s): /usr/bin/ninja-build -v cmTC_a12b1
+        [1/2] /usr/bin/c++   -Wall -Wextra -Wpedantic -DCHECK_FUNCTION_EXISTS=sgemm_ -std=gnu++20 -o CMakeFiles/cmTC_a12b1.dir/CheckFunctionExists.cxx.o -c /home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-fnjoK3/CheckFunctionExists.cxx
+        [2/2] : && /usr/bin/c++ -Wall -Wextra -Wpedantic -DCHECK_FUNCTION_EXISTS=sgemm_  CMakeFiles/cmTC_a12b1.dir/CheckFunctionExists.cxx.o -o cmTC_a12b1   && :
+        FAILED: [code=1] cmTC_a12b1 
+        : && /usr/bin/c++ -Wall -Wextra -Wpedantic -DCHECK_FUNCTION_EXISTS=sgemm_  CMakeFiles/cmTC_a12b1.dir/CheckFunctionExists.cxx.o -o cmTC_a12b1   && :
+        /usr/bin/ld: CMakeFiles/cmTC_a12b1.dir/CheckFunctionExists.cxx.o: na função "main":
         CheckFunctionExists.cxx:(.text+0x10): undefined reference to `sgemm_'
         collect2: error: ld returned 1 exit status
-        /usr/bin/c++  -Wall -Wextra -Wpedantic -DCHECK_FUNCTION_EXISTS=sgemm_ CMakeFiles/cmTC_34a8c.dir/CheckFunctionExists.cxx.o -o cmTC_34a8c
-        gmake[1]: *** [CMakeFiles/cmTC_34a8c.dir/build.make:102: cmTC_34a8c] Error 1
-        gmake[1]: Saindo do diretório '/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/CMakeFiles/CMakeScratch/TryCompile-UL0J0C'
+        ninja: build stopped: subcommand failed.
         
-        gmake: *** [Makefile:134: cmTC_34a8c/fast] Error 2
-        
-      exitCode: 2
+      exitCode: 1
 ...

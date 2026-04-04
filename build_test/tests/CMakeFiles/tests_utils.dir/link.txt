@@ -1,1 +1,0 @@
-/usr/bin/c++  -Wall -Wextra -Wpedantic -g -O0 -Wl,--dependency-file=CMakeFiles/tests_utils.dir/link.d CMakeFiles/tests_utils.dir/tests_utils_autogen/mocs_compilation.cpp.o CMakeFiles/tests_utils.dir/test_utils.cpp.o -o tests_utils  /usr/lib64/libQt6Core.so.6.10.2

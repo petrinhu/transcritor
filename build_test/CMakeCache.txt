@@ -99,7 +99,7 @@ BLAS_vecLib_LIBRARY:FILEPATH=BLAS_vecLib_LIBRARY-NOTFOUND
 BUILD_SHARED_LIBS:BOOL=ON
 
 //No help, variable specified on the command line.
-BUILD_TESTING:UNINITIALIZED=ON
+BUILD_TESTS:UNINITIALIZED=ON
 
 //Path to a program.
 CMAKE_ADDR2LINE:FILEPATH=/usr/bin/addr2line
@@ -110,9 +110,6 @@ CMAKE_AR:FILEPATH=/usr/bin/ar
 //Choose the type of build, options are: None Debug Release RelWithDebInfo
 // MinSizeRel ...
 CMAKE_BUILD_TYPE:STRING=Debug
-
-//Enable/Disable color output during build.
-CMAKE_COLOR_MAKEFILE:BOOL=ON
 
 //CXX compiler
 CMAKE_CXX_COMPILER:FILEPATH=/usr/bin/c++
@@ -184,6 +181,9 @@ CMAKE_EXE_LINKER_FLAGS_RELEASE:STRING=
 //Flags used by the linker during RELWITHDEBINFO builds.
 CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO:STRING=
 
+//Enable/Disable output of build database during the build.
+CMAKE_EXPORT_BUILD_DATABASE:BOOL=
+
 //Enable/Disable output of compile commands during generation.
 CMAKE_EXPORT_COMPILE_COMMANDS:BOOL=
 
@@ -244,8 +244,8 @@ CMAKE_INSTALL_SYSCONFDIR:PATH=etc
 //Path to a program.
 CMAKE_LINKER:FILEPATH=/usr/bin/ld
 
-//Path to a program.
-CMAKE_MAKE_PROGRAM:FILEPATH=/usr/bin/gmake
+//Program used to build from build.ninja files.
+CMAKE_MAKE_PROGRAM:FILEPATH=/usr/bin/ninja-build
 
 //Flags used by the linker during the creation of modules during
 // all build types.
@@ -687,7 +687,7 @@ GGML_SYCL_F16:BOOL=OFF
 GGML_SYCL_TARGET:STRING=INTEL
 
 //ggml: use Vulkan
-GGML_VULKAN:BOOL=OFF
+GGML_VULKAN:BOOL=ON
 
 //ggml: run Vulkan op checks
 GGML_VULKAN_CHECK_RESULTS:BOOL=OFF
@@ -712,6 +712,9 @@ GGML_VULKAN_VALIDATE:BOOL=OFF
 
 //Git command line client
 GIT_EXECUTABLE:FILEPATH=/usr/bin/git
+
+//Path to a program.
+GLSLC_EXECUTABLE:FILEPATH=/usr/bin/glslc
 
 //Path to a library.
 MATH_LIBRARY:FILEPATH=/usr/lib64/libm.so
@@ -825,6 +828,18 @@ Qt6Network_DIR:PATH=/usr/lib64/cmake/Qt6Network
 //The directory containing a CMake configuration file for Qt6Sql.
 Qt6Sql_DIR:PATH=/usr/lib64/cmake/Qt6Sql
 
+//The directory containing a CMake configuration file for Qt6Test.
+Qt6Test_DIR:PATH=/usr/lib64/cmake/Qt6Test
+
+//The directory containing a CMake configuration file for Qt6WaylandClient.
+Qt6WaylandClient_DIR:PATH=/usr/lib64/cmake/Qt6WaylandClient
+
+//The directory containing a CMake configuration file for Qt6WaylandGlobalPrivate.
+Qt6WaylandGlobalPrivate_DIR:PATH=/usr/lib64/cmake/Qt6WaylandGlobalPrivate
+
+//The directory containing a CMake configuration file for Qt6WaylandScannerTools.
+Qt6WaylandScannerTools_DIR:PATH=/usr/lib64/cmake/Qt6WaylandScannerTools
+
 //The directory containing a CMake configuration file for Qt6WidgetsTools.
 Qt6WidgetsTools_DIR:PATH=/usr/lib64/cmake/Qt6WidgetsTools
 
@@ -838,7 +853,7 @@ Qt6_DIR:PATH=/usr/lib64/cmake/Qt6
 Vulkan_GLSLANG_VALIDATOR_EXECUTABLE:FILEPATH=/bin/glslangValidator
 
 //Path to a program.
-Vulkan_GLSLC_EXECUTABLE:FILEPATH=Vulkan_GLSLC_EXECUTABLE-NOTFOUND
+Vulkan_GLSLC_EXECUTABLE:FILEPATH=/bin/glslc
 
 //Path to a file.
 Vulkan_INCLUDE_DIR:PATH=/usr/include
@@ -860,6 +875,8 @@ WHISPER_BUILD_EXAMPLES:BOOL=OFF
 
 //whisper: build server example
 WHISPER_BUILD_SERVER:BOOL=OFF
+
+WHISPER_BUILD_SHARED_LIB:BOOL=OFF
 
 //whisper: build tests
 WHISPER_BUILD_TESTS:BOOL=OFF
@@ -904,6 +921,33 @@ WHISPER_SANITIZE_UNDEFINED:BOOL=OFF
 //whisper: support for libSDL2
 WHISPER_SDL2:BOOL=OFF
 
+//Path to a program.
+WaylandScanner_EXECUTABLE:FILEPATH=/usr/bin/wayland-scanner
+
+//Path to a file.
+Wayland_Client_INCLUDE_DIR:PATH=/usr/include
+
+//Path to a library.
+Wayland_Client_LIBRARY:FILEPATH=/usr/lib64/libwayland-client.so
+
+//Path to a file.
+Wayland_Cursor_INCLUDE_DIR:PATH=/usr/include
+
+//Path to a library.
+Wayland_Cursor_LIBRARY:FILEPATH=/usr/lib64/libwayland-cursor.so
+
+//Path to a file.
+Wayland_Egl_INCLUDE_DIR:PATH=/usr/include
+
+//Path to a library.
+Wayland_Egl_LIBRARY:FILEPATH=/usr/lib64/libwayland-egl.so
+
+//Path to a file.
+Wayland_Server_INCLUDE_DIR:PATH=/usr/include
+
+//Path to a library.
+Wayland_Server_LIBRARY:FILEPATH=/usr/lib64/libwayland-server.so
+
 //Value Computed by CMake
 ggml_BINARY_DIR:STATIC=/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/_deps/whisper-build/ggml
 
@@ -923,7 +967,34 @@ pkgcfg_lib_AVFORMAT_avformat:FILEPATH=/usr/lib64/libavformat.so
 pkgcfg_lib_AVUTIL_avutil:FILEPATH=/usr/lib64/libavutil.so
 
 //Path to a library.
+pkgcfg_lib_FFTW3_fftw3:FILEPATH=/usr/lib64/libfftw3.so
+
+//Path to a library.
 pkgcfg_lib_ONNXRUNTIME_onnxruntime:FILEPATH=/usr/lib64/libonnxruntime.so
+
+//Path to a library.
+pkgcfg_lib_PKG_Wayland_Client_m:FILEPATH=/usr/lib64/libm.so
+
+//Path to a library.
+pkgcfg_lib_PKG_Wayland_Client_wayland-client:FILEPATH=/usr/lib64/libwayland-client.so
+
+//Path to a library.
+pkgcfg_lib_PKG_Wayland_Cursor_wayland-cursor:FILEPATH=/usr/lib64/libwayland-cursor.so
+
+//Path to a library.
+pkgcfg_lib_PKG_Wayland_Egl_m:FILEPATH=/usr/lib64/libm.so
+
+//Path to a library.
+pkgcfg_lib_PKG_Wayland_Egl_wayland-client:FILEPATH=/usr/lib64/libwayland-client.so
+
+//Path to a library.
+pkgcfg_lib_PKG_Wayland_Egl_wayland-egl:FILEPATH=/usr/lib64/libwayland-egl.so
+
+//Path to a library.
+pkgcfg_lib_PKG_Wayland_Server_m:FILEPATH=/usr/lib64/libm.so
+
+//Path to a library.
+pkgcfg_lib_PKG_Wayland_Server_wayland-server:FILEPATH=/usr/lib64/libwayland-server.so
 
 //Path to a library.
 pkgcfg_lib_RNNOISE_rnnoise:FILEPATH=/usr/lib64/librnnoise.so
@@ -1143,8 +1214,6 @@ CMAKE_CACHE_MAJOR_VERSION:INTERNAL=3
 CMAKE_CACHE_MINOR_VERSION:INTERNAL=31
 //Patch version of cmake used to create the current loaded cache
 CMAKE_CACHE_PATCH_VERSION:INTERNAL=11
-//ADVANCED property for variable: CMAKE_COLOR_MAKEFILE
-CMAKE_COLOR_MAKEFILE-ADVANCED:INTERNAL=1
 //Path to CMake executable.
 CMAKE_COMMAND:INTERNAL=/usr/bin/cmake
 //Path to cpack program executable.
@@ -1199,12 +1268,14 @@ CMAKE_EXE_LINKER_FLAGS_MINSIZEREL-ADVANCED:INTERNAL=1
 CMAKE_EXE_LINKER_FLAGS_RELEASE-ADVANCED:INTERNAL=1
 //ADVANCED property for variable: CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO
 CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO-ADVANCED:INTERNAL=1
+//ADVANCED property for variable: CMAKE_EXPORT_BUILD_DATABASE
+CMAKE_EXPORT_BUILD_DATABASE-ADVANCED:INTERNAL=1
 //ADVANCED property for variable: CMAKE_EXPORT_COMPILE_COMMANDS
 CMAKE_EXPORT_COMPILE_COMMANDS-ADVANCED:INTERNAL=1
 //Name of external makefile project generator.
 CMAKE_EXTRA_GENERATOR:INTERNAL=
 //Name of generator.
-CMAKE_GENERATOR:INTERNAL=Unix Makefiles
+CMAKE_GENERATOR:INTERNAL=Ninja
 //Generator instance identifier.
 CMAKE_GENERATOR_INSTANCE:INTERNAL=
 //Name of generator platform.
@@ -1267,7 +1338,7 @@ CMAKE_MODULE_LINKER_FLAGS_RELWITHDEBINFO-ADVANCED:INTERNAL=1
 //ADVANCED property for variable: CMAKE_NM
 CMAKE_NM-ADVANCED:INTERNAL=1
 //number of local generators
-CMAKE_NUMBER_OF_MAKEFILES:INTERNAL=6
+CMAKE_NUMBER_OF_MAKEFILES:INTERNAL=7
 //ADVANCED property for variable: CMAKE_OBJCOPY
 CMAKE_OBJCOPY-ADVANCED:INTERNAL=1
 //ADVANCED property for variable: CMAKE_OBJDUMP
@@ -1404,6 +1475,41 @@ CUDA_make2cmake:INTERNAL=/usr/share/cmake/Modules/FindCUDA/make2cmake.cmake
 CUDA_parse_cubin:INTERNAL=/usr/share/cmake/Modules/FindCUDA/parse_cubin.cmake
 //Location of run_nvcc.cmake
 CUDA_run_nvcc:INTERNAL=/usr/share/cmake/Modules/FindCUDA/run_nvcc.cmake
+FFTW3_CFLAGS:INTERNAL=-I/usr/include
+FFTW3_CFLAGS_I:INTERNAL=
+FFTW3_CFLAGS_OTHER:INTERNAL=
+FFTW3_FOUND:INTERNAL=1
+FFTW3_INCLUDEDIR:INTERNAL=/usr/include
+FFTW3_INCLUDE_DIRS:INTERNAL=/usr/include
+FFTW3_LDFLAGS:INTERNAL=-L/usr/lib64;-lfftw3
+FFTW3_LDFLAGS_OTHER:INTERNAL=
+FFTW3_LIBDIR:INTERNAL=/usr/lib64
+FFTW3_LIBRARIES:INTERNAL=fftw3
+FFTW3_LIBRARY_DIRS:INTERNAL=/usr/lib64
+FFTW3_LIBS:INTERNAL=
+FFTW3_LIBS_L:INTERNAL=
+FFTW3_LIBS_OTHER:INTERNAL=
+FFTW3_LIBS_PATHS:INTERNAL=
+FFTW3_MODULE_NAME:INTERNAL=fftw3
+FFTW3_PREFIX:INTERNAL=/usr
+FFTW3_STATIC_CFLAGS:INTERNAL=-I/usr/include
+FFTW3_STATIC_CFLAGS_I:INTERNAL=
+FFTW3_STATIC_CFLAGS_OTHER:INTERNAL=
+FFTW3_STATIC_INCLUDE_DIRS:INTERNAL=/usr/include
+FFTW3_STATIC_LDFLAGS:INTERNAL=-L/usr/lib64;-lfftw3;-lm
+FFTW3_STATIC_LDFLAGS_OTHER:INTERNAL=
+FFTW3_STATIC_LIBDIR:INTERNAL=
+FFTW3_STATIC_LIBRARIES:INTERNAL=fftw3;m
+FFTW3_STATIC_LIBRARY_DIRS:INTERNAL=/usr/lib64
+FFTW3_STATIC_LIBS:INTERNAL=
+FFTW3_STATIC_LIBS_L:INTERNAL=
+FFTW3_STATIC_LIBS_OTHER:INTERNAL=
+FFTW3_STATIC_LIBS_PATHS:INTERNAL=
+FFTW3_VERSION:INTERNAL=3.3.10
+FFTW3_fftw3_INCLUDEDIR:INTERNAL=
+FFTW3_fftw3_LIBDIR:INTERNAL=
+FFTW3_fftw3_PREFIX:INTERNAL=
+FFTW3_fftw3_VERSION:INTERNAL=
 //Details about finding Git
 FIND_PACKAGE_MESSAGE_DETAILS_Git:INTERNAL=[/usr/bin/git][v2.53.0()]
 //Details about finding OpenGL
@@ -1420,6 +1526,20 @@ FIND_PACKAGE_MESSAGE_DETAILS_OpenSSL:INTERNAL=[/usr/lib64/libcrypto.so][/usr/inc
 FIND_PACKAGE_MESSAGE_DETAILS_PkgConfig:INTERNAL=[/usr/bin/pkg-config][v2.3.0()]
 //Details about finding Threads
 FIND_PACKAGE_MESSAGE_DETAILS_Threads:INTERNAL=[TRUE][v()]
+//Details about finding Vulkan
+FIND_PACKAGE_MESSAGE_DETAILS_Vulkan:INTERNAL=[/lib64/libvulkan.so][/usr/include][cfound components: glslc glslangValidator ][v1.4.341()]
+//Details about finding Wayland
+FIND_PACKAGE_MESSAGE_DETAILS_Wayland:INTERNAL=[/usr/lib64/libwayland-client.so;/usr/lib64/libwayland-server.so;/usr/lib64/libwayland-cursor.so;/usr/lib64/libwayland-egl.so][c ][v1.24.0()]
+//Details about finding WaylandScanner
+FIND_PACKAGE_MESSAGE_DETAILS_WaylandScanner:INTERNAL=[/usr/bin/wayland-scanner][v()]
+//Details about finding Wayland_Client
+FIND_PACKAGE_MESSAGE_DETAILS_Wayland_Client:INTERNAL=[/usr/lib64/libwayland-client.so][/usr/include][v1.24.0()]
+//Details about finding Wayland_Cursor
+FIND_PACKAGE_MESSAGE_DETAILS_Wayland_Cursor:INTERNAL=[/usr/lib64/libwayland-cursor.so][/usr/include][v1.24.0()]
+//Details about finding Wayland_Egl
+FIND_PACKAGE_MESSAGE_DETAILS_Wayland_Egl:INTERNAL=[/usr/lib64/libwayland-egl.so][/usr/include][TRUE][v18.1.0()]
+//Details about finding Wayland_Server
+FIND_PACKAGE_MESSAGE_DETAILS_Wayland_Server:INTERNAL=[/usr/lib64/libwayland-server.so][/usr/include][v1.24.0()]
 //Details about finding WrapAtomic
 FIND_PACKAGE_MESSAGE_DETAILS_WrapAtomic:INTERNAL=[1][v()]
 //Details about finding WrapOpenGL
@@ -1525,6 +1645,146 @@ OpenMP_pthread_LIBRARY-ADVANCED:INTERNAL=1
 PKG_CONFIG_ARGN-ADVANCED:INTERNAL=1
 //ADVANCED property for variable: PKG_CONFIG_EXECUTABLE
 PKG_CONFIG_EXECUTABLE-ADVANCED:INTERNAL=1
+PKG_Wayland_Client_CFLAGS:INTERNAL=-I/usr/include
+PKG_Wayland_Client_CFLAGS_I:INTERNAL=
+PKG_Wayland_Client_CFLAGS_OTHER:INTERNAL=
+PKG_Wayland_Client_FOUND:INTERNAL=1
+PKG_Wayland_Client_INCLUDEDIR:INTERNAL=/usr/include
+PKG_Wayland_Client_INCLUDE_DIRS:INTERNAL=/usr/include
+PKG_Wayland_Client_LDFLAGS:INTERNAL=-L/usr/lib64;-lwayland-client;-lm
+PKG_Wayland_Client_LDFLAGS_OTHER:INTERNAL=
+PKG_Wayland_Client_LIBDIR:INTERNAL=/usr/lib64
+PKG_Wayland_Client_LIBRARIES:INTERNAL=wayland-client;m
+PKG_Wayland_Client_LIBRARY_DIRS:INTERNAL=/usr/lib64
+PKG_Wayland_Client_LIBS:INTERNAL=
+PKG_Wayland_Client_LIBS_L:INTERNAL=
+PKG_Wayland_Client_LIBS_OTHER:INTERNAL=
+PKG_Wayland_Client_LIBS_PATHS:INTERNAL=
+PKG_Wayland_Client_MODULE_NAME:INTERNAL=wayland-client
+PKG_Wayland_Client_PREFIX:INTERNAL=/usr
+PKG_Wayland_Client_STATIC_CFLAGS:INTERNAL=-I/usr/include
+PKG_Wayland_Client_STATIC_CFLAGS_I:INTERNAL=
+PKG_Wayland_Client_STATIC_CFLAGS_OTHER:INTERNAL=
+PKG_Wayland_Client_STATIC_INCLUDE_DIRS:INTERNAL=/usr/include
+PKG_Wayland_Client_STATIC_LDFLAGS:INTERNAL=-L/usr/lib64;-lwayland-client;-lm;-pthread;-lrt;-lffi
+PKG_Wayland_Client_STATIC_LDFLAGS_OTHER:INTERNAL=-pthread
+PKG_Wayland_Client_STATIC_LIBDIR:INTERNAL=
+PKG_Wayland_Client_STATIC_LIBRARIES:INTERNAL=wayland-client;m;rt;ffi
+PKG_Wayland_Client_STATIC_LIBRARY_DIRS:INTERNAL=/usr/lib64
+PKG_Wayland_Client_STATIC_LIBS:INTERNAL=
+PKG_Wayland_Client_STATIC_LIBS_L:INTERNAL=
+PKG_Wayland_Client_STATIC_LIBS_OTHER:INTERNAL=
+PKG_Wayland_Client_STATIC_LIBS_PATHS:INTERNAL=
+PKG_Wayland_Client_VERSION:INTERNAL=1.24.0
+PKG_Wayland_Client_wayland-client_INCLUDEDIR:INTERNAL=
+PKG_Wayland_Client_wayland-client_LIBDIR:INTERNAL=
+PKG_Wayland_Client_wayland-client_PREFIX:INTERNAL=
+PKG_Wayland_Client_wayland-client_VERSION:INTERNAL=
+PKG_Wayland_Cursor_CFLAGS:INTERNAL=-I/usr/include
+PKG_Wayland_Cursor_CFLAGS_I:INTERNAL=
+PKG_Wayland_Cursor_CFLAGS_OTHER:INTERNAL=
+PKG_Wayland_Cursor_FOUND:INTERNAL=1
+PKG_Wayland_Cursor_INCLUDEDIR:INTERNAL=/usr/include
+PKG_Wayland_Cursor_INCLUDE_DIRS:INTERNAL=/usr/include
+PKG_Wayland_Cursor_LDFLAGS:INTERNAL=-L/usr/lib64;-lwayland-cursor
+PKG_Wayland_Cursor_LDFLAGS_OTHER:INTERNAL=
+PKG_Wayland_Cursor_LIBDIR:INTERNAL=/usr/lib64
+PKG_Wayland_Cursor_LIBRARIES:INTERNAL=wayland-cursor
+PKG_Wayland_Cursor_LIBRARY_DIRS:INTERNAL=/usr/lib64
+PKG_Wayland_Cursor_LIBS:INTERNAL=
+PKG_Wayland_Cursor_LIBS_L:INTERNAL=
+PKG_Wayland_Cursor_LIBS_OTHER:INTERNAL=
+PKG_Wayland_Cursor_LIBS_PATHS:INTERNAL=
+PKG_Wayland_Cursor_MODULE_NAME:INTERNAL=wayland-cursor
+PKG_Wayland_Cursor_PREFIX:INTERNAL=/usr
+PKG_Wayland_Cursor_STATIC_CFLAGS:INTERNAL=-I/usr/include
+PKG_Wayland_Cursor_STATIC_CFLAGS_I:INTERNAL=
+PKG_Wayland_Cursor_STATIC_CFLAGS_OTHER:INTERNAL=
+PKG_Wayland_Cursor_STATIC_INCLUDE_DIRS:INTERNAL=/usr/include
+PKG_Wayland_Cursor_STATIC_LDFLAGS:INTERNAL=-L/usr/lib64;-lwayland-cursor;-lwayland-client;-lm;-pthread;-lrt;-lffi
+PKG_Wayland_Cursor_STATIC_LDFLAGS_OTHER:INTERNAL=-pthread
+PKG_Wayland_Cursor_STATIC_LIBDIR:INTERNAL=
+PKG_Wayland_Cursor_STATIC_LIBRARIES:INTERNAL=wayland-cursor;wayland-client;m;rt;ffi
+PKG_Wayland_Cursor_STATIC_LIBRARY_DIRS:INTERNAL=/usr/lib64
+PKG_Wayland_Cursor_STATIC_LIBS:INTERNAL=
+PKG_Wayland_Cursor_STATIC_LIBS_L:INTERNAL=
+PKG_Wayland_Cursor_STATIC_LIBS_OTHER:INTERNAL=
+PKG_Wayland_Cursor_STATIC_LIBS_PATHS:INTERNAL=
+PKG_Wayland_Cursor_VERSION:INTERNAL=1.24.0
+PKG_Wayland_Cursor_wayland-cursor_INCLUDEDIR:INTERNAL=
+PKG_Wayland_Cursor_wayland-cursor_LIBDIR:INTERNAL=
+PKG_Wayland_Cursor_wayland-cursor_PREFIX:INTERNAL=
+PKG_Wayland_Cursor_wayland-cursor_VERSION:INTERNAL=
+PKG_Wayland_Egl_CFLAGS:INTERNAL=-I/usr/include
+PKG_Wayland_Egl_CFLAGS_I:INTERNAL=
+PKG_Wayland_Egl_CFLAGS_OTHER:INTERNAL=
+PKG_Wayland_Egl_FOUND:INTERNAL=1
+PKG_Wayland_Egl_INCLUDEDIR:INTERNAL=/usr/include
+PKG_Wayland_Egl_INCLUDE_DIRS:INTERNAL=/usr/include
+PKG_Wayland_Egl_LDFLAGS:INTERNAL=-L/usr/lib64;-lwayland-egl;-lwayland-client;-lm
+PKG_Wayland_Egl_LDFLAGS_OTHER:INTERNAL=
+PKG_Wayland_Egl_LIBDIR:INTERNAL=/usr/lib64
+PKG_Wayland_Egl_LIBRARIES:INTERNAL=wayland-egl;wayland-client;m
+PKG_Wayland_Egl_LIBRARY_DIRS:INTERNAL=/usr/lib64
+PKG_Wayland_Egl_LIBS:INTERNAL=
+PKG_Wayland_Egl_LIBS_L:INTERNAL=
+PKG_Wayland_Egl_LIBS_OTHER:INTERNAL=
+PKG_Wayland_Egl_LIBS_PATHS:INTERNAL=
+PKG_Wayland_Egl_MODULE_NAME:INTERNAL=wayland-egl
+PKG_Wayland_Egl_PREFIX:INTERNAL=/usr
+PKG_Wayland_Egl_STATIC_CFLAGS:INTERNAL=-I/usr/include
+PKG_Wayland_Egl_STATIC_CFLAGS_I:INTERNAL=
+PKG_Wayland_Egl_STATIC_CFLAGS_OTHER:INTERNAL=
+PKG_Wayland_Egl_STATIC_INCLUDE_DIRS:INTERNAL=/usr/include
+PKG_Wayland_Egl_STATIC_LDFLAGS:INTERNAL=-L/usr/lib64;-lwayland-egl;-lwayland-client;-lm;-pthread;-lrt;-lffi
+PKG_Wayland_Egl_STATIC_LDFLAGS_OTHER:INTERNAL=-pthread
+PKG_Wayland_Egl_STATIC_LIBDIR:INTERNAL=
+PKG_Wayland_Egl_STATIC_LIBRARIES:INTERNAL=wayland-egl;wayland-client;m;rt;ffi
+PKG_Wayland_Egl_STATIC_LIBRARY_DIRS:INTERNAL=/usr/lib64
+PKG_Wayland_Egl_STATIC_LIBS:INTERNAL=
+PKG_Wayland_Egl_STATIC_LIBS_L:INTERNAL=
+PKG_Wayland_Egl_STATIC_LIBS_OTHER:INTERNAL=
+PKG_Wayland_Egl_STATIC_LIBS_PATHS:INTERNAL=
+PKG_Wayland_Egl_VERSION:INTERNAL=18.1.0
+PKG_Wayland_Egl_wayland-egl_INCLUDEDIR:INTERNAL=
+PKG_Wayland_Egl_wayland-egl_LIBDIR:INTERNAL=
+PKG_Wayland_Egl_wayland-egl_PREFIX:INTERNAL=
+PKG_Wayland_Egl_wayland-egl_VERSION:INTERNAL=
+PKG_Wayland_Server_CFLAGS:INTERNAL=-I/usr/include
+PKG_Wayland_Server_CFLAGS_I:INTERNAL=
+PKG_Wayland_Server_CFLAGS_OTHER:INTERNAL=
+PKG_Wayland_Server_FOUND:INTERNAL=1
+PKG_Wayland_Server_INCLUDEDIR:INTERNAL=/usr/include
+PKG_Wayland_Server_INCLUDE_DIRS:INTERNAL=/usr/include
+PKG_Wayland_Server_LDFLAGS:INTERNAL=-L/usr/lib64;-lwayland-server;-lm
+PKG_Wayland_Server_LDFLAGS_OTHER:INTERNAL=
+PKG_Wayland_Server_LIBDIR:INTERNAL=/usr/lib64
+PKG_Wayland_Server_LIBRARIES:INTERNAL=wayland-server;m
+PKG_Wayland_Server_LIBRARY_DIRS:INTERNAL=/usr/lib64
+PKG_Wayland_Server_LIBS:INTERNAL=
+PKG_Wayland_Server_LIBS_L:INTERNAL=
+PKG_Wayland_Server_LIBS_OTHER:INTERNAL=
+PKG_Wayland_Server_LIBS_PATHS:INTERNAL=
+PKG_Wayland_Server_MODULE_NAME:INTERNAL=wayland-server
+PKG_Wayland_Server_PREFIX:INTERNAL=/usr
+PKG_Wayland_Server_STATIC_CFLAGS:INTERNAL=-I/usr/include
+PKG_Wayland_Server_STATIC_CFLAGS_I:INTERNAL=
+PKG_Wayland_Server_STATIC_CFLAGS_OTHER:INTERNAL=
+PKG_Wayland_Server_STATIC_INCLUDE_DIRS:INTERNAL=/usr/include
+PKG_Wayland_Server_STATIC_LDFLAGS:INTERNAL=-L/usr/lib64;-lwayland-server;-lm;-pthread;-lrt;-lffi
+PKG_Wayland_Server_STATIC_LDFLAGS_OTHER:INTERNAL=-pthread
+PKG_Wayland_Server_STATIC_LIBDIR:INTERNAL=
+PKG_Wayland_Server_STATIC_LIBRARIES:INTERNAL=wayland-server;m;rt;ffi
+PKG_Wayland_Server_STATIC_LIBRARY_DIRS:INTERNAL=/usr/lib64
+PKG_Wayland_Server_STATIC_LIBS:INTERNAL=
+PKG_Wayland_Server_STATIC_LIBS_L:INTERNAL=
+PKG_Wayland_Server_STATIC_LIBS_OTHER:INTERNAL=
+PKG_Wayland_Server_STATIC_LIBS_PATHS:INTERNAL=
+PKG_Wayland_Server_VERSION:INTERNAL=1.24.0
+PKG_Wayland_Server_wayland-server_INCLUDEDIR:INTERNAL=
+PKG_Wayland_Server_wayland-server_LIBDIR:INTERNAL=
+PKG_Wayland_Server_wayland-server_PREFIX:INTERNAL=
+PKG_Wayland_Server_wayland-server_VERSION:INTERNAL=
 //Qt feature: aaudio (from target Qt6::Multimedia)
 QT_FEATURE_aaudio:INTERNAL=OFF
 //Qt feature: abstractbutton (from target Qt6::Widgets)
@@ -1583,6 +1843,8 @@ QT_FEATURE_avx512vbmi2:INTERNAL=ON
 QT_FEATURE_avx512vl:INTERNAL=ON
 //Qt feature: backtrace (from target Qt6::Core)
 QT_FEATURE_backtrace:INTERNAL=ON
+//Qt feature: batch_test_support (from target Qt6::Test)
+QT_FEATURE_batch_test_support:INTERNAL=OFF
 //Qt feature: broken_threadlocal_dtors (from target Qt6::Core)
 QT_FEATURE_broken_threadlocal_dtors:INTERNAL=OFF
 //Qt feature: brotli (from target Qt6::Network)
@@ -1897,6 +2159,8 @@ QT_FEATURE_ipv6ifname:INTERNAL=OFF
 QT_FEATURE_islamiccivilcalendar:INTERNAL=ON
 //Qt feature: itemmodel (from target Qt6::Core)
 QT_FEATURE_itemmodel:INTERNAL=ON
+//Qt feature: itemmodeltester (from target Qt6::Test)
+QT_FEATURE_itemmodeltester:INTERNAL=ON
 //Qt feature: itemviews (from target Qt6::Widgets)
 QT_FEATURE_itemviews:INTERNAL=ON
 //Qt feature: jalalicalendar (from target Qt6::Core)
@@ -2291,6 +2555,8 @@ QT_FEATURE_temporaryfile:INTERNAL=ON
 QT_FEATURE_test_gui:INTERNAL=ON
 //Qt feature: testlib (from target Qt6::Core)
 QT_FEATURE_testlib:INTERNAL=ON
+//Qt feature: testlib_selfcover (from target Qt6::Test)
+QT_FEATURE_testlib_selfcover:INTERNAL=OFF
 //Qt feature: textbrowser (from target Qt6::Widgets)
 QT_FEATURE_textbrowser:INTERNAL=ON
 //Qt feature: textdate (from target Qt6::Core)
@@ -2361,6 +2627,8 @@ QT_FEATURE_use_mold_linker:INTERNAL=OFF
 QT_FEATURE_vaapi:INTERNAL=ON
 //Qt feature: vaes (from target Qt6::Core)
 QT_FEATURE_vaes:INTERNAL=ON
+//Qt feature: valgrind (from target Qt6::Test)
+QT_FEATURE_valgrind:INTERNAL=ON
 //Qt feature: validator (from target Qt6::Gui)
 QT_FEATURE_validator:INTERNAL=ON
 //Qt feature: version_tagging (from target Qt6::Core)
@@ -2549,6 +2817,24 @@ Vulkan_GLSLC_EXECUTABLE-ADVANCED:INTERNAL=1
 Vulkan_INCLUDE_DIR-ADVANCED:INTERNAL=1
 //ADVANCED property for variable: Vulkan_LIBRARY
 Vulkan_LIBRARY-ADVANCED:INTERNAL=1
+//ADVANCED property for variable: WaylandScanner_EXECUTABLE
+WaylandScanner_EXECUTABLE-ADVANCED:INTERNAL=1
+//ADVANCED property for variable: Wayland_Client_INCLUDE_DIR
+Wayland_Client_INCLUDE_DIR-ADVANCED:INTERNAL=1
+//ADVANCED property for variable: Wayland_Client_LIBRARY
+Wayland_Client_LIBRARY-ADVANCED:INTERNAL=1
+//ADVANCED property for variable: Wayland_Cursor_INCLUDE_DIR
+Wayland_Cursor_INCLUDE_DIR-ADVANCED:INTERNAL=1
+//ADVANCED property for variable: Wayland_Cursor_LIBRARY
+Wayland_Cursor_LIBRARY-ADVANCED:INTERNAL=1
+//ADVANCED property for variable: Wayland_Egl_INCLUDE_DIR
+Wayland_Egl_INCLUDE_DIR-ADVANCED:INTERNAL=1
+//ADVANCED property for variable: Wayland_Egl_LIBRARY
+Wayland_Egl_LIBRARY-ADVANCED:INTERNAL=1
+//ADVANCED property for variable: Wayland_Server_INCLUDE_DIR
+Wayland_Server_INCLUDE_DIR-ADVANCED:INTERNAL=1
+//ADVANCED property for variable: Wayland_Server_LIBRARY
+Wayland_Server_LIBRARY-ADVANCED:INTERNAL=1
 //CMAKE_INSTALL_PREFIX during last run
 _GNUInstallDirs_LAST_CMAKE_INSTALL_PREFIX:INTERNAL=/usr/local
 _OPENSSL_CFLAGS:INTERNAL=-I/usr/include
@@ -2589,14 +2875,24 @@ _OPENSSL_openssl_VERSION:INTERNAL=
 __pkg_config_arguments_AVCODEC:INTERNAL=REQUIRED;IMPORTED_TARGET;libavcodec
 __pkg_config_arguments_AVFORMAT:INTERNAL=REQUIRED;IMPORTED_TARGET;libavformat
 __pkg_config_arguments_AVUTIL:INTERNAL=REQUIRED;IMPORTED_TARGET;libavutil
+__pkg_config_arguments_FFTW3:INTERNAL=REQUIRED;IMPORTED_TARGET;fftw3
 __pkg_config_arguments_ONNXRUNTIME:INTERNAL=REQUIRED;IMPORTED_TARGET;libonnxruntime
+__pkg_config_arguments_PKG_Wayland_Client:INTERNAL=QUIET;wayland-client
+__pkg_config_arguments_PKG_Wayland_Cursor:INTERNAL=QUIET;wayland-cursor
+__pkg_config_arguments_PKG_Wayland_Egl:INTERNAL=QUIET;wayland-egl
+__pkg_config_arguments_PKG_Wayland_Server:INTERNAL=QUIET;wayland-server
 __pkg_config_arguments_RNNOISE:INTERNAL=REQUIRED;IMPORTED_TARGET;rnnoise
 __pkg_config_arguments_SWRESAMPLE:INTERNAL=REQUIRED;IMPORTED_TARGET;libswresample
 __pkg_config_arguments__OPENSSL:INTERNAL=QUIET;openssl
 __pkg_config_checked_AVCODEC:INTERNAL=1
 __pkg_config_checked_AVFORMAT:INTERNAL=1
 __pkg_config_checked_AVUTIL:INTERNAL=1
+__pkg_config_checked_FFTW3:INTERNAL=1
 __pkg_config_checked_ONNXRUNTIME:INTERNAL=1
+__pkg_config_checked_PKG_Wayland_Client:INTERNAL=1
+__pkg_config_checked_PKG_Wayland_Cursor:INTERNAL=1
+__pkg_config_checked_PKG_Wayland_Egl:INTERNAL=1
+__pkg_config_checked_PKG_Wayland_Server:INTERNAL=1
 __pkg_config_checked_RNNOISE:INTERNAL=1
 __pkg_config_checked_SWRESAMPLE:INTERNAL=1
 __pkg_config_checked__OPENSSL:INTERNAL=1
@@ -2606,8 +2902,26 @@ pkgcfg_lib_AVCODEC_avcodec-ADVANCED:INTERNAL=1
 pkgcfg_lib_AVFORMAT_avformat-ADVANCED:INTERNAL=1
 //ADVANCED property for variable: pkgcfg_lib_AVUTIL_avutil
 pkgcfg_lib_AVUTIL_avutil-ADVANCED:INTERNAL=1
+//ADVANCED property for variable: pkgcfg_lib_FFTW3_fftw3
+pkgcfg_lib_FFTW3_fftw3-ADVANCED:INTERNAL=1
 //ADVANCED property for variable: pkgcfg_lib_ONNXRUNTIME_onnxruntime
 pkgcfg_lib_ONNXRUNTIME_onnxruntime-ADVANCED:INTERNAL=1
+//ADVANCED property for variable: pkgcfg_lib_PKG_Wayland_Client_m
+pkgcfg_lib_PKG_Wayland_Client_m-ADVANCED:INTERNAL=1
+//ADVANCED property for variable: pkgcfg_lib_PKG_Wayland_Client_wayland-client
+pkgcfg_lib_PKG_Wayland_Client_wayland-client-ADVANCED:INTERNAL=1
+//ADVANCED property for variable: pkgcfg_lib_PKG_Wayland_Cursor_wayland-cursor
+pkgcfg_lib_PKG_Wayland_Cursor_wayland-cursor-ADVANCED:INTERNAL=1
+//ADVANCED property for variable: pkgcfg_lib_PKG_Wayland_Egl_m
+pkgcfg_lib_PKG_Wayland_Egl_m-ADVANCED:INTERNAL=1
+//ADVANCED property for variable: pkgcfg_lib_PKG_Wayland_Egl_wayland-client
+pkgcfg_lib_PKG_Wayland_Egl_wayland-client-ADVANCED:INTERNAL=1
+//ADVANCED property for variable: pkgcfg_lib_PKG_Wayland_Egl_wayland-egl
+pkgcfg_lib_PKG_Wayland_Egl_wayland-egl-ADVANCED:INTERNAL=1
+//ADVANCED property for variable: pkgcfg_lib_PKG_Wayland_Server_m
+pkgcfg_lib_PKG_Wayland_Server_m-ADVANCED:INTERNAL=1
+//ADVANCED property for variable: pkgcfg_lib_PKG_Wayland_Server_wayland-server
+pkgcfg_lib_PKG_Wayland_Server_wayland-server-ADVANCED:INTERNAL=1
 //ADVANCED property for variable: pkgcfg_lib_RNNOISE_rnnoise
 pkgcfg_lib_RNNOISE_rnnoise-ADVANCED:INTERNAL=1
 //ADVANCED property for variable: pkgcfg_lib_SWRESAMPLE_swresample

@@ -11,6 +11,9 @@
 		"/usr/share/cmake/Modules/FindOpenMP.cmake",
 		"/usr/share/cmake/Modules/CMakeParseImplicitLinkInfo.cmake",
 		"/usr/share/cmake/Modules/FindPackageHandleStandardArgs.cmake",
+		"/usr/share/cmake/Modules/FindPackageMessage.cmake",
+		"/usr/share/cmake/Modules/FindVulkan.cmake",
+		"/usr/share/cmake/Modules/FindPackageHandleStandardArgs.cmake",
 		"/usr/share/cmake/Modules/FindPackageMessage.cmake"
 	],
 	"CMAKE_SOURCE_DIR" : "/home/petrus/IDrive/Documentos/projetos_dev/transcritor",
@@ -19,6 +22,12 @@
 	"DEP_FILE_RULE_NAME" : "ggml_autogen/timestamp",
 	"HEADERS" : 
 	[
+		[
+			"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/_deps/whisper-build/ggml/src/ggml-vulkan-shaders.hpp",
+			"MU",
+			"EJRQKI7XPS/moc_ggml-vulkan-shaders.cpp",
+			null
+		],
 		[
 			"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/_deps/whisper-src/ggml/include/ggml-alloc.h",
 			"MU",
@@ -41,6 +50,12 @@
 			"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/_deps/whisper-src/ggml/include/ggml-cpu.h",
 			"MU",
 			"OBYXOICFPI/moc_ggml-cpu.cpp",
+			null
+		],
+		[
+			"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/_deps/whisper-src/ggml/include/ggml-vulkan.h",
+			"MU",
+			"OBYXOICFPI/moc_ggml-vulkan.cpp",
 			null
 		],
 		[
@@ -71,6 +86,7 @@
 		"GGML_SCHED_MAX_COPIES=4",
 		"GGML_SHARED",
 		"GGML_USE_OPENMP",
+		"GGML_USE_VULKAN",
 		"HAS_VULKAN",
 		"_GLIBCXX_ASSERTIONS",
 		"_GNU_SOURCE",
@@ -88,12 +104,13 @@
 	[
 		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/_deps/whisper-src/ggml/include",
 		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/_deps/whisper-src/ggml/src",
+		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/_deps/whisper-build/ggml/src",
+		"/usr/include",
 		"/usr/include/c++/15",
 		"/usr/include/c++/15/x86_64-redhat-linux",
 		"/usr/include/c++/15/backward",
 		"/usr/lib/gcc/x86_64-redhat-linux/15/include",
-		"/usr/local/include",
-		"/usr/include"
+		"/usr/local/include"
 	],
 	"MOC_MACRO_NAMES" : 
 	[
@@ -129,6 +146,11 @@
 	"SOURCES" : 
 	[
 		[
+			"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/_deps/whisper-build/ggml/src/ggml-vulkan-shaders.cpp",
+			"MU",
+			null
+		],
+		[
 			"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/_deps/whisper-src/ggml/src/ggml-aarch64.c",
 			"MU",
 			null
@@ -150,6 +172,11 @@
 		],
 		[
 			"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/_deps/whisper-src/ggml/src/ggml-quants.c",
+			"MU",
+			null
+		],
+		[
+			"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/_deps/whisper-src/ggml/src/ggml-vulkan.cpp",
 			"MU",
 			null
 		],

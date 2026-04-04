@@ -53,7 +53,17 @@
 		"/usr/lib64/cmake/Qt6/QtPublicWalkLibsHelpers.cmake",
 		"/usr/lib64/cmake/Qt6/QtPublicWindowsHelpers.cmake",
 		"/usr/share/cmake/Modules/CMakeFindDependencyMacro.cmake",
-		"/usr/lib64/cmake/Qt6/Qt6Dependencies.cmake"
+		"/usr/lib64/cmake/Qt6/Qt6Dependencies.cmake",
+		"/usr/lib64/cmake/Qt6Test/Qt6TestConfigVersion.cmake",
+		"/usr/lib64/cmake/Qt6Test/Qt6TestConfigVersionImpl.cmake",
+		"/usr/lib64/cmake/Qt6Test/Qt6TestConfig.cmake",
+		"/usr/share/cmake/Modules/CMakeFindDependencyMacro.cmake",
+		"/usr/lib64/cmake/Qt6Test/Qt6TestDependencies.cmake",
+		"/usr/lib64/cmake/Qt6Test/Qt6TestTargets.cmake",
+		"/usr/lib64/cmake/Qt6Test/Qt6TestTargets-relwithdebinfo.cmake",
+		"/usr/lib64/cmake/Qt6Test/Qt6TestAdditionalTargetInfo.cmake",
+		"/usr/lib64/cmake/Qt6Test/QtTestProperties.cmake",
+		"/usr/lib64/cmake/Qt6Test/Qt6TestVersionlessAliasTargets.cmake"
 	],
 	"CMAKE_SOURCE_DIR" : "/home/petrus/IDrive/Documentos/projetos_dev/transcritor",
 	"CROSS_CONFIG" : false,
@@ -63,7 +73,24 @@
 	"HEADER_EXTENSIONS" : [ "h", "hh", "h++", "hm", "hpp", "hxx", "in", "txx" ],
 	"INCLUDE_DIR" : "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/tests/tests_frontend_autogen/include",
 	"MOC_COMPILATION_FILE" : "/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/tests/tests_frontend_autogen/mocs_compilation.cpp",
-	"MOC_DEFINITIONS" : [ "HAS_VULKAN", "QT_CORE_LIB" ],
+	"MOC_DEFINITIONS" : 
+	[
+		"GGML_USE_VULKAN",
+		"HAS_VULKAN",
+		"INSTALL_RPATH_HAS_ORIGIN=1",
+		"QT_CONCURRENT_LIB",
+		"QT_CORE_LIB",
+		"QT_DBUS_LIB",
+		"QT_GUI_LIB",
+		"QT_MULTIMEDIA_LIB",
+		"QT_NETWORK_LIB",
+		"QT_SQL_LIB",
+		"QT_TESTCASE_BUILDDIR=\"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/tests\"",
+		"QT_TESTCASE_SOURCEDIR=\"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/tests\"",
+		"QT_TESTLIB_LIB",
+		"QT_WAYLANDCLIENT_LIB",
+		"QT_WIDGETS_LIB"
+	],
 	"MOC_DEPEND_FILTERS" : 
 	[
 		[
@@ -78,17 +105,31 @@
 		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/include/middleware",
 		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/include/frontend",
 		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/include/utils",
+		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/include/foundation",
 		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/_deps/whisper-src",
+		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/_deps/whisper-src/src",
+		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/_deps/whisper-src/include",
+		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/_deps/whisper-src/ggml/include",
 		"/usr/include/ffmpeg",
 		"/usr/include/qt6/QtCore",
 		"/usr/include/qt6",
 		"/usr/lib64/qt6/mkspecs/linux-g++",
+		"/usr/include/qt6/QtGui",
+		"/usr/include/qt6/QtWidgets",
+		"/usr/include/qt6/QtMultimedia",
+		"/usr/include/qt6/QtNetwork",
+		"/usr/include/qt6/QtSql",
+		"/usr/include/qt6/QtDBus",
+		"/usr/include/qt6/QtConcurrent",
+		"/usr/include/qt6/QtWaylandClient",
+		"/usr/include/onnxruntime",
+		"/usr/include/qt6/QtTest",
+		"/usr/include",
 		"/usr/include/c++/15",
 		"/usr/include/c++/15/x86_64-redhat-linux",
 		"/usr/include/c++/15/backward",
 		"/usr/lib/gcc/x86_64-redhat-linux/15/include",
-		"/usr/local/include",
-		"/usr/include"
+		"/usr/local/include"
 	],
 	"MOC_MACRO_NAMES" : 
 	[
@@ -114,8 +155,11 @@
 	"MOC_RELAXED_MODE" : false,
 	"MOC_SKIP" : 
 	[
+		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/tests/tests_acceptance_autogen/mocs_compilation.cpp",
 		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/tests/tests_backend_autogen/mocs_compilation.cpp",
-		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/tests/tests_middleware_autogen/mocs_compilation.cpp"
+		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/tests/tests_capturador_audio_autogen/mocs_compilation.cpp",
+		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/tests/tests_middleware_autogen/mocs_compilation.cpp",
+		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/tests/tests_utils_autogen/mocs_compilation.cpp"
 	],
 	"MULTI_CONFIG" : false,
 	"PARALLEL" : 12,
@@ -137,8 +181,11 @@
 	"UIC_SEARCH_PATHS" : [],
 	"UIC_SKIP" : 
 	[
+		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/tests/tests_acceptance_autogen/mocs_compilation.cpp",
 		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/tests/tests_backend_autogen/mocs_compilation.cpp",
-		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/tests/tests_middleware_autogen/mocs_compilation.cpp"
+		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/tests/tests_capturador_audio_autogen/mocs_compilation.cpp",
+		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/tests/tests_middleware_autogen/mocs_compilation.cpp",
+		"/home/petrus/IDrive/Documentos/projetos_dev/transcritor/build_test/tests/tests_utils_autogen/mocs_compilation.cpp"
 	],
 	"UIC_UI_FILES" : [],
 	"USE_BETTER_GRAPH" : true,

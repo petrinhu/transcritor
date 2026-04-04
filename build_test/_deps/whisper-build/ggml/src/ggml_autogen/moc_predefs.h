@@ -430,6 +430,7 @@
 #define __PTRDIFF_TYPE__ long int
 #define __LONG_MAX__ 0x7fffffffffffffffL
 #define __FLT32X_MIN_10_EXP__ (-307)
+#define GGML_USE_VULKAN 1
 #define GGML_SHARED 1
 #define __UINTPTR_TYPE__ long unsigned int
 #define __DEC64_SUBNORMAL_MIN__ 0.000000000000001E-383DD
