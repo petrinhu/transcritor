@@ -6,8 +6,10 @@
 #include <QtTest>
 #include <QSettings>
 #include <QCheckBox>
+#include <QLineEdit>
 #include "frontend/setup_wizard.hpp"
 #include "frontend/lista_falantes.hpp"
+#include "frontend/doctor_lock.hpp"
 
 class TestFrontend : public QObject {
     Q_OBJECT
@@ -97,6 +99,51 @@ private slots:
         QVERIFY(wizard.page(1) != nullptr);
         QVERIFY(wizard.page(2) != nullptr);
         QVERIFY(wizard.page(3) != nullptr);
+    }
+
+    // ── ATDD ID 17: DoctorLock tem campo configurável para nome do médico ──────
+
+    /**
+     * @brief ATDD ID 17 — DoctorLock deve ter campo QLineEdit para nome.
+     *
+     * Critério de aceitação: o diálogo deve expor um QLineEdit para que
+     * o usuário informe o nome do médico antes de calibrar a voz.
+     */
+    void atdd_doctorLockTemCampoNome() {
+        DoctorLock dlg;
+        dlg.show();
+        QLineEdit* campo = dlg.findChild<QLineEdit*>("nomeInput");
+        QVERIFY2(campo != nullptr,
+                 "DoctorLock deve ter QLineEdit com objectName 'nomeInput'");
+    }
+
+    /**
+     * @brief ATDD ID 17 — QLineEdit de DoctorLock deve ter padrão "MÉDICO".
+     */
+    void atdd_doctorLockNomePadraoEhMedico() {
+        DoctorLock dlg;
+        dlg.show();
+        QLineEdit* campo = dlg.findChild<QLineEdit*>("nomeInput");
+        QVERIFY(campo != nullptr);
+        QCOMPARE(campo->text(), QString("MÉDICO"));
+    }
+
+    /**
+     * @brief TDD ID 17 — DoctorLock respeita nome salvo em QSettings.
+     *
+     * Se "doctor/nome_medico" já estiver em QSettings, o QLineEdit deve
+     * ser preenchido com esse valor no construtor.
+     */
+    void tdd_doctorLockCarregaNomeDoQSettings() {
+        QSettings s;
+        s.setValue("doctor/nome_medico", "Dr. Costa");
+        s.sync();
+
+        DoctorLock dlg;
+        dlg.show();
+        QLineEdit* campo = dlg.findChild<QLineEdit*>("nomeInput");
+        QVERIFY(campo != nullptr);
+        QCOMPARE(campo->text(), QString("Dr. Costa"));
     }
 
     // ── TDD: ListaFalantes ────────────────────────────────────────────────────

@@ -4,7 +4,9 @@
 #include <QPushButton>
 #include <QProgressBar>
 #include <QLabel>
+#include <QLineEdit>
 #include <QTimer>
+#include <QSettings>
 #include <cmath>
 #include <numeric>
 
@@ -19,24 +21,32 @@ DoctorLock::~DoctorLock() = default;
 
 void DoctorLock::setupUi() {
     setWindowTitle("DoctorLock - Calibração de Voz");
-    setFixedSize(400, 200);
-    
+    setFixedSize(400, 240);
+
     auto* layout = new QVBoxLayout(this);
-    
+
+    auto* labelNome = new QLabel("Nome do médico:", this);
+    nomeInput_ = new QLineEdit(this);
+    nomeInput_->setObjectName("nomeInput");
+    QSettings s;
+    nomeInput_->setText(s.value("doctor/nome_medico", "MÉDICO").toString());
+
     labelInstrucoes_ = new QLabel("Fale naturalmente por 5 segundos para calibrar o sistema.", this);
     labelInstrucoes_->setWordWrap(true);
     labelInstrucoes_->setAlignment(Qt::AlignCenter);
-    
+
     progresso_ = new QProgressBar(this);
     progresso_->setRange(0, 50); // 5000ms / 100ms
     progresso_->setValue(0);
-    
+
     btnIniciar_ = new QPushButton("Iniciar Calibração", this);
-    
+
+    layout->addWidget(labelNome);
+    layout->addWidget(nomeInput_);
     layout->addWidget(labelInstrucoes_);
     layout->addWidget(progresso_);
     layout->addWidget(btnIniciar_);
-    
+
     connect(btnIniciar_, &QPushButton::clicked, this, &DoctorLock::iniciarCalibracao);
 }
 
@@ -76,18 +86,25 @@ void DoctorLock::processarAudio(const std::vector<int16_t>& amostrasInt) {
 
 void DoctorLock::finalizar() {
     capturador_->parar();
-    
+
     float avgRMS = (contagemFrames_ > 0) ? (somaRMS_ / static_cast<float>(contagemFrames_)) : 0.05f;
-    
+
     // Sugestão de threshold para o VAD (metade do RMS médio do médico)
     float suggestedThreshold = avgRMS * 0.5f;
-    
+
+    // Persiste o nome do médico configurado
+    QString nome = nomeInput_->text().trimmed();
+    if (nome.isEmpty()) nome = "MÉDICO";
+    QSettings s;
+    s.setValue("doctor/nome_medico", nome);
+    s.sync();
+
     labelInstrucoes_->setText("Calibração concluída com sucesso!");
     btnIniciar_->setText("Finalizar");
     btnIniciar_->setEnabled(true);
-    
+
     disconnect(btnIniciar_, &QPushButton::clicked, this, &DoctorLock::iniciarCalibracao);
     connect(btnIniciar_, &QPushButton::clicked, this, &QDialog::accept);
-    
+
     emit calibracaoConcluida(suggestedThreshold, bufferAudio_);
 }

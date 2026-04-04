@@ -3,13 +3,15 @@
  * @brief Testes unitários do MotorDiarizacao
  *
  * Cobertura: compararEmbeddings (pura matemática), identificarFalante,
- *            registrarMedico, reset, inicialização sem modelo.
+ *            registrarMedico, reset, inicialização sem modelo,
+ *            nome do médico configurável via QSettings (ID 17).
  *
  * Nota: extrairEmbedding() requer modelo ONNX (não testado aqui).
  *       Todos os testes de lógica pura funcionam sem modelo carregado.
  */
 
 #include <QtTest>
+#include <QSettings>
 #include "backend/motor_diarizacao.hpp"
 #include <cmath>
 
@@ -17,6 +19,69 @@ class TestMotorDiarizacao : public QObject {
     Q_OBJECT
 
 private slots:
+
+    void initTestCase() {
+        QCoreApplication::setOrganizationName("VoiceMedicalTest");
+        QCoreApplication::setApplicationName("TranscritorTest");
+    }
+
+    void init() {
+        QSettings s;
+        s.remove("doctor/nome_medico");
+        s.sync();
+    }
+
+    // ─── ATDD ID 17: Nome do médico configurável via QSettings ───────────────
+
+    /**
+     * @brief ATDD ID 17 — MotorDiarizacao retorna nome configurado no QSettings.
+     *
+     * Critério de aceitação: se "doctor/nome_medico" estiver salvo em QSettings,
+     * identificarFalante() deve retornar esse nome ao reconhecer o médico.
+     */
+    void atdd_nomeMedicoConfiguravelViaQSettings() {
+        QSettings s;
+        s.setValue("doctor/nome_medico", "Dr. Oliveira");
+        s.sync();
+
+        MotorDiarizacao motor;
+        std::vector<float> embMedico = {1.0f, 0.0f, 0.0f};
+        motor.registrarMedico(embMedico);
+
+        QCOMPARE(motor.identificarFalante(embMedico), QString("Dr. Oliveira"));
+    }
+
+    /**
+     * @brief ATDD ID 17 — Sem configuração no QSettings, padrão é "MÉDICO".
+     */
+    void atdd_nomeMedicoPadraoEhMedico() {
+        // init() já limpou "doctor/nome_medico"
+        MotorDiarizacao motor;
+        std::vector<float> embMedico = {1.0f, 0.0f, 0.0f};
+        motor.registrarMedico(embMedico);
+
+        QCOMPARE(motor.identificarFalante(embMedico), QString("MÉDICO"));
+    }
+
+    /**
+     * @brief TDD ID 17 — Nome é refletido dinamicamente (sem reinicializar motor).
+     */
+    void tdd_nomeMedicoRefletidoDinamicamente() {
+        MotorDiarizacao motor;
+        std::vector<float> embMedico = {1.0f, 0.0f, 0.0f};
+        motor.registrarMedico(embMedico);
+
+        // Primeira chamada sem nome → "MÉDICO"
+        QCOMPARE(motor.identificarFalante(embMedico), QString("MÉDICO"));
+
+        // Configura nome
+        QSettings s;
+        s.setValue("doctor/nome_medico", "Dra. Ana");
+        s.sync();
+
+        // Segunda chamada com mesmo motor → reflete novo nome
+        QCOMPARE(motor.identificarFalante(embMedico), QString("Dra. Ana"));
+    }
 
     // ─── Inicialização ────────────────────────────────────────────────────────
 

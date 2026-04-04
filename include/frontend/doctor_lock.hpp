@@ -8,6 +8,7 @@
 class QPushButton;
 class QProgressBar;
 class QLabel;
+class QLineEdit;
 class CapturadorAudio;
 class ProcessadorVAD;
 
@@ -45,7 +46,8 @@ private:
     QPushButton* btnIniciar_ = nullptr;
     QProgressBar* progresso_ = nullptr;
     QLabel* labelInstrucoes_ = nullptr;
-    
+    QLineEdit* nomeInput_ = nullptr;
+
     std::unique_ptr<CapturadorAudio> capturador_;
     std::vector<float> bufferAudio_;
     int segundosRestantes_ = 5;

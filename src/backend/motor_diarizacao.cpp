@@ -6,6 +6,7 @@
 #include <onnxruntime/onnxruntime_cxx_api.h>
 #include <QStandardPaths>
 #include <QDir>
+#include <QSettings>
 
 /**
  * @file motor_diarizacao.cpp
@@ -124,7 +125,10 @@ QString MotorDiarizacao::identificarFalante(const std::vector<float>& embedding)
 
     if (!pimpl_->embeddingMedico.empty()) {
         float sim = compararEmbeddings(embedding, pimpl_->embeddingMedico);
-        if (sim > pimpl_->THRESHOLD_MEDICO) return "MÉDICO";
+        if (sim > pimpl_->THRESHOLD_MEDICO) {
+            QSettings s;
+            return s.value("doctor/nome_medico", "MÉDICO").toString();
+        }
     }
 
     float melhorSim = -1.0f;
