@@ -61,6 +61,7 @@ Itens ordenados por prioridade. Ver tabela completa em `CLAUDE.md`.
 | 54 | UI | JanelaPrincipal: QTextEdit rich text, ListaFalantes, StatusBar |
 | 74 | BACKEND | GerenciadorDownload: HTTP/HTTPS/FTP assíncrono + SHA-256 + retry |
 | 76 | SEGURANÇA | Crash recovery dialog |
+| 77 | WIZARD | Aviso VRAM insuficiente ao selecionar modelo Whisper → diálogo confirmar CPU/RAM fallback |
 
 ---
 
