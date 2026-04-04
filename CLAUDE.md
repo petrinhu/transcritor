@@ -28,7 +28,7 @@ Ordenada por prioridade. ✅ = feito | ❌ = não feito | 🟡 = parcial
 | **12** | AUDIO | ProcessadorVAD: energia RMS + hangover + sensibilidade configurável | CRÍTICA | Média | ❌ | Pendente revisão |
 | **13** | AUDIO | Buffer circular 3s zero-copy para Whisper Large | CRÍTICA | Média | ❌ | Pendente revisão |
 | **14** | AUDIO | SupressorRuido: RNNoise integration, processamento in-place | CRÍTICA | Média | ❌ | Pendente revisão |
-| **15** | DATAMODEL | `SegmentoTranscricao {ts_ms, falante_id, texto}` — data model central em Foundation | CRÍTICA | Média | ❌ | Ausente — crítico |
+| **15** | DATAMODEL | `SegmentoTranscricao {ts_ms, falante_id, texto}` — data model central em Foundation | CRÍTICA | Média | ✅ | ATDD+TDD: 14 testes verdes; struct {ts_ms, falante_id, texto, confianca}; toDisplayString; Q_DECLARE_METATYPE; Foundation::novaTranscricao atualizado |
 | **16** | DATAMODEL | `AliasMap<falante_id → display_name>` persistido no SQLite criptografado por sessão | CRÍTICA | Média | ❌ | Ausente — crítico |
 | **17** | DATAMODEL | Nome do médico configurável (QSettings + DoctorLock); não hardcoded | CRÍTICA | Fácil | ✅ | ATDD+TDD: 6 novos testes verdes (37 total); QSettings "doctor/nome_medico"; DoctorLock tem QLineEdit "nomeInput" |
 | **18** | DATAMODEL | DoctorLock: captura 5s + embedding médico + nome médico → persiste criptografado | CRÍTICA | Média | ❌ | Pendente revisão |
@@ -169,6 +169,13 @@ Ordenada por prioridade. ✅ = feito | ❌ = não feito | 🟡 = parcial
 - **ISP preservado:** interface `IMotorDiarizacao` mantida com exatamente 5 métodos — não foi adicionado `definirNomeMedico()`. Backend adapter lê QSettings diretamente (config = infra, não viola clean arch).
 - **DoctorLock:** campo `QLineEdit "nomeInput"` com objectName explícito para `findChild<QLineEdit*>("nomeInput")` nos testes. Pré-carrega valor atual do QSettings no construtor; persiste no `finalizar()` antes de emitir o sinal.
 - **Isolamento de testes:** `initTestCase()` define org/app; `init()` remove `doctor/nome_medico` antes de cada teste para evitar contaminação entre testes.
+
+### ID-15 — SegmentoTranscricao como data model central (2026-04-04)
+- **Tipo valor puro:** struct sem QObject/virtual; `operator==` via `= default` (C++20).
+- **Q_DECLARE_METATYPE obrigatório:** processarAudio emite via QtConcurrent (thread secundária) → sinal cross-thread exige `Q_DECLARE_METATYPE(SegmentoTranscricao)` + `qRegisterMetaType<>()` em `inicializar()`.
+- **toDisplayString inline no header:** função simples com `QDateTime` — não justifica .cpp separado; evita alteração no SOURCES do CMakeLists.txt principal.
+- **Sinal Foundation atualizado:** `novaTranscricao(QString, float)` → `novaTranscricao(const SegmentoTranscricao&)`. Todos os conectores (janela_principal.cpp) devem ser atualizados junto.
+- **falante_id preenchido pelo pipeline:** `processarAudio` chama `extrairEmbedding` → `identificarFalante` antes de emitir; placeholder retorna "MEDICO" até ID-10 ser completo.
 
 ---
 
