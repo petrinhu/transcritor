@@ -273,9 +273,58 @@ Sprint de implementação do ID-03 (build reproduzível: RPATH $ORIGIN, glslc, z
 
 ### Estado ao Final da Sessão
 
-**IDs concluídos na sessão:** 03
-**Testes verdes:** 16 (tests_infra), 37 acumulado
-**IDs ✅ acumulados:** 00, 01, 02, 03, 17, 20
+**IDs concluídos na sessão:** 03, 04
+**Testes verdes:** 20 (tests_infra), 41 acumulado
+**IDs ✅ acumulados:** 00, 01, 02, 03, 04, 17, 20
+
+---
+
+## Sprint ID-05 — AES-256-GCM com Seed Aleatória por Sessão (2026-04-03)
+
+### Contexto
+Continuação da sessão anterior. ID-05 ataca 3 falhas de segurança concretas:
+1. Chave AES hardcoded `"vmt-default-secret-2026"` compartilhada entre todas as sessões
+2. `bufferAcumulado` (`std::vector<float>`) armazenava áudio médico sem zeramento garantido
+3. `iniciarSessao()`/`pararSessao()` não rotacionavam chave criptográfica
+
+### Decisões Arquiteturais
+
+**P: Como gerar chave única por sessão sem violar ISP (ICriptografia ≤5 métodos)?**
+R: Foundation usa `RAND_bytes(32)` localmente e passa base64 ao `setChaveMestre()` já existente.
+Decisão: **Aceita** — sem novo método na interface.
+
+**P: Adicionar `gerarSeedAleatorio()` à ICriptografia?**
+R: Violaria ISP (adicionaria 6º método) e quebraria SRP — Foundation é responsável pela orquestração da chave de sessão.
+Decisão: **Rejeitada**.
+
+**P: DI constructor — parâmetro `cripto` obrigatório ou opcional?**
+R: Opcional com `= nullptr` — preserva retrocompatibilidade com todos os testes existentes (3-arg).
+Decisão: **Aceita**.
+
+**P: `std::fill` vs `OPENSSL_cleanse` em SecureBuffer::limpar()?**
+R: Compiladores podem eliminar `std::fill` em dead-store contexts. `OPENSSL_cleanse` tem barreira explícita.
+Decisão: **OPENSSL_cleanse aceito**.
+
+### O que foi implementado
+
+- `Foundation::iniciarSessao()`: `RAND_bytes(32)` → base64 → `setChaveMestre()` → `OPENSSL_cleanse(rawKey)`
+- `Foundation::pararSessao()`: `setChaveMestre(QString{})` + `bufferAcumulado.limpar()`
+- `Foundation::Impl::bufferAcumulado`: `std::vector<float>` → `SecureBuffer<float>`
+- `processarAudio()`: adaptado para API de `SecureBuffer` (`.vector()`, `.tamanho()`)
+- `SecureBuffer::limpar()`: `std::fill` → `OPENSSL_cleanse`
+- DI constructor estendido: `unique_ptr<ICriptografia> cripto = nullptr`
+- `Criptografia::Criptografia()`: chave hardcoded → `setChaveMestre(QString{})`
+- `MockCriptografia` com `QStringList historicoChaves` para spy no ATDD
+- Fix: `testeBackendAtivoValido` usa `contains()` (bug pré-existente do ID-04)
+
+### Resultado
+
+**100% verde** — 10/10 suites passam. +6 novos testes.
+
+### Estado ao Final da Sessão
+
+**IDs concluídos na sessão:** 05
+**IDs ✅ acumulados:** 00, 01, 02, 03, 04, 05, 17, 20
 
 ---
 

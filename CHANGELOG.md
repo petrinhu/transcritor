@@ -5,6 +5,22 @@ Todas as alterações notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.7] - 2026-04-03
+
+### Adicionado (ID-05 — AES-256-GCM com seed aleatória por sessão)
+- **RAND_bytes(32):** `Foundation::iniciarSessao()` gera 256 bits via OpenSSL CSPRNG → base64 → `setChaveMestre()`; rawKey apagado com `OPENSSL_cleanse` imediatamente após uso.
+- **Rotação de chave:** `Foundation::pararSessao()` chama `setChaveMestre(QString{})` (SHA256("") — chave neutra), eliminando a chave de sessão da RAM ao encerrar.
+- **SecureBuffer:** `bufferAcumulado` migrado de `std::vector<float>` para `SecureBuffer<float>`; `pararSessao()` chama `bufferAcumulado.limpar()` para zerar áudio residual.
+- **OPENSSL_cleanse:** `SecureBuffer::limpar()` substitui `std::fill` por `OPENSSL_cleanse` — impede dead-store elimination pelo compilador.
+- **DI constructor estendido:** `Foundation(motor, diar, cap, cripto = nullptr)` — parâmetro `cripto` com default preserva compatibilidade retroativa com todos os testes existentes.
+- **Chave hardcoded removida:** `Criptografia` não usa mais `"vmt-default-secret-2026"` — construtor padrão usa `setChaveMestre(QString{})` (SHA256("")).
+- **Testes (ATDD+TDD):** 6 novos testes — `testFoundationGeraSementeDiferentePorSessao` (MockCriptografia spy), `testeCriptografiaConstrutorPadraoUsaChaveVazia`, `testeCriptografiaChaveBase64AleatoriaSessao`, `testeSecureBufferLimparZeraConteudo`, `testeSecureBufferMoveSemantic`; total **100% verde** (10/10 suites).
+
+### Corrigido
+- **test_motor_whisper.cpp:** `testeBackendAtivoValido` usava match exato contra `{"CPU","CUDA","Vulkan"}` — falha porque `backendAtivo()` retorna nome completo do dispositivo (ex: `"NVIDIA GeForce RTX 3050 Laptop GPU (Vulkan)"`). Corrigido para `contains()`.
+
+---
+
 ## [0.1.6] - 2026-04-04
 
 ### Adicionado (ID-04 — GPU runtime com vendor detection)
