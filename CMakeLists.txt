@@ -196,6 +196,7 @@ set(HEADERS
     include/frontend/setup_wizard.hpp
     include/frontend/painel_configuracoes.hpp
     include/frontend/doctor_lock.hpp
+    include/frontend/dialogo_sessao.hpp
     include/frontend/preview_audio.hpp
     include/frontend/lista_falantes.hpp
     include/frontend/janela_ajuda.hpp
