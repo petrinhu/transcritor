@@ -191,6 +191,14 @@ Todos automatizados. Veja `~/.claude/CLAUDE.md` seção 7 para lista completa de
 
 ---
 
+### ID-10 — MotorDiarizacao ECAPA-TDNN ONNX (2026-04-04)
+- **Testes sem modelo:** todos os 24 testes passam sem `ecapa-tdnn.onnx` presente. `extrairEmbedding()` é o único método que requer o modelo; `compararEmbeddings`, `identificarFalante`, `registrarMedico` e `reset` são testáveis com vetores manuais.
+- **L2-norm pressuposta:** `compararEmbeddings` faz produto interno puro (sem renormalização interna). Funciona corretamente apenas com embeddings já normalizados — garantido por `extrairEmbedding()`. Testes com `{1.0f, 0.0f, 0.0f}` funcionam por serem vetores unitários.
+- **Thresholds assimétricos:** `THRESHOLD_MEDICO=0.85` (maior precisão, evita falso-positivo do médico) vs `THRESHOLD_NOVO=0.70` (maior recall para pacientes novos). Isso é uma decisão clínica: é pior confundir um paciente com o médico do que criar um novo slot de paciente.
+- **`reset()` preserva embedding do médico:** limpa apenas `falantes` (pacientes da sessão), não `embeddingMedico`. Permite reiniciar sessão sem perder o perfil vocal do médico configurado.
+- **QSettings dinâmico:** `identificarFalante()` lê `doctor/nome_medico` no momento da chamada, não no construtor. Permite trocar o nome sem reinicializar o motor — vital para `tdd_nomeMedicoRefletidoDinamicamente`.
+- **Sem GPU na sessão atual:** `inicializar()` ainda não integra CUDA/Vulkan via DetectorGPU — usa apenas CPU threads (1 thread via `SetIntraOpNumThreads(1)`). Integração GPU é melhoria futura (ID-41 ou refactor de ID-10).
+
 ## 📚 Referências
 
 - **Contrato Global**: `~/.claude/CLAUDE.md` — Persona, stack, tools globais
