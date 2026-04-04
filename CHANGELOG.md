@@ -5,6 +5,17 @@ Todas as alterações notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-04-04
+
+### Adicionado (ID-11 — CapturadorAudio: QAudioSource + hotplug + lista dispositivos)
+- **Hotplug real:** `QMediaDevices::audioInputsChanged` conectado no construtor — emite `dispositivoDesconectado()` quando o microfone ativo é removido fisicamente. Antes, só `QAudio::FatalError` era detectado.
+- **ATDD+TDD:** 9 novos testes (`test_capturador_audio.cpp`); total **13/13 verdes** (12/12 suites).
+
+### Corrigido
+- **`reconexaoTimer_`** declarado mas nunca usado removido do header.
+
+---
+
 ## [0.2.0] - 2026-04-04
 
 ### Adicionado (ID-08 — MotorWhisper: wrapper whisper.cpp + GPU + multi-modelo)

@@ -15,6 +15,7 @@ Itens ordenados por prioridade. Ver tabela completa em `CLAUDE.md`.
 | 06 | Áudios criptografados com seed aleatória por arquivo — salvarAudioCriptografado |
 | 07 | SQLite criptografado: PBKDF2 KEK/DEK, WAL mode, IRepositorioSessao |
 | 08 | MotorWhisper: wrapper whisper.cpp + GPU + multi-modelo + fix static prompt |
+| 11 | CapturadorAudio: QAudioSource, hotplug real via QMediaDevices, lista dispositivos |
 | 17 | Nome do médico configurável via QSettings + DoctorLock |
 | 20 | SetupWizard: lógica "mostrar ao iniciar" com checkbox padrão ✅ |
 
@@ -26,7 +27,7 @@ Itens ordenados por prioridade. Ver tabela completa em `CLAUDE.md`.
 |:---|:---|:---|
 | 09 | BACKEND | GerenciadorModelos: download assíncrono + SHA-256 |
 | 10 | BACKEND | MotorDiarizacao: ECAPA-TDNN via ONNX + identificarFalante() |
-| 11 | AUDIO | CapturadorAudio: QAudioSource, hotplug, low-latency |
+| 11 | AUDIO | ~~CapturadorAudio: QAudioSource, hotplug, low-latency~~ ✅ |
 | 12 | AUDIO | ProcessadorVAD: RMS + hangover + sensibilidade configurável |
 | 13 | AUDIO | Buffer circular 3s zero-copy para Whisper Large |
 | 14 | AUDIO | SupressorRuido: RNNoise integration |

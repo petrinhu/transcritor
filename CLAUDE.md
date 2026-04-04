@@ -24,7 +24,7 @@ Ordenada por prioridade. ✅ = feito | ❌ = não feito | 🟡 = parcial
 | **08** | BACKEND | MotorWhisper: wrapper whisper.cpp + runtime GPU via DetectorGPU + multi-modelo (**sem modelo incluso na distribuição**) | CRÍTICA | Alta | ✅ | ATDD+TDD: 6 novos testes verdes (21/21 total); DIP satisfeito; GPU via DetectorGPU; multi-modelo swap; fix bug static prompt → Impl::promptBuffer_ |
 | **09** | BACKEND | GerenciadorModelos: download assíncrono + listagem + SHA-256 — **nenhum modelo embarcado** | CRÍTICA | Alta | ❌ | Pendente revisão |
 | **10** | BACKEND | MotorDiarizacao: ECAPA-TDNN via ONNX Runtime + identificarFalante() + registrarMedico() (**sem modelo incluso**) | CRÍTICA | Alta | ❌ | Pendente revisão |
-| **11** | AUDIO | CapturadorAudio: QAudioSource, hotplug, lista dispositivos, low-latency | CRÍTICA | Média | ❌ | Pendente revisão |
+| **11** | AUDIO | CapturadorAudio: QAudioSource, hotplug, lista dispositivos, low-latency | CRÍTICA | Média | ✅ | ATDD+TDD: 9 novos testes verdes (13/13 total); hotplug real via QMediaDevices::audioInputsChanged; remove reconexaoTimer_ morto |
 | **12** | AUDIO | ProcessadorVAD: energia RMS + hangover + sensibilidade configurável | CRÍTICA | Média | ❌ | Pendente revisão |
 | **13** | AUDIO | Buffer circular 3s zero-copy para Whisper Large | CRÍTICA | Média | ❌ | Pendente revisão |
 | **14** | AUDIO | SupressorRuido: RNNoise integration, processamento in-place | CRÍTICA | Média | ❌ | Pendente revisão |
