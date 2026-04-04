@@ -27,7 +27,8 @@ struct MotorDiarizacao::Impl {
     bool inicializado = false;
     
     const float THRESHOLD_MEDICO = 0.85f;
-    const float THRESHOLD_NOVO = 0.70f;
+    const float THRESHOLD_NOVO   = 0.70f;
+    const int   LIMITE_FALANTES  = 9; // médico pré-configurado + até 9 outros
 
     // Configurações do modelo ECAPA-TDNN
     const int64_t SAMPLE_RATE = 16000;
@@ -144,6 +145,11 @@ QString MotorDiarizacao::identificarFalante(const std::vector<float>& embedding)
 
     if (melhorIdx != -1 && melhorSim > pimpl_->THRESHOLD_NOVO) {
         return pimpl_->falantes[melhorIdx].nome;
+    }
+
+    // Respeita limite de 9 falantes além do médico
+    if (static_cast<int>(pimpl_->falantes.size()) >= pimpl_->LIMITE_FALANTES) {
+        return "Desconhecido";
     }
 
     QString novoNome = QString("PACIENTE %1").arg(pimpl_->falantes.size() + 1);

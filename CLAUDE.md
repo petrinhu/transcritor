@@ -43,7 +43,7 @@ Ordenada por prioridade. ✅ = feito | ❌ = não feito | 🟡 = parcial
 | **27** | SESSÃO | Carregar sessão: descriptografar + recarregar editor rich text + ListaFalantes + AliasMap | CRÍTICA | Alta | ❌ | Ausente |
 | **28** | DIARIZAÇÃO | Display por segmento: `[ddmmyyyy - hh:mm:ss.d - utc+x] - [nome]: texto` (QTextEdit rich text, não plain text) | CRÍTICA | Média | ❌ | Ausente |
 | **29** | DIARIZAÇÃO | ListaFalantes: rename (duplo clique) → atualiza AliasMap → rebind retroativo na tela + export + clipboard | CRÍTICA | Média | ❌ | Ausente |
-| **30** | DIARIZAÇÃO | Limite 5 falantes além do médico (PESSOA_1..5); aviso visual ao atingir limite | CRÍTICA | Fácil | ❌ | Ausente |
+| **30** | DIARIZAÇÃO | Limite **9 falantes além do médico** (PACIENTE_1..9); aviso visual ao atingir limite | CRÍTICA | Fácil | ❌ | Ausente |
 | **31** | EXPORT | Export .txt: `[timestamp] - [nome]: texto`, um segmento por linha | CRÍTICA | Fácil | ❌ | Pendente revisão |
 | **32** | EXPORT | Clipboard export: mesmo formato .txt, retroativo com nomes renomeados | CRÍTICA | Fácil | ❌ | Pendente revisão |
 | **33** | BACKEND | ModelChecksum: SHA-256 integridade de todos os modelos baixados | Alta | Fácil | ❌ | Pendente revisão |

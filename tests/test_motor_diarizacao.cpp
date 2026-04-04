@@ -83,6 +83,29 @@ private slots:
         QCOMPARE(motor.identificarFalante(embMedico), QString("Dra. Ana"));
     }
 
+    /**
+     * @brief TDD ID-30 — Limite de 9 falantes além do médico.
+     *
+     * Ao atingir 9 falantes desconhecidos, o 10º deve retornar "Desconhecido"
+     * em vez de criar "PACIENTE 10".
+     */
+    void tdd_limiteNoveFalantes() {
+        MotorDiarizacao motor;
+
+        // Cria 9 embeddings ortogonais (falantes distintos)
+        for (int i = 0; i < 9; ++i) {
+            std::vector<float> emb(9, 0.0f);
+            emb[static_cast<size_t>(i)] = 1.0f;
+            QString nome = motor.identificarFalante(emb);
+            QCOMPARE(nome, QString("PACIENTE %1").arg(i + 1));
+        }
+
+        // 10º falante ortogonal → deve retornar "Desconhecido"
+        std::vector<float> emb10(10, 0.0f);
+        emb10[9] = 1.0f;
+        QCOMPARE(motor.identificarFalante(emb10), QString("Desconhecido"));
+    }
+
     // ─── Inicialização ────────────────────────────────────────────────────────
 
     void testeInicializacaoSemModelo() {
