@@ -1,4 +1,5 @@
 #include "foundation/foundation.hpp"
+#include "foundation/segmento_transcricao.hpp"
 #include "backend/capturador_audio.hpp"
 #include "backend/motor_whisper.hpp"
 #include "backend/motor_diarizacao.hpp"
@@ -14,6 +15,7 @@
 #include <QDebug>
 #include <QSettings>
 #include <QFile>
+#include <QDateTime>
 #include <tuple>  // std::ignore
 #include <openssl/rand.h>
 #include <openssl/crypto.h>
@@ -142,6 +144,9 @@ bool Foundation::inicializar() {
             qWarning() << "Foundation: Execute o Assistente de Configuração ou baixe o modelo.";
         }
 
+        // Registrar metatype para uso em sinais cross-thread (ID-15)
+        qRegisterMetaType<SegmentoTranscricao>("SegmentoTranscricao");
+
         qDebug() << "Foundation: inicializado. Backend:" << pimpl_->detector.getNomeBackend();
         return true;
     } catch (const std::exception& e) {
@@ -180,7 +185,13 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
         if (pimpl_->vad->detectarVoz(audioParaProcessar)) {
             auto res = pimpl_->motor->transcrever(audioParaProcessar);
             if (res.has_value() && !res->texto.isEmpty()) {
-                emit novaTranscricao(res->texto, res->confianca);
+                auto embedding = pimpl_->diarizacao->extrairEmbedding(audioParaProcessar);
+                SegmentoTranscricao seg;
+                seg.ts_ms      = QDateTime::currentMSecsSinceEpoch();
+                seg.falante_id = pimpl_->diarizacao->identificarFalante(embedding);
+                seg.texto      = res->texto;
+                seg.confianca  = res->confianca;
+                emit novaTranscricao(seg);
             }
         }
     });

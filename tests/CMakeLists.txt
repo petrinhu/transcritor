@@ -63,4 +63,7 @@ target_link_libraries(tests_infra PRIVATE Qt6::WaylandClient)
 # GerenciadorBanco: PBKDF2 KEK/DEK, WAL mode, IRepositorioSessao (ID 07)
 add_test_exec(tests_banco test_banco.cpp)
 
+# SegmentoTranscricao: data model central Foundation (ID 15)
+add_test_exec(tests_segmento test_segmento_transcricao.cpp)
+
 enable_testing()

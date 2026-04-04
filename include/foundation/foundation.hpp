@@ -6,6 +6,7 @@
 #include "foundation/IAudioCaptura.hpp"
 #include "foundation/ICriptografia.hpp"
 #include "foundation/IRepositorioSessao.hpp"
+#include "foundation/segmento_transcricao.hpp"
 #include <QObject>
 #include <memory>
 #include <vector>
@@ -59,7 +60,7 @@ private slots:
     void processarAudio(const std::vector<int16_t>& amostras);
 
 signals:
-    void novaTranscricao(const QString& texto, float confianca);
+    void novaTranscricao(const SegmentoTranscricao& segmento);
     void falanteAtivoAlterado(const QString& nome);
     void ajudaSolicitada();
     void statusAlterado(const QString& status);

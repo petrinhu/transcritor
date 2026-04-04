@@ -411,10 +411,10 @@ void JanelaPrincipal::setupConexoes() {
     connect(pimpl_->foundation.get(), &Foundation::ajudaSolicitada, this, &JanelaPrincipal::abrirAjuda);
     connect(pimpl_->foundation.get(), &Foundation::falanteAtivoAlterado, pimpl_->listaFalantes, &ListaFalantes::setFalanteAtivo);
     
-    connect(pimpl_->foundation.get(), &Foundation::novaTranscricao, this, [this](const QString& texto, float confianca) {
-        qDebug() << "JanelaPrincipal: Transcrição recebida:" << texto << "Confiança:" << confianca;
-        pimpl_->editorTranscricao->append(texto);
-        pimpl_->labelStatus->setText(QString("🎤 Capturando... (Confiança: %1%)").arg(static_cast<int>(confianca * 100)));
+    connect(pimpl_->foundation.get(), &Foundation::novaTranscricao, this, [this](const SegmentoTranscricao& seg) {
+        qDebug() << "JanelaPrincipal: Transcrição recebida:" << seg.texto << "Confiança:" << seg.confianca;
+        pimpl_->editorTranscricao->append(seg.texto);
+        pimpl_->labelStatus->setText(QString("🎤 Capturando... (Confiança: %1%)").arg(static_cast<int>(seg.confianca * 100)));
     });
 
     // Conexão de áudio para waveform via asQObject()
