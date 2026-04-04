@@ -49,6 +49,7 @@ struct Foundation::Impl {
     DetectorGPU detector;
     bool ativa = false;
     SecureBuffer<float> bufferAcumulado;
+    QString ultimoFalante;  // ID-19: rastreia o último falante identificado
 };
 
 // ── Construtor de produção ────────────────────────────────────────────────────
@@ -191,6 +192,15 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
                 seg.falante_id = pimpl_->diarizacao->identificarFalante(embedding);
                 seg.texto      = res->texto;
                 seg.confianca  = res->confianca;
+
+                // ID-19: Emitir falanteAtivoAlterado se o falante mudou
+                if (seg.falante_id != pimpl_->ultimoFalante) {
+                    pimpl_->ultimoFalante = seg.falante_id;
+                    QMetaObject::invokeMethod(this, [this, nome = seg.falante_id]() {
+                        emit falanteAtivoAlterado(nome);
+                    }, Qt::QueuedConnection);
+                }
+
                 emit novaTranscricao(seg);
             }
         }
@@ -250,4 +260,25 @@ ProcessadorComandos* Foundation::comandos() const {
 
 QString Foundation::infoHardware() const {
     return pimpl_->detector.getNomeBackend();
+}
+
+// ── Slot Público: registrarMedico (ID-18+19) ──────────────────────────────────
+
+void Foundation::registrarMedico(float threshold, const std::vector<float>& embedding) {
+    /**
+     * ID-18+19: Registrar embedding do médico após calibração no DoctorLock.
+     *
+     * Chamado por: DoctorLock::calibracaoConcluida → janela_principal
+     * → Foundation::registrarMedico
+     *
+     * Efeito: diarizacao_->registrarMedico(embedding) armazena o embedding
+     * médico internamente, permitindo identificação posterior em processarAudio().
+     */
+    if (pimpl_->diarizacao) {
+        qDebug() << "Foundation::registrarMedico: Registrando embedding médico"
+                 << "com threshold" << threshold << "e embedding dim" << embedding.size();
+        pimpl_->diarizacao->registrarMedico(embedding);
+    } else {
+        qWarning() << "Foundation::registrarMedico: diarizacao não inicializada";
+    }
 }

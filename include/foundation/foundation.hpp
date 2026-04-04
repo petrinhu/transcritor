@@ -56,6 +56,10 @@ public:
     // Status e Telemetria
     QString infoHardware() const;
 
+public slots:
+    // ID-18+19: Registrar embedding do médico após DoctorLock calibração
+    void registrarMedico(float threshold, const std::vector<float>& embedding);
+
 private slots:
     void processarAudio(const std::vector<int16_t>& amostras);
 
