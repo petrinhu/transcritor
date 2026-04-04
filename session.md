@@ -93,4 +93,29 @@ Sessão atual (continuação de sessão anterior compactada)
 - IDs concluídos nesta sessão: **08, 11**
 - IDs novos adicionados ao backlog: **79–89**
 - Total de suites de teste: **12/12 verdes**
+
+---
+
+## Sprint: ID-09 — GerenciadorModelos
+
+### Perguntado
+Usuário solicitou execução do item ID-09 da tabela.
+
+### Diagnóstico
+Implementação já existia. Faltavam testes ATDD e havia 2 bugs:
+1. Sinal `validacaoIniciada` nunca emitido em `validarEmThread()`
+2. `downloadEmProgresso = false` duplicado em `abortarDownload()`
+
+### Implementado
+- Fix: `emit validacaoIniciada(nomeModelo)` antes de `threadValidacao->start()`
+- Fix: linha duplicada removida
+- 9 testes ATDD+TDD adicionados em `test_backend.cpp`
+
+### Resultado
+- 35/35 testes verdes em `tests_backend`
+- Commit: `45fc334 feat(ID-09): ATDD + fix bugs em GerenciadorModelos`
+
+### Estado ao final
+- IDs concluídos: **08, 09, 11**
+- Total tests_backend: **35/35 verdes**
 - Próximos na fila: ID-09, ID-10, ID-12, ID-13

@@ -5,6 +5,17 @@ Todas as alterações notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.2] - 2026-04-04
+
+### Adicionado (ID-09 — GerenciadorModelos: download assíncrono + SHA-256)
+- **ATDD+TDD:** 9 novos testes para ID-09 — `atdd_nenhumModeloEmbarcadoNoBinario`, `atdd_listaSeisModelosDisponiveis`, `atdd_listaContemEcapaTdnn`, `atdd_baixarModeloInvalidoEmiteDownloadErro`, `atdd_cancelarSemDownloadAtivoIdempotente`, `atdd_sinalValidacaoIniciadaEhValido`, `tdd_bandwidthNegativoNormalizaParaZero`, `tdd_removerModeloInexistenteRetornaTrue`, `tdd_caminhoEcapaTdnnContemOnnx`; total **35/35 verdes**.
+
+### Corrigido
+- **`validacaoIniciada` nunca emitido:** sinal declarado no header mas ausente na implementação — agora emitido antes de `threadValidacao->start()` em `validarEmThread()`.
+- **`downloadEmProgresso = false` duplicado** em `abortarDownload()` — linha redundante removida.
+
+---
+
 ## [0.2.1] - 2026-04-04
 
 ### Adicionado (ID-11 — CapturadorAudio: QAudioSource + hotplug + lista dispositivos)
