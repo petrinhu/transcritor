@@ -52,6 +52,17 @@ public:
      */
     [[nodiscard]] bool baixarModelo(const QString& nomeModelo);
 
+    /**
+     * @brief Inicia download de um modelo a partir de URL customizada
+     * @param nomeDestino Nome do arquivo destino (ex: "ggml-custom.bin")
+     * @param urlCustomizada URL completa (HTTP/HTTPS/FTP)
+     * @return true se download começou
+     *
+     * Sem validação de hash (não há referência para URLs customizadas).
+     * Emite downloadConcluido ao terminar (sem validação pós-download).
+     */
+    [[nodiscard]] bool baixarModeloDeUrl(const QString& nomeDestino, const QString& urlCustomizada);
+
     /** @brief Cancela o download em progresso */
     void cancelarDownload();
 

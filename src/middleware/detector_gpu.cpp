@@ -2,6 +2,7 @@
 #include <QDebug>
 #include <vector>
 #include <cstring>
+#include <sys/sysinfo.h>
 
 #if defined(HAS_VULKAN)
 #include <vulkan/vulkan.h>
@@ -73,10 +74,23 @@ void DetectorGPU::detectar() {
             nome_gpu_ = QString::fromUtf8(bestProps.deviceName);
             backend_  = Backend::Vulkan;
 
+            // Detecta VRAM disponível
+            auto it = std::find_if(devices.begin(), devices.end(),
+                [&bestProps](const VkPhysicalDevice& dev) {
+                    VkPhysicalDeviceProperties props{};
+                    vkGetPhysicalDeviceProperties(dev, &props);
+                    return std::memcmp(props.deviceName, bestProps.deviceName,
+                                       VK_MAX_PHYSICAL_DEVICE_NAME_SIZE) == 0;
+                });
+            if (it != devices.end()) {
+                vram_disponivel_ = detectarVramVulkan(*it);
+            }
+
             qDebug() << "DetectorGPU: Vulkan —" << nome_gpu_
                      << "(vendor" << vendor_ << ", type"
                      << static_cast<int>(bestProps.deviceType) << ","
-                     << deviceCount << "dispositivo(s))";
+                     << deviceCount << "dispositivo(s), VRAM"
+                     << vram_disponivel_ << "MB)";
         }
 
         vkDestroyInstance(instance, nullptr);
@@ -107,8 +121,40 @@ QString DetectorGPU::getNomeBackend() const {
 void DetectorGPU::forcarBackend(Backend b) {
     backend_ = b;
     if (b == Backend::CPU) {
-        vendor_   = "";
-        nome_gpu_ = "";
+        vendor_         = "";
+        nome_gpu_       = "";
+        vram_disponivel_ = 0;
     }
     qDebug() << "DetectorGPU: Backend forçado para" << getNomeBackend();
+}
+
+qint64 DetectorGPU::detectarVramVulkan(const VkPhysicalDevice& dev) const {
+#if defined(HAS_VULKAN)
+    VkPhysicalDeviceMemoryProperties memProps{};
+    vkGetPhysicalDeviceMemoryProperties(dev, &memProps);
+
+    qint64 totalVram = 0;
+    for (uint32_t i = 0; i < memProps.memoryHeapCount; ++i) {
+        const auto& heap = memProps.memoryHeaps[i];
+        // Soma heaps de GPU (device local)
+        if (heap.flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) {
+            totalVram += heap.size;
+        }
+    }
+    // Converte para MB
+    return totalVram / (1024LL * 1024LL);
+#else
+    Q_UNUSED(dev);
+    return 0;
+#endif
+}
+
+qint64 DetectorGPU::getRamDisponivel() const {
+    struct sysinfo si {};
+    if (sysinfo(&si) != 0) {
+        qWarning() << "DetectorGPU::getRamDisponivel: sysinfo() falhou";
+        return 0;
+    }
+    // Retorna RAM total em MB
+    return (static_cast<qint64>(si.totalram) * si.mem_unit) / (1024LL * 1024LL);
 }

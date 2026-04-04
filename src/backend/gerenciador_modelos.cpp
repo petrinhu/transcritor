@@ -487,6 +487,48 @@ bool GerenciadorModelos::removerModelo(const QString& nomeModelo) {
     return ok;
 }
 
+bool GerenciadorModelos::baixarModeloDeUrl(const QString& nomeDestino, const QString& urlCustomizada) {
+    auto& impl = *pimpl_;
+
+    // Valida URL
+    if (urlCustomizada.trimmed().isEmpty()) {
+        qWarning() << "GerenciadorModelos::baixarModeloDeUrl: URL vazia";
+        emit downloadErro(nomeDestino, "URL não pode estar vazia");
+        return false;
+    }
+
+    if (impl.downloadEmProgresso) {
+        qWarning() << "GerenciadorModelos::baixarModeloDeUrl: Download já em progresso";
+        emit downloadErro(nomeDestino, "Já existe um download em progresso");
+        return false;
+    }
+
+    // Setup — não valida contra modelosDisponiveis (URL customizada)
+    impl.cancelado = false;
+    impl.info = InfoModelo{
+        .nome = nomeDestino,
+        .url = urlCustomizada.trimmed(),
+        .caminhoTemp = impl.diretorioModelos + "/" + nomeDestino + ".part",
+        .caminhoFinal = impl.diretorioModelos + "/" + nomeDestino,
+        .tamanhoTotal = 0,
+        .jaBaixado = 0,
+        .downloadResumivel = false,
+        .tentativasRestantes = 10,
+        .bandwidthKbps = impl.bandwidthGlobalKbps
+    };
+
+    // Se há arquivo .part, verifica se é download interrompido (resume)
+    if (QFile::exists(impl.info.caminhoTemp)) {
+        impl.info.jaBaixado = QFileInfo(impl.info.caminhoTemp).size();
+        qDebug() << "GerenciadorModelos::baixarModeloDeUrl: Arquivo parcial encontrado ("
+                 << impl.info.jaBaixado << "bytes) — tentará resume";
+    }
+
+    impl.downloadEmProgresso = true;
+    iniciarRequest();
+    return true;
+}
+
 void GerenciadorModelos::cancelarDownload() {
     pimpl_->cancelado = true;
     pimpl_->abortarDownload();

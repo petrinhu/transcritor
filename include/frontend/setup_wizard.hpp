@@ -10,6 +10,8 @@ class QListWidget;
 class QLabel;
 class QProgressBar;
 class QPushButton;
+class QLineEdit;
+class QFrame;
 class GerenciadorModelos;
 
 /**
@@ -73,12 +75,41 @@ private slots:
     void atualizarProgresso(const QString& nome, float percentual);
     void downloadConcluido(const QString& nome);
     void downloadErro(const QString& nome, const QString& erro);
+    void aoMarcarUrlCustomizada(bool marcado);
 
 private:
     QListWidget* listaModelos_ = nullptr;
     QPushButton* btnDownload_  = nullptr;
     QProgressBar* barraProgresso_ = nullptr;
     QLabel* labelStatus_ = nullptr;
+    QCheckBox* checkUrlCustom_  = nullptr;
+    QFrame* frameUrlCustom_     = nullptr;
+    QLineEdit* editUrlCustom_   = nullptr;
+    std::unique_ptr<GerenciadorModelos> gerenciador_;
+    bool baixado_ = false;
+};
+
+class EcapaPage : public QWizardPage {
+    Q_OBJECT
+public:
+    explicit EcapaPage(QWidget* parent = nullptr);
+    bool isComplete() const override;
+    bool validatePage() override;
+
+private slots:
+    void iniciarDownload();
+    void atualizarProgresso(const QString& nome, float percentual);
+    void downloadConcluido(const QString& nome);
+    void downloadErro(const QString& nome, const QString& erro);
+    void aoMarcarUrlCustomizada(bool marcado);
+
+private:
+    QPushButton* btnDownload_      = nullptr;
+    QProgressBar* barraProgresso_  = nullptr;
+    QLabel* labelStatus_           = nullptr;
+    QCheckBox* checkUrlCustom_     = nullptr;
+    QFrame* frameUrlCustom_        = nullptr;
+    QLineEdit* editUrlCustom_      = nullptr;
     std::unique_ptr<GerenciadorModelos> gerenciador_;
     bool baixado_ = false;
 };

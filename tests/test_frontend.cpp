@@ -7,9 +7,14 @@
 #include <QSettings>
 #include <QCheckBox>
 #include <QLineEdit>
+#include <QPushButton>
+#include <QListWidget>
+#include <QLabel>
+#include <QFrame>
 #include "frontend/setup_wizard.hpp"
 #include "frontend/lista_falantes.hpp"
 #include "frontend/doctor_lock.hpp"
+#include "backend/gerenciador_modelos.hpp"
 
 class TestFrontend : public QObject {
     Q_OBJECT
@@ -91,14 +96,15 @@ private slots:
                  "FinishPage construtor NAO deve salvar geral/primeira_execucao");
     }
 
-    // ── TDD: SetupWizard tem 4 páginas ───────────────────────────────────────
+    // ── TDD: SetupWizard tem 5 páginas (0-4) ──────────────────────────────────
 
-    void tdd_wizardTem4Paginas() {
+    void tdd_wizardTem5Paginas() {
         SetupWizard wizard;
-        QVERIFY(wizard.page(0) != nullptr);
-        QVERIFY(wizard.page(1) != nullptr);
-        QVERIFY(wizard.page(2) != nullptr);
-        QVERIFY(wizard.page(3) != nullptr);
+        QVERIFY(wizard.page(0) != nullptr);  // WelcomePage
+        QVERIFY(wizard.page(1) != nullptr);  // AudioPage
+        QVERIFY(wizard.page(2) != nullptr);  // ModelPage (Whisper)
+        QVERIFY(wizard.page(3) != nullptr);  // EcapaPage (ECAPA-TDNN) — novo ID-22
+        QVERIFY(wizard.page(4) != nullptr);  // FinishPage
     }
 
     // ── ATDD ID 17: DoctorLock tem campo configurável para nome do médico ──────
@@ -156,6 +162,151 @@ private slots:
 
         lista.setFalanteAtivo("médico");
         QCOMPARE(lista.falanteAtivo(), QString("médico"));
+    }
+
+    // ── ATDD ID 21: ModelPage com tags dinâmicas ────────────────────────────
+
+    void atdd_modelPageTemListaComTagsCompatibilidade() {
+        // ID-21: ModelPage deve exibir lista com tags de compatibilidade dinâmica
+        // (baseadas em VRAM/RAM detectado)
+        ModelPage page;
+        page.show();
+
+        QListWidget* lista = page.findChild<QListWidget*>();
+        QVERIFY2(lista != nullptr, "ModelPage deve ter QListWidget");
+        QVERIFY2(lista->count() > 0, "Lista deve ter modelos");
+
+        // Verifica que algum item tem tag (ex: [GPU ✅], [CPU ✅], [Lento ⚠️])
+        bool temTag = false;
+        for (int i = 0; i < lista->count(); ++i) {
+            QString texto = lista->item(i)->text();
+            if (texto.contains("[") && texto.contains("]")) {
+                temTag = true;
+                break;
+            }
+        }
+        QVERIFY2(temTag, "Lista deve conter tags de compatibilidade");
+    }
+
+    void atdd_modelPageTemRecomendacao() {
+        // ID-21: Melhor modelo compatível deve ter ★ Recomendado
+        ModelPage page;
+        page.show();
+
+        QListWidget* lista = page.findChild<QListWidget*>();
+        bool temRecomendado = false;
+        for (int i = 0; i < lista->count(); ++i) {
+            QString texto = lista->item(i)->text();
+            if (texto.startsWith("★ Recomendado")) {
+                temRecomendado = true;
+                break;
+            }
+        }
+        QVERIFY2(temRecomendado, "Lista deve marcar modelo recomendado com ★");
+    }
+
+    void atdd_modelPageUrlCustomExibeDisclaimer() {
+        // ID-21: Ao marcar checkbox "Usar URL customizada", deve exibir disclaimer
+        ModelPage page;
+        page.show();
+
+        QCheckBox* checkCustom = page.findChild<QCheckBox*>("checkUrlCustom");
+        if (!checkCustom) {
+            // Procura por qualquer QCheckBox na page
+            auto checkboxes = page.findChildren<QCheckBox*>();
+            for (auto* cb : checkboxes) {
+                if (cb->text().contains("URL")) {
+                    checkCustom = cb;
+                    break;
+                }
+            }
+        }
+        QVERIFY2(checkCustom != nullptr, "ModelPage deve ter checkbox URL customizada");
+
+        // Frame com disclaimer deve estar oculto inicialmente
+        auto frames = page.findChildren<QFrame*>();
+        QFrame* frameCustom = nullptr;
+        for (auto* f : frames) {
+            auto label = f->findChild<QLabel*>();
+            if (label && label->text().contains("Responsabilidade")) {
+                frameCustom = f;
+                break;
+            }
+        }
+        QVERIFY2(frameCustom != nullptr, "ModelPage deve ter frame com disclaimer");
+        QVERIFY2(!frameCustom->isVisible(), "Frame deve estar oculto inicialmente");
+
+        checkCustom->setChecked(true);
+        QVERIFY2(frameCustom->isVisible(), "Frame deve ficar visível ao marcar checkbox");
+    }
+
+    void atdd_modelPageUrlCustomFieldDisponivel() {
+        // ID-21: Campo QLineEdit para URL customizada deve estar presente
+        ModelPage page;
+        page.show();
+
+        auto lineEdits = page.findChildren<QLineEdit*>();
+        QVERIFY2(!lineEdits.isEmpty(), "ModelPage deve ter QLineEdit para URL");
+
+        // Procura por field com placeholder mencionando URL
+        bool temUrlField = false;
+        for (auto* edit : lineEdits) {
+            if (edit->placeholderText().contains("http") || edit->placeholderText().contains("ftp")) {
+                temUrlField = true;
+                break;
+            }
+        }
+        QVERIFY2(temUrlField, "QLineEdit deve ter placeholder para URL");
+    }
+
+    // ── ATDD ID 22: EcapaPage (nova página) ────────────────────────────────
+
+    void atdd_ecapaPageExisteNoWizard() {
+        // ID-22: Wizard deve ter página 3 como EcapaPage
+        SetupWizard wizard;
+        auto* ecapa = qobject_cast<EcapaPage*>(wizard.page(3));
+        QVERIFY2(ecapa != nullptr, "Wizard page(3) deve ser EcapaPage");
+    }
+
+    void atdd_ecapaPageTemBotaoDownload() {
+        // ID-22: EcapaPage deve ter botão para iniciar download
+        EcapaPage page;
+        page.show();
+
+        auto buttons = page.findChildren<QPushButton*>();
+        bool temBotaoDownload = false;
+        for (auto* btn : buttons) {
+            if (btn->text().contains("Baixar")) {
+                temBotaoDownload = true;
+                break;
+            }
+        }
+        QVERIFY2(temBotaoDownload, "EcapaPage deve ter botão 'Baixar Modelo'");
+    }
+
+    void atdd_ecapaPageIncompleteAtePrimeiroDownload() {
+        // ID-22: isComplete() deve retornar false antes de download
+        EcapaPage page;
+        QVERIFY2(!page.isComplete(), "EcapaPage deve bloquear Next até download concluir");
+    }
+
+    void atdd_ecapaPageTemUrlCustomizada() {
+        // ID-22: EcapaPage deve ter checkbox e field para URL customizada
+        EcapaPage page;
+        page.show();
+
+        auto checkboxes = page.findChildren<QCheckBox*>();
+        bool temCheckUrl = false;
+        for (auto* cb : checkboxes) {
+            if (cb->text().contains("URL")) {
+                temCheckUrl = true;
+                break;
+            }
+        }
+        QVERIFY2(temCheckUrl, "EcapaPage deve ter checkbox para URL customizada");
+
+        auto lineEdits = page.findChildren<QLineEdit*>();
+        QVERIFY2(!lineEdits.isEmpty(), "EcapaPage deve ter QLineEdit para URL");
     }
 };
 

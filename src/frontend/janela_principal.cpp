@@ -35,6 +35,7 @@
 
 #include "backend/leitor_escritor_arquivos.hpp"
 #include "backend/motor_diarizacao.hpp"
+#include "backend/gerenciador_modelos.hpp"
 #include "frontend/lista_falantes.hpp"
 // capturador_audio.hpp removido — JanelaPrincipal acessa IAudioCaptura via Foundation (DIP)
 #include "backend/motor_whisper.hpp"
@@ -53,6 +54,7 @@
 #include "frontend/doctor_lock.hpp"
 
 #include "frontend/janela_ajuda.hpp"
+#include "frontend/setup_wizard.hpp"
 
 // Headers de Formatação
 #include "utils/formatador_markdown.hpp"
@@ -137,6 +139,7 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
     
     verificarHardware();
     verificarSessaoPerdida();
+    verificarModelosDisponibilidade();  // ID-3-A: auto-detect e abrir Wizard se faltam
 }
 
 JanelaPrincipal::~JanelaPrincipal() = default;
@@ -509,6 +512,30 @@ void JanelaPrincipal::alternarModoMini() {
 
 void JanelaPrincipal::verificarHardware() {
     pimpl_->labelBackend->setText("<b>Hardware:</b> " + pimpl_->foundation->infoHardware());
+}
+
+void JanelaPrincipal::verificarModelosDisponibilidade() {
+    // ID-3-A: Verifica se modelos Whisper e ECAPA-TDNN existem.
+    // Se faltar algum, abre SetupWizard automaticamente.
+
+    auto* mgr = new GerenciadorModelos(this);
+    QString modeloWhisper = QSettings{}.value("ai/modelo_padrao", "base").toString();
+
+    bool whisperFaltando = !mgr->modeloDisponivel(modeloWhisper);
+    bool ecapaFaltando = !mgr->modeloDisponivel("ecapa-tdnn");
+
+    if (whisperFaltando || ecapaFaltando) {
+        qDebug() << "JanelaPrincipal: Modelos faltando — abrindo Wizard"
+                 << "(whisper:" << whisperFaltando << ", ecapa:" << ecapaFaltando << ")";
+
+        // Use QTimer para garantir que a janela principal já esteja visível
+        // antes de abrir o wizard
+        QTimer::singleShot(0, this, [this]() {
+            auto* wizard = new SetupWizard(this);
+            wizard->setAttribute(Qt::WA_DeleteOnClose);
+            wizard->show();
+        });
+    }
 }
 
 void JanelaPrincipal::iniciarGravacao() {

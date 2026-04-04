@@ -52,6 +52,7 @@ private:
     void setupToolBar();
     void setupConexoes();
     void verificarHardware();
+    void verificarModelosDisponibilidade();  // ID-3-A: auto-detect modelos, abrir Wizard se faltam
 
     struct Impl;
     std::unique_ptr<Impl> pimpl_;
