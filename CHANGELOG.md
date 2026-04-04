@@ -5,6 +5,15 @@ Todas as alterações notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.8] - 2026-04-03
+
+### Adicionado (ID-06 — Áudios criptografados com seed aleatória por arquivo)
+- **salvarAudioCriptografado():** serializa PCM→WAV 100% in-memory (sem plaintext em disco), base64-encode, `criptografarTexto()` com IV aleatório de 96 bits via `RAND_bytes` — cada arquivo tem seed criptográfico único independente da chave de sessão.
+- **carregarAudioCriptografado():** lê bytes cifrados → `descriptografarTexto()` → `fromBase64()` → parser WAV → `std::vector<float>`. Retorna vazio se a chave for errada (GCM tag inválida).
+- **Testes (ATDD+TDD):** 3 novos testes — `atdd_audioSalvoNuncaEhPlaintext` (cabeçalho RIFF ausente no arquivo), `tdd_audioRoundTripCriptografado`, `tdd_audioChaveErradaNaoDecripta`; total **100% verde** (10/10 suites).
+
+---
+
 ## [0.1.7] - 2026-04-03
 
 ### Adicionado (ID-05 — AES-256-GCM com seed aleatória por sessão)

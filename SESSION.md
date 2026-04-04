@@ -328,4 +328,38 @@ Decisão: **OPENSSL_cleanse aceito**.
 
 ---
 
+## Sprint ID-06 — Áudios Criptografados com Seed Aleatória por Arquivo (2026-04-03)
+
+### Decisões Arquiteturais
+
+**P: Como garantir seed aleatório por arquivo sem novo método na ICriptografia?**
+R: `criptografarTexto()` já chama `RAND_bytes(IV, 12)` internamente — cada invocação gera um IV de 96 bits único. O seed por arquivo é inherente, sem precisar de novo método.
+Decisão: **Aceita** — ISP preservado (5 métodos).
+
+**P: Por que base64 em vez de passar QByteArray diretamente?**
+R: `criptografarTexto(const QString&)` recebe QString. Converter raw binary para QString via `fromUtf8` corromperia dados PCM. Base64 é o bridge binário-safe correto.
+Decisão: **Aceita**.
+
+**P: Remover `salvarAudio()` (plaintext)?**
+R: Não agora — usada internamente e no fuzz test. Remoção em ID-26 quando pipeline de sessão conectar ao `salvarAudioCriptografado`.
+Decisão: **Mantida, anotada como deprecated**.
+
+### O que foi implementado
+
+- `salvarAudioCriptografado(caminho, dados, taxaAmostragem, cripto)`: WAV in-memory → base64 → AES-256-GCM → disco
+- `carregarAudioCriptografado(caminho, cripto)`: disco → decrypt → fromBase64 → parse WAV → float samples
+- ATDD: arquivo salvo não contém "RIFF" (plaintext detectável)
+- TDD: round-trip, chave errada retorna vazio
+
+### Resultado
+
+**100% verde** — 10/10 suites passam. +3 novos testes.
+
+### Estado ao Final da Sessão
+
+**IDs concluídos na sessão:** 06
+**IDs ✅ acumulados:** 00, 01, 02, 03, 04, 05, 06, 17, 20
+
+---
+
 *Próxima atualização: ao concluir o próximo sprint.*
