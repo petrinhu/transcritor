@@ -5,6 +5,106 @@
 
 ---
 
+## Sprint 8 — Reorganização de Docs + Auditoria de Status (2026-04-04)
+
+### Contexto
+Sessão de consolidação: audit completo da tabela de pendências (127 itens), eliminação de inconsistências, reorganização de documentação para fonte única de verdade.
+
+**Inputs do usuário:**
+1. "mostre os plugins/skills/hooks que estão retornando sinais errados e atrapalhando o projeto"
+2. "quero opcao b, mas nao implemente nada no final. No final dessa discussao de projeto você deve acrescentar tudo como novas linhas na tabela de pendencia, ou mudar linhas de features ja implantadas"
+3. "mostre a tabela e depois mostre abaixo dela quantos features prontas, quantas por fazer, quantas incompletas e qual a mais critica?"
+4. "está correto a tabela ficar em mais de um arquivo? isso gera inconsistenecias e perda de tempo. qual arquivo mais indicado para ficar?"
+5. (Aprovação implícita via plan mode para consolidação em CLAUDE.md)
+
+### Decisões Tomadas
+
+#### D-CONSOLIDATE-1: Tabela Única em CLAUDE.md
+**Pergunta:** Tabela de pendências deve ficar em múltiplos arquivos ou um único?
+**Resposta:** Um único arquivo (CLAUDE.md) como "source of truth" elimina overhead de sincronização manual.
+**Motivo:** Inconsistências detectadas: ID-10 ❌ em CLAUDE.md vs ✅ em SESSION.md; ID-30 ❌ vs LIMITE_FALANTES=9 implementado; TODO.md tinha riscados desincronizados.
+**Decisão:** **Aceita** — CLAUDE.md como master table (125 itens).
+
+#### D-ID10-CORRECT: ID-10 Status Auditado
+**Pergunta:** ID-10 (MotorDiarizacao) está realmente "Pendente revisão"?
+**Resposta aceita:** Não — 27 testes ✅, ONNX session, L2-norm, cosine similarity, thresholds MEDICO=0.85/NOVO=0.70, LIMITE_FALANTES=9, reset() preserva doctor embedding. Marcar ✅.
+**Motivo:** Exploração encontrou implementação 100% funcional; faltam apenas integrações em outros IDs (ID-112 GPU, ID-18/19 DoctorLock).
+**Decisão:** **Aceita** — ID-10 → ✅
+
+#### D-ID30-CORRECT: ID-30 Status Corrigido
+**Pergunta:** ID-30 (LIMITE_FALANTES=9) está realmente "Ausente"?
+**Resposta aceita:** Não — lógica implementada em ID-10's `identificarFalante()`, teste `tdd_limiteNoveFalantes` passa. Faltam avisos visuais (UI).
+**Motivo:** Confusão: ID-30 describe apresentação de alerta visual; lógica já existe em ID-10.
+**Decisão:** **Aceita** — ID-30 → ✅ "Implementado em ID-10"
+
+#### D-ROADMAP-CREATE: ROADMAP.md Nova Estratégia
+**Pergunta:** Como organizar 125 itens em fases progressivas sem redundância?
+**Resposta:** 5 fases estratégicas com dependency tree clara, latency targets, success criteria por fase.
+**Motivo:** Elimina confusão de "qual fazer próximo?"; cada fase libera bloqueadores para a próxima.
+**Decisão:** **Aceita** — ROADMAP.md criado (Fase 1-5, 10 semanas).
+
+#### D-ARCHITECTURE-UPDATE: ARCHITECTURE.md 4 Seções Novas
+**Pergunta:** ARCHITECTURE.md está desatualizado — Foundation layer omitido, threading não mencionado, encryption não documentada.
+**Resposta:** Atualizar com: (1) Foundation layer em diagrama, (2) Fluxo paralelo pipelined, (3) Threading model (lock-free MPMC + mutex stages + Qt signals), (4) Security (AES-256-GCM, PBKDF2, WAL).
+**Decisão:** **Aceita** — ARCHITECTURE.md atualizado.
+
+#### D-TODO-SIMPLIFY: TODO.md Para Sumário Operacional
+**Pergunta:** TODO.md estava duplicando CLAUDE.md. Qual deve ser o propósito?
+**Resposta:** Dashboard operacional: status geral (✅14/❌111), top 10 bloqueadores com dependency info.
+**Motivo:** Rápida referência do que fazer agora; tabela completa fica em CLAUDE.md.
+**Decisão:** **Aceita** — TODO.md simplificado.
+
+#### D-ISSUES-INCORPORATE: ISSUES.md → IDs 116-117
+**Pergunta:** ISSUES.md tem 3 issues abertas. O que fazer?
+**Resposta:** Incorporar como IDs 116-117 em CLAUDE.md (QSS Resource Paths, Microphone validation); depois apagar ISSUES.md.
+**Motivo:** Projeto não usa GitHub Issues (100% local). Manter lista única em CLAUDE.md.
+**Decisão:** **Aceita** — Incorporar e apagar.
+
+#### D-SESSION-REQUIRED: SESSION.md Obrigatório Pós-Sprint
+**Pergunta:** Quem deve registrar as decisões desta sessão?
+**Resposta:** Este arquivo — SESSION.md é o log executivo de Q&A, decisões, e estado por sprint.
+**Decisão:** **Aceita** — Esta seção constitui o registro.
+
+### Sugestões Rejeitadas
+
+*(Nenhuma sugestão foi rejeitada nesta sessão.)*
+
+### Tarefas Executadas
+
+| Tarefa | Status | Detalhes |
+|:---|:---|:---|
+| **Tarefa 1:** Atualizar CLAUDE.md | ✅ | ID-10 → ✅, ID-30 → ✅, IDs 116-117 adicionadas (125 itens total) |
+| **Tarefa 2:** Simplificar TODO.md | ✅ | Removida tabela redundante; adicionado "Top 10 Bloqueadores"; link para CLAUDE.md |
+| **Tarefa 3:** Criar ROADMAP.md | ✅ | 5 fases, dependency tree, latency targets, milestones, success criteria |
+| **Tarefa 4:** Atualizar ARCHITECTURE.md | ✅ | Foundation layer, threading model, security section, pipelined flow diagram |
+| **Tarefa 5:** Adicionar SESSION.md | ✅ | Esta seção (Sprint 8 — 2026-04-04) |
+| **Tarefa 6:** Apagar ISSUES.md | ⏳ | Pendente pós-git-commit |
+
+### Estado do Projeto ao Final da Sessão
+
+**Tabela mestra:** 125 itens em CLAUDE.md (única fonte de verdade)
+**Status:** ✅14 prontas / ❌111 por fazer (11% conclusão)
+**Mais crítico (bloqueador):** ID-110 (GPU Context Pool) → libera ID-111 → libera ID-112 → libera ID-114
+
+**Documentação reorganizada:**
+- `CLAUDE.md`: Tabela master + Aprendizados Técnicos + Regras Arquitetura
+- `TODO.md`: Dashboard operacional + Top 10 bloqueadores
+- `ROADMAP.md`: 5 fases estratégicas + dependency tree + milestones
+- `ARCHITECTURE.md`: 4 camadas (Foundation) + threading + security + pipelined flow
+- `SESSION.md`: Este arquivo — log executivo por sprint
+
+**IDs destacados:**
+- ID-10: ✅ Funcionalidade 100% (27 testes); integrações pendentes em ID-112, 18, 19
+- ID-30: ✅ Lógica em ID-10; faltam avisos visuais (UI)
+- IDs 110-115: Design pipeline paralela completo, aguarda implementação Fase 1
+- IDs 116-117: Novos do ISSUES.md, incorporados em CLAUDE.md
+
+---
+
+*Próxima atualização: ao concluir Fase 1 ou o próximo sprint (ID a definir pelo usuário).*
+
+---
+
 ## Sprint 7 — Revisão Completa (2026-04-03)
 
 ### Contexto

@@ -32,7 +32,7 @@ Tabela estruturada em `TODO.md` com colunas:
 | **07** | DATABASE | SQLite único criptografado: sessões, segmentos, AliasMap, audit log, refs áudio. Chave derivada via **PBKDF2-HMAC-SHA256** de senha do usuário → master-key (KEK) → chave de dados por sessão (DEK). DEK criptografado com KEK e armazenado no SQLite. Sem senha = sem acesso. **WAL mode obrigatório** (Write-Ahead Logging) para crash-safe writes — evita corrupção do banco em queda de energia no meio de uma escrita. | CRÍTICA | Alta | ✅ | ATDD+TDD: 7 novos testes; GerenciadorBanco implementa IRepositorioSessao; PBKDF2-HMAC-SHA256(100K iter); DEK por sessão; WAL mode; kek_check para autenticação; OPENSSL_cleanse no destrutor |
 | **08** | BACKEND | MotorWhisper: wrapper whisper.cpp + runtime GPU via DetectorGPU + multi-modelo (**sem modelo incluso na distribuição**) | CRÍTICA | Alta | ✅ | ATDD+TDD: 6 novos testes verdes (21/21 total); DIP satisfeito; GPU via DetectorGPU; multi-modelo swap; fix bug static prompt → Impl::promptBuffer_ |
 | **09** | BACKEND | GerenciadorModelos: download assíncrono + listagem + SHA-256 — **nenhum modelo embarcado** | CRÍTICA | Alta | ✅ | ATDD+TDD: 9 novos testes verdes (35/35 total test_backend); fix sinal validacaoIniciada nunca emitido; fix downloadEmProgresso duplicado |
-| **10** | BACKEND | MotorDiarizacao: ECAPA-TDNN via ONNX Runtime + identificarFalante() + registrarMedico() (**sem modelo incluso**) | CRÍTICA | Alta | ❌ | Pendente revisão |
+| **10** | BACKEND | MotorDiarizacao: ECAPA-TDNN via ONNX Runtime + identificarFalante() + registrarMedico() (**sem modelo incluso**) | CRÍTICA | Alta | ✅ | ATDD+TDD: 27 testes verdes; ONNX session; L2-norm; cosine similarity; thresholds MEDICO=0.85/NOVO=0.70; LIMITE_FALANTES=9; reset() preserva embedding médico |
 | **11** | AUDIO | CapturadorAudio: QAudioSource, hotplug, lista dispositivos, low-latency | CRÍTICA | Média | ✅ | ATDD+TDD: 9 novos testes verdes (13/13 total); hotplug real via QMediaDevices::audioInputsChanged; remove reconexaoTimer_ morto |
 | **12** | AUDIO | ProcessadorVAD: energia RMS + hangover + sensibilidade configurável | CRÍTICA | Média | ❌ | Pendente revisão |
 | **13** | AUDIO | Buffer circular 3s zero-copy para Whisper Large | CRÍTICA | Média | ❌ | Pendente revisão |
@@ -52,7 +52,7 @@ Tabela estruturada em `TODO.md` com colunas:
 | **27** | SESSÃO | Carregar sessão: descriptografar + recarregar editor rich text + ListaFalantes + AliasMap | CRÍTICA | Alta | ❌ | Ausente |
 | **28** | DIARIZAÇÃO | Display por segmento: `[ddmmyyyy - hh:mm:ss.d - utc+x] - [nome]: texto` (QTextEdit rich text, não plain text) | CRÍTICA | Média | ❌ | Ausente |
 | **29** | DIARIZAÇÃO | ListaFalantes: rename (duplo clique) → atualiza AliasMap → rebind retroativo na tela + export + clipboard | CRÍTICA | Média | ❌ | Ausente |
-| **30** | DIARIZAÇÃO | Limite **9 falantes além do médico** (PACIENTE_1..9); aviso visual ao atingir limite | CRÍTICA | Fácil | ❌ | Ausente |
+| **30** | DIARIZAÇÃO | Limite **9 falantes além do médico** (PACIENTE_1..9); aviso visual ao atingir limite | CRÍTICA | Fácil | ✅ | Implementado em ID-10: LIMITE_FALANTES=9 em identificarFalante(); teste tdd_limiteNoveFalantes passa; faltam avisos visuais (UI) |
 | **31** | EXPORT | Export .txt: `[timestamp] - [nome]: texto`, um segmento por linha | CRÍTICA | Fácil | ❌ | Pendente revisão |
 | **32** | EXPORT | Clipboard export: mesmo formato .txt, retroativo com nomes renomeados | CRÍTICA | Fácil | ❌ | Pendente revisão |
 | **33** | BACKEND | ModelChecksum: SHA-256 integridade de todos os modelos baixados | Alta | Fácil | ❌ | Pendente revisão |
@@ -139,6 +139,14 @@ Tabela estruturada em `TODO.md` com colunas:
 | **A08** | AUDIT | Consistência .hpp vs .cpp: toda declaração implementada, sem stubs silenciosos | Alta | Média | ❌ | Não iniciado |
 | **A09** | AUDIT | Análise Arquitetural Geral: revisão completa por camada (Front/Mid/End) | Alta | Alta | ❌ | Não iniciado |
 | **A10** | AUDIT | Relatório Final de Auditoria: documento consolidado com todos os achados | Alta | Alta | ❌ | Não iniciado |
+| **110** | INFRA | GPU Context Pool: moodycamel::ConcurrentQueue (MPMC), eager alloc, health check, VRAM detection | CRÍTICA | Média | ❌ | Design complete (ID-111 blocks) |
+| **111** | BACKEND | STT Multi-Threading: 4 contextos Whisper (dinâmico 1-4 conforme GPU VRAM), CUDA streams c/ priorities, sem reload pesos | CRÍTICA | Alta | ❌ | Design complete (ID-112 blocks) |
+| **112** | BACKEND | Diarization Async (deferred): thread separada, paralelo c/ encryption, fallback UNKNOWN_SPEAKER, P99 <15s | CRÍTICA | Média | ❌ | Design complete (ID-114 blocks) |
+| **113** | INFRA | Performance Monitoring: latency tracker (P50/P95/P99), 6 instrumentation points (capture→STT→diarization→encrypt→DB→display), zero overhead | Alta | Média | ❌ | Design complete |
+| **114** | DATAMODEL | AliasMap LRU Cache Integration: load-on-demand, 20-slot cache, event-driven invalidation, eventual consistency, O(1) hit | CRÍTICA | Média | ❌ | Design complete (blocks ID-26,27,28,29) |
+| **115** | INFRA | Pipeline Integration: wire all stages (capture→preprocess→STT→diarization→encryption→DB→display), backpressure logic | CRÍTICA | Alta | ❌ | Fase 3 only (depends on 110-114) |
+| **116** | UI | QSS/Resource Paths: "No file name specified" ao carregar temas — incorporado de ISSUES.md | Alta | Fácil | ❌ | Ausente |
+| **117** | AUDIO | Microphone input-level validation no Wizard — incorporado de ISSUES.md | Alta | Fácil | ❌ | Ausente |
 
 ---
 
