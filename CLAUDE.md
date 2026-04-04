@@ -135,22 +135,27 @@ Ordenada por prioridade. ✅ = feito | ❌ = não feito | 🟡 = parcial
 
 ## 🛠 Regras de Execução (Sincronizadas com CONTRACT.md)
 
+**Arquitetura & Design:**
 1. **Arquitetura Hexagonal + Clean Arch**: Isolamento total via interfaces. UI e Infraestrutura são adaptadores. Nenhuma violação de camada.
 2. **SOLID Estrito**: SRP, OCP, LSP, ISP (interfaces ≤5 métodos), DIP (depender de abstrações).
-3. **TDD & ATDD First**: Aceite → unitário → implementação. Nenhum código sem teste falhando primeiro (Red).
-4. **Wayland-Native**: DBus exclusivo (`org.kde.KWin.FakeInput`). Sem X11.
-5. **C++20**: Smart pointers, RAII, Rule of Five/Zero. Zero raw pointers owning.
-6. **Zero-Cloud**: 100% offline. Sem APIs externas. Nenhum modelo embarcado — usuário baixa pelo Wizard.
-7. **Criptografia Obrigatória**: AES-256-GCM com seed aleatória em **toda** informação médica (segmentos, áudios, sessões, dicionários, logs).
-8. **LGPD**: Anonimização antes de logs ou persistência. Expurgo seguro disponível.
-9. **Pós-Sprint**: Build limpo → commit → tabela atualizada → memória salva.
-10. **Exibição Obrigatória da Tabela**: Após qualquer sprint, tarefa concluída ou atualização da tabela, **exibir a tabela completa atualizada** na resposta ao usuário, sem exceção.
+3. **Wayland-Native**: DBus exclusivo (`org.kde.KWin.FakeInput`). Sem X11.
+4. **C++20**: Smart pointers, RAII, Rule of Five/Zero. Zero raw pointers owning.
+5. **Zero-Cloud**: 100% offline. Sem APIs externas. Nenhum modelo embarcado — usuário baixa pelo Wizard.
+
+**Segurança & Compliance:**
+6. **Criptografia Obrigatória**: AES-256-GCM com seed aleatória em **toda** informação médica (segmentos, áudios, sessões, dicionários, logs).
+7. **LGPD**: Anonimização antes de logs ou persistência. Expurgo seguro disponível.
+
+**Workflow (Automatizado por Hooks Globais):**
+- **TDD & ATDD First**: Hooks `test-first-reminder` + `tdd-enforce-red-first` forçam Red→Green→Refactor
+- **Build & Zero Warnings**: Hooks `build-verify-before-completion` + `zero-warnings-enforce` checam compilação
+- **Sprint Completion**: Hook `sprint-completion-workflow` guia pós-feature (checklist + próxima ação)
 
 ---
 
----
+## 🧠 Aprendizados Técnicos (Memória JIT do Projeto)
 
-## 🧠 Aprendizados Técnicos (Memória JIT)
+**Salve aqui descobertas técnicas específicas deste projeto.** Não são regras gerais — são insights que facilitam trabalhos futuros no transcritor.
 
 ### ID-04 — DetectorGPU com vendor detection (2026-04-04)
 - **VkPhysicalDeviceProperties:** usar `vkGetPhysicalDeviceProperties()` para obter `deviceName` e `vendorID`. Map: 0x10DE→NVIDIA, 0x1002→AMD, 0x8086→Intel.
