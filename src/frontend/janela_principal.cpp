@@ -512,6 +512,24 @@ void JanelaPrincipal::alternarModoMini() {
     this->hide();
 }
 
+void JanelaPrincipal::mostrarDialogoSessaoInicial() {
+    // ID-25: verificar se há sessão salva anterior
+    QSettings s;
+    if (!s.contains("sessao/ultima_descricao")) {
+        return;  // sem sessão anterior
+    }
+
+    QStringList sessoes = { s.value("sessao/ultima_descricao").toString() };
+    DialogoSessao dlg(sessoes, this);
+
+    if (dlg.exec() == QDialog::Accepted) {
+        if (dlg.escolha() == DialogoSessao::Escolha::ContinuarSessao) {
+            qDebug() << "[ID-25] Continuar sessao idx:" << dlg.sessaoSelecionadaIdx();
+            // ID-27: carregarSessao() sera conectado aqui
+        }
+    }
+}
+
 void JanelaPrincipal::verificarHardware() {
     pimpl_->labelBackend->setText("<b>Hardware:</b> " + pimpl_->foundation->infoHardware());
 }
