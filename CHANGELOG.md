@@ -5,6 +5,16 @@ Todas as alterações notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-04-04
+
+### Adicionado (ID-08 — MotorWhisper: wrapper whisper.cpp + GPU + multi-modelo)
+- **ATDD+TDD:** 6 novos testes — `atdd_implementaIMotorTranscricao` (DIP satisfeito), `atdd_backendViaDetectorGPU` (GPU não hardcoded), `atdd_multiModeloSwapNaoCrasha` (swap de modelo gracioso), `atdd_transcreverSemModeloRetornaNullopt` (contrato formal), `tdd_promptPorInstanciaSemInterferencia`, `tdd_promptVazioResetaSemCrash`; total **21/21 verdes** (11/11 suites).
+
+### Corrigido
+- **Bug `definirPromptInicial`:** variável `static std::string prompt_buffer` era compartilhada entre instâncias — segundo objeto sobrescrevia o ponteiro do primeiro. Migrado para `Impl::promptBuffer_` (lifetime por instância, zero risco de dangling pointer).
+
+---
+
 ## [0.1.9] - 2026-04-03
 
 ### Adicionado (ID-07 — SQLite Criptografado com PBKDF2 KEK/DEK e WAL Mode)

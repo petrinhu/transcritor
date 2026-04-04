@@ -14,6 +14,7 @@ Itens ordenados por prioridade. Ver tabela completa em `CLAUDE.md`.
 | 05 | AES-256-GCM com seed aleatória por sessão — SecureBuffer + RAND_bytes |
 | 06 | Áudios criptografados com seed aleatória por arquivo — salvarAudioCriptografado |
 | 07 | SQLite criptografado: PBKDF2 KEK/DEK, WAL mode, IRepositorioSessao |
+| 08 | MotorWhisper: wrapper whisper.cpp + GPU + multi-modelo + fix static prompt |
 | 17 | Nome do médico configurável via QSettings + DoctorLock |
 | 20 | SetupWizard: lógica "mostrar ao iniciar" com checkbox padrão ✅ |
 
@@ -23,9 +24,6 @@ Itens ordenados por prioridade. Ver tabela completa em `CLAUDE.md`.
 
 | ID | Grupo | Descrição |
 |:---|:---|:---|
-| 08 | BACKEND | MotorWhisper: wrapper whisper.cpp + GPU + multi-modelo |
-| 07 | DATABASE | SQLite criptografado: PBKDF2 KEK/DEK, WAL mode, audit log |
-| 08 | BACKEND | MotorWhisper: wrapper whisper.cpp + GPU + multi-modelo |
 | 09 | BACKEND | GerenciadorModelos: download assíncrono + SHA-256 |
 | 10 | BACKEND | MotorDiarizacao: ECAPA-TDNN via ONNX + identificarFalante() |
 | 11 | AUDIO | CapturadorAudio: QAudioSource, hotplug, low-latency |
@@ -45,7 +43,7 @@ Itens ordenados por prioridade. Ver tabela completa em `CLAUDE.md`.
 | 27 | SESSÃO | Carregar sessão: descriptografar + recarregar UI |
 | 28 | DIARIZAÇÃO | Display: `[ddmmyyyy - hh:mm:ss.d - utc+x] - [nome]: texto` |
 | 29 | DIARIZAÇÃO | ListaFalantes: rename + AliasMap + rebind retroativo |
-| 30 | DIARIZAÇÃO | Limite 5 falantes além do médico |
+| 30 | DIARIZAÇÃO | Limite 9 falantes além do médico |
 | 31 | EXPORT | Export .txt |
 | 32 | EXPORT | Clipboard export |
 
@@ -64,7 +62,18 @@ Itens ordenados por prioridade. Ver tabela completa em `CLAUDE.md`.
 | 76 | SEGURANÇA | Crash recovery dialog |
 | 77 | WIZARD | Aviso VRAM insuficiente ao selecionar modelo Whisper → diálogo confirmar CPU/RAM fallback |
 | 78 | UI | Aviso de senha incorreta → QMessageBox::warning + até 3 tentativas, depois encerra app |
+| 79 | UX | Aviso ao iniciar se ECAPA-TDNN não encontrado → QMessageBox::warning + botão "Abrir Wizard" |
+| 80 | UX | Alerta de dispositivo de áudio desconectado durante gravação → opções reconectar ou encerrar |
+| 81 | UX | Indicador de estado do VAD na StatusBar (Silêncio / Voz detectada / Sem sinal) |
+| 82 | UX | Diferenciar erro "Senha incorreta" vs. "Banco corrompido" com mensagens distintas |
+| 83 | UX | Diálogo de falha no export com mensagem do SO (permissão / disco cheio) |
+| 84 | UX | Aviso de SHA-256 inválido após download → Re-download ou Cancelar |
+| 85 | UX | Indicador permanente de CPU fallback na StatusBar quando GPU indisponível |
+| 86 | UX | Alerta na StatusBar se auto-save falhar (persiste até próximo save bem-sucedido) |
+| 87 | UX | Toast breve "Sessão salva às HH:MM" após Ctrl+S bem-sucedido |
+| 88 | UX | Aviso antes da primeira sessão se médico não configurado → abrir DoctorLock ou continuar |
+| 89 | LGPD | Aviso LGPD ao copiar para clipboard: checkbox "Não mostrar novamente" + opção nas Config |
 
 ---
 
-*Atualizado em: 2026-04-03 — IDs 05, 06 e 17 concluídos.*
+*Atualizado em: 2026-04-04 — ID-08 concluído.*
