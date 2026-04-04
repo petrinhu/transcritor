@@ -3,6 +3,7 @@
 #include <QTextStream>
 #include <QDebug>
 #include <QDataStream>
+#include <cmath>
 
 extern "C" {
 #include <libavformat/avformat.h>
@@ -165,4 +166,107 @@ QString LeitorEscritorArquivos::carregarArquivo(const QString& caminho) const {
         return {};
     }
     return QTextStream(&arquivo).readAll();
+}
+
+// ── ID-06: áudio criptografado — nunca plaintext em disco ────────────────────
+
+bool LeitorEscritorArquivos::salvarAudioCriptografado(
+    const QString& caminho,
+    const std::vector<float>& dados,
+    int taxaAmostragem,
+    ICriptografia& cripto) const
+{
+    // 1. Serializar PCM como WAV em memória (nunca toca disco como plaintext)
+    QByteArray wavBytes;
+    {
+        QDataStream stream(&wavBytes, QIODevice::WriteOnly);
+        stream.setByteOrder(QDataStream::LittleEndian);
+
+        uint32_t dataSize   = static_cast<uint32_t>(dados.size() * sizeof(int16_t));
+        uint16_t channels   = 1;
+        uint32_t rate       = static_cast<uint32_t>(taxaAmostragem);
+        uint16_t bps        = 16;
+        uint16_t blockAlign = channels * static_cast<uint16_t>(bps / 8);
+        uint32_t byteRate   = rate * blockAlign;
+
+        stream.writeRawData("RIFF", 4);
+        stream << uint32_t(36 + dataSize);
+        stream.writeRawData("WAVE", 4);
+        stream.writeRawData("fmt ", 4);
+        stream << uint32_t(16) << uint16_t(1)  // PCM
+               << channels << rate << byteRate
+               << blockAlign << bps;
+        stream.writeRawData("data", 4);
+        stream << dataSize;
+
+        for (float sample : dados) {
+            auto s = static_cast<int16_t>(
+                std::max(-1.0f, std::min(1.0f, sample)) * 32767.0f);
+            stream << s;
+        }
+    }
+
+    // 2. Base64-encode → bridge binário-safe para criptografarTexto
+    //    Cada chamada a criptografarTexto gera um IV aleatório de 96 bits (RAND_bytes)
+    //    → seed único por arquivo mesmo com a mesma chave de sessão
+    QString base64Wav = QString::fromLatin1(wavBytes.toBase64());
+    QByteArray encrypted = cripto.criptografarTexto(base64Wav);
+
+    // 3. Gravar somente os bytes cifrados no destino
+    QFile f(caminho);
+    if (!f.open(QFile::WriteOnly)) {
+        qWarning() << "LeitorEscritorArquivos: falha ao abrir para escrita:" << caminho;
+        return false;
+    }
+    f.write(encrypted);
+    return true;
+}
+
+std::vector<float> LeitorEscritorArquivos::carregarAudioCriptografado(
+    const QString& caminho,
+    ICriptografia& cripto) const
+{
+    QFile f(caminho);
+    if (!f.open(QFile::ReadOnly)) return {};
+    QByteArray encrypted = f.readAll();
+    f.close();
+
+    // Descriptografar → base64 string
+    QString base64Wav = cripto.descriptografarTexto(encrypted);
+    if (base64Wav.isEmpty()) return {};
+
+    // Decodificar base64 → bytes WAV
+    QByteArray wavBytes = QByteArray::fromBase64(base64Wav.toLatin1());
+    if (wavBytes.size() < 44) return {};  // mínimo: 44 bytes de cabeçalho WAV
+
+    // Parsear cabeçalho WAV
+    QDataStream stream(wavBytes);
+    stream.setByteOrder(QDataStream::LittleEndian);
+
+    char riff[4], wave[4], fmt_[4], data_[4];
+    uint32_t fileSize, fmtSize, sampleRate, byteRate, dataSize;
+    uint16_t audioFormat, numChannels, blockAlign, bitsPerSample;
+
+    stream.readRawData(riff, 4);
+    stream >> fileSize;
+    stream.readRawData(wave, 4);
+    stream.readRawData(fmt_, 4);
+    stream >> fmtSize >> audioFormat >> numChannels >> sampleRate
+           >> byteRate >> blockAlign >> bitsPerSample;
+    stream.readRawData(data_, 4);
+    stream >> dataSize;
+
+    if (QByteArray(riff, 4) != "RIFF" || QByteArray(wave, 4) != "WAVE") return {};
+    if (audioFormat != 1 || bitsPerSample != 16) return {};
+
+    // Ler amostras PCM int16 → float normalizado
+    size_t numSamples = dataSize / sizeof(int16_t);
+    std::vector<float> resultado;
+    resultado.reserve(numSamples);
+    for (size_t i = 0; i < numSamples && !stream.atEnd(); ++i) {
+        int16_t s;
+        stream >> s;
+        resultado.push_back(static_cast<float>(s) / 32767.0f);
+    }
+    return resultado;
 }

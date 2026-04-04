@@ -10,8 +10,12 @@
 #include <QtTest>
 #include <QTemporaryFile>
 #include <QCoreApplication>
+#include <cmath>
 #include "backend/gerenciador_modelos.hpp"
 #include "backend/model_checksum.hpp"
+#include "backend/leitor_escritor_arquivos.hpp"
+#include "utils/criptografia.hpp"
+#include "foundation/ICriptografia.hpp"
 
 class TestBackend : public QObject {
     Q_OBJECT
@@ -204,6 +208,79 @@ private slots:
         QString hash = ModelChecksum::calcularSHA256(tmp.fileName());
         // Validar com hash em maiúsculas também deve funcionar
         QVERIFY(ModelChecksum::validar(tmp.fileName(), hash.toUpper()));
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // ATDD + TDD ID-06 — Áudios criptografados com seed aleatória por arquivo
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /**
+     * @brief ATDD ID-06 — Arquivo salvo não deve iniciar com header WAV "RIFF".
+     *
+     * Critério de aceitação: salvarAudioCriptografado() nunca escreve plaintext.
+     * O cabeçalho RIFF não pode aparecer nos primeiros bytes do arquivo.
+     */
+    void atdd_audioSalvoNuncaEhPlaintext() {
+        Criptografia cripto;
+        cripto.setChaveMestre("chave-teste-id06");
+        LeitorEscritorArquivos leitor;
+
+        std::vector<float> amostras = {0.1f, 0.2f, -0.1f, 0.0f};
+        QTemporaryFile tmp;
+        QVERIFY(tmp.open());
+        QString caminho = tmp.fileName();
+        tmp.close();
+
+        QVERIFY(leitor.salvarAudioCriptografado(caminho, amostras, 16000, cripto));
+
+        QFile f(caminho);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QByteArray header = f.read(4);
+        QVERIFY2(header != QByteArray("RIFF"),
+                 "Arquivo de áudio salvo não deve conter header WAV plaintext");
+    }
+
+    /**
+     * @brief TDD ID-06 — Round-trip: salvar + carregar retorna amostras originais.
+     */
+    void tdd_audioRoundTripCriptografado() {
+        Criptografia cripto;
+        cripto.setChaveMestre("chave-teste-id06");
+        LeitorEscritorArquivos leitor;
+
+        std::vector<float> original = {0.5f, -0.5f, 0.0f, 0.25f, -0.25f};
+        QTemporaryFile tmp;
+        QVERIFY(tmp.open());
+        QString caminho = tmp.fileName();
+        tmp.close();
+
+        QVERIFY(leitor.salvarAudioCriptografado(caminho, original, 16000, cripto));
+        auto loaded = leitor.carregarAudioCriptografado(caminho, cripto);
+
+        QCOMPARE(loaded.size(), original.size());
+        for (size_t i = 0; i < original.size(); ++i)
+            QVERIFY2(std::fabs(loaded[i] - original[i]) < 0.001f,
+                     "Amostra diverge após round-trip criptografado");
+    }
+
+    /**
+     * @brief TDD ID-06 — Chave errada não consegue descriptografar o áudio.
+     */
+    void tdd_audioChaveErradaNaoDecripta() {
+        Criptografia cripto1, cripto2;
+        cripto1.setChaveMestre("chave-certa");
+        cripto2.setChaveMestre("chave-errada");
+        LeitorEscritorArquivos leitor;
+
+        std::vector<float> amostras = {0.1f, 0.2f, 0.3f};
+        QTemporaryFile tmp;
+        QVERIFY(tmp.open());
+        QString caminho = tmp.fileName();
+        tmp.close();
+
+        QVERIFY(leitor.salvarAudioCriptografado(caminho, amostras, 16000, cripto1));
+        auto loaded = leitor.carregarAudioCriptografado(caminho, cripto2);
+        QVERIFY2(loaded.empty(), "Chave errada não deve recuperar amostras de áudio");
     }
 };
 

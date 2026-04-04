@@ -4,6 +4,7 @@
 #include <QString>
 #include <vector>
 #include <cstdint>
+#include "foundation/ICriptografia.hpp"
 
 /**
  * @class LeitorEscritorArquivos
@@ -17,9 +18,16 @@ public:
     LeitorEscritorArquivos() = default;
     ~LeitorEscritorArquivos() = default;
 
-    // Audio
+    // Audio (plaintext — uso interno/debug apenas; nunca chamar para dados médicos)
     [[nodiscard]] std::vector<float> carregarAudio(const QString& caminho) const;
     [[nodiscard]] bool salvarAudio(const QString& caminho, const std::vector<float>& dados, int taxaAmostragem) const;
+
+    // Audio criptografado (ID-06 — nunca plaintext em disco)
+    [[nodiscard]] bool salvarAudioCriptografado(const QString& caminho,
+        const std::vector<float>& dados, int taxaAmostragem,
+        ICriptografia& cripto) const;
+    [[nodiscard]] std::vector<float> carregarAudioCriptografado(
+        const QString& caminho, ICriptografia& cripto) const;
 
     // Transcript
     [[nodiscard]] bool salvarMarkdown(const QString& caminho, const QString& conteudo) const;
