@@ -7,10 +7,19 @@ Referência completa de regras: CONTRACT.md | ARCHITECTURE.md | TESTES.md | CLAU
 
 ---
 
-### 📋 Tabela de Controle de Pendências e Auditoria (UNIFICADA)
+### 📋 Tabela de Pendências
 
-Ordenada por prioridade. ✅ = feito | ❌ = não feito | 🟡 = parcial
+**Gerenciada via skill global `/tabela_pendencias`.**
 
+Use comandos:
+```bash
+/tabela_pendencias view        # Ver tabela atual
+/tabela_pendencias add "..."   # Adicionar item
+/tabela_pendencias update ID   # Atualizar status/deps
+/tabela_pendencias report      # Análise de progresso
+```
+
+Tabela estruturada em `TODO.md` com colunas:
 | ID | Grupo | Descrição Técnica | Prioridade | Dificuldade | Status | Estado Auditado |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **00** | ARCH | **Interfaces (ports) obrigatórias:** `IMotorTranscricao`, `IMotorDiarizacao`, `ICriptografia`, `IRepositorioSessao`, `IAudioCaptura` — toda camada cruza fronteira via interface (DIP) | CRÍTICA | Alta | ✅ | ATDD: 2 testes verdes; Foundation usa unique_ptr<IInterface>; asQObject() para sinais Qt |
@@ -133,23 +142,21 @@ Ordenada por prioridade. ✅ = feito | ❌ = não feito | 🟡 = parcial
 
 ---
 
-## 🛠 Regras de Execução (Sincronizadas com CONTRACT.md)
+## 🛠 Regras de Arquitetura & Segurança
 
 **Arquitetura & Design:**
-1. **Arquitetura Hexagonal + Clean Arch**: Isolamento total via interfaces. UI e Infraestrutura são adaptadores. Nenhuma violação de camada.
-2. **SOLID Estrito**: SRP, OCP, LSP, ISP (interfaces ≤5 métodos), DIP (depender de abstrações).
-3. **Wayland-Native**: DBus exclusivo (`org.kde.KWin.FakeInput`). Sem X11.
-4. **C++20**: Smart pointers, RAII, Rule of Five/Zero. Zero raw pointers owning.
-5. **Zero-Cloud**: 100% offline. Sem APIs externas. Nenhum modelo embarcado — usuário baixa pelo Wizard.
+- **Hexagonal + Clean Arch**: Isolamento via interfaces; UI e Infraestrutura = adaptadores. Zero violações de camada.
+- **SOLID Estrito**: SRP, OCP, LSP, ISP (≤5 métodos), DIP (abstrações)
+- **Wayland-Native**: DBus exclusivo para injeção (`org.kde.KWin.FakeInput`). Zero X11.
+- **C++20**: Smart pointers, RAII, Rule of Five/Zero. Zero raw pointers owning.
+- **Zero-Cloud**: 100% offline. Sem APIs externas. Modelos baixados pelo Wizard.
 
 **Segurança & Compliance:**
-6. **Criptografia Obrigatória**: AES-256-GCM com seed aleatória em **toda** informação médica (segmentos, áudios, sessões, dicionários, logs).
-7. **LGPD**: Anonimização antes de logs ou persistência. Expurgo seguro disponível.
+- **Criptografia Obrigatória**: AES-256-GCM com seed aleatória em **toda** informação médica
+- **LGPD**: Anonimização antes de logs. Expurgo seguro de dados.
 
-**Workflow (Automatizado por Hooks Globais):**
-- **TDD & ATDD First**: Hooks `test-first-reminder` + `tdd-enforce-red-first` forçam Red→Green→Refactor
-- **Build & Zero Warnings**: Hooks `build-verify-before-completion` + `zero-warnings-enforce` checam compilação
-- **Sprint Completion**: Hook `sprint-completion-workflow` guia pós-feature (checklist + próxima ação)
+**Workflow (Hooks Globais):**
+Todos automatizados. Veja `~/.claude/CLAUDE.md` seção 7 para lista completa de hooks e skills.
 
 ---
 
@@ -184,5 +191,14 @@ Ordenada por prioridade. ✅ = feito | ❌ = não feito | 🟡 = parcial
 
 ---
 
-**Versão do Contrato:** UNIFICADO_v20260403_S7_FullReview
-**Referência principal:** CONTRACT.md + ARCHITECTURE.md + TESTES.md + CLAUDE.md global
+## 📚 Referências
+
+- **Contrato Global**: `~/.claude/CLAUDE.md` — Persona, stack, tools globais
+- **Contrato Projeto**: Este arquivo (CLAUDE.md) — Arquitetura, segurança, aprendizados
+- **Especificação**: CONTRACT.md + ARCHITECTURE.md + TESTES.md
+- **Pendências**: `/tabela_pendencias` skill — TODO.md gerenciado
+- **Hooks**: `~/.claude/hookify.*.local.md` — 7 hooks para TDD/build/sprint/git
+- **Skills**: `~/.claude/skills/` — `/tabela_pendencias`, etc
+
+**Versão**: UNIFICADO_v20260404_S8_PostSkillHooks
+**Ativo desde**: 2026-04-04
