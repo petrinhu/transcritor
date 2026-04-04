@@ -15,7 +15,7 @@ Ordenada por prioridade. ✅ = feito | ❌ = não feito | 🟡 = parcial
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **00** | ARCH | **Interfaces (ports) obrigatórias:** `IMotorTranscricao`, `IMotorDiarizacao`, `ICriptografia`, `IRepositorioSessao`, `IAudioCaptura` — toda camada cruza fronteira via interface (DIP) | CRÍTICA | Alta | ✅ | ATDD: 2 testes verdes; Foundation usa unique_ptr<IInterface>; asQObject() para sinais Qt |
 | **01** | INFRA | CMake config: Fedora 43, Qt6, Ninja, todas as deps declaradas | CRÍTICA | Média | ✅ | Ninja configurado; Qt6WaylandClient adicionado; ATDD+TDD: 8 testes verdes |
-| **02** | INFRA | FetchContent: whisper.cpp v1.7.2, ONNX Runtime, FFTW3, RNNoise | CRÍTICA | Média | ❌ | Pendente revisão |
+| **02** | INFRA | FetchContent: whisper.cpp v1.7.2, ONNX Runtime, FFTW3, RNNoise | CRÍTICA | Média | ✅ | ATDD: 6 testes verdes (13/13 total test_infra); whisper FetchContent v1.7.2 + ONNX/FFTW3/RNNoise pkg-config sistema |
 | **03** | INFRA | Build reproduzível: RPATH ($ORIGIN), zero warnings, glslc instalado | CRÍTICA | Média | ❌ | Pendente revisão |
 | **04** | INFRA | GPU runtime: GGML_VULKAN=ON, DetectorGPU Vulkan (NVIDIA/AMD/Intel → CPU fallback) | CRÍTICA | Média | ❌ | Pendente revisão |
 | **05** | SEGURANÇA | AES-256-GCM com seed aleatória por sessão — **toda informação médica é sensível e deve ser criptografada** | CRÍTICA | Alta | ❌ | Pendente revisão |
