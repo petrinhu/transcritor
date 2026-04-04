@@ -48,7 +48,7 @@ private slots:
          * Critério: QObject::connect retorna true
          */
 
-        auto doctorLock = std::make_unique<DoctorLock>();
+        auto doctorLock = std::make_unique<DoctorLock>(nullptr);
         auto foundation = std::make_unique<Foundation>();
 
         std::vector<float> capturedEmbedding;

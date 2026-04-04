@@ -116,7 +116,7 @@ private slots:
      * o usuário informe o nome do médico antes de calibrar a voz.
      */
     void atdd_doctorLockTemCampoNome() {
-        DoctorLock dlg;
+        DoctorLock dlg(nullptr);
         dlg.show();
         QLineEdit* campo = dlg.findChild<QLineEdit*>("nomeInput");
         QVERIFY2(campo != nullptr,
@@ -127,7 +127,7 @@ private slots:
      * @brief ATDD ID 17 — QLineEdit de DoctorLock deve ter padrão "MÉDICO".
      */
     void atdd_doctorLockNomePadraoEhMedico() {
-        DoctorLock dlg;
+        DoctorLock dlg(nullptr);
         dlg.show();
         QLineEdit* campo = dlg.findChild<QLineEdit*>("nomeInput");
         QVERIFY(campo != nullptr);
@@ -145,7 +145,7 @@ private slots:
         s.setValue("doctor/nome_medico", "Dr. Costa");
         s.sync();
 
-        DoctorLock dlg;
+        DoctorLock dlg(nullptr);
         dlg.show();
         QLineEdit* campo = dlg.findChild<QLineEdit*>("nomeInput");
         QVERIFY(campo != nullptr);
