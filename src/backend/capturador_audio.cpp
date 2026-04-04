@@ -2,17 +2,29 @@
 #include <QAudioDevice>
 #include <QDebug>
 #include <QThread>
+#include <algorithm>
 #include <limits>
 
 CapturadorAudio::CapturadorAudio(QObject* parent)
     : QObject(parent)
-    , timer_(this) {
-    
-    qDebug() << "CapturadorAudio: Criado";
-    
-    // Timer para ler dados a cada 100ms
+    , timer_(this)
+{
     timer_.setInterval(100);
     connect(&timer_, &QTimer::timeout, this, &CapturadorAudio::processarTimeout);
+
+    // Hotplug real: detecta remoção física do dispositivo via QMediaDevices
+    mediaDevices_ = new QMediaDevices(this);
+    connect(mediaDevices_, &QMediaDevices::audioInputsChanged, this, [this]() {
+        if (!capturando_ || dispositivoAtual_.isNull()) return;
+        const auto inputs = QMediaDevices::audioInputs();
+        const bool found = std::any_of(inputs.begin(), inputs.end(),
+            [this](const QAudioDevice& d) {
+                return d.description() == dispositivoAtual_.description();
+            });
+        if (!found) emit dispositivoDesconectado();
+    });
+
+    qDebug() << "CapturadorAudio: Criado";
 }
 
 CapturadorAudio::~CapturadorAudio() {

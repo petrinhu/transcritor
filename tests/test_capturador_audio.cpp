@@ -1,0 +1,103 @@
+/**
+ * @file test_capturador_audio.cpp
+ * @brief ATDD + TDD para CapturadorAudio (ID-11).
+ *
+ * Todos os testes funcionam sem hardware real de áudio.
+ * Testes de captura real são feitos via test_acceptance.cpp (requer microfone).
+ */
+
+#include <QtTest>
+#include "backend/capturador_audio.hpp"
+#include "foundation/IAudioCaptura.hpp"
+
+class TestCapturadorAudio : public QObject {
+    Q_OBJECT
+
+private slots:
+    void initTestCase() {
+        QCoreApplication::setOrganizationName("VoiceMedicalTest");
+        QCoreApplication::setApplicationName("TranscritorTest");
+    }
+
+    // ─── ATDD ID-11 ──────────────────────────────────────────────────────────
+
+    // ATDD: DIP — CapturadorAudio implementa IAudioCaptura
+    void atdd_implementaIAudioCaptura() {
+        CapturadorAudio cap;
+        IAudioCaptura* iface = &cap;
+        QVERIFY(iface != nullptr);
+        QVERIFY(!iface->estaCapturando());
+    }
+
+    // ATDD: taxa de amostragem 16kHz mandatória (Whisper exige)
+    void atdd_taxaAmostragemCorreta() {
+        QCOMPARE(CapturadorAudio::taxaAmostragem(), 16000);
+    }
+
+    // ATDD: listaDispositivos() não crasha (pode retornar vazia em CI sem áudio)
+    void atdd_listaDispositivosNaoCrasha() {
+        QStringList lista = CapturadorAudio::listaDispositivos();
+        QVERIFY(lista.size() >= 0);
+    }
+
+    // ATDD: iniciar dispositivo inexistente retorna false graciosamente
+    void atdd_iniciarDispositivoInexistenteRetornaFalse() {
+        CapturadorAudio cap;
+        bool resultado = cap.iniciar("dispositivo-que-nao-existe-xyzw-12345");
+        QVERIFY(!resultado);
+        QVERIFY(!cap.estaCapturando());
+    }
+
+    // ─── TDD ID-11 ───────────────────────────────────────────────────────────
+
+    // TDD: estado inicial correto
+    void tdd_estadoInicialNaoCapturando() {
+        CapturadorAudio cap;
+        QVERIFY(!cap.estaCapturando());
+    }
+
+    // TDD: dispositivo atual vazio antes de iniciar
+    void tdd_dispositivoAtualVazioAntesDeiniciar() {
+        CapturadorAudio cap;
+        QVERIFY(cap.dispositivoAtual().isEmpty());
+    }
+
+    // TDD: parar() sem iniciar não crasha (idempotente)
+    void tdd_pararSemIniciarNaoCrasha() {
+        CapturadorAudio cap;
+        cap.parar();
+        QVERIFY(!cap.estaCapturando());
+    }
+
+    // TDD: dois parar() consecutivos não crasham
+    void tdd_pararDuasVezesNaoCrasha() {
+        CapturadorAudio cap;
+        cap.parar();
+        cap.parar();
+        QVERIFY(!cap.estaCapturando());
+    }
+
+    // TDD: pausar() sem iniciar não crasha
+    void tdd_pausarSemIniciarNaoCrasha() {
+        CapturadorAudio cap;
+        cap.pausar();
+        QVERIFY(true);
+    }
+
+    // TDD: retomar() sem iniciar não crasha
+    void tdd_retomarSemIniciarNaoCrasha() {
+        CapturadorAudio cap;
+        cap.retomar();
+        QVERIFY(true);
+    }
+
+    // TDD: asQObject() retorna this (para connect() via ponteiro de interface)
+    void tdd_asQObjectRetornaThis() {
+        CapturadorAudio cap;
+        QVERIFY(cap.asQObject() != nullptr);
+        QCOMPARE(cap.asQObject(), static_cast<QObject*>(&cap));
+    }
+};
+
+QTEST_GUILESS_MAIN(TestCapturadorAudio)
+#include "test_capturador_audio.moc"

@@ -79,7 +79,7 @@ private:
     bool primeiroBloco_ = true;
     bool fimStream_ = false;
     QAudioDevice dispositivoAtual_;
-    QTimer reconexaoTimer_;
+    QMediaDevices* mediaDevices_ = nullptr; // hotplug: audioInputsChanged
 };
 
 #endif // CAPTURADOR_AUDIO_HPP

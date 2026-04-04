@@ -38,6 +38,9 @@ add_test_exec(tests_middleware test_middleware.cpp)
 # Backend: GerenciadorModelos e ModelChecksum
 add_test_exec(tests_backend test_backend.cpp)
 
+# CapturadorAudio: QAudioSource, hotplug, lista dispositivos (ID-11)
+add_test_exec(tests_capturador_audio test_capturador_audio.cpp)
+
 # Frontend: SetupWizard, ListaFalantes
 add_test_exec(tests_frontend test_frontend.cpp)
 
