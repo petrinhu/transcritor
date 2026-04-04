@@ -82,7 +82,7 @@ private slots:
          */
 
         auto foundation = std::make_unique<Foundation>();
-        auto doctorLock = std::make_unique<DoctorLock>();
+        auto doctorLock = std::make_unique<DoctorLock>(nullptr);
 
         // Tentar conectar DoctorLock → Foundation
         // Se o slot não existir, connect retornará false
@@ -90,7 +90,7 @@ private slots:
             doctorLock.get(),
             QOverload<float, const std::vector<float>&>::of(&DoctorLock::calibracaoConcluida),
             foundation.get(),
-            [](float threshold, const std::vector<float>& embedding) {
+            [](float /*threshold*/, const std::vector<float>& /*embedding*/) {
                 // Receiver será criado em GREEN phase
             },
             Qt::AutoConnection
