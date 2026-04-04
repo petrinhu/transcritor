@@ -9,6 +9,7 @@ Itens ordenados por prioridade. Ver tabela completa em `CLAUDE.md`.
 | 00 | Interfaces (ports): IMotorTranscricao, IMotorDiarizacao, ICriptografia, IRepositorioSessao, IAudioCaptura |
 | 01 | CMake config: Fedora 43, Qt6, Ninja, Qt6WaylandClient |
 | 02 | FetchContent: whisper.cpp v1.7.2, ONNX Runtime, FFTW3, RNNoise |
+| 03 | Build reproduzível: RPATH ($ORIGIN), zero warnings, glslc |
 | 17 | Nome do médico configurável via QSettings + DoctorLock |
 | 20 | SetupWizard: lógica "mostrar ao iniciar" com checkbox padrão ✅ |
 
@@ -18,7 +19,6 @@ Itens ordenados por prioridade. Ver tabela completa em `CLAUDE.md`.
 
 | ID | Grupo | Descrição |
 |:---|:---|:---|
-| 03 | INFRA | Build reproduzível: RPATH ($ORIGIN), zero warnings, glslc instalado |
 | 04 | INFRA | GPU runtime: GGML_VULKAN=ON, DetectorGPU Vulkan → CPU fallback |
 | 05 | SEGURANÇA | AES-256-GCM por sessão — toda informação médica criptografada |
 | 06 | SEGURANÇA | Áudios criptografados com seed aleatória por arquivo |

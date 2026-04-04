@@ -16,7 +16,7 @@ Ordenada por prioridade. ✅ = feito | ❌ = não feito | 🟡 = parcial
 | **00** | ARCH | **Interfaces (ports) obrigatórias:** `IMotorTranscricao`, `IMotorDiarizacao`, `ICriptografia`, `IRepositorioSessao`, `IAudioCaptura` — toda camada cruza fronteira via interface (DIP) | CRÍTICA | Alta | ✅ | ATDD: 2 testes verdes; Foundation usa unique_ptr<IInterface>; asQObject() para sinais Qt |
 | **01** | INFRA | CMake config: Fedora 43, Qt6, Ninja, todas as deps declaradas | CRÍTICA | Média | ✅ | Ninja configurado; Qt6WaylandClient adicionado; ATDD+TDD: 8 testes verdes |
 | **02** | INFRA | FetchContent: whisper.cpp v1.7.2, ONNX Runtime, FFTW3, RNNoise | CRÍTICA | Média | ✅ | ATDD: 6 testes verdes (13/13 total test_infra); whisper FetchContent v1.7.2 + ONNX/FFTW3/RNNoise pkg-config sistema |
-| **03** | INFRA | Build reproduzível: RPATH ($ORIGIN), zero warnings, glslc instalado | CRÍTICA | Média | ❌ | Pendente revisão |
+| **03** | INFRA | Build reproduzível: RPATH ($ORIGIN), zero warnings, glslc instalado | CRÍTICA | Média | ✅ | ATDD+TDD: 3 novos testes verdes (16/16 tests_infra); CMAKE_INSTALL_RPATH="$ORIGIN;$ORIGIN/../lib"; find_program(glslc); zero warnings |
 | **04** | INFRA | GPU runtime: GGML_VULKAN=ON, DetectorGPU Vulkan (NVIDIA/AMD/Intel → CPU fallback) | CRÍTICA | Média | ❌ | Pendente revisão |
 | **05** | SEGURANÇA | AES-256-GCM com seed aleatória por sessão — **toda informação médica é sensível e deve ser criptografada** | CRÍTICA | Alta | ❌ | Pendente revisão |
 | **06** | SEGURANÇA | Áudios sempre criptografados com seed aleatória por arquivo; nunca em plaintext em disco | CRÍTICA | Alta | ❌ | Pendente revisão |
@@ -138,6 +138,11 @@ Ordenada por prioridade. ✅ = feito | ❌ = não feito | 🟡 = parcial
 ---
 
 ## 🧠 Aprendizados Técnicos (Memória JIT)
+
+### ID-03 — Build reproduzível (2026-04-03)
+- **RPATH:** `CMAKE_INSTALL_RPATH="$ORIGIN;$ORIGIN/../lib"` — binário portável pós-install sem depender de paths absolutos. BUILD_RPATH usa paths absolutos do build dir (correto para desenvolvimento).
+- **glslc:** detectado via `find_program(GLSLC_EXECUTABLE glslc)` com mensagem de warning se ausente. Flag `INSTALL_RPATH_HAS_ORIGIN=1` exposta como compile definition para ATDD.
+- **Atenção:** `add_compile_definitions` com `;` no valor quebra o shell (CMake trata como separador de lista). Solução: usar flag booleana separada em vez de passar o valor completo como macro.
 
 ### ID-17 — Nome do médico configurável (2026-04-03)
 - **Padrão adotado:** `MotorDiarizacao::identificarFalante()` lê `QSettings["doctor/nome_medico"]` em tempo de execução (não em construção). Isso permite trocar o nome sem reinicializar o motor.

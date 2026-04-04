@@ -211,3 +211,44 @@ Sprint de implementação do ID-17 (nome do médico configurável) e revisão da
 ---
 
 *Próxima atualização: ao concluir o próximo sprint.*
+
+---
+
+## Sessão — ID-03 (2026-04-03)
+
+### Contexto
+Sprint de implementação do ID-03 (build reproduzível: RPATH $ORIGIN, glslc, zero warnings).
+
+---
+
+### Perguntas, Respostas e Decisões
+
+#### P1: Implementar ID 03
+**Pergunta (implícita):** Usuário digitou "03".
+**O que foi feito:**
+- ATDD + TDD escritos primeiro em `test_infra.cpp` (3 novos testes)
+- `CMakeLists.txt`: `CMAKE_INSTALL_RPATH="$ORIGIN;$ORIGIN/../lib"` (era `${CMAKE_INSTALL_PREFIX}/lib`)
+- `CMakeLists.txt`: `find_program(GLSLC_EXECUTABLE glslc)` com warning se ausente
+- `CMakeLists.txt`: flag `INSTALL_RPATH_HAS_ORIGIN=1` via `add_compile_definitions`
+- `test_backend.cpp:85`: warning `-Wtype-limits` corrigido (era `size() >= 0` em tipo unsigned)
+- **Problema encontrado:** `add_compile_definitions` com valor contendo `;` quebra o shell (CMake interpreta como separador de lista). Solução: flag booleana `INSTALL_RPATH_HAS_ORIGIN=1` em vez de passar o valor completo
+- 16/16 `tests_infra` verdes; zero warnings no build completo
+**Status:** ✅ Aceito e implementado
+
+---
+
+### Sugestões Rejeitadas
+
+*(Nenhuma.)*
+
+---
+
+### Estado ao Final da Sessão
+
+**IDs concluídos na sessão:** 03
+**Testes verdes:** 16 (tests_infra), 37 acumulado
+**IDs ✅ acumulados:** 00, 01, 02, 03, 17, 20
+
+---
+
+*Próxima atualização: ao concluir o próximo sprint.*

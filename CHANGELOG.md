@@ -5,6 +5,18 @@ Todas as alterações notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.5] - 2026-04-03
+
+### Adicionado (ID-03 — Build reproduzível)
+- **RPATH portável:** `CMAKE_INSTALL_RPATH="$ORIGIN;$ORIGIN/../lib"` — binário instalado localiza libs sem paths absolutos hardcoded.
+- **glslc detectado:** `find_program(glslc)` no CMake; warning se ausente; necessário para SPIR-V/GGML_VULKAN.
+- **Testes (ATDD+TDD):** 3 novos testes em `test_infra.cpp` — `atdd_GlslcDisponivelNoSistema`, `atdd_BinarioTemRpathConfigurado`, `tdd_InstallRpathContemOrigin`; total 16 testes verdes.
+
+### Corrigido
+- **test_backend.cpp:85:** warning `-Wtype-limits` (comparação `size() >= 0` sempre verdadeira) corrigido.
+
+---
+
 ## [0.1.4] - 2026-04-03
 
 ### Adicionado (ID-17 — Nome do médico configurável)
