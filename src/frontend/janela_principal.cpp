@@ -52,6 +52,7 @@
 #include "middleware/processador_comandos.hpp"
 #include "middleware/sanitizador_medico.hpp"
 #include "frontend/doctor_lock.hpp"
+#include "frontend/dialogo_sessao.hpp"
 
 #include "frontend/janela_ajuda.hpp"
 #include "frontend/setup_wizard.hpp"
