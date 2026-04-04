@@ -214,6 +214,34 @@ Sprint de implementação do ID-17 (nome do médico configurável) e revisão da
 
 ---
 
+## Sessão — ID-04 (2026-04-04)
+
+### Contexto
+Sprint de implementação do ID-04 (GPU runtime: GGML_VULKAN=ON, DetectorGPU com vendor detection NVIDIA/AMD/Intel e preferência por GPU discreta).
+
+### Perguntas, Respostas e Decisões
+
+#### P1: Implementar ID 04
+**Pergunta (implícita):** Usuário digitou "04" e "continue".
+**O que foi feito:**
+- ATDD + TDD escritos primeiro (4 novos testes em test_infra.cpp)
+- `detector_gpu.cpp` reescrito: enumera `VkPhysicalDevices`, obtém `VkPhysicalDeviceProperties`, prefere `DISCRETE_GPU`, mapeia `vendorID` → NVIDIA/AMD/Intel
+- `getNomeBackend()` retorna nome real: `"NVIDIA GeForce RTX 3050 Laptop GPU (Vulkan)"`
+- `tdd_DetectorGpuTemSuporteLogico`: migrado de `QCOMPARE(backend, "CPU")` para `contains("CPU")` — mais robusto a mudanças de formato
+- Sistema: Intel Iris Xe (integrada) + NVIDIA RTX 3050 (discreta) — RTX 3050 selecionada corretamente
+- 20/20 tests_infra verdes; zero warnings
+**Status:** ✅ Aceito e implementado
+
+### Sugestões Rejeitadas
+*(Nenhuma.)*
+
+### Estado ao Final da Sessão
+**IDs concluídos na sessão:** 04
+**Testes verdes:** 20 (tests_infra)
+**IDs ✅ acumulados:** 00, 01, 02, 03, 04, 17, 20
+
+---
+
 ## Sessão — ID-03 (2026-04-03)
 
 ### Contexto

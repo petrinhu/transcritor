@@ -17,7 +17,7 @@ Ordenada por prioridade. ✅ = feito | ❌ = não feito | 🟡 = parcial
 | **01** | INFRA | CMake config: Fedora 43, Qt6, Ninja, todas as deps declaradas | CRÍTICA | Média | ✅ | Ninja configurado; Qt6WaylandClient adicionado; ATDD+TDD: 8 testes verdes |
 | **02** | INFRA | FetchContent: whisper.cpp v1.7.2, ONNX Runtime, FFTW3, RNNoise | CRÍTICA | Média | ✅ | ATDD: 6 testes verdes (13/13 total test_infra); whisper FetchContent v1.7.2 + ONNX/FFTW3/RNNoise pkg-config sistema |
 | **03** | INFRA | Build reproduzível: RPATH ($ORIGIN), zero warnings, glslc instalado | CRÍTICA | Média | ✅ | ATDD+TDD: 3 novos testes verdes (16/16 tests_infra); CMAKE_INSTALL_RPATH="$ORIGIN;$ORIGIN/../lib"; find_program(glslc); zero warnings |
-| **04** | INFRA | GPU runtime: GGML_VULKAN=ON, DetectorGPU Vulkan (NVIDIA/AMD/Intel → CPU fallback) | CRÍTICA | Média | ❌ | Pendente revisão |
+| **04** | INFRA | GPU runtime: GGML_VULKAN=ON, DetectorGPU Vulkan (NVIDIA/AMD/Intel → CPU fallback) | CRÍTICA | Média | ✅ | ATDD+TDD: 4 novos testes verdes (20/20 tests_infra); vendor detection por VkPhysicalDeviceProperties.vendorID; preferência DISCRETE_GPU; getNomeBackend() retorna nome real do dispositivo |
 | **05** | SEGURANÇA | AES-256-GCM com seed aleatória por sessão — **toda informação médica é sensível e deve ser criptografada** | CRÍTICA | Alta | ❌ | Pendente revisão |
 | **06** | SEGURANÇA | Áudios sempre criptografados com seed aleatória por arquivo; nunca em plaintext em disco | CRÍTICA | Alta | ❌ | Pendente revisão |
 | **07** | DATABASE | SQLite único criptografado: sessões, segmentos, AliasMap, audit log, refs áudio. Chave derivada via **PBKDF2-HMAC-SHA256** de senha do usuário → master-key (KEK) → chave de dados por sessão (DEK). DEK criptografado com KEK e armazenado no SQLite. Sem senha = sem acesso. **WAL mode obrigatório** (Write-Ahead Logging) para crash-safe writes — evita corrupção do banco em queda de energia no meio de uma escrita. | CRÍTICA | Alta | ❌ | Ausente — crítico |
@@ -138,6 +138,13 @@ Ordenada por prioridade. ✅ = feito | ❌ = não feito | 🟡 = parcial
 ---
 
 ## 🧠 Aprendizados Técnicos (Memória JIT)
+
+### ID-04 — DetectorGPU com vendor detection (2026-04-04)
+- **VkPhysicalDeviceProperties:** usar `vkGetPhysicalDeviceProperties()` para obter `deviceName` e `vendorID`. Map: 0x10DE→NVIDIA, 0x1002→AMD, 0x8086→Intel.
+- **Preferência discreta:** iterar dispositivos comparando `deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU`; atualizar `bestProps` apenas se não há discreta ainda ou o candidato é discreta.
+- **VkApplicationInfo obrigatório:** `pApplicationInfo` com `apiVersion = VK_API_VERSION_1_0` evita warnings de validação do driver.
+- **forcarBackend(CPU):** deve limpar `vendor_` e `nome_gpu_` para manter consistência nos testes.
+- **QCOMPARE vs contains():** `tdd_DetectorGpuTemSuporteLogico` usava `QCOMPARE(backend, "CPU")` — vai falhar se o formato da string mudar. Usar `.contains("CPU")` é mais robusto.
 
 ### ID-03 — Build reproduzível (2026-04-03)
 - **RPATH:** `CMAKE_INSTALL_RPATH="$ORIGIN;$ORIGIN/../lib"` — binário portável pós-install sem depender de paths absolutos. BUILD_RPATH usa paths absolutos do build dir (correto para desenvolvimento).

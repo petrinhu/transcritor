@@ -5,6 +5,15 @@ Todas as alterações notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.6] - 2026-04-04
+
+### Adicionado (ID-04 — GPU runtime com vendor detection)
+- **DetectorGPU:** enumera dispositivos Vulkan via `vkGetPhysicalDeviceProperties`; identifica vendor por `vendorID` (NVIDIA 0x10DE, AMD 0x1002, Intel 0x8086); prefere `VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU` sobre integrada.
+- **getNomeBackend():** retorna nome real do dispositivo, ex: `"NVIDIA GeForce RTX 3050 Laptop GPU (Vulkan)"`.
+- **Testes (ATDD+TDD):** 4 novos testes em `test_infra.cpp`; total 20 testes verdes.
+
+---
+
 ## [0.1.5] - 2026-04-03
 
 ### Adicionado (ID-03 — Build reproduzível)
