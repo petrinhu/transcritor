@@ -76,6 +76,77 @@ A Barra de Status exibe em tempo real:
 
 ---
 
+## 🛠 Developer Tools & Auditing
+
+### Architecture & Code Audit (CRust_Agent)
+
+Understand project health, identify SOLID violations, and plan improvements:
+
+```bash
+# Comprehensive architectural analysis
+@me: "Audita o projeto Transcritor médico — mapeia arquitetura e violações"
+
+# Agent provides:
+# ✅ Layer mapping (Frontend → Foundation → Backend)
+# ✅ SOLID validation (SRP, OCP, LSP, ISP, DIP)
+# ✅ Design pattern analysis
+# ✅ Code smell detection (God classes, duplication)
+# ✅ Test coverage assessment
+# ✅ Prioritized action plan (3 phases)
+# ✅ Tool/skill requirements
+```
+
+**Documentation:**
+- Quick Start: `~/.claude/agents/QUICKSTART.md`
+- Real Examples: `~/.claude/agents/EXAMPLES.md`
+- Testing: `~/.claude/agents/TESTING.md`
+
+### Testing & Quality Assurance
+
+Run comprehensive tests from command line:
+
+```bash
+# Quick feedback (unit + static analysis) — 8 min
+/testes_completos --quick
+
+# Full suite (T1-T12: all tests, fuzz, CVE scan) — 30 min
+/testes_completos --all --report
+
+# Security focus (static, CVE, secrets, SQL audit) — 10 min
+/testes_completos --security
+
+# Unit tests with coverage (70%+ target)
+/testes_completos --coverage
+```
+
+**Documentation:**
+- Skill: `~/.claude/skills/testes-completos/SKILL.md`
+- Test Matrix: `~/.claude/skills/testes-completos/references/test-matrix.md`
+- FAQ: `~/.claude/skills/testes-completos/references/FAQ.md`
+
+### Task & Progress Tracking
+
+Manage project tasks and dependencies:
+
+```bash
+# View current tasks
+/tabela_pendencias view
+
+# Add new task
+/tabela_pendencias add "Task description"
+
+# Update task status
+/tabela_pendencias update ID
+
+# Generate progress report
+/tabela_pendencias report
+```
+
+**Documentation:**
+- Skill: `~/.claude/skills/tabela-pendencias/SKILL.md`
+
+---
+
 ## 👨‍⚕️ Autor e Licença
 *   **Autor:** Dr. Petrus Silva Costa.
 *   **Início do Projeto:** 29 de março de 2026.

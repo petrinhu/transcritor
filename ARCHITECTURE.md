@@ -1,5 +1,30 @@
 # Arquitetura do Sistema - Transcritor Médico
 
+## 🔍 Auditando Esta Arquitetura
+
+Para entender, validar ou questionar a arquitetura deste projeto em profundidade:
+
+```bash
+# Use CRust_Agent para análise automática e detalhada
+@me: "Audita a arquitetura do Transcritor — procura SOLID violations e layer violations"
+
+# Agent validará:
+# ✅ Isolamento de camadas (Frontend → Foundation → Backend)
+# ✅ Uso de interfaces (DIP compliance em todos os componentes)
+# ✅ SRP em todas as classes (uma responsabilidade por classe)
+# ✅ Acoplamento vs coesão (métricas CA/CE/instabilidade)
+# ✅ Design patterns aplicados corretamente
+# ✅ Violações de camada (upward dependencies, cross-layer imports)
+# ✅ Code smells que afetam arquitetura
+```
+
+**Documentação do CRust_Agent:**
+- Quick Start: `~/.claude/agents/QUICKSTART.md` (30 segundos)
+- Exemplos: `~/.claude/agents/EXAMPLES.md` (auditorias reais)
+- Testes: `~/.claude/agents/TESTING.md` (validação)
+
+---
+
 ## Visão Geral
 
 O **voice-medical-transcriber** segue **Clean Architecture com 4 camadas** bem definidas: isolamento total do domínio (Foundation) via interfaces (Hexagonal Ports & Adapters), garantindo testabilidade e manutenção sem acoplamento.

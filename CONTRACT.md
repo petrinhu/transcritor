@@ -651,7 +651,34 @@ test/modulo-testado
 
 ## 11. Testing & Audit Mandate
 
-> **Execute via skill:** `/testes_completos [--all|--quick|--security|--unit|--coverage|--report]`
+### Preliminary Step: Architecture Audit (CRust_Agent)
+
+**Before implementing changes or understanding project status:**
+
+Use `CRust_Agent` for comprehensive architectural analysis:
+
+```bash
+@me: "Audita o projeto Transcritor — procura SOLID violations e layer issues"
+
+# Agent will deliver:
+# ✅ Architecture map (Frontend → Foundation → Backend layers)
+# ✅ SOLID violations (SRP, OCP, LSP, ISP, DIP)
+# ✅ Code smells (God classes, duplicação, long methods)
+# ✅ Test coverage assessment (unit, integration, ATDD gaps)
+# ✅ Prioritized action plan (3 phases by severity)
+# ✅ Tool/skill requirements (warnings if missing)
+```
+
+**When to run CRust_Agent audit:**
+- At project start (understand structure)
+- Planning refactors (identify issues first)
+- Onboarding developers (teach architecture)
+- Pre-release (comprehensive health check)
+- Quarterly review (detect architectural drift)
+
+---
+
+> **Execute tests via skill:** `/testes_completos [--all|--quick|--security|--unit|--coverage|--report]`
 > **Matriz T1-T12:** Veja `~/.claude/skills/testes-completos/references/test-matrix.md`
 
 ### When to Run Tests

@@ -212,6 +212,10 @@ Todos automatizados. Veja `~/.claude/CLAUDE.md` seção 7 para lista completa de
 - **Contrato Global**: `~/.claude/CLAUDE.md` — Persona, stack, tools globais
 - **Contrato Projeto**: Este arquivo (CLAUDE.md) — Arquitetura, segurança, aprendizados
 - **Especificação**: CONTRACT.md + ARCHITECTURE.md
+- **Auditoria**: `CRust_Agent` (global) — Análise arquitetural, SOLID, design
+  - Invoque: "Audita o projeto Transcritor médico"
+  - Gera: Relatório com SOLID violations, layer violations, code smells, test gaps
+  - Integração: Saída recomenda `/testes_completos` e `/tabela_pendencias`
 - **Testes**: `/testes_completos` skill — Testes, QA e auditoria T1-T12 automáticos
 - **Pendências**: `/tabela_pendencias` skill — TODO.md gerenciado
 - **Hooks**: `~/.claude/hookify.*.local.md` — 7 hooks para TDD/build/sprint/git
