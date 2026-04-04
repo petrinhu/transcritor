@@ -27,12 +27,12 @@ Itens ordenados por prioridade. Ver tabela completa em `CLAUDE.md`.
 | ID | Grupo | Descrição |
 |:---|:---|:---|
 | ~~09~~ | ~~BACKEND~~ | ~~GerenciadorModelos: download assíncrono + SHA-256~~ ✅ |
-| 10 | BACKEND | MotorDiarizacao: ECAPA-TDNN via ONNX + identificarFalante() |
+| ~~10~~ | ~~BACKEND~~ | ~~MotorDiarizacao: ECAPA-TDNN via ONNX + identificarFalante()~~ ✅ |
 | 11 | AUDIO | ~~CapturadorAudio: QAudioSource, hotplug, low-latency~~ ✅ |
 | 12 | AUDIO | ProcessadorVAD: RMS + hangover + sensibilidade configurável |
 | 13 | AUDIO | Buffer circular 3s zero-copy para Whisper Large |
 | 14 | AUDIO | SupressorRuido: RNNoise integration |
-| 15 | DATAMODEL | SegmentoTranscricao {ts_ms, falante_id, texto} |
+| ~~15~~ | ~~DATAMODEL~~ | ~~SegmentoTranscricao {ts_ms, falante_id, texto}~~ ✅ |
 | 16 | DATAMODEL | AliasMap<falante_id → display_name> persistido no SQLite |
 | 18 | DATAMODEL | DoctorLock: captura 5s + embedding + nome → persiste criptografado |
 | 19 | DATAMODEL | DoctorLock → Foundation → MotorDiarizacao::registrarMedico() conectado |
@@ -78,4 +78,4 @@ Itens ordenados por prioridade. Ver tabela completa em `CLAUDE.md`.
 
 ---
 
-*Atualizado em: 2026-04-04 — ID-08 concluído.*
+*Atualizado em: 2026-04-04 — ID-10 (MotorDiarizacao) + ID-15 (SegmentoTranscricao) concluídos. Bloqueadores liberados: ID-18, 19, 22.*
