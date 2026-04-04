@@ -2,15 +2,17 @@
  * @file test_banco.cpp
  * @brief Testes ATDD + TDD do GerenciadorBanco (ID-07)
  *
- * Cobertura: PBKDF2-HMAC-SHA256 KEK, DEK por sessão, WAL mode,
- *            implementação de IRepositorioSessao (DIP), dados criptografados.
+ * Cobertura: Argon2id KEK, DEK por sessao, WAL mode,
+ *            implementacao de IRepositorioSessao (DIP), dados criptografados.
  *
- * Nota: PBKDF2 com 100K iterações é propositalmente lento (~200ms/teste).
+ * Nota: Argon2id com m=65536/t=3/p=4 leva ~300ms/teste (propositalmente lento).
  *       Cada teste usa QTemporaryDir para banco isolado.
  */
 
 #include <QtTest>
 #include <QTemporaryDir>
+#include <QtSql/QSqlDatabase>
+#include <QtSql/QSqlQuery>
 #include "backend/gerenciador_banco.hpp"
 #include "foundation/IRepositorioSessao.hpp"
 
@@ -24,39 +26,96 @@ private slots:
         QCoreApplication::setApplicationName("TranscritorTest");
     }
 
-    // ─── ATDD ID-07: acesso com senha ─────────────────────────────────────────
+    // --- ATDD: KDF Argon2id --------------------------------------------------
 
     /**
-     * @brief ATDD ID-07 — Banco abre com senha correta.
+     * @brief ATDD -- kdf_algorithm = "argon2id" gravado no config apos abrirBanco.
+     *
+     * Criterio de aceitacao: o banco deve registrar qual algoritmo de KDF foi
+     * usado para que futuras aberturas possam detectar e migrar se necessario.
      */
+    void atdd_kdfAlgorithmEhArgon2id() {
+        QTemporaryDir dir;
+        QString dbPath = dir.filePath("test.db");
+        {
+            GerenciadorBanco banco;
+            QVERIFY(banco.abrirBanco(dbPath, "senha"));
+        }
+
+        // Abrir SQLite diretamente e verificar config
+        QString connName = "audit_" + QString::number(QDateTime::currentMSecsSinceEpoch());
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", connName);
+            db.setDatabaseName(dbPath);
+            QVERIFY(db.open());
+
+            QSqlQuery q("SELECT valor FROM config WHERE chave='kdf_algorithm'", db);
+            QVERIFY2(q.next(), "Chave 'kdf_algorithm' nao encontrada no config");
+            QCOMPARE(q.value(0).toString(), QString("argon2id"));
+
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(connName);
+    }
+
+    /**
+     * @brief ATDD -- Parametros Argon2id persistidos no config.
+     *
+     * Criterio de aceitacao: m_cost, t_cost e p_cost gravados para permitir
+     * reproductibilidade da derivacao em qualquer abertura futura do banco.
+     */
+    void atdd_parametrosArgon2idPersistidos() {
+        QTemporaryDir dir;
+        QString dbPath = dir.filePath("test.db");
+        {
+            GerenciadorBanco banco;
+            QVERIFY(banco.abrirBanco(dbPath, "senha"));
+        }
+
+        QString connName = "audit2_" + QString::number(QDateTime::currentMSecsSinceEpoch());
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", connName);
+            db.setDatabaseName(dbPath);
+            QVERIFY(db.open());
+
+            QSqlQuery qm("SELECT valor FROM config WHERE chave='argon2_m_cost'", db);
+            QVERIFY2(qm.next(), "argon2_m_cost ausente");
+            QCOMPARE(qm.value(0).toInt(), 65536);
+
+            QSqlQuery qt("SELECT valor FROM config WHERE chave='argon2_t_cost'", db);
+            QVERIFY2(qt.next(), "argon2_t_cost ausente");
+            QCOMPARE(qt.value(0).toInt(), 3);
+
+            QSqlQuery qp("SELECT valor FROM config WHERE chave='argon2_p_cost'", db);
+            QVERIFY2(qp.next(), "argon2_p_cost ausente");
+            QCOMPARE(qp.value(0).toInt(), 4);
+
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(connName);
+    }
+
+    // --- ATDD ID-07: acesso com senha ----------------------------------------
+
     void atdd_abrirBancoSenhaCorreta() {
         QTemporaryDir dir;
         GerenciadorBanco banco;
         QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha-medica-segura"));
     }
 
-    /**
-     * @brief ATDD ID-07 — Segunda abertura com senha errada retorna false.
-     *
-     * Verifica que "sem senha = sem acesso": o kek_check armazenado no SQLite
-     * não pode ser descriptografado com uma KEK derivada de senha diferente.
-     */
     void atdd_abrirBancoSenhaErradaRetornaFalse() {
         QTemporaryDir dir;
         QString dbPath = dir.filePath("test.db");
         {
             GerenciadorBanco banco;
             QVERIFY(banco.abrirBanco(dbPath, "senha-certa"));
-        } // destrutor fecha e remove conexão nomeada
+        }
         GerenciadorBanco banco2;
         QVERIFY(!banco2.abrirBanco(dbPath, "senha-errada"));
     }
 
-    // ─── TDD ID-07: WAL mode e DIP ────────────────────────────────────────────
+    // --- TDD ID-07: WAL mode e DIP -------------------------------------------
 
-    /**
-     * @brief TDD ID-07 — PRAGMA journal_mode=WAL ativo após abrirBanco.
-     */
     void tdd_walModeAtivado() {
         QTemporaryDir dir;
         GerenciadorBanco banco;
@@ -64,11 +123,6 @@ private slots:
         QCOMPARE(banco.journalMode(), QString("wal"));
     }
 
-    /**
-     * @brief TDD ID-07 — GerenciadorBanco implementa IRepositorioSessao (DIP).
-     *
-     * Se compilar, o DIP está satisfeito: Foundation pode usar IRepositorioSessao*.
-     */
     void tdd_implementaIRepositorioSessao() {
         GerenciadorBanco* banco = new GerenciadorBanco();
         IRepositorioSessao* repo = banco;
@@ -76,11 +130,8 @@ private slots:
         delete banco;
     }
 
-    // ─── TDD ID-07: sessões e segmentos ──────────────────────────────────────
+    // --- TDD ID-07: sessoes e segmentos --------------------------------------
 
-    /**
-     * @brief TDD ID-07 — salvarSessao aparece em listarSessoes.
-     */
     void tdd_salvarSessaoApareceLista() {
         QTemporaryDir dir;
         GerenciadorBanco banco;
@@ -91,24 +142,18 @@ private slots:
         QVERIFY(lista.first().contains("Consulta Cardiologia"));
     }
 
-    /**
-     * @brief TDD ID-07 — carregarSessao recupera segmentos descriptografados.
-     */
     void tdd_carregarSessaoRecuperaSegmentos() {
         QTemporaryDir dir;
         GerenciadorBanco banco;
         QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha"));
         QVERIFY(banco.salvarSessao("Teste"));
-        banco.salvarSegmento(banco.sessaoAtualId(), 1000, "MÉDICO", "Paciente refere dor");
+        banco.salvarSegmento(banco.sessaoAtualId(), 1000, "MEDICO", "Paciente refere dor");
         QVERIFY(banco.carregarSessao(banco.sessaoAtualId()));
         auto segs = banco.carregarSegmentos(banco.sessaoAtualId());
         QCOMPARE(static_cast<int>(segs.size()), 1);
         QCOMPARE(segs[0].texto, QString("Paciente refere dor"));
     }
 
-    /**
-     * @brief TDD ID-07 — deletarSessao remove entrada de listarSessoes.
-     */
     void tdd_deletarSessaoSomeLista() {
         QTemporaryDir dir;
         GerenciadorBanco banco;
@@ -119,9 +164,6 @@ private slots:
         QVERIFY(banco.listarSessoes().isEmpty());
     }
 
-    /**
-     * @brief TDD ID-07 — texto salvo como BLOB cifrado, nunca plaintext no .db.
-     */
     void tdd_segmentoSalvoNaoEhPlaintext() {
         QTemporaryDir dir;
         QString dbPath = dir.filePath("test.db");
@@ -129,13 +171,13 @@ private slots:
             GerenciadorBanco banco;
             QVERIFY(banco.abrirBanco(dbPath, "senha"));
             QVERIFY(banco.salvarSessao("Teste"));
-            banco.salvarSegmento(banco.sessaoAtualId(), 0, "MÉDICO", "texto secreto unico");
+            banco.salvarSegmento(banco.sessaoAtualId(), 0, "MEDICO", "texto secreto unico");
         }
         QFile f(dbPath);
         QVERIFY(f.open(QIODevice::ReadOnly));
         QByteArray raw = f.readAll();
         QVERIFY2(!raw.contains("texto secreto unico"),
-                 "Texto plaintext encontrado no arquivo SQLite — DEK não funcionou");
+                 "Texto plaintext encontrado no arquivo SQLite -- DEK nao funcionou");
     }
 };
 

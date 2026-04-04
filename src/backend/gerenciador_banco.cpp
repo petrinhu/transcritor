@@ -5,14 +5,26 @@
 #include <QDateTime>
 #include <QDebug>
 #include <openssl/evp.h>
+#include <openssl/kdf.h>
+#include <openssl/params.h>
 #include <openssl/rand.h>
 #include <openssl/crypto.h>
+#include <openssl/core_names.h>
 
 /**
  * @file gerenciador_banco.cpp
- * @brief SQLite criptografado com PBKDF2 KEK/DEK e WAL mode (ID-07)
- *        AliasMap falante_id → display_name criptografado por sessão (ID-16)
+ * @brief SQLite criptografado com Argon2id KEK/DEK e WAL mode (ID-07)
+ *        AliasMap falante_id -> display_name criptografado por sessao (ID-16)
+ *
+ * KDF: Argon2id (OpenSSL 3.2+ EVP_KDF)
+ *   Parametros OWASP minimos: m=65536 (64MB), t=3, p=4
+ *   Resistente a ataques de GPU/ASIC por ser memory-hard.
  */
+
+// Parametros Argon2id (OWASP minimum 2023)
+static constexpr uint32_t ARGON2_M_COST = 65536; // 64 MB RAM
+static constexpr uint32_t ARGON2_T_COST = 3;     // 3 passagens
+static constexpr uint32_t ARGON2_P_COST = 4;     // 4 threads paralelos
 
 // ── Construtor / Destrutor ────────────────────────────────────────────────────
 
@@ -22,7 +34,6 @@ GerenciadorBanco::GerenciadorBanco(QObject* parent)
 {}
 
 GerenciadorBanco::~GerenciadorBanco() {
-    // Apagar KEK da RAM antes de fechar
     if (!kek_.isEmpty()) {
         OPENSSL_cleanse(kek_.data(), static_cast<size_t>(kek_.size()));
         kek_.clear();
@@ -38,15 +49,50 @@ GerenciadorBanco::~GerenciadorBanco() {
 
 QByteArray GerenciadorBanco::derivarKek(const QString& senha, const QByteArray& salt) const {
     QByteArray kek(32, 0);
-    PKCS5_PBKDF2_HMAC(
-        senha.toUtf8().constData(),
-        senha.toUtf8().size(),
-        reinterpret_cast<const unsigned char*>(salt.constData()),
-        salt.size(),
-        100000,
-        EVP_sha256(),
-        32,
-        reinterpret_cast<unsigned char*>(kek.data()));
+    QByteArray senhaBytes = senha.toUtf8();
+
+    EVP_KDF* kdf = EVP_KDF_fetch(nullptr, "ARGON2ID", nullptr);
+    if (!kdf) {
+        qCritical() << "Banco: EVP_KDF_fetch ARGON2ID falhou";
+        return {};
+    }
+
+    EVP_KDF_CTX* ctx = EVP_KDF_CTX_new(kdf);
+    EVP_KDF_free(kdf);
+    if (!ctx) {
+        qCritical() << "Banco: EVP_KDF_CTX_new falhou";
+        return {};
+    }
+
+    uint32_t mCost = ARGON2_M_COST;
+    uint32_t tCost = ARGON2_T_COST;
+    uint32_t pCost = ARGON2_P_COST;
+
+    OSSL_PARAM params[] = {
+        OSSL_PARAM_construct_octet_string(
+            OSSL_KDF_PARAM_PASSWORD,
+            const_cast<char*>(senhaBytes.constData()),
+            static_cast<size_t>(senhaBytes.size())),
+        OSSL_PARAM_construct_octet_string(
+            OSSL_KDF_PARAM_SALT,
+            const_cast<unsigned char*>(
+                reinterpret_cast<const unsigned char*>(salt.constData())),
+            static_cast<size_t>(salt.size())),
+        OSSL_PARAM_construct_uint32(OSSL_KDF_PARAM_ARGON2_MEMCOST, &mCost),
+        OSSL_PARAM_construct_uint32(OSSL_KDF_PARAM_ITER,            &tCost),
+        OSSL_PARAM_construct_uint32(OSSL_KDF_PARAM_ARGON2_LANES,   &pCost),
+        OSSL_PARAM_construct_end()
+    };
+
+    int ret = EVP_KDF_derive(
+        ctx, reinterpret_cast<unsigned char*>(kek.data()), 32, params);
+    EVP_KDF_CTX_free(ctx);
+
+    if (ret != 1) {
+        qCritical() << "Banco: Argon2id derivacao falhou";
+        return {};
+    }
+
     return kek;
 }
 
@@ -71,7 +117,6 @@ void GerenciadorBanco::criarTabelas() {
            "texto_enc    BLOB    NOT NULL,"
            "FOREIGN KEY(sessao_id) REFERENCES sessoes(id) ON DELETE CASCADE)");
 
-    // ID-16: AliasMap — falante_id -> display_name criptografado por sessão
     q.exec("CREATE TABLE IF NOT EXISTS alias_map ("
            "id               INTEGER PRIMARY KEY AUTOINCREMENT,"
            "sessao_id        INTEGER NOT NULL,"
@@ -79,6 +124,24 @@ void GerenciadorBanco::criarTabelas() {
            "display_name_enc BLOB    NOT NULL,"
            "UNIQUE(sessao_id, falante_id),"
            "FOREIGN KEY(sessao_id) REFERENCES sessoes(id) ON DELETE CASCADE)");
+}
+
+// ── Helpers de persistencia de config ────────────────────────────────────────
+
+static void inserirConfig(QSqlDatabase& db, const QString& chave, const QString& valor) {
+    QSqlQuery q(db);
+    q.prepare("INSERT OR IGNORE INTO config (chave, valor) VALUES (?, ?)");
+    q.addBindValue(chave);
+    q.addBindValue(valor);
+    q.exec();
+}
+
+static QString lerConfig(QSqlDatabase& db, const QString& chave) {
+    QSqlQuery q(db);
+    q.prepare("SELECT valor FROM config WHERE chave=?");
+    q.addBindValue(chave);
+    if (q.exec() && q.next()) return q.value(0).toString();
+    return {};
 }
 
 // ── IRepositorioSessao ────────────────────────────────────────────────────────
@@ -99,54 +162,55 @@ bool GerenciadorBanco::abrirBanco(const QString& caminho, const QString& senha) 
 
     // ── Salt: recuperar ou gerar ──────────────────────────────────────────────
     QByteArray salt;
-    q.exec("SELECT valor FROM config WHERE chave='pbkdf2_salt'");
-    if (q.next()) {
-        salt = QByteArray::fromBase64(q.value(0).toString().toLatin1());
+    QString saltB64 = lerConfig(db, "pbkdf2_salt");
+    if (!saltB64.isEmpty()) {
+        salt = QByteArray::fromBase64(saltB64.toLatin1());
     } else {
         salt.resize(16);
         RAND_bytes(reinterpret_cast<unsigned char*>(salt.data()), 16);
-        QSqlQuery si(db);
-        si.prepare("INSERT INTO config (chave, valor) VALUES ('pbkdf2_salt', ?)");
-        si.addBindValue(QString::fromLatin1(salt.toBase64()));
-        si.exec();
+        inserirConfig(db, "pbkdf2_salt", QString::fromLatin1(salt.toBase64()));
     }
 
-    // ── Derivar KEK via PBKDF2-HMAC-SHA256 (100K iter) ───────────────────────
+    // ── Gravar metadados do KDF (Argon2id) ────────────────────────────────────
+    inserirConfig(db, "kdf_algorithm",  "argon2id");
+    inserirConfig(db, "argon2_m_cost",  QString::number(ARGON2_M_COST));
+    inserirConfig(db, "argon2_t_cost",  QString::number(ARGON2_T_COST));
+    inserirConfig(db, "argon2_p_cost",  QString::number(ARGON2_P_COST));
+
+    // ── Derivar KEK via Argon2id ──────────────────────────────────────────────
     kek_ = derivarKek(senha, salt);
+    if (kek_.isEmpty()) {
+        db.close();
+        return false;
+    }
     criptoKek_.setChaveMestre(QString::fromLatin1(kek_.toBase64()));
 
     // ── Verificar/registrar kek_check ─────────────────────────────────────────
-    QSqlQuery qk(db);
-    qk.exec("SELECT valor FROM config WHERE chave='kek_check'");
-    if (qk.next()) {
-        QByteArray check = QByteArray::fromBase64(qk.value(0).toString().toLatin1());
+    QString kekCheckB64 = lerConfig(db, "kek_check");
+    if (!kekCheckB64.isEmpty()) {
+        QByteArray check = QByteArray::fromBase64(kekCheckB64.toLatin1());
         QString decrypted = criptoKek_.descriptografarTexto(check);
         if (decrypted != "TRANSCRITOR_OK") {
             OPENSSL_cleanse(kek_.data(), static_cast<size_t>(kek_.size()));
             kek_.clear();
             db.close();
-            qWarning() << "Banco: senha incorreta — acesso negado";
+            qWarning() << "Banco: senha incorreta -- acesso negado";
             return false;
         }
     } else {
         QByteArray kekCheck = criptoKek_.criptografarTexto("TRANSCRITOR_OK");
-        QSqlQuery si(db);
-        si.prepare("INSERT INTO config (chave, valor) VALUES ('kek_check', ?)");
-        si.addBindValue(QString::fromLatin1(kekCheck.toBase64()));
-        si.exec();
+        inserirConfig(db, "kek_check", QString::fromLatin1(kekCheck.toBase64()));
     }
 
-    qDebug() << "Banco: aberto em" << caminho << "(WAL, PBKDF2 KEK ativo)";
+    qDebug() << "Banco: aberto em" << caminho << "(WAL, Argon2id KEK ativo)";
     return true;
 }
 
 bool GerenciadorBanco::salvarSessao(const QString& nomeSessao) {
-    // Gerar DEK aleatória de 32 bytes para esta sessão
     QByteArray dek(32, 0);
     RAND_bytes(reinterpret_cast<unsigned char*>(dek.data()), 32);
     QString dekB64 = QString::fromLatin1(dek.toBase64());
 
-    // Cifrar DEK com KEK antes de persistir
     QByteArray dekEnc = criptoKek_.criptografarTexto(dekB64);
 
     QSqlDatabase db = QSqlDatabase::database(connectionName_);
@@ -157,7 +221,7 @@ bool GerenciadorBanco::salvarSessao(const QString& nomeSessao) {
     q.addBindValue(dekEnc);
 
     if (!q.exec()) {
-        qWarning() << "Banco: falha ao salvar sessão:" << q.lastError().text();
+        qWarning() << "Banco: falha ao salvar sessao:" << q.lastError().text();
         return false;
     }
 
@@ -271,7 +335,6 @@ bool GerenciadorBanco::atualizarAlias(int sessaoId, const QString& falanteId,
 
     QByteArray enc = criptoDek_.criptografarTexto(novoNome);
     QSqlQuery q(db);
-    // INSERT OR REPLACE faz upsert: cria se não existe, substitui se existe
     q.prepare("INSERT OR REPLACE INTO alias_map (sessao_id, falante_id, display_name_enc)"
               " VALUES (?, ?, ?)");
     q.addBindValue(sessaoId);
