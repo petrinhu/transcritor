@@ -57,4 +57,7 @@ add_test_exec(tests_formatadores test_formatador_markdown.cpp)
 add_test_exec(tests_infra test_infra.cpp)
 target_link_libraries(tests_infra PRIVATE Qt6::WaylandClient)
 
+# GerenciadorBanco: PBKDF2 KEK/DEK, WAL mode, IRepositorioSessao (ID 07)
+add_test_exec(tests_banco test_banco.cpp)
+
 enable_testing()

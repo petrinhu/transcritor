@@ -1,115 +1,238 @@
 #include "backend/gerenciador_banco.hpp"
+#include <QtSql/QSqlDatabase>
 #include <QtSql/QSqlQuery>
 #include <QtSql/QSqlError>
 #include <QDateTime>
 #include <QDebug>
-#include <QStandardPaths>
-#include <QDir>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <openssl/crypto.h>
 
-GerenciadorBanco::GerenciadorBanco(QObject* parent) : QObject(parent) {
-}
+/**
+ * @file gerenciador_banco.cpp
+ * @brief SQLite criptografado com PBKDF2 KEK/DEK e WAL mode (ID-07)
+ */
+
+// ── Construtor / Destrutor ────────────────────────────────────────────────────
+
+GerenciadorBanco::GerenciadorBanco(QObject* parent)
+    : QObject(parent)
+    , connectionName_("transcritor_" + QString::number(reinterpret_cast<quintptr>(this)))
+{}
 
 GerenciadorBanco::~GerenciadorBanco() {
-    if (db_.isOpen()) db_.close();
+    // Apagar KEK da RAM antes de fechar
+    if (!kek_.isEmpty()) {
+        OPENSSL_cleanse(kek_.data(), static_cast<size_t>(kek_.size()));
+        kek_.clear();
+    }
+    {
+        QSqlDatabase db = QSqlDatabase::database(connectionName_, false);
+        if (db.isValid() && db.isOpen()) db.close();
+    }
+    QSqlDatabase::removeDatabase(connectionName_);
 }
 
-bool GerenciadorBanco::inicializar(const QString& nomeDb) {
-    // Local padrão: ~/.local/share/transcritor/ (Linux)
-    QString path = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    QDir().mkpath(path);
-    QString dbPath = path + QDir::separator() + nomeDb;
+// ── Helpers privados ──────────────────────────────────────────────────────────
 
-    db_ = QSqlDatabase::addDatabase("QSQLITE");
-    db_.setDatabaseName(dbPath);
-
-    if (!db_.open()) {
-        qCritical() << "Banco: Falha ao abrir SQLite em" << dbPath << ":" << db_.lastError().text();
-        return false;
-    }
-
-    qDebug() << "Banco: SQLite inicializado em" << dbPath;
-    criarTabelas();
-    return true;
+QByteArray GerenciadorBanco::derivarKek(const QString& senha, const QByteArray& salt) const {
+    QByteArray kek(32, 0);
+    PKCS5_PBKDF2_HMAC(
+        senha.toUtf8().constData(),
+        senha.toUtf8().size(),
+        reinterpret_cast<const unsigned char*>(salt.constData()),
+        salt.size(),
+        100000,
+        EVP_sha256(),
+        32,
+        reinterpret_cast<unsigned char*>(kek.data()));
+    return kek;
 }
 
 void GerenciadorBanco::criarTabelas() {
-    QSqlQuery q;
-    
-    // Tabela de Sessões
-    if (!q.exec("CREATE TABLE IF NOT EXISTS sessoes ("
-                "id INTEGER PRIMARY KEY AUTOINCREMENT,"
-                "data TEXT,"
-                "titulo TEXT,"
-                "audio_path_enc TEXT)")) {
-        qWarning() << "Banco: Erro ao criar tabela sessoes:" << q.lastError().text();
-    }
+    QSqlDatabase db = QSqlDatabase::database(connectionName_);
+    QSqlQuery q(db);
 
-    // Tabela de Segmentos (texto salvo como BLOB para conter dados criptografados)
-    if (!q.exec("CREATE TABLE IF NOT EXISTS segmentos ("
-                "id INTEGER PRIMARY KEY AUTOINCREMENT,"
-                "sessao_id INTEGER,"
-                "timestamp_ms INTEGER,"
-                "falante TEXT,"
-                "texto_enc BLOB,"
-                "FOREIGN KEY(sessao_id) REFERENCES sessoes(id) ON DELETE CASCADE)")) {
-        qWarning() << "Banco: Erro ao criar tabela segmentos:" << q.lastError().text();
-    }
+    q.exec("CREATE TABLE IF NOT EXISTS config ("
+           "chave TEXT PRIMARY KEY, valor TEXT NOT NULL)");
+
+    q.exec("CREATE TABLE IF NOT EXISTS sessoes ("
+           "id      INTEGER PRIMARY KEY AUTOINCREMENT,"
+           "data    TEXT NOT NULL,"
+           "titulo  TEXT NOT NULL,"
+           "dek_enc BLOB NOT NULL)");
+
+    q.exec("CREATE TABLE IF NOT EXISTS segmentos ("
+           "id           INTEGER PRIMARY KEY AUTOINCREMENT,"
+           "sessao_id    INTEGER NOT NULL,"
+           "timestamp_ms INTEGER NOT NULL,"
+           "falante      TEXT    NOT NULL,"
+           "texto_enc    BLOB    NOT NULL,"
+           "FOREIGN KEY(sessao_id) REFERENCES sessoes(id) ON DELETE CASCADE)");
 }
 
-int GerenciadorBanco::criarSessao(const QString& titulo, const QString& caminhoAudioEnc) {
-    QSqlQuery q;
-    q.prepare("INSERT INTO sessoes (data, titulo, audio_path_enc) VALUES (?, ?, ?)");
+// ── IRepositorioSessao ────────────────────────────────────────────────────────
+
+bool GerenciadorBanco::abrirBanco(const QString& caminho, const QString& senha) {
+    QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", connectionName_);
+    db.setDatabaseName(caminho);
+
+    if (!db.open()) {
+        qCritical() << "Banco: falha ao abrir" << caminho << ":" << db.lastError().text();
+        return false;
+    }
+
+    QSqlQuery q(db);
+    q.exec("PRAGMA journal_mode=WAL");
+    q.exec("PRAGMA foreign_keys=ON");
+    criarTabelas();
+
+    // ── Salt: recuperar ou gerar ──────────────────────────────────────────────
+    QByteArray salt;
+    q.exec("SELECT valor FROM config WHERE chave='pbkdf2_salt'");
+    if (q.next()) {
+        salt = QByteArray::fromBase64(q.value(0).toString().toLatin1());
+    } else {
+        salt.resize(16);
+        RAND_bytes(reinterpret_cast<unsigned char*>(salt.data()), 16);
+        QSqlQuery si(db);
+        si.prepare("INSERT INTO config (chave, valor) VALUES ('pbkdf2_salt', ?)");
+        si.addBindValue(QString::fromLatin1(salt.toBase64()));
+        si.exec();
+    }
+
+    // ── Derivar KEK via PBKDF2-HMAC-SHA256 (100K iter) ───────────────────────
+    kek_ = derivarKek(senha, salt);
+    criptoKek_.setChaveMestre(QString::fromLatin1(kek_.toBase64()));
+
+    // ── Verificar/registrar kek_check ─────────────────────────────────────────
+    QSqlQuery qk(db);
+    qk.exec("SELECT valor FROM config WHERE chave='kek_check'");
+    if (qk.next()) {
+        QByteArray check = QByteArray::fromBase64(qk.value(0).toString().toLatin1());
+        QString decrypted = criptoKek_.descriptografarTexto(check);
+        if (decrypted != "TRANSCRITOR_OK") {
+            OPENSSL_cleanse(kek_.data(), static_cast<size_t>(kek_.size()));
+            kek_.clear();
+            db.close();
+            qWarning() << "Banco: senha incorreta — acesso negado";
+            return false;
+        }
+    } else {
+        QByteArray kekCheck = criptoKek_.criptografarTexto("TRANSCRITOR_OK");
+        QSqlQuery si(db);
+        si.prepare("INSERT INTO config (chave, valor) VALUES ('kek_check', ?)");
+        si.addBindValue(QString::fromLatin1(kekCheck.toBase64()));
+        si.exec();
+    }
+
+    qDebug() << "Banco: aberto em" << caminho << "(WAL, PBKDF2 KEK ativo)";
+    return true;
+}
+
+bool GerenciadorBanco::salvarSessao(const QString& nomeSessao) {
+    // Gerar DEK aleatória de 32 bytes para esta sessão
+    QByteArray dek(32, 0);
+    RAND_bytes(reinterpret_cast<unsigned char*>(dek.data()), 32);
+    QString dekB64 = QString::fromLatin1(dek.toBase64());
+
+    // Cifrar DEK com KEK antes de persistir
+    QByteArray dekEnc = criptoKek_.criptografarTexto(dekB64);
+
+    QSqlDatabase db = QSqlDatabase::database(connectionName_);
+    QSqlQuery q(db);
+    q.prepare("INSERT INTO sessoes (data, titulo, dek_enc) VALUES (?, ?, ?)");
     q.addBindValue(QDateTime::currentDateTime().toString(Qt::ISODate));
-    q.addBindValue(titulo);
-    q.addBindValue(caminhoAudioEnc);
-    
-    if (q.exec()) {
-        return q.lastInsertId().toInt();
+    q.addBindValue(nomeSessao);
+    q.addBindValue(dekEnc);
+
+    if (!q.exec()) {
+        qWarning() << "Banco: falha ao salvar sessão:" << q.lastError().text();
+        return false;
     }
-    return -1;
+
+    currentSessaoId_ = q.lastInsertId().toInt();
+    criptoDek_.setChaveMestre(dekB64);
+    OPENSSL_cleanse(dek.data(), static_cast<size_t>(dek.size()));
+    return true;
 }
 
-std::vector<GerenciadorBanco::Sessao> GerenciadorBanco::listarSessoes() {
-    std::vector<Sessao> lista;
-    QSqlQuery q("SELECT id, data, titulo, audio_path_enc FROM sessoes ORDER BY data DESC");
+bool GerenciadorBanco::carregarSessao(int id) {
+    QSqlDatabase db = QSqlDatabase::database(connectionName_);
+    QSqlQuery q(db);
+    q.prepare("SELECT dek_enc FROM sessoes WHERE id = ?");
+    q.addBindValue(id);
+
+    if (!q.exec() || !q.next()) return false;
+
+    QString dekB64 = criptoKek_.descriptografarTexto(q.value(0).toByteArray());
+    if (dekB64.isEmpty()) return false;
+
+    currentSessaoId_ = id;
+    criptoDek_.setChaveMestre(dekB64);
+    return true;
+}
+
+QStringList GerenciadorBanco::listarSessoes() const {
+    QStringList lista;
+    QSqlQuery q(QSqlDatabase::database(connectionName_));
+    q.exec("SELECT id, data, titulo FROM sessoes ORDER BY data DESC");
     while (q.next()) {
-        lista.push_back({q.value(0).toInt(), q.value(1).toString(), q.value(2).toString(), q.value(3).toString()});
+        lista << QString("%1: %2 (%3)")
+                 .arg(q.value(0).toInt())
+                 .arg(q.value(2).toString())
+                 .arg(q.value(1).toString());
     }
     return lista;
 }
 
-bool GerenciadorBanco::salvarSegmento(int sessaoId, int64_t ts, const QString& falante, const QString& texto) {
-    QByteArray enc = cripto_.criptografarTexto(texto);
-    
-    QSqlQuery q;
-    q.prepare("INSERT INTO segmentos (sessao_id, timestamp_ms, falante, texto_enc) VALUES (?, ?, ?, ?)");
+bool GerenciadorBanco::deletarSessao(int id) {
+    QSqlQuery q(QSqlDatabase::database(connectionName_));
+    q.prepare("DELETE FROM sessoes WHERE id = ?");
+    q.addBindValue(id);
+    return q.exec();
+}
+
+// ── API estendida ─────────────────────────────────────────────────────────────
+
+bool GerenciadorBanco::salvarSegmento(int sessaoId, int64_t ts,
+                                      const QString& falante, const QString& texto) {
+    QByteArray enc = criptoDek_.criptografarTexto(texto);
+    QSqlQuery q(QSqlDatabase::database(connectionName_));
+    q.prepare("INSERT INTO segmentos (sessao_id, timestamp_ms, falante, texto_enc)"
+              " VALUES (?, ?, ?, ?)");
     q.addBindValue(sessaoId);
     q.addBindValue(static_cast<qint64>(ts));
     q.addBindValue(falante);
     q.addBindValue(enc);
-    
     return q.exec();
 }
 
 std::vector<GerenciadorBanco::Segmento> GerenciadorBanco::carregarSegmentos(int sessaoId) {
     std::vector<Segmento> lista;
-    QSqlQuery q;
-    q.prepare("SELECT id, timestamp_ms, falante, texto_enc FROM segmentos WHERE sessao_id = ? ORDER BY timestamp_ms");
+    QSqlQuery q(QSqlDatabase::database(connectionName_));
+    q.prepare("SELECT id, timestamp_ms, falante, texto_enc FROM segmentos"
+              " WHERE sessao_id = ? ORDER BY timestamp_ms");
     q.addBindValue(sessaoId);
-    
+
     if (q.exec()) {
         while (q.next()) {
-            QByteArray enc = q.value(3).toByteArray();
-            QString texto = cripto_.descriptografarTexto(enc);
-            lista.push_back({q.value(0).toInt(), sessaoId, q.value(1).toLongLong(), q.value(2).toString(), texto});
+            QString texto = criptoDek_.descriptografarTexto(q.value(3).toByteArray());
+            lista.push_back({q.value(0).toInt(), sessaoId,
+                             q.value(1).toLongLong(),
+                             q.value(2).toString(),
+                             texto});
         }
     }
     return lista;
 }
 
-bool GerenciadorBanco::excluirSessao(int id) {
-    QSqlQuery q;
-    q.prepare("DELETE FROM sessoes WHERE id = ?");
-    q.addBindValue(id);
-    return q.exec();
+int GerenciadorBanco::sessaoAtualId() const {
+    return currentSessaoId_;
+}
+
+QString GerenciadorBanco::journalMode() const {
+    QSqlQuery q(QSqlDatabase::database(connectionName_));
+    q.exec("PRAGMA journal_mode");
+    return q.next() ? q.value(0).toString() : QString{};
 }

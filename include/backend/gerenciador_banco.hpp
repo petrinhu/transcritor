@@ -2,55 +2,65 @@
 #define GERENCIADOR_BANCO_HPP
 
 #include <QObject>
-#include <QtSql/QSqlDatabase>
-#include <memory>
+#include <QString>
+#include <QStringList>
+#include <QByteArray>
 #include <vector>
+#include <cstdint>
+#include "foundation/IRepositorioSessao.hpp"
 #include "utils/criptografia.hpp"
 
 /**
- * @brief Gerenciador de Banco de Dados SQLite (Criptografado)
- * 
- * Camada: Backend
- * Responsabilidade: Persistência de sessões e transcrições (LGPD)
+ * @class GerenciadorBanco
+ * @brief Persistência SQLite criptografada com PBKDF2 KEK/DEK (ID-07)
+ *
+ * Camada: Backend (adapter de IRepositorioSessao)
+ *
+ * Arquitetura de chaves:
+ *   senha → PBKDF2-HMAC-SHA256(salt, 100K iter) → KEK (32B)
+ *   nova sessão → RAND_bytes(32) → DEK → criptografar(DEK, KEK) → sessoes.dek_enc
+ *   segmento → criptografar(texto, DEK) → segmentos.texto_enc
+ *
+ * WAL mode: PRAGMA journal_mode=WAL — escrita crash-safe obrigatória.
  */
-class GerenciadorBanco : public QObject {
+class GerenciadorBanco : public QObject, public IRepositorioSessao {
     Q_OBJECT
 
 public:
-    struct Sessao {
-        int id;
-        QString data;
-        QString titulo;
-        QString caminhoAudioEnc;
-    };
-
     struct Segmento {
-        int id;
-        int sessaoId;
+        int     id;
+        int     sessaoId;
         int64_t timestampMs;
         QString falante;
-        QString texto; // Será salvo criptografado
+        QString texto;  // já descriptografado ao carregar
     };
 
     explicit GerenciadorBanco(QObject* parent = nullptr);
-    ~GerenciadorBanco();
+    ~GerenciadorBanco() override;
 
-    bool inicializar(const QString& caminhoDb = "transcritor.db");
+    // ── IRepositorioSessao (DIP) ──────────────────────────────────────────────
+    bool        abrirBanco(const QString& caminho, const QString& senha) override;
+    bool        salvarSessao(const QString& nomeSessao) override;
+    bool        carregarSessao(int id) override;
+    QStringList listarSessoes() const override;
+    bool        deletarSessao(int id) override;
 
-    // Sessões
-    int criarSessao(const QString& titulo, const QString& caminhoAudioEnc = QString());
-    std::vector<Sessao> listarSessoes();
-    bool excluirSessao(int id);
-
-    // Segmentos
-    bool salvarSegmento(int sessaoId, int64_t ts, const QString& falante, const QString& texto);
+    // ── API estendida ─────────────────────────────────────────────────────────
+    bool                  salvarSegmento(int sessaoId, int64_t ts,
+                                         const QString& falante, const QString& texto);
     std::vector<Segmento> carregarSegmentos(int sessaoId);
+    int                   sessaoAtualId() const;
+    QString               journalMode() const;
 
 private:
-    void criarTabelas();
-    
-    QSqlDatabase db_;
-    Criptografia cripto_;
+    void       criarTabelas();
+    QByteArray derivarKek(const QString& senha, const QByteArray& salt) const;
+
+    QString      connectionName_;
+    QByteArray   kek_;
+    int          currentSessaoId_ = -1;
+    Criptografia criptoKek_;   // cifra/decifra DEK com KEK
+    Criptografia criptoDek_;   // cifra/decifra campos com DEK da sessão ativa
 };
 
 #endif // GERENCIADOR_BANCO_HPP
