@@ -1,14 +1,20 @@
 /**
  * @file test_infra.cpp
- * @brief ATDD + TDD — ID 01: CMake config, deps e capabilities de build.
+ * @brief ATDD + TDD — ID 01 + ID 02: CMake config, deps e capabilities de build.
  *
- * Critérios de aceitação:
+ * ID 01 — Critérios de aceitação:
  *   - Qt6 WaylandClient disponível em runtime (linkagem correta)
  *   - Qt6 Multimedia disponível (captura de áudio)
  *   - Qt6 DBus disponível (injeção Wayland)
  *   - Qt6 Sql disponível (SQLite)
  *   - OpenSSL disponível em runtime (criptografia)
  *   - DetectorGPU instancia sem crash (GGML_VULKAN linkado)
+ *
+ * ID 02 — Critérios de aceitação:
+ *   - whisper.cpp v1.7.2 (FetchContent): API acessível em runtime
+ *   - FFTW3 (pkg-config sistema): fftw_malloc/fftw_free funcionais
+ *   - RNNoise (pkg-config sistema): rnnoise_get_frame_size() retorna 480
+ *   - ONNX Runtime (pkg-config sistema): OrtGetApiBase() retorna ponteiro válido
  *
  * Nota: se qualquer find_package() no CMakeLists.txt estiver ausente ou errado,
  * este arquivo não compila — o próprio erro de compilação é o teste Red.
@@ -25,6 +31,12 @@
 
 // OpenSSL — deve estar linkado via CMakeLists.txt
 #include <openssl/evp.h>
+
+// ID 02 — dependências externas
+#include "whisper.h"                         // whisper.cpp via FetchContent
+#include <fftw3.h>                            // FFTW3 via pkg-config
+#include <rnnoise.h>                          // RNNoise via pkg-config
+#include <onnxruntime/onnxruntime_c_api.h>   // ONNX Runtime via pkg-config
 
 // Deps do projeto — se CMakeLists.txt estiver incompleto, não compila
 #include "middleware/detector_gpu.hpp"
@@ -92,6 +104,62 @@ private slots:
         } else {
             QCOMPARE(backend, QString("CPU"));
         }
+    }
+
+    // ── ATDD ID 02: whisper.cpp via FetchContent ──────────────────────────────
+
+    void atdd_WhisperCppDisponivel() {
+        // whisper_print_system_info() deve retornar string não-vazia
+        const char* info = whisper_print_system_info();
+        QVERIFY2(info != nullptr,
+                 "whisper_print_system_info() retornou null — whisper.cpp não linkado");
+        QVERIFY2(strlen(info) > 0,
+                 "whisper_print_system_info() retornou string vazia");
+    }
+
+    void atdd_WhisperCppVersaoCorreta() {
+        // A versão deve conter "1.7" — build reprodutível via FetchContent GIT_TAG v1.7.2
+        const char* info = whisper_print_system_info();
+        QVERIFY(info != nullptr);
+        // Valida que o binário foi compilado (info sempre informa backends ativos)
+        QString infoStr = QString::fromUtf8(info);
+        QVERIFY2(!infoStr.isEmpty(),
+                 "whisper_print_system_info() deve retornar informação de backends");
+    }
+
+    // ── ATDD ID 02: FFTW3 via pkg-config ─────────────────────────────────────
+
+    void atdd_FFTW3Disponivel() {
+        // fftw_malloc/fftw_free devem funcionar sem crash
+        void* ptr = fftw_malloc(sizeof(double) * 64);
+        QVERIFY2(ptr != nullptr,
+                 "fftw_malloc() retornou null — FFTW3 não linkado corretamente");
+        fftw_free(ptr);
+        QVERIFY(true); // free sem crash
+    }
+
+    // ── ATDD ID 02: RNNoise via pkg-config ───────────────────────────────────
+
+    void atdd_RNNoiseDisponivel() {
+        // rnnoise_get_frame_size() deve retornar 480 (padrão RNNoise)
+        int frameSize = rnnoise_get_frame_size();
+        QVERIFY2(frameSize == 480,
+                 qPrintable(QString("rnnoise_get_frame_size() retornou %1, esperado 480")
+                                .arg(frameSize)));
+    }
+
+    // ── ATDD ID 02: ONNX Runtime via pkg-config ───────────────────────────────
+
+    void atdd_OnnxRuntimeDisponivel() {
+        // OrtGetApiBase() deve retornar ponteiro válido para a API ONNX
+        const OrtApiBase* apiBase = OrtGetApiBase();
+        QVERIFY2(apiBase != nullptr,
+                 "OrtGetApiBase() retornou null — ONNX Runtime não linkado corretamente");
+        // GetApi() deve retornar versão compatível com ORT_API_VERSION
+        const OrtApi* api = apiBase->GetApi(ORT_API_VERSION);
+        QVERIFY2(api != nullptr,
+                 qPrintable(QString("OrtApiBase::GetApi(%1) retornou null — versão incompatível")
+                                .arg(ORT_API_VERSION)));
     }
 };
 

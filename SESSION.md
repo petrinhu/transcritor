@@ -1,0 +1,139 @@
+# SESSION.md — Registro de Decisões e Estado do Projeto
+
+> Arquivo persistente de Q&A, decisões arquiteturais, sugestões aceitas/rejeitadas e estado por sprint.
+> Atualizado ao final de cada sprint ou sessão de trabalho.
+
+---
+
+## Sprint 7 — Revisão Completa (2026-04-03)
+
+### Contexto
+Sprint de revisão full do projeto. Todo o código existente tratado como não verificado.
+Fluxo obrigatório: ATDD → TDD → implementação em cada item.
+
+---
+
+### Decisões Tomadas
+
+#### D-00-1: Padrão `asQObject()` para interfaces Qt
+**Pergunta:** Como conectar sinais Qt de uma classe concreta quando a Foundation só conhece a interface?
+**Resposta aceita:** Cada interface que precisa de sinais expõe `virtual QObject* asQObject() = 0`. A classe concreta retorna `this`. Isso permite `connect(capturador->asQObject(), SIGNAL(...), ...)` sem quebrar DIP.
+**Motivo:** Qt não suporta `QObject` em classes com herança múltipla de QObject. `asQObject()` é o padrão canônico para isso.
+
+#### D-00-2: Construtor de teste em Foundation
+**Pergunta:** Como testar Foundation sem hardware real (microfone, GPU)?
+**Resposta aceita:** Foundation tem dois construtores: um de produção (cria concretos internamente) e um de teste que aceita `unique_ptr<IInterface>` via parâmetro. O construtor de teste injeta mocks.
+**Motivo:** Permite ATDD real com `MockMotorTranscricao`, `MockAudioCaptura`, etc., sem dependência de hardware.
+
+#### D-00-3: ISP — interfaces com ≤5 métodos
+**Pergunta:** Como garantir ISP nas interfaces do domínio?
+**Resposta aceita:** Cada interface tem no máximo 5 métodos. `IRepositorioSessao` tem exatamente 5. Se precisar de mais, criar segunda interface.
+
+#### D-01-1: Ninja como gerador obrigatório
+**Pergunta:** O CMake estava configurado com `Unix Makefiles`. Deve mudar?
+**Resposta aceita:** Sim. Ninja é obrigatório conforme global CLAUDE.md. Diretório `build/` foi deletado e recriado com `cmake -G Ninja -B build`. Adicionado `if(NOT CMAKE_GENERATOR MATCHES "Ninja") message(WARNING ...)` no CMakeLists.txt.
+**Motivo:** Performance de build e consistência com o ambiente (Fedora 43 + KDE).
+
+#### D-01-2: Qt6::WaylandClient obrigatório
+**Pergunta:** `Qt6::WaylandClient` deve estar no CMakeLists.txt mesmo que não seja usado diretamente em todo módulo?
+**Resposta aceita:** Sim, obrigatório conforme global CLAUDE.md (ambiente KDE Plasma 6 Wayland). Adicionado a `find_package` e `target_link_libraries`.
+
+#### D-20-1: Salvar preferência somente no `accepted`, nunca no cancelar
+**Pergunta:** Onde salvar a preferência "exibir wizard ao iniciar"?
+**Resposta aceita:** `connect(this, &QWizard::accepted, this, &SetupWizard::salvarPreferencia)` no construtor do Wizard. `FinishPage` não toca em QSettings. Se o usuário cancelar após ver a última página, a preferência anterior é preservada.
+**Motivo:** Bug original: salvar no construtor de `FinishPage` disparava mesmo ao cancelar. O sinal `accepted` só dispara ao clicar "Finish".
+
+#### D-20-2: Checkbox marcado por padrão na WelcomePage
+**Pergunta:** Checkbox "Exibir ao iniciar" deve estar marcado ou desmarcado por padrão?
+**Resposta aceita:** Marcado (`setChecked(true)`). Comportamento: exibe sempre, a não ser que o usuário desmarque e clique Finish.
+
+#### D-CONTRATO-1: Regra 10 — Exibir tabela completa após cada sprint
+**Situação:** O assistente finalizou sprints sem exibir a tabela completa, quebrando o contrato.
+**Decisão:** Adicionada Regra 10 ao CLAUDE.md do projeto: "Após qualquer sprint, tarefa concluída ou atualização da tabela, **exibir a tabela completa atualizada** na resposta ao usuário, sem exceção."
+
+#### D-CRASH-1: Crash recovery / persistência de sessão
+**Pergunta do usuário:** "quero alguma forma de manter a sessão caso o programa trave, o computador trave, acabe a bateria"
+**Sugestões apresentadas e aceitas:**
+- **D1 (Dirty flag):** Sim — coluna `encerrada_normalmente` no SQLite; `false` ao iniciar sessão, `true` apenas no shutdown limpo.
+- **D2 (Auto-save incremental):** Aceito — salva apenas segmentos novos a cada N segundos; não reescreve a sessão inteira.
+- **D3 (N sessões configurável):** Aceito — número de sessões de recuperação configurável pelo usuário (não hardcoded).
+- **D4 (Preview dialog):** Sim — ao iniciar, detecta sessão incompleta e exibe "Sessão de DD/MM HH:MM — N segmentos — Retomar ou Descartar?".
+- **S1 (WAL mode SQLite):** Sim — Write-Ahead Logging obrigatório para crash-safe writes.
+- **S2 (Criptografia do auto-save):** Sim — DEK da sessão criptografa os segmentos do auto-save.
+- **S3 (Wipe seguro ao descartar):** Sim — descarte faz exclusão criptográfica (wipe) da sessão incompleta.
+**IDs criados:** 45 (auto-save), 46 (dirty flag + N sessões), 76 (crash recovery dialog).
+
+---
+
+### Sugestões Rejeitadas
+
+*(Nenhuma sugestão foi explicitamente rejeitada nesta sessão. Todas as D/S apresentadas foram aceitas.)*
+
+---
+
+### Estado do Projeto ao Final da Sprint 7
+
+**Build:** 12/12 executáveis compilando com Ninja + zero warnings tratados
+**Testes verdes:** ATDD+TDD cobrindo IDs 00, 01, 20
+- `tests_acceptance`: 2 testes (Foundation com mocks)
+- `tests_infra`: 8 testes (Qt6 modules + DetectorGPU)
+- `tests_frontend`: 11 testes (SetupWizard ID 20)
+
+**IDs concluídos (✅):**
+| ID | Descrição | Observação |
+|:---|:---|:---|
+| 00 | Interfaces (ports): IMotorTranscricao, IMotorDiarizacao, ICriptografia, IRepositorioSessao, IAudioCaptura | asQObject() pattern; Foundation usa unique_ptr<IInterface> |
+| 01 | CMake config: Fedora 43, Qt6, Ninja, WaylandClient | ATDD+TDD: 8 testes verdes |
+| 20 | SetupWizard "mostrar ao iniciar" | checkbox ✅ padrão; salva só no Finish; 11 testes verdes |
+
+**IDs ❌ pendentes:** 101 itens (ver tabela completa no CLAUDE.md do projeto)
+
+**Próximos itens sugeridos (por prioridade):**
+- ID 02: FetchContent whisper.cpp + ONNX + FFTW3 + RNNoise
+- ID 07: SQLite criptografado + WAL mode + PBKDF2 KEK/DEK
+- ID 05/06: AES-256-GCM em dados médicos e áudios
+
+---
+
+### Arquivos Modificados/Criados nesta Sprint
+
+| Arquivo | Operação | Motivo |
+|:---|:---|:---|
+| `include/foundation/IMotorTranscricao.hpp` | CRIADO | Port STT — ID 00 |
+| `include/foundation/IMotorDiarizacao.hpp` | CRIADO | Port diarização — ID 00 |
+| `include/foundation/IAudioCaptura.hpp` | CRIADO | Port áudio + asQObject() — ID 00 |
+| `include/foundation/ICriptografia.hpp` | CRIADO | Port criptografia — ID 00 |
+| `include/foundation/IRepositorioSessao.hpp` | CRIADO | Port repositório — ID 00 |
+| `include/foundation/foundation.hpp` | REESCRITO | Dois construtores; accessors retornam interfaces |
+| `src/foundation/foundation.cpp` | REESCRITO | Impl com unique_ptr<IInterface>; ctor teste |
+| `include/backend/motor_whisper.hpp` | MODIFICADO | Herda IMotorTranscricao |
+| `include/backend/motor_diarizacao.hpp` | MODIFICADO | Herda IMotorDiarizacao |
+| `include/backend/capturador_audio.hpp` | MODIFICADO | Herda IAudioCaptura + asQObject() |
+| `include/utils/criptografia.hpp` | MODIFICADO | Herda ICriptografia |
+| `include/frontend/janela_principal.hpp` | MODIFICADO | Slot onAmostrasProntas |
+| `src/frontend/janela_principal.cpp` | MODIFICADO | Conexões via asQObject() + SIGNAL/SLOT macros |
+| `include/frontend/setup_wizard.hpp` | REESCRITO | deveExibir(), mostrarSempre(), FinishPage limpa |
+| `src/frontend/setup_wizard.cpp` | REESCRITO | accepted→salvarPreferencia; checkbox default ✅ |
+| `src/main.cpp` | MODIFICADO | SetupWizard::deveExibir() |
+| `CMakeLists.txt` | REESCRITO | Ninja warning; Qt6::WaylandClient; interfaces |
+| `tests/test_acceptance.cpp` | REESCRITO | Mocks reais para Foundation |
+| `tests/test_infra.cpp` | CRIADO | ATDD Qt6 modules + DetectorGPU — ID 01 |
+| `tests/test_frontend.cpp` | REESCRITO | 11 testes ID 20 |
+| `tests/CMakeLists.txt` | MODIFICADO | tests_infra + WaylandClient |
+| `CLAUDE.md` (projeto) | ATUALIZADO | Regra 10; IDs 07/45/46/76; IDs 00/01/20 ✅ |
+
+---
+
+### Problemas Encontrados e Soluções
+
+| Problema | Solução |
+|:---|:---|
+| `CapturadorAudio` virou tipo abstrato após herdar `IAudioCaptura` | Adicionado `QObject* asQObject() override { return this; }` inline no header |
+| `connect()` com ponteiro tipado quebrou ao mudar para `IAudioCaptura*` | Trocado para old-style `SIGNAL/SLOT` macros via `asQObject()` |
+| `tdd_DetectorGpuInstancia` falhou: backend = "Vulkan (Aceleração Universal)" não igual a "Vulkan" | Trocado `==` por `.contains()` |
+| Build usava `Unix Makefiles` em vez de Ninja | Deletado `build/` e reconfigurado com `-G Ninja` |
+| Regra de exibir tabela não estava no contrato | Adicionada Regra 10 no CLAUDE.md do projeto |
+
+---
+
+*Próxima atualização: ao concluir o próximo sprint (ID a definir pelo usuário).*
