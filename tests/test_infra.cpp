@@ -106,10 +106,11 @@ private slots:
         bool temGpu = detector.temSuporteGpu();
         QString backend = detector.getNomeBackend();
         if (temGpu) {
-            QVERIFY2(backend != "CPU",
-                     "temSuporteGpu()=true mas backend=CPU — inconsistência");
+            QVERIFY2(!backend.contains("CPU"),
+                     qPrintable("temSuporteGpu()=true mas backend contém CPU: " + backend));
         } else {
-            QCOMPARE(backend, QString("CPU"));
+            QVERIFY2(backend.contains("CPU"),
+                     qPrintable("temSuporteGpu()=false mas backend não contém CPU: " + backend));
         }
     }
 
@@ -168,6 +169,71 @@ private slots:
                  qPrintable(QString("OrtApiBase::GetApi(%1) retornou null — versão incompatível")
                                 .arg(ORT_API_VERSION)));
     }
+    // ── ATDD ID 04: GPU runtime — GGML_VULKAN + vendor detection ────────────
+
+    /**
+     * @brief ATDD ID 04 — GGML_VULKAN compilado ON.
+     *
+     * Critério de aceitação: HAS_VULKAN definido em compilação confirma que
+     * Vulkan foi encontrado e GGML_VULKAN=ON foi propagado ao build.
+     */
+    void atdd_GgmlVulkanCompiladoOn() {
+#ifdef HAS_VULKAN
+        QVERIFY(true); // Vulkan encontrado e GGML_VULKAN=ON confirmado
+#else
+        QFAIL("HAS_VULKAN não definido — Vulkan não encontrado ou GGML_VULKAN=OFF");
+#endif
+    }
+
+    /**
+     * @brief ATDD ID 04 — DetectorGPU identifica vendor NVIDIA/AMD/Intel ou CPU.
+     *
+     * Critério de aceitação: getNomeBackend() deve conter o vendor do GPU
+     * (NVIDIA, AMD, ou Intel) quando Vulkan disponível; ou "CPU" como fallback.
+     */
+    void atdd_DetectorGpuIdentificaVendorVulkan() {
+        DetectorGPU detector;
+        const QString nome = detector.getNomeBackend();
+        bool valido = nome.contains("NVIDIA") || nome.contains("AMD")
+                   || nome.contains("Intel") || nome.contains("CPU");
+        QVERIFY2(valido,
+                 qPrintable("getNomeBackend() deve conter NVIDIA/AMD/Intel/CPU: " + nome));
+    }
+
+    /**
+     * @brief ATDD ID 04 — GPU discreta é preferida sobre integrada.
+     *
+     * Critério de aceitação: neste sistema (Intel Iris + NVIDIA RTX 3050),
+     * DetectorGPU deve selecionar a NVIDIA (discreta) e não a Intel (integrada).
+     */
+    void atdd_DetectorGpuPreferenceGpuDiscreta() {
+#ifdef HAS_VULKAN
+        DetectorGPU detector;
+        if (detector.getBackend() == DetectorGPU::Backend::Vulkan) {
+            const QString nome = detector.getNomeBackend();
+            // Neste sistema, GPU discreta é NVIDIA — integrada é Intel
+            QVERIFY2(nome.contains("NVIDIA"),
+                     qPrintable("DetectorGPU deve preferir GPU discreta NVIDIA: " + nome));
+        } else {
+            QSKIP("Vulkan não disponível em runtime — teste de preferência ignorado");
+        }
+#else
+        QSKIP("HAS_VULKAN não definido");
+#endif
+    }
+
+    /**
+     * @brief TDD ID 04 — forcarBackend(CPU) torna temSuporteGpu() false.
+     */
+    void tdd_ForcarBackendCpuRetornaFalse() {
+        DetectorGPU detector;
+        detector.forcarBackend(DetectorGPU::Backend::CPU);
+        QVERIFY2(!detector.temSuporteGpu(),
+                 "Após forcarBackend(CPU), temSuporteGpu() deve ser false");
+        QVERIFY2(detector.getNomeBackend().contains("CPU"),
+                 "Após forcarBackend(CPU), getNomeBackend() deve conter CPU");
+    }
+
     // ── ATDD ID 03: Build reproduzível ───────────────────────────────────────
 
     /**
