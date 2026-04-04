@@ -36,6 +36,7 @@ public:
         std::unique_ptr<IMotorTranscricao> motor,
         std::unique_ptr<IMotorDiarizacao>  diarizacao,
         std::unique_ptr<IAudioCaptura>     capturador,
+        std::unique_ptr<ICriptografia>     cripto = nullptr,
         QObject* parent = nullptr);
 
     ~Foundation() override;

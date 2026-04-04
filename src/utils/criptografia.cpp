@@ -12,8 +12,8 @@ namespace {
 }
 
 Criptografia::Criptografia() {
-    // Inicializa com uma chave padrão (deve ser alterada via setChaveMestre)
-    setChaveMestre("vmt-default-secret-2026");
+    // SHA256("") — chave neutra; Foundation define a chave real em iniciarSessao() (ID-05)
+    setChaveMestre(QString{});
 }
 
 Criptografia::~Criptografia() = default;

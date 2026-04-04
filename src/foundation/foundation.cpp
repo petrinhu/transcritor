@@ -10,10 +10,13 @@
 #include "middleware/sanitizador_medico.hpp"
 #include "middleware/anonimizador_lgpd.hpp"
 #include "middleware/detector_gpu.hpp"
+#include "middleware/secure_buffer.hpp"
 #include <QDebug>
 #include <QSettings>
 #include <QFile>
 #include <tuple>  // std::ignore
+#include <openssl/rand.h>
+#include <openssl/crypto.h>
 
 /**
  * @file foundation.cpp
@@ -43,7 +46,7 @@ struct Foundation::Impl {
 
     DetectorGPU detector;
     bool ativa = false;
-    std::vector<float> bufferAcumulado;
+    SecureBuffer<float> bufferAcumulado;
 };
 
 // ── Construtor de produção ────────────────────────────────────────────────────
@@ -59,6 +62,7 @@ Foundation::Foundation(
     std::unique_ptr<IMotorTranscricao> motor,
     std::unique_ptr<IMotorDiarizacao>  diarizacao,
     std::unique_ptr<IAudioCaptura>     capturador,
+    std::unique_ptr<ICriptografia>     cripto,
     QObject* parent)
     : QObject(parent)
     , pimpl_(std::make_unique<Impl>())
@@ -66,6 +70,7 @@ Foundation::Foundation(
     pimpl_->motor      = std::move(motor);
     pimpl_->diarizacao = std::move(diarizacao);
     pimpl_->capturador = std::move(capturador);
+    if (cripto) pimpl_->cripto = std::move(cripto);
 
     // Conectar sinal do capturador injetado (se fornecido)
     if (pimpl_->capturador) {
@@ -160,15 +165,16 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
 
     pimpl_->supressor->processar(samplesFloat);
 
-    pimpl_->bufferAcumulado.insert(pimpl_->bufferAcumulado.end(),
-                                   samplesFloat.begin(), samplesFloat.end());
+    pimpl_->bufferAcumulado.vector().insert(
+        pimpl_->bufferAcumulado.vector().end(),
+        samplesFloat.begin(), samplesFloat.end());
 
-    if (pimpl_->bufferAcumulado.size() < static_cast<size_t>(16000 * 3)) {
+    if (pimpl_->bufferAcumulado.tamanho() < static_cast<size_t>(16000 * 3)) {
         return;
     }
 
-    std::vector<float> audioParaProcessar = std::move(pimpl_->bufferAcumulado);
-    pimpl_->bufferAcumulado.clear();
+    std::vector<float> audioParaProcessar = std::move(pimpl_->bufferAcumulado.vector());
+    pimpl_->bufferAcumulado.vector().clear();
 
     std::ignore = QtConcurrent::run([this, audioParaProcessar]() {
         if (pimpl_->vad->detectarVoz(audioParaProcessar)) {
@@ -183,6 +189,15 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
 // ── Controle de Sessão ────────────────────────────────────────────────────────
 
 bool Foundation::iniciarSessao() {
+    // ID-05: gera seed criptográfico de 256 bits para esta sessão
+    if (pimpl_->cripto) {
+        unsigned char rawKey[32];
+        RAND_bytes(rawKey, 32);
+        QString sessionSeed = QByteArray(reinterpret_cast<const char*>(rawKey), 32).toBase64();
+        pimpl_->cripto->setChaveMestre(sessionSeed);
+        OPENSSL_cleanse(rawKey, 32);
+    }
+
     if (pimpl_->capturador->iniciar()) {
         pimpl_->ativa = true;
         emit statusAlterado("Gravando...");
@@ -194,6 +209,13 @@ bool Foundation::iniciarSessao() {
 void Foundation::pararSessao() {
     pimpl_->capturador->parar();
     pimpl_->ativa = false;
+
+    // ID-05: apaga chave da sessão e zera buffer de áudio residual
+    if (pimpl_->cripto) {
+        pimpl_->cripto->setChaveMestre(QString{});
+    }
+    pimpl_->bufferAcumulado.limpar();
+
     emit statusAlterado("Pronto");
 }
 

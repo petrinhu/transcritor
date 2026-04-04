@@ -11,6 +11,8 @@
 #include <QFileInfo>
 #include "utils/criptografia.hpp"
 #include "utils/logger.hpp"
+#include "middleware/secure_buffer.hpp"
+#include <openssl/rand.h>
 
 class TestUtils : public QObject {
     Q_OBJECT
@@ -171,6 +173,56 @@ private slots:
     void testeLoggerMensagemVazia() {
         Logger::instancia().info(""); // Não deve crashar com mensagem vazia
         QVERIFY(true);
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // TDD ID-05 — Criptografia sem chave hardcoded + SecureBuffer
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /**
+     * @brief TDD ID-05 — Construtor padrão usa SHA256("") como chave neutra.
+     *
+     * Dois objetos Criptografia recém-construídos compartilham a mesma chave
+     * padrão (SHA256 de string vazia) e conseguem descriptografar um do outro.
+     */
+    void testeCriptografiaConstrutorPadraoUsaChaveVazia() {
+        Criptografia c1, c2;
+        QByteArray enc = c1.criptografarTexto("x");
+        QVERIFY(!c2.descriptografarTexto(enc).isEmpty());
+    }
+
+    /**
+     * @brief TDD ID-05 — Base64 de 32 bytes aleatórios funciona como chave de sessão.
+     */
+    void testeCriptografiaChaveBase64AleatoriaSessao() {
+        QByteArray rawKey(32, 0);
+        RAND_bytes(reinterpret_cast<unsigned char*>(rawKey.data()), 32);
+        Criptografia cripto;
+        cripto.setChaveMestre(rawKey.toBase64());
+        QString original = "Transcrição médica ID-05";
+        QCOMPARE(cripto.descriptografarTexto(cripto.criptografarTexto(original)), original);
+    }
+
+    /**
+     * @brief TDD ID-05 — SecureBuffer::limpar() zera conteúdo explicitamente.
+     */
+    void testeSecureBufferLimparZeraConteudo() {
+        SecureBuffer<float> buf(4);
+        buf.vector() = {1.0f, 2.0f, 3.0f, 4.0f};
+        buf.limpar();
+        for (size_t i = 0; i < buf.tamanho(); ++i)
+            QCOMPARE(buf.data()[i], 0.0f);
+    }
+
+    /**
+     * @brief TDD ID-05 — SecureBuffer move semântico funciona corretamente.
+     */
+    void testeSecureBufferMoveSemantic() {
+        SecureBuffer<float> a(4);
+        a.vector() = {1.0f, 2.0f, 3.0f, 4.0f};
+        SecureBuffer<float> b = std::move(a);
+        QCOMPARE(b.tamanho(), size_t(4));
+        QCOMPARE(a.tamanho(), size_t(0));
     }
 };
 

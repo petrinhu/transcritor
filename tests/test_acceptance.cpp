@@ -12,8 +12,19 @@
 #include "foundation/IMotorTranscricao.hpp"
 #include "foundation/IMotorDiarizacao.hpp"
 #include "foundation/IAudioCaptura.hpp"
+#include "foundation/ICriptografia.hpp"
 
 // ── Mocks ────────────────────────────────────────────────────────────────────
+
+class MockCriptografia : public ICriptografia {
+public:
+    void setChaveMestre(const QString& chave) override { historicoChaves.append(chave); }
+    QByteArray criptografarTexto(const QString&) override { return {}; }
+    QString descriptografarTexto(const QByteArray&) override { return {}; }
+    bool criptografarArquivo(const QString&, const QString&) override { return true; }
+    QByteArray descriptografarArquivo(const QString&) override { return {}; }
+    QStringList historicoChaves;
+};
 
 class MockMotorTranscricao : public IMotorTranscricao {
 public:
@@ -104,6 +115,41 @@ private slots:
         // O importante é não lançar exceção e não corromper o estado
         foundation.inicializar();
         QVERIFY(!foundation.estaAtiva()); // nunca ativo sem chamar iniciarSessao()
+    }
+
+    /**
+     * @brief ATDD ID 05 — Foundation gera seed criptográfico diferente por sessão.
+     *
+     * Critério de aceitação: duas sessões consecutivas recebem chaves AES-256 distintas;
+     * cada sessão limpa a chave ao encerrar. Sem hardware real (mocks injetados via DI).
+     */
+    void testFoundationGeraSementeDiferentePorSessao() {
+        auto mockCripto = std::make_unique<MockCriptografia>();
+        MockCriptografia* spy = mockCripto.get();
+
+        auto mockMotor = std::make_unique<MockMotorTranscricao>();
+        auto mockDiar  = std::make_unique<MockMotorDiarizacao>();
+        auto mockCap   = std::make_unique<MockAudioCaptura>();
+
+        Foundation foundation(std::move(mockMotor), std::move(mockDiar),
+                              std::move(mockCap), std::move(mockCripto));
+        foundation.inicializar();
+
+        foundation.iniciarSessao();  // → setChaveMestre(seed1)
+        foundation.pararSessao();    // → setChaveMestre("") limpa chave
+
+        foundation.iniciarSessao();  // → setChaveMestre(seed2)
+        foundation.pararSessao();
+
+        // Deve haver ≥4 calls: seed1, clear, seed2, clear
+        QVERIFY2(spy->historicoChaves.size() >= 4,
+                 "Foundation deve chamar setChaveMestre em cada iniciar/parar sessão");
+
+        // Seeds das sessões (índices 0 e 2) devem ser diferentes e não-vazios
+        QVERIFY2(!spy->historicoChaves[0].isEmpty(), "seed1 não pode ser vazio");
+        QVERIFY2(!spy->historicoChaves[2].isEmpty(), "seed2 não pode ser vazio");
+        QVERIFY2(spy->historicoChaves[0] != spy->historicoChaves[2],
+                 "Sessões diferentes devem ter seeds criptográficos distintos");
     }
 };
 

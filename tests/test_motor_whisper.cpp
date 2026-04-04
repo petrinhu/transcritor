@@ -99,10 +99,10 @@ private slots:
     void testeBackendAtivoValido() {
         MotorWhisper motor;
         QString backend = motor.backendAtivo();
-        // Deve retornar um dos backends válidos
-        const QStringList validos = {"CPU", "CUDA", "Vulkan"};
-        QVERIFY2(validos.contains(backend),
-                 qPrintable("Backend inválido: " + backend));
+        // Deve conter um dos tokens de backend válidos (o nome completo inclui o vendor)
+        bool valido = backend.contains("CPU") || backend.contains("CUDA")
+                   || backend.contains("Vulkan") || backend.contains("Metal");
+        QVERIFY2(valido, qPrintable("Backend inválido: " + backend));
     }
 
     void testeBackendAtivoNaoVazio() {

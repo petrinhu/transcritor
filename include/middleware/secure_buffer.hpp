@@ -4,6 +4,7 @@
 #include <vector>
 #include <algorithm>
 #include <cstring>
+#include <openssl/crypto.h>
 
 /**
  * @class SecureBuffer
@@ -50,10 +51,8 @@ public:
 
     void limpar() {
         if (!data_.empty()) {
-            // Garante que o compilador não otimize o memset (usando volatile se necessário)
-            // No C++ moderno, std::fill com volatile ou explicitamente sobrescrever.
-            std::fill(data_.begin(), data_.end(), static_cast<T>(0));
-            // Força sincronização de cache (opcional, dependendo do hardware)
+            // OPENSSL_cleanse impede dead-store elimination pelo compilador
+            OPENSSL_cleanse(data_.data(), data_.size() * sizeof(T));
         }
     }
 
