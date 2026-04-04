@@ -136,7 +136,8 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
     setupMenu();
     setupToolBar();
     setupConexoes();
-    
+
+    mostrarDialogoSessaoInicial();      // ID-25: escolher Nova ou Continuar sessão
     verificarHardware();
     verificarSessaoPerdida();
     verificarModelosDisponibilidade();  // ID-3-A: auto-detect e abrir Wizard se faltam

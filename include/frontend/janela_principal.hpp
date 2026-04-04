@@ -52,6 +52,7 @@ private:
     void setupToolBar();
     void setupConexoes();
     void verificarHardware();
+    void mostrarDialogoSessaoInicial();     // ID-25: escolher Nova ou Continuar sessão
     void verificarModelosDisponibilidade();  // ID-3-A: auto-detect modelos, abrir Wizard se faltam
 
     struct Impl;

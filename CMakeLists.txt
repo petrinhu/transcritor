@@ -143,6 +143,7 @@ set(SOURCES
     src/frontend/setup_wizard.cpp
     src/frontend/painel_configuracoes.cpp
     src/frontend/doctor_lock.cpp
+    src/frontend/dialogo_sessao.cpp
     src/frontend/preview_audio.cpp
     src/frontend/lista_falantes.cpp
     src/frontend/mini_painel.cpp
