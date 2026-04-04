@@ -13,6 +13,7 @@ Itens ordenados por prioridade. Ver tabela completa em `CLAUDE.md`.
 | 04 | GPU runtime: GGML_VULKAN=ON, DetectorGPU vendor NVIDIA/AMD/Intel |
 | 05 | AES-256-GCM com seed aleatória por sessão — SecureBuffer + RAND_bytes |
 | 06 | Áudios criptografados com seed aleatória por arquivo — salvarAudioCriptografado |
+| 07 | SQLite criptografado: PBKDF2 KEK/DEK, WAL mode, IRepositorioSessao |
 | 17 | Nome do médico configurável via QSettings + DoctorLock |
 | 20 | SetupWizard: lógica "mostrar ao iniciar" com checkbox padrão ✅ |
 
@@ -22,7 +23,7 @@ Itens ordenados por prioridade. Ver tabela completa em `CLAUDE.md`.
 
 | ID | Grupo | Descrição |
 |:---|:---|:---|
-| 07 | DATABASE | SQLite único criptografado: PBKDF2-HMAC-SHA256 → KEK → DEK; WAL mode |
+| 08 | BACKEND | MotorWhisper: wrapper whisper.cpp + GPU + multi-modelo |
 | 07 | DATABASE | SQLite criptografado: PBKDF2 KEK/DEK, WAL mode, audit log |
 | 08 | BACKEND | MotorWhisper: wrapper whisper.cpp + GPU + multi-modelo |
 | 09 | BACKEND | GerenciadorModelos: download assíncrono + SHA-256 |

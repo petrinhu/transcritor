@@ -5,6 +5,19 @@ Todas as alterações notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.9] - 2026-04-03
+
+### Adicionado (ID-07 — SQLite Criptografado com PBKDF2 KEK/DEK e WAL Mode)
+- **GerenciadorBanco** implementa `IRepositorioSessao` — DIP satisfeito; Foundation pode injetar via interface.
+- **PBKDF2-HMAC-SHA256:** 100K iterações, salt de 16 bytes aleatórios gerado na primeira abertura e persistido em `config.pbkdf2_salt`. Sem senha correta = sem acesso.
+- **KEK/DEK:** cada sessão recebe um DEK de 32 bytes via `RAND_bytes`, cifrado com a KEK e armazenado em `sessoes.dek_enc`. Segmentos cifrados com o DEK da sessão (`segmentos.texto_enc BLOB`).
+- **WAL mode:** `PRAGMA journal_mode=WAL` + `PRAGMA foreign_keys=ON` em toda abertura.
+- **Autenticação de senha:** `kek_check` no `config` table — na segunda abertura, decifra o check; se falhar, `OPENSSL_cleanse(kek_)` + retorna false.
+- **Conexão nomeada por instância:** evita conflito de `QSqlDatabase` entre múltiplos objetos em testes.
+- **Testes (ATDD+TDD):** `tests/test_banco.cpp` com 7 novos testes; total **100% verde** (11/11 suites).
+
+---
+
 ## [0.1.8] - 2026-04-03
 
 ### Adicionado (ID-06 — Áudios criptografados com seed aleatória por arquivo)

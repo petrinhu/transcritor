@@ -362,4 +362,43 @@ Decisão: **Mantida, anotada como deprecated**.
 
 ---
 
+## Sprint ID-07 — SQLite Criptografado PBKDF2 KEK/DEK (2026-04-03)
+
+### Decisões Arquiteturais
+
+**P: PBKDF2 em Criptografia ou em GerenciadorBanco direto?**
+R: Em GerenciadorBanco via `PKCS5_PBKDF2_HMAC()`. ISP preservado (ICriptografia ≤5 métodos).
+Decisão: **Aceita**.
+
+**P: Como autenticar senha sem armazenar hash reversível?**
+R: Cifrar `"TRANSCRITOR_OK"` com KEK → `config.kek_check`. Na reabertura, decifrar e comparar.
+Decisão: **Aceita**.
+
+**P: `carregarSegmentos` pode ser `const`?**
+R: Não — `criptoDek_.descriptografarTexto()` não é const. Removido `const` do método.
+
+**P: Múltiplas instâncias colidem no QSqlDatabase?**
+R: `connectionName_` usa `reinterpret_cast<quintptr>(this)` como sufixo único por instância.
+Decisão: **Aceita**.
+
+### O que foi implementado
+
+- `GerenciadorBanco : public IRepositorioSessao` (DIP satisfeito)
+- `abrirBanco()`: WAL → criarTabelas → salt → PBKDF2(100K) → KEK → kek_check
+- `salvarSessao()`: RAND_bytes(DEK) → cifra DEK com KEK → INSERT sessoes
+- `carregarSessao()`: fetch dek_enc → decifra → ativa criptoDek_
+- Schema: config, sessoes(dek_enc), segmentos(texto_enc BLOB)
+- NOVO `tests/test_banco.cpp`: 7 testes
+
+### Resultado
+
+**100% verde** — 11/11 suites. +7 novos testes.
+
+### Estado ao Final da Sessão
+
+**IDs concluídos na sessão:** 07
+**IDs ✅ acumulados:** 00, 01, 02, 03, 04, 05, 06, 07, 17, 20
+
+---
+
 *Próxima atualização: ao concluir o próximo sprint.*
