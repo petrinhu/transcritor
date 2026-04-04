@@ -49,9 +49,10 @@ public:
     bool estaAtiva() const;
 
     // Acessores — retornam ponteiros de interface (DIP)
-    IMotorTranscricao* motor()      const;
-    IAudioCaptura*     capturador() const;
-    ProcessadorComandos* comandos() const; // sem interface ainda — ID futuro
+    IMotorTranscricao*  motor()       const;
+    IMotorDiarizacao*   diarizacao()  const;  // ID-18: para injetar em DoctorLock
+    IAudioCaptura*      capturador()  const;
+    ProcessadorComandos* comandos()   const; // sem interface ainda — ID futuro
 
     // Status e Telemetria
     QString infoHardware() const;
