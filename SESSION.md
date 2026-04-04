@@ -137,3 +137,77 @@ Fluxo obrigatório: ATDD → TDD → implementação em cada item.
 ---
 
 *Próxima atualização: ao concluir o próximo sprint (ID a definir pelo usuário).*
+
+---
+
+## Sessão — ID-17 + Ajuste de Checklist (2026-04-03)
+
+### Contexto
+Sprint de implementação do ID-17 (nome do médico configurável) e revisão das regras de pós-sprint.
+
+---
+
+### Perguntas, Respostas e Decisões
+
+#### P1: Implementar ID 17
+**Pergunta (implícita):** Usuário digitou "17".
+**O que foi feito:**
+- ATDD + TDD escritos antes da implementação (Red → Green)
+- `MotorDiarizacao::identificarFalante()` passou a ler `QSettings["doctor/nome_medico"]` em vez de retornar `"MÉDICO"` hardcoded
+- `DoctorLock` recebeu campo `QLineEdit "nomeInput"` (objectName explícito); pré-carrega QSettings no construtor; persiste no `finalizar()`
+- Interface `IMotorDiarizacao` mantida com 5 métodos (ISP preservado)
+- 37 testes verdes, zero warnings, commit realizado
+**Status:** ✅ Aceito e implementado
+
+---
+
+#### P2: Quais instruções para quando acaba um sprint?
+**Pergunta:** "quais instrucoes para quando acaba um sprint?"
+**Resposta dada:** Os 8 passos do Fluxo de Sprint do CLAUDE.md global foram listados; foi observado que dos passos do ID-17, build e commit já estavam feitos, faltando GEMINI.md, TODO.md, CHANGELOG.md e session.md.
+**Status:** ✅ Informativo — sem implementação
+
+---
+
+#### P3: Adicionar session.md como obrigatório
+**Pergunta:** "sempre e salvar session.md"
+**O que foi feito:** Memória salva em `feedback_sprint_checklist.md`; session.md adicionado como passo 7 do checklist.
+**Status:** ✅ Aceito e memorizado
+
+---
+
+#### P4: Corrigir CLAUDE.md global — remover GEMINI.md e descrever session.md
+**Pergunta:** "4. nao salve gemini. somente claude / 7. o session deve ter todas as perguntas e respostas do ultimo sprint, se aceitas ou rejeitadas e o que foi feito / conserte tudo isso no claude global"
+**O que foi feito:**
+- Passo 4 do CLAUDE.md global: removida referência a `GEMINI.md` — somente `CLAUDE.md` da raiz do projeto
+- Passo 7 do CLAUDE.md global: `session.md` descrito como log completo de Q&A (perguntas, aceitas/rejeitadas, o que foi feito)
+- Memória `feedback_sprint_checklist.md` atualizada com as mesmas correções
+**Status:** ✅ Aceito e implementado
+
+---
+
+#### P5: Executar passos pós-sprint faltantes do ID-17
+**Pergunta:** "faca os passos que faltam fazer após a ultima atividade"
+**O que foi feito:**
+- Passo 4: Aprendizados técnicos do ID-17 salvos em `CLAUDE.md` do projeto (seção "Aprendizados Técnicos")
+- Passo 5: `TODO.md` recriado com itens concluídos e próximos por prioridade
+- Passo 6: `CHANGELOG.md` atualizado com entrada `[0.1.4]`
+- Passo 7: Este `SESSION.md` atualizado com log completo da sessão
+**Status:** ✅ Aceito e implementado
+
+---
+
+### Sugestões Rejeitadas
+
+*(Nenhuma sugestão foi rejeitada nesta sessão.)*
+
+---
+
+### Estado ao Final da Sessão
+
+**IDs concluídos na sessão:** 17
+**Testes verdes:** 37 (acumulado desde Sprint 7)
+**IDs ✅ acumulados:** 00, 01, 02, 17, 20
+
+---
+
+*Próxima atualização: ao concluir o próximo sprint.*

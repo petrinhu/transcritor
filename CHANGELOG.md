@@ -5,6 +5,18 @@ Todas as alterações notáveis neste projeto serão documentadas neste arquivo.
 O formato é baseado em [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 e este projeto adere ao [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.4] - 2026-04-03
+
+### Adicionado (ID-17 — Nome do médico configurável)
+- **DoctorLock:** campo `QLineEdit "nomeInput"` para o usuário informar o nome do médico antes da calibração; pré-carrega valor salvo em QSettings; ao finalizar a calibração persiste em `QSettings["doctor/nome_medico"]`.
+- **MotorDiarizacao:** `identificarFalante()` lê `QSettings["doctor/nome_medico"]` em tempo de execução (padrão `"MÉDICO"`); nome refletido dinamicamente sem reiniciar o motor.
+- **Testes (ATDD+TDD):** 6 novos testes (3 ATDD + 3 TDD) — total 37 testes verdes.
+
+### Corrigido
+- **Sprint checklist global:** removida referência a `GEMINI.md` do passo de Memória JIT; adicionado passo de `session.md` com log completo de Q&A por sprint.
+
+---
+
 ## [0.1.3] - 2026-04-03
 
 ### Qualidade (T2 — Análise Estática Completa)

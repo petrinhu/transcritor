@@ -135,5 +135,17 @@ Ordenada por prioridade. ✅ = feito | ❌ = não feito | 🟡 = parcial
 
 ---
 
+---
+
+## 🧠 Aprendizados Técnicos (Memória JIT)
+
+### ID-17 — Nome do médico configurável (2026-04-03)
+- **Padrão adotado:** `MotorDiarizacao::identificarFalante()` lê `QSettings["doctor/nome_medico"]` em tempo de execução (não em construção). Isso permite trocar o nome sem reinicializar o motor.
+- **ISP preservado:** interface `IMotorDiarizacao` mantida com exatamente 5 métodos — não foi adicionado `definirNomeMedico()`. Backend adapter lê QSettings diretamente (config = infra, não viola clean arch).
+- **DoctorLock:** campo `QLineEdit "nomeInput"` com objectName explícito para `findChild<QLineEdit*>("nomeInput")` nos testes. Pré-carrega valor atual do QSettings no construtor; persiste no `finalizar()` antes de emitir o sinal.
+- **Isolamento de testes:** `initTestCase()` define org/app; `init()` remove `doctor/nome_medico` antes de cada teste para evitar contaminação entre testes.
+
+---
+
 **Versão do Contrato:** UNIFICADO_v20260403_S7_FullReview
 **Referência principal:** CONTRACT.md + ARCHITECTURE.md + TESTES.md + CLAUDE.md global
