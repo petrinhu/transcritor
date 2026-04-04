@@ -82,7 +82,7 @@ private slots:
         // Em ambiente de teste limpo, nenhum modelo deve estar baixado
         // (O teste verifica que o método não crasha)
         auto baixados = gm.listarModelosBaixados();
-        QVERIFY(baixados.size() >= 0); // Pode ser vazio ou ter modelos reais
+        QVERIFY(baixados.size() == 0 || baixados.size() > 0); // Não crasha — vazio ou com modelos reais
     }
 
     void testeCaminhoModeloRetornaPath() {

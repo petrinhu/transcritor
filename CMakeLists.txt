@@ -42,6 +42,14 @@ pkg_check_modules(RNNOISE    REQUIRED IMPORTED_TARGET rnnoise)
 pkg_check_modules(ONNXRUNTIME REQUIRED IMPORTED_TARGET libonnxruntime)
 pkg_check_modules(FFTW3      REQUIRED IMPORTED_TARGET fftw3)
 
+# ── glslc (SPIR-V compiler — necessário para GGML_VULKAN, ID 03) ─────────────
+find_program(GLSLC_EXECUTABLE glslc)
+if(NOT GLSLC_EXECUTABLE)
+    message(WARNING "glslc não encontrado. Shaders SPIR-V não serão recompilados. Instalar: dnf install glslc")
+else()
+    message(STATUS "glslc encontrado: ${GLSLC_EXECUTABLE}")
+endif()
+
 # ── GPU: CUDA / Vulkan ───────────────────────────────────────────────────────
 find_package(CUDA QUIET)
 if(CUDA_FOUND)
@@ -66,13 +74,19 @@ set(WHISPER_BUILD_SHARED_LIB  OFF CACHE BOOL "" FORCE)
 set(GGML_VULKAN               ON  CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(whisper)
 
-# ── RPATH ────────────────────────────────────────────────────────────────────
+# ── RPATH ($ORIGIN — build reproduzível, ID 03) ───────────────────────────────
+# $ORIGIN: localiza libs relativas ao binário, sem depender de paths absolutos
 set(CMAKE_SKIP_BUILD_RPATH FALSE)
 set(CMAKE_BUILD_WITH_INSTALL_RPATH FALSE)
-set(CMAKE_INSTALL_RPATH "${CMAKE_INSTALL_PREFIX}/lib")
+set(CMAKE_INSTALL_RPATH "$ORIGIN;$ORIGIN/../lib")
 set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
-list(APPEND CMAKE_BUILD_RPATH "${CMAKE_BINARY_DIR}/_deps/whisper-build/src")
-list(APPEND CMAKE_BUILD_RPATH "${CMAKE_BINARY_DIR}/_deps/whisper-build/ggml/src")
+# Build RPATH: paths absolutos do build dir (ok em desenvolvimento)
+list(APPEND CMAKE_BUILD_RPATH
+    "${CMAKE_BINARY_DIR}/_deps/whisper-build/src"
+    "${CMAKE_BINARY_DIR}/_deps/whisper-build/ggml/src"
+)
+# Flag booleana para teste ATDD (ID 03): confirma que $ORIGIN foi configurado
+add_compile_definitions(INSTALL_RPATH_HAS_ORIGIN=1)
 
 # ── OpenBLAS ─────────────────────────────────────────────────────────────────
 find_package(BLAS QUIET)

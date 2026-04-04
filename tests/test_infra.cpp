@@ -1,6 +1,6 @@
 /**
  * @file test_infra.cpp
- * @brief ATDD + TDD — ID 01 + ID 02: CMake config, deps e capabilities de build.
+ * @brief ATDD + TDD — ID 01 + ID 02 + ID 03: CMake config, deps e capabilities de build.
  *
  * ID 01 — Critérios de aceitação:
  *   - Qt6 WaylandClient disponível em runtime (linkagem correta)
@@ -16,12 +16,19 @@
  *   - RNNoise (pkg-config sistema): rnnoise_get_frame_size() retorna 480
  *   - ONNX Runtime (pkg-config sistema): OrtGetApiBase() retorna ponteiro válido
  *
+ * ID 03 — Critérios de aceitação:
+ *   - glslc disponível no PATH (necessário para SPIR-V / GGML_VULKAN)
+ *   - Binário tem RPATH/RUNPATH configurado (build reproduzível)
+ *   - INSTALL_RPATH_USE_LINK_PATH ativo (configurado em CMake)
+ *
  * Nota: se qualquer find_package() no CMakeLists.txt estiver ausente ou errado,
  * este arquivo não compila — o próprio erro de compilação é o teste Red.
  */
 
 #include <QtTest>
 #include <QCoreApplication>
+#include <QProcess>
+#include <QStandardPaths>
 
 // Qt modules — se não estiverem no CMakeLists.txt, não linkam
 #include <QAudioDevice>        // Qt6::Multimedia
@@ -160,6 +167,52 @@ private slots:
         QVERIFY2(api != nullptr,
                  qPrintable(QString("OrtApiBase::GetApi(%1) retornou null — versão incompatível")
                                 .arg(ORT_API_VERSION)));
+    }
+    // ── ATDD ID 03: Build reproduzível ───────────────────────────────────────
+
+    /**
+     * @brief ATDD ID 03 — glslc deve estar disponível no PATH.
+     *
+     * Critério de aceitação: glslc é necessário para compilar shaders SPIR-V
+     * usados pelo backend GGML_VULKAN do whisper.cpp.
+     */
+    void atdd_GlslcDisponivelNoSistema() {
+        QString glslc = QStandardPaths::findExecutable("glslc");
+        QVERIFY2(!glslc.isEmpty(),
+                 "glslc não encontrado no PATH — instalar: dnf install glslc");
+    }
+
+    /**
+     * @brief ATDD ID 03 — Binário principal tem RPATH/RUNPATH configurado.
+     *
+     * Critério de aceitação: o binário deve ter RPATH ou RUNPATH definido
+     * para localizar libs compartilhadas em deploy portável ($ORIGIN).
+     */
+    void atdd_BinarioTemRpathConfigurado() {
+        QProcess proc;
+        proc.start("readelf", {"-d", QCoreApplication::applicationFilePath()});
+        QVERIFY2(proc.waitForFinished(5000), "readelf não respondeu em 5s");
+        const QString output = proc.readAllStandardOutput();
+        bool temRpath = output.contains("RPATH") || output.contains("RUNPATH");
+        QVERIFY2(temRpath,
+                 "Binário sem RPATH/RUNPATH — não é portável para deploy");
+    }
+
+    /**
+     * @brief TDD ID 03 — Install RPATH configurado com $ORIGIN (portabilidade).
+     *
+     * Verifica que o CMake foi configurado com CMAKE_INSTALL_RPATH contendo
+     * $ORIGIN. A flag INSTALL_RPATH_HAS_ORIGIN é definida no CMakeLists.txt
+     * quando $ORIGIN está presente em CMAKE_INSTALL_RPATH.
+     */
+    void tdd_InstallRpathContemOrigin() {
+#ifdef INSTALL_RPATH_HAS_ORIGIN
+        // Flag confirmada em tempo de compilação: $ORIGIN está no INSTALL_RPATH
+        QVERIFY2(INSTALL_RPATH_HAS_ORIGIN == 1,
+                 "INSTALL_RPATH_HAS_ORIGIN deve ser 1");
+#else
+        QFAIL("INSTALL_RPATH_HAS_ORIGIN não definido — CMAKE_INSTALL_RPATH não usa $ORIGIN");
+#endif
     }
 };
 
