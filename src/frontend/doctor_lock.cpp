@@ -1,5 +1,6 @@
 #include "frontend/doctor_lock.hpp"
 #include "backend/capturador_audio.hpp"
+#include "foundation/IMotorDiarizacao.hpp"
 #include <QVBoxLayout>
 #include <QPushButton>
 #include <QProgressBar>
@@ -10,10 +11,11 @@
 #include <cmath>
 #include <numeric>
 
-DoctorLock::DoctorLock(QWidget* parent) : QDialog(parent) {
+DoctorLock::DoctorLock(IMotorDiarizacao* motorDiarizacao, QWidget* parent)
+    : QDialog(parent), motorDiarizacao_(motorDiarizacao) {
     setupUi();
     capturador_ = std::make_unique<CapturadorAudio>(this);
-    
+
     connect(capturador_.get(), &CapturadorAudio::amostrasProntas, this, &DoctorLock::processarAudio);
 }
 
@@ -92,6 +94,15 @@ void DoctorLock::finalizar() {
     // Sugestão de threshold para o VAD (metade do RMS médio do médico)
     float suggestedThreshold = avgRMS * 0.5f;
 
+    // ID-18: Extrair embedding ECAPA-TDNN do buffer de áudio do médico
+    std::vector<float> embedding;
+    if (motorDiarizacao_) {
+        embedding = motorDiarizacao_->extrairEmbedding(bufferAudio_);
+    } else {
+        // Fallback: embedding vazio (não deve ocorrer em uso normal)
+        embedding.clear();
+    }
+
     // Persiste o nome do médico configurado
     QString nome = nomeInput_->text().trimmed();
     if (nome.isEmpty()) nome = "MÉDICO";
@@ -106,5 +117,5 @@ void DoctorLock::finalizar() {
     disconnect(btnIniciar_, &QPushButton::clicked, this, &DoctorLock::iniciarCalibracao);
     connect(btnIniciar_, &QPushButton::clicked, this, &QDialog::accept);
 
-    emit calibracaoConcluida(suggestedThreshold, bufferAudio_);
+    emit calibracaoConcluida(suggestedThreshold, embedding);
 }

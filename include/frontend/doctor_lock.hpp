@@ -11,6 +11,7 @@ class QLabel;
 class QLineEdit;
 class CapturadorAudio;
 class ProcessadorVAD;
+class IMotorDiarizacao;
 
 /**
  * @class DoctorLock
@@ -24,7 +25,7 @@ class DoctorLock : public QDialog {
     Q_OBJECT
 
 public:
-    explicit DoctorLock(QWidget* parent = nullptr);
+    explicit DoctorLock(IMotorDiarizacao* motorDiarizacao, QWidget* parent = nullptr);
     ~DoctorLock() override;
 
 signals:
@@ -49,6 +50,7 @@ private:
     QLineEdit* nomeInput_ = nullptr;
 
     std::unique_ptr<CapturadorAudio> capturador_;
+    IMotorDiarizacao* motorDiarizacao_ = nullptr;
     std::vector<float> bufferAudio_;
     int segundosRestantes_ = 5;
     float somaRMS_ = 0;
