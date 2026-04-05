@@ -1,13 +1,21 @@
 # TODO — Sumário Operacional (Referência Rápida)
 
-**Para tabela mestra completa com 125 itens, ver `CLAUDE.md`**
+**Para tabela mestra completa com 126 itens, ver `CLAUDE.md`**
 
 ---
 
 ## 📊 Status Geral
 
-- ✅ **14 prontas** (11%): IDs 00-09, 11, 15, 17, 20
-- ❌ **111 por fazer** (89%): IDs 10, 12-14, 16, 18-89, 110-117, T01-T17, A01-A10
+- ✅ **26 prontas** (~21%): IDs 00-17, 19-20, 26 + outros (ver CLAUDE.md para lista completa)
+- ❌ **~100 por fazer** (~79%): IDs restantes + T01-T17, A01-A10
+
+---
+
+## 🔴 EXTREMAMENTE CRÍTICO
+
+| ID | Descrição | Status |
+|:---|:---|:---|
+| **90** | `IDerivadorChave` (port) + `DerivadorArgon2id` (adapter) — extrair KDF de `GerenciadorBanco`, corrigir SHA-256→HKDF em `Criptografia`, renomear `pbkdf2_salt`→`kdf_salt`. Mandato em `CONTRACT.md §8.3` | ❌ |
 
 ---
 
@@ -58,4 +66,4 @@
 
 ---
 
-*Atualizado: 2026-04-04 | Fonte de Verdade: CLAUDE.md (125 itens completos)*
+*Atualizado: 2026-04-04 | Fonte de Verdade: CLAUDE.md (126 itens) | Contrato de segurança: CONTRACT.md §8.3*

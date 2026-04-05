@@ -515,7 +515,46 @@ QString url = "https://api.com?token=mypassword";
 const QString apiKey = gerenciadorChaves.recuperar("limitless_api_key");
 ```
 
-### 8.3 Input Validation
+### 8.3 Key Derivation — Argon2id Mandate
+
+> **Prioridade: EXTREMAMENTE CRÍTICA** — Qualquer dado médico sensível no SQLite é protegido apenas pela solidez desta camada.
+
+#### Regras obrigatórias
+
+| # | Rule |
+|---|------|
+| KDF-01 | MUST use **Argon2id** for ALL password-based key derivation (KEK, master keys). NEVER PBKDF2, bcrypt, MD5, SHA-256 direct. |
+| KDF-02 | Minimum parameters (OWASP 2023): `m ≥ 65536` (64 MB RAM), `t ≥ 3` (passes), `p ≥ 4` (threads). |
+| KDF-03 | Salt MUST be `RAND_bytes(16)` minimum, stored alongside the derived output. NEVER reuse salts. |
+| KDF-04 | Data-at-rest keys (DEK) MUST be `RAND_bytes(32)` — random, NOT password-derived. DEK is protected by the Argon2id-derived KEK. |
+| KDF-05 | Key material (KEK, DEK) MUST be cleared from memory with `OPENSSL_cleanse()` when no longer needed. |
+| KDF-06 | MUST NOT pass human-memorable passwords to `Criptografia::setChaveMestre()` directly — always derive via `IDerivadorChave` first. |
+| KDF-07 | `IDerivadorChave` (Foundation port) MUST be the single entry point for all KDF operations — DIP-compliant, injectable, testable. |
+
+#### Arquitetura de chaves (mandato)
+
+```
+senha (user) ──► IDerivadorChave::derivar(senha, salt)
+                    └─► DerivadorArgon2id (OpenSSL EVP_KDF "ARGON2ID")
+                              └─► KEK (32 bytes random-equivalent)
+                                    └─► AES-256-GCM ──► DEK cifrada (no SQLite)
+                                                              └─► AES-256-GCM ──► dados médicos cifrados
+```
+
+#### O que NÃO fazer
+
+```cpp
+// ❌ ERRADO — SHA-256 de senha é trivialmente atacável por GPU
+QByteArray Criptografia::gerarChaveDerivada(const QString& senha) {
+    SHA256(senha.toUtf8().data(), ...);  // Jamais para passwords!
+}
+
+// ✅ CORRETO — derivar via IDerivadorChave antes de setar
+auto kek = derivadorChave_->derivar(senha, salt);
+criptoKek_.setChaveMestre(QString::fromLatin1(kek.toBase64()));
+```
+
+### 8.4 Input Validation
 
 - MUST validate all data arriving from: user input, API responses, file reads, environment variables.
 - MUST NOT trust data from any external source.

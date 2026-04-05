@@ -18,10 +18,12 @@
  *
  * Camada: Backend (adapter de IRepositorioSessao + IRepositorioSegmentos)
  *
- * Arquitetura de chaves:
- *   senha → PBKDF2-HMAC-SHA256(salt, 100K iter) → KEK (32B)
- *   nova sessão → RAND_bytes(32) → DEK → criptografar(DEK, KEK) → sessoes.dek_enc
- *   segmento → criptografar(texto, DEK) → segmentos.texto_enc
+ * Arquitetura de chaves (CONTRACT.md §8.3 — Argon2id Mandate):
+ *   senha → Argon2id(salt, m=65536, t=3, p=4) → KEK (32B)
+ *   nova sessão → RAND_bytes(32) → DEK → AES-256-GCM(DEK, KEK) → sessoes.dek_enc
+ *   segmento → AES-256-GCM(texto, DEK) → segmentos.texto_enc
+ *
+ * TODO ID-90: extrair derivarKek() para IDerivadorChave port + DerivadorArgon2id adapter (DIP)
  *
  * WAL mode: PRAGMA journal_mode=WAL — escrita crash-safe obrigatória.
  */
