@@ -69,6 +69,9 @@ add_test_exec(tests_segmento test_segmento_transcricao.cpp)
 # AliasMap: falante_id -> display_name persistido no SQLite criptografado (ID 16)
 add_test_exec(tests_alias_map test_alias_map.cpp)
 
+# Sessao: persistência completa de segmentos + nome médico + AliasMap (ID 26)
+add_test_exec(tests_sessao test_sessao.cpp)
+
 # DoctorLock Wiring: calibracaoConcluida → Foundation → registrarMedico (ID 18, 19)
 add_test_exec(tests_doctor_lock_wiring test_doctor_lock_wiring.cpp)
 
