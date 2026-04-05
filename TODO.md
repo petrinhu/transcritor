@@ -6,7 +6,7 @@
 
 ## 📊 Status Geral
 
-- ✅ **27 prontas** (~21%): IDs 00-17, 19-20, 26, 90 + outros (ver CLAUDE.md para lista completa)
+- ✅ **28 prontas** (~22%): IDs 00-17, 19-20, 26, 90 + outros (ver CLAUDE.md para lista completa)
 - ❌ **~100 por fazer** (~79%): IDs restantes + T01-T17, A01-A10
 
 ---
@@ -27,7 +27,6 @@
 | **111** | STT Multi-Threading (4 contextos Whisper dinâmicos) | Sim | ID-112 |
 | **112** | Diarization Async (thread separada, paralelo c/ encrypt) | Sim | ID-114 |
 | **114** | AliasMap LRU Cache Integration (20-slot, event-driven invalidation) | Sim | ID-26,27,28,29 |
-| **16** | AliasMap SQL persist (falante_id → display_name criptografado) | Sim | ID-26,27,28,29 |
 | **21** | Wizard: Whisper download (tiny/base/small/large + URL/FTP) | Sim | Session ready |
 | **22** | Wizard: ECAPA-TDNN download | Sim | Session ready |
 | **25** | Sessão: Nova/Continuar dialog | Sim | ID-26,27 |
@@ -52,6 +51,7 @@
 | **09** | GerenciadorModelos: download assíncrono + SHA-256 |
 | **11** | CapturadorAudio: QAudioSource, hotplug real, lista dispositivos |
 | **15** | SegmentoTranscricao: data model {ts_ms, falante_id, texto, confianca} |
+| **16** | AliasMap SQL persist (falante_id → display_name criptografado) — 10 testes (4 ATDD + 6 TDD) |
 | **17** | Nome do médico via QSettings + DoctorLock |
 | **20** | SetupWizard: "mostrar ao iniciar" com checkbox padrão |
 | **90** | IDerivadorChave (port) + DerivadorArgon2id (adapter) + HKDF-SHA256 + kdf_salt migration |
