@@ -121,6 +121,7 @@ set(SOURCES
     src/backend/gerenciador_modelos.cpp
     src/backend/model_checksum.cpp
     src/backend/leitor_escritor_arquivos.cpp
+    src/backend/derivador_argon2id.cpp
     src/backend/gerenciador_banco.cpp
 
     # Middleware

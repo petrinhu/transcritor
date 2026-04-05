@@ -4,34 +4,27 @@
 #include <QtSql/QSqlError>
 #include <QDateTime>
 #include <QDebug>
-#include <openssl/evp.h>
-#include <openssl/kdf.h>
-#include <openssl/params.h>
 #include <openssl/rand.h>
 #include <openssl/crypto.h>
-#include <openssl/core_names.h>
 
 /**
  * @file gerenciador_banco.cpp
  * @brief SQLite criptografado com Argon2id KEK/DEK e WAL mode (ID-07)
  *        AliasMap falante_id -> display_name criptografado por sessao (ID-16)
  *        Persistência de segmentos + nome médico (ID-26)
+ *        KDF modular via IDerivadorChave (ID-90 — DIP)
  *
- * KDF: Argon2id (OpenSSL 3.2+ EVP_KDF)
- *   Parametros OWASP minimos: m=65536 (64MB), t=3, p=4
- *   Resistente a ataques de GPU/ASIC por ser memory-hard.
+ * KDF delegado a DerivadorArgon2id (padrão) ou derivador injetado (testes).
+ * Parâmetros Argon2id OWASP definidos em derivador_argon2id.hpp.
  */
-
-// Parametros Argon2id (OWASP minimum 2023)
-static constexpr uint32_t ARGON2_M_COST = 65536; // 64 MB RAM
-static constexpr uint32_t ARGON2_T_COST = 3;     // 3 passagens
-static constexpr uint32_t ARGON2_P_COST = 4;     // 4 threads paralelos
 
 // ── Construtor / Destrutor ────────────────────────────────────────────────────
 
-GerenciadorBanco::GerenciadorBanco(QObject* parent)
+GerenciadorBanco::GerenciadorBanco(IDerivadorChave* derivador, QObject* parent)
     : QObject(parent)
     , connectionName_("transcritor_" + QString::number(reinterpret_cast<quintptr>(this)))
+    , ownedDerivador_(derivador ? nullptr : std::make_unique<DerivadorArgon2id>())
+    , derivador_(derivador ? derivador : ownedDerivador_.get())
 {}
 
 GerenciadorBanco::~GerenciadorBanco() {
@@ -47,55 +40,6 @@ GerenciadorBanco::~GerenciadorBanco() {
 }
 
 // ── Helpers privados ──────────────────────────────────────────────────────────
-
-QByteArray GerenciadorBanco::derivarKek(const QString& senha, const QByteArray& salt) const {
-    QByteArray kek(32, 0);
-    QByteArray senhaBytes = senha.toUtf8();
-
-    EVP_KDF* kdf = EVP_KDF_fetch(nullptr, "ARGON2ID", nullptr);
-    if (!kdf) {
-        qCritical() << "Banco: EVP_KDF_fetch ARGON2ID falhou";
-        return {};
-    }
-
-    EVP_KDF_CTX* ctx = EVP_KDF_CTX_new(kdf);
-    EVP_KDF_free(kdf);
-    if (!ctx) {
-        qCritical() << "Banco: EVP_KDF_CTX_new falhou";
-        return {};
-    }
-
-    uint32_t mCost = ARGON2_M_COST;
-    uint32_t tCost = ARGON2_T_COST;
-    uint32_t pCost = ARGON2_P_COST;
-
-    OSSL_PARAM params[] = {
-        OSSL_PARAM_construct_octet_string(
-            OSSL_KDF_PARAM_PASSWORD,
-            const_cast<char*>(senhaBytes.constData()),
-            static_cast<size_t>(senhaBytes.size())),
-        OSSL_PARAM_construct_octet_string(
-            OSSL_KDF_PARAM_SALT,
-            const_cast<unsigned char*>(
-                reinterpret_cast<const unsigned char*>(salt.constData())),
-            static_cast<size_t>(salt.size())),
-        OSSL_PARAM_construct_uint32(OSSL_KDF_PARAM_ARGON2_MEMCOST, &mCost),
-        OSSL_PARAM_construct_uint32(OSSL_KDF_PARAM_ITER,            &tCost),
-        OSSL_PARAM_construct_uint32(OSSL_KDF_PARAM_ARGON2_LANES,   &pCost),
-        OSSL_PARAM_construct_end()
-    };
-
-    int ret = EVP_KDF_derive(
-        ctx, reinterpret_cast<unsigned char*>(kek.data()), 32, params);
-    EVP_KDF_CTX_free(ctx);
-
-    if (ret != 1) {
-        qCritical() << "Banco: Argon2id derivacao falhou";
-        return {};
-    }
-
-    return kek;
-}
 
 void GerenciadorBanco::criarTabelas() {
     QSqlDatabase db = QSqlDatabase::database(connectionName_);
@@ -177,25 +121,34 @@ bool GerenciadorBanco::abrirBanco(const QString& caminho, const QString& senha) 
     q.exec();
     criarTabelas();
 
-    // ── Salt: recuperar ou gerar ──────────────────────────────────────────────
+    // ── Salt: recuperar ou gerar (migração additive ID-90: "pbkdf2_salt" → "kdf_salt") ──
     QByteArray salt;
-    QString saltB64 = lerConfig(db, "pbkdf2_salt");
+    QString saltB64 = lerConfig(db, "kdf_salt");
+    if (saltB64.isEmpty()) {
+        // Fallback para banco legado criado antes de ID-90
+        saltB64 = lerConfig(db, "pbkdf2_salt");
+        if (!saltB64.isEmpty()) {
+            // Migrar: gravar com nome novo mantendo o mesmo valor
+            inserirConfig(db, "kdf_salt", saltB64);
+        }
+    }
     if (!saltB64.isEmpty()) {
         salt = QByteArray::fromBase64(saltB64.toLatin1());
     } else {
+        // Banco novo: gerar salt e gravar com nome canônico
         salt.resize(16);
         RAND_bytes(reinterpret_cast<unsigned char*>(salt.data()), 16);
-        inserirConfig(db, "pbkdf2_salt", QString::fromLatin1(salt.toBase64()));
+        inserirConfig(db, "kdf_salt", QString::fromLatin1(salt.toBase64()));
     }
 
-    // ── Gravar metadados do KDF (Argon2id) ────────────────────────────────────
+    // ── Gravar metadados do KDF (Argon2id — CONTRACT.md §8.3) ─────────────────
     inserirConfig(db, "kdf_algorithm",  "argon2id");
-    inserirConfig(db, "argon2_m_cost",  QString::number(ARGON2_M_COST));
-    inserirConfig(db, "argon2_t_cost",  QString::number(ARGON2_T_COST));
-    inserirConfig(db, "argon2_p_cost",  QString::number(ARGON2_P_COST));
+    inserirConfig(db, "argon2_m_cost",  QString::number(DerivadorArgon2id::M_COST));
+    inserirConfig(db, "argon2_t_cost",  QString::number(DerivadorArgon2id::T_COST));
+    inserirConfig(db, "argon2_p_cost",  QString::number(DerivadorArgon2id::P_COST));
 
-    // ── Derivar KEK via Argon2id ──────────────────────────────────────────────
-    kek_ = derivarKek(senha, salt);
+    // ── Derivar KEK via IDerivadorChave (injetável — ID-90) ──────────────────
+    kek_ = derivador_->derivarChave(senha, salt);
     if (kek_.isEmpty()) {
         db.close();
         return false;

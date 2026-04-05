@@ -8,13 +8,16 @@
 #include <QMap>
 #include <vector>
 #include <cstdint>
+#include <memory>
 #include "foundation/IRepositorioSessao.hpp"
 #include "foundation/IRepositorioSegmentos.hpp"
+#include "foundation/IDerivadorChave.hpp"
+#include "backend/derivador_argon2id.hpp"
 #include "utils/criptografia.hpp"
 
 /**
  * @class GerenciadorBanco
- * @brief Persistência SQLite criptografada com Argon2id KEK/DEK (ID-07)
+ * @brief Persistência SQLite criptografada com Argon2id KEK/DEK (ID-07, ID-90)
  *
  * Camada: Backend (adapter de IRepositorioSessao + IRepositorioSegmentos)
  *
@@ -23,7 +26,9 @@
  *   nova sessão → RAND_bytes(32) → DEK → AES-256-GCM(DEK, KEK) → sessoes.dek_enc
  *   segmento → AES-256-GCM(texto, DEK) → segmentos.texto_enc
  *
- * TODO ID-90: extrair derivarKek() para IDerivadorChave port + DerivadorArgon2id adapter (DIP)
+ * DIP (ID-90): KDF injetável via IDerivadorChave* no construtor.
+ *   Padrão: DerivadorArgon2id (criado internamente quando derivador == nullptr).
+ *   Testes: DerivadorFake (evita 64MB RAM + ~200ms por derivação nos testes).
  *
  * WAL mode: PRAGMA journal_mode=WAL — escrita crash-safe obrigatória.
  */
@@ -39,7 +44,15 @@ public:
         QString texto;  // já descriptografado ao carregar
     };
 
-    explicit GerenciadorBanco(QObject* parent = nullptr);
+    /**
+     * @brief Construtor com injeção opcional de derivador de chave (DIP — ID-90).
+     *
+     * @param derivador Ponteiro não-owning para IDerivadorChave customizado.
+     *                  Se nullptr, cria DerivadorArgon2id internamente.
+     *                  Deve permanecer válido durante o ciclo de vida de GerenciadorBanco.
+     * @param parent    Parent Qt (opcional)
+     */
+    explicit GerenciadorBanco(IDerivadorChave* derivador = nullptr, QObject* parent = nullptr);
     ~GerenciadorBanco() override;
 
     // ── IRepositorioSessao (DIP) ──────────────────────────────────────────────
@@ -69,14 +82,17 @@ public:
     QMap<QString, QString>  carregarAliasMap(int sessaoId);
 
 private:
-    void       criarTabelas();
-    QByteArray derivarKek(const QString& senha, const QByteArray& salt) const;
+    void criarTabelas();
 
     QString      connectionName_;
     QByteArray   kek_;
     int          currentSessaoId_ = -1;
     Criptografia criptoKek_;   // cifra/decifra DEK com KEK
     Criptografia criptoDek_;   // cifra/decifra campos com DEK da sessão ativa
+
+    // KDF injetável (ID-90): ownedDerivador_ criado se nenhum é injetado via construtor
+    std::unique_ptr<DerivadorArgon2id> ownedDerivador_;
+    IDerivadorChave*                   derivador_;     // não-owning; aponta para owned ou injetado
 };
 
 #endif // GERENCIADOR_BANCO_HPP

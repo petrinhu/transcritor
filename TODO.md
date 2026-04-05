@@ -6,7 +6,7 @@
 
 ## 📊 Status Geral
 
-- ✅ **26 prontas** (~21%): IDs 00-17, 19-20, 26 + outros (ver CLAUDE.md para lista completa)
+- ✅ **27 prontas** (~21%): IDs 00-17, 19-20, 26, 90 + outros (ver CLAUDE.md para lista completa)
 - ❌ **~100 por fazer** (~79%): IDs restantes + T01-T17, A01-A10
 
 ---
@@ -15,7 +15,7 @@
 
 | ID | Descrição | Status |
 |:---|:---|:---|
-| **90** | `IDerivadorChave` (port) + `DerivadorArgon2id` (adapter) — extrair KDF de `GerenciadorBanco`, corrigir SHA-256→HKDF em `Criptografia`, renomear `pbkdf2_salt`→`kdf_salt`. Mandato em `CONTRACT.md §8.3` | ❌ |
+| **90** | `IDerivadorChave` (port) + `DerivadorArgon2id` (adapter) — extrair KDF de `GerenciadorBanco`, corrigir SHA-256→HKDF em `Criptografia`, renomear `pbkdf2_salt`→`kdf_salt`. Mandato em `CONTRACT.md §8.3` | ✅ |
 
 ---
 
@@ -54,6 +54,7 @@
 | **15** | SegmentoTranscricao: data model {ts_ms, falante_id, texto, confianca} |
 | **17** | Nome do médico via QSettings + DoctorLock |
 | **20** | SetupWizard: "mostrar ao iniciar" com checkbox padrão |
+| **90** | IDerivadorChave (port) + DerivadorArgon2id (adapter) + HKDF-SHA256 + kdf_salt migration |
 
 ---
 
@@ -66,4 +67,4 @@
 
 ---
 
-*Atualizado: 2026-04-04 | Fonte de Verdade: CLAUDE.md (126 itens) | Contrato de segurança: CONTRACT.md §8.3*
+*Atualizado: 2026-04-05 | Fonte de Verdade: CLAUDE.md (126 itens) | Contrato de segurança: CONTRACT.md §8.3*

@@ -1,9 +1,12 @@
 #include "utils/criptografia.hpp"
 #include <openssl/evp.h>
+#include <openssl/kdf.h>
+#include <openssl/params.h>
+#include <openssl/core_names.h>
 #include <openssl/rand.h>
-#include <openssl/sha.h>
 #include <QFile>
 #include <QDebug>
+#include <cstring>
 
 namespace {
     const int AES_KEY_SIZE = 32; // 256 bits
@@ -23,9 +26,50 @@ void Criptografia::setChaveMestre(const QString& chave) {
 }
 
 QByteArray Criptografia::gerarChaveDerivada(const QString& raw) {
-    unsigned char hash[SHA256_DIGEST_LENGTH];
-    SHA256(reinterpret_cast<const unsigned char*>(raw.toUtf8().constData()), raw.toUtf8().size(), hash);
-    return QByteArray(reinterpret_cast<const char*>(hash), AES_KEY_SIZE);
+    // HKDF-SHA256: KDF correto para "expand key material" (CONTRACT.md §8.3, ID-90)
+    // SHA-256 direto era incorreto — sem domain separation, sem info binding.
+    // HKDF adiciona contexto "transcritor-aes-key" que isola este uso de outros derivados.
+    QByteArray ikm = raw.toUtf8();
+    QByteArray output(AES_KEY_SIZE, 0);
+
+    EVP_KDF* hkdf = EVP_KDF_fetch(nullptr, "HKDF", nullptr);
+    if (!hkdf) {
+        qCritical() << "Criptografia: EVP_KDF_fetch(HKDF) falhou";
+        return output;
+    }
+
+    EVP_KDF_CTX* ctx = EVP_KDF_CTX_new(hkdf);
+    EVP_KDF_free(hkdf);
+    if (!ctx) {
+        qCritical() << "Criptografia: EVP_KDF_CTX_new falhou";
+        return output;
+    }
+
+    const char* digest = "SHA256";
+    const char* info = "transcritor-aes-key";
+
+    OSSL_PARAM params[] = {
+        OSSL_PARAM_construct_utf8_string(
+            OSSL_KDF_PARAM_DIGEST,
+            const_cast<char*>(digest), 0),
+        OSSL_PARAM_construct_octet_string(
+            OSSL_KDF_PARAM_KEY,
+            const_cast<char*>(ikm.constData()),
+            static_cast<size_t>(ikm.size())),
+        OSSL_PARAM_construct_octet_string(
+            OSSL_KDF_PARAM_INFO,
+            const_cast<char*>(info),
+            std::strlen(info)),
+        OSSL_PARAM_construct_end()
+    };
+
+    EVP_KDF_derive(ctx,
+        reinterpret_cast<unsigned char*>(output.data()),
+        static_cast<size_t>(AES_KEY_SIZE),
+        params);
+    EVP_KDF_CTX_free(ctx);
+
+    return output;
 }
 
 QByteArray Criptografia::criptografarTexto(const QString& texto) {
