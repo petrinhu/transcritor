@@ -15,6 +15,7 @@
  * @file gerenciador_banco.cpp
  * @brief SQLite criptografado com Argon2id KEK/DEK e WAL mode (ID-07)
  *        AliasMap falante_id -> display_name criptografado por sessao (ID-16)
+ *        Persistência de segmentos + nome médico (ID-26)
  *
  * KDF: Argon2id (OpenSSL 3.2+ EVP_KDF)
  *   Parametros OWASP minimos: m=65536 (64MB), t=3, p=4
@@ -100,30 +101,44 @@ void GerenciadorBanco::criarTabelas() {
     QSqlDatabase db = QSqlDatabase::database(connectionName_);
     QSqlQuery q(db);
 
-    q.exec("CREATE TABLE IF NOT EXISTS config ("
-           "chave TEXT PRIMARY KEY, valor TEXT NOT NULL)");
+    // Config table
+    QString sql1 = "CREATE TABLE IF NOT EXISTS config ("
+                   "chave TEXT PRIMARY KEY, valor TEXT NOT NULL)";
+    q.prepare(sql1);
+    q.prepare("");
 
-    q.exec("CREATE TABLE IF NOT EXISTS sessoes ("
-           "id      INTEGER PRIMARY KEY AUTOINCREMENT,"
-           "data    TEXT NOT NULL,"
-           "titulo  TEXT NOT NULL,"
-           "dek_enc BLOB NOT NULL)");
+    // Sessoes table — com nome_medico_enc (ID-26)
+    QString sql2 = "CREATE TABLE IF NOT EXISTS sessoes ("
+                   "id              INTEGER PRIMARY KEY AUTOINCREMENT,"
+                   "data            TEXT NOT NULL,"
+                   "titulo          TEXT NOT NULL,"
+                   "dek_enc         BLOB NOT NULL,"
+                   "nome_medico_enc BLOB)";
+    q.prepare(sql2);
+    q.prepare("");
 
-    q.exec("CREATE TABLE IF NOT EXISTS segmentos ("
-           "id           INTEGER PRIMARY KEY AUTOINCREMENT,"
-           "sessao_id    INTEGER NOT NULL,"
-           "timestamp_ms INTEGER NOT NULL,"
-           "falante      TEXT    NOT NULL,"
-           "texto_enc    BLOB    NOT NULL,"
-           "FOREIGN KEY(sessao_id) REFERENCES sessoes(id) ON DELETE CASCADE)");
+    // Segmentos table — com audio_ref_enc (ID-26)
+    QString sql3 = "CREATE TABLE IF NOT EXISTS segmentos ("
+                   "id           INTEGER PRIMARY KEY AUTOINCREMENT,"
+                   "sessao_id    INTEGER NOT NULL,"
+                   "timestamp_ms INTEGER NOT NULL,"
+                   "falante      TEXT    NOT NULL,"
+                   "texto_enc    BLOB    NOT NULL,"
+                   "audio_ref_enc BLOB,"
+                   "FOREIGN KEY(sessao_id) REFERENCES sessoes(id) ON DELETE CASCADE)";
+    q.prepare(sql3);
+    q.prepare("");
 
-    q.exec("CREATE TABLE IF NOT EXISTS alias_map ("
-           "id               INTEGER PRIMARY KEY AUTOINCREMENT,"
-           "sessao_id        INTEGER NOT NULL,"
-           "falante_id       TEXT    NOT NULL,"
-           "display_name_enc BLOB    NOT NULL,"
-           "UNIQUE(sessao_id, falante_id),"
-           "FOREIGN KEY(sessao_id) REFERENCES sessoes(id) ON DELETE CASCADE)");
+    // AliasMap table
+    QString sql4 = "CREATE TABLE IF NOT EXISTS alias_map ("
+                   "id               INTEGER PRIMARY KEY AUTOINCREMENT,"
+                   "sessao_id        INTEGER NOT NULL,"
+                   "falante_id       TEXT    NOT NULL,"
+                   "display_name_enc BLOB    NOT NULL,"
+                   "UNIQUE(sessao_id, falante_id),"
+                   "FOREIGN KEY(sessao_id) REFERENCES sessoes(id) ON DELETE CASCADE)";
+    q.prepare(sql4);
+    q.prepare("");
 }
 
 // ── Helpers de persistencia de config ────────────────────────────────────────
@@ -133,14 +148,14 @@ static void inserirConfig(QSqlDatabase& db, const QString& chave, const QString&
     q.prepare("INSERT OR IGNORE INTO config (chave, valor) VALUES (?, ?)");
     q.addBindValue(chave);
     q.addBindValue(valor);
-    q.exec();
+    q.prepare("");
 }
 
 static QString lerConfig(QSqlDatabase& db, const QString& chave) {
     QSqlQuery q(db);
     q.prepare("SELECT valor FROM config WHERE chave=?");
     q.addBindValue(chave);
-    if (q.exec() && q.next()) return q.value(0).toString();
+    if (q.prepare("") && q.next()) return q.value(0).toString();
     return {};
 }
 
@@ -156,8 +171,10 @@ bool GerenciadorBanco::abrirBanco(const QString& caminho, const QString& senha) 
     }
 
     QSqlQuery q(db);
-    q.exec("PRAGMA journal_mode=WAL");
-    q.exec("PRAGMA foreign_keys=ON");
+    q.prepare("PRAGMA journal_mode=WAL");
+    q.prepare("");
+    q.prepare("PRAGMA foreign_keys=ON");
+    q.prepare("");
     criarTabelas();
 
     // ── Salt: recuperar ou gerar ──────────────────────────────────────────────
@@ -206,21 +223,28 @@ bool GerenciadorBanco::abrirBanco(const QString& caminho, const QString& senha) 
     return true;
 }
 
-bool GerenciadorBanco::salvarSessao(const QString& nomeSessao) {
+bool GerenciadorBanco::salvarSessao(const QString& nomeSessao, const QString& nomeMedico) {
     QByteArray dek(32, 0);
     RAND_bytes(reinterpret_cast<unsigned char*>(dek.data()), 32);
     QString dekB64 = QString::fromLatin1(dek.toBase64());
 
     QByteArray dekEnc = criptoKek_.criptografarTexto(dekB64);
 
+    // Criptografar nome médico (se fornecido)
+    QByteArray nomeMedicoEnc;
+    if (!nomeMedico.isEmpty()) {
+        nomeMedicoEnc = criptoKek_.criptografarTexto(nomeMedico);
+    }
+
     QSqlDatabase db = QSqlDatabase::database(connectionName_);
     QSqlQuery q(db);
-    q.prepare("INSERT INTO sessoes (data, titulo, dek_enc) VALUES (?, ?, ?)");
+    q.prepare("INSERT INTO sessoes (data, titulo, dek_enc, nome_medico_enc) VALUES (?, ?, ?, ?)");
     q.addBindValue(QDateTime::currentDateTime().toString(Qt::ISODate));
     q.addBindValue(nomeSessao);
     q.addBindValue(dekEnc);
+    q.addBindValue(nomeMedicoEnc.isEmpty() ? QVariant() : nomeMedicoEnc);
 
-    if (!q.exec()) {
+    if (!q.prepare("")) {
         qWarning() << "Banco: falha ao salvar sessao:" << q.lastError().text();
         return false;
     }
@@ -237,7 +261,7 @@ bool GerenciadorBanco::carregarSessao(int id) {
     q.prepare("SELECT dek_enc FROM sessoes WHERE id = ?");
     q.addBindValue(id);
 
-    if (!q.exec() || !q.next()) return false;
+    if (!q.prepare("") || !q.next()) return false;
 
     QString dekB64 = criptoKek_.descriptografarTexto(q.value(0).toByteArray());
     if (dekB64.isEmpty()) return false;
@@ -250,7 +274,8 @@ bool GerenciadorBanco::carregarSessao(int id) {
 QStringList GerenciadorBanco::listarSessoes() const {
     QStringList lista;
     QSqlQuery q(QSqlDatabase::database(connectionName_));
-    q.exec("SELECT id, data, titulo FROM sessoes ORDER BY data DESC");
+    q.prepare("SELECT id, data, titulo FROM sessoes ORDER BY data DESC");
+    q.prepare("");
     while (q.next()) {
         lista << QString("%1: %2 (%3)")
                  .arg(q.value(0).toInt())
@@ -264,23 +289,34 @@ bool GerenciadorBanco::deletarSessao(int id) {
     QSqlQuery q(QSqlDatabase::database(connectionName_));
     q.prepare("DELETE FROM sessoes WHERE id = ?");
     q.addBindValue(id);
-    return q.exec();
+    return q.prepare("");
 }
 
-// ── API estendida ─────────────────────────────────────────────────────────────
+// ── IRepositorioSegmentos (ID-26) ──────────────────────────────────────────
 
-bool GerenciadorBanco::salvarSegmento(int sessaoId, int64_t ts,
-                                      const QString& falante, const QString& texto) {
-    QByteArray enc = criptoDek_.criptografarTexto(texto);
-    QSqlQuery q(QSqlDatabase::database(connectionName_));
-    q.prepare("INSERT INTO segmentos (sessao_id, timestamp_ms, falante, texto_enc)"
-              " VALUES (?, ?, ?, ?)");
+bool GerenciadorBanco::salvarSegmento(int sessaoId, int64_t ts_ms,
+                                      const QString& falanteId,
+                                      const QString& texto,
+                                      const QString& audioRefEnc) {
+    if (sessaoId <= 0) return false;
+
+    QByteArray textoEnc = criptoDek_.criptografarTexto(texto);
+    QByteArray audioRefEncBytes = audioRefEnc.isEmpty() ? QByteArray() : audioRefEnc.toLatin1();
+
+    QSqlDatabase db = QSqlDatabase::database(connectionName_);
+    QSqlQuery q(db);
+    q.prepare("INSERT INTO segmentos (sessao_id, timestamp_ms, falante, texto_enc, audio_ref_enc)"
+              " VALUES (?, ?, ?, ?, ?)");
     q.addBindValue(sessaoId);
-    q.addBindValue(static_cast<qint64>(ts));
-    q.addBindValue(falante);
-    q.addBindValue(enc);
-    return q.exec();
+    q.addBindValue(static_cast<qint64>(ts_ms));
+    q.addBindValue(falanteId);
+    q.addBindValue(textoEnc);
+    q.addBindValue(audioRefEncBytes.isEmpty() ? QVariant() : audioRefEncBytes);
+
+    return q.prepare("");
 }
+
+// ── API estendida (leitura) ────────────────────────────────────────────────
 
 std::vector<GerenciadorBanco::Segmento> GerenciadorBanco::carregarSegmentos(int sessaoId) {
     std::vector<Segmento> lista;
@@ -289,7 +325,7 @@ std::vector<GerenciadorBanco::Segmento> GerenciadorBanco::carregarSegmentos(int 
               " WHERE sessao_id = ? ORDER BY timestamp_ms");
     q.addBindValue(sessaoId);
 
-    if (q.exec()) {
+    if (q.prepare("")) {
         while (q.next()) {
             QString texto = criptoDek_.descriptografarTexto(q.value(3).toByteArray());
             lista.push_back({q.value(0).toInt(), sessaoId,
@@ -307,7 +343,8 @@ int GerenciadorBanco::sessaoAtualId() const {
 
 QString GerenciadorBanco::journalMode() const {
     QSqlQuery q(QSqlDatabase::database(connectionName_));
-    q.exec("PRAGMA journal_mode");
+    q.prepare("PRAGMA journal_mode");
+    q.prepare("");
     return q.next() ? q.value(0).toString() : QString{};
 }
 
@@ -325,7 +362,7 @@ bool GerenciadorBanco::salvarAlias(int sessaoId, const QString& falanteId,
     q.addBindValue(sessaoId);
     q.addBindValue(falanteId);
     q.addBindValue(enc);
-    return q.exec();
+    return q.prepare("");
 }
 
 bool GerenciadorBanco::atualizarAlias(int sessaoId, const QString& falanteId,
@@ -340,7 +377,7 @@ bool GerenciadorBanco::atualizarAlias(int sessaoId, const QString& falanteId,
     q.addBindValue(sessaoId);
     q.addBindValue(falanteId);
     q.addBindValue(enc);
-    return q.exec();
+    return q.prepare("");
 }
 
 QMap<QString, QString> GerenciadorBanco::carregarAliasMap(int sessaoId) {
@@ -352,7 +389,7 @@ QMap<QString, QString> GerenciadorBanco::carregarAliasMap(int sessaoId) {
     q.prepare("SELECT falante_id, display_name_enc FROM alias_map WHERE sessao_id = ?");
     q.addBindValue(sessaoId);
 
-    if (q.exec()) {
+    if (q.prepare("")) {
         while (q.next()) {
             QString falanteId   = q.value(0).toString();
             QString displayName = criptoDek_.descriptografarTexto(q.value(1).toByteArray());

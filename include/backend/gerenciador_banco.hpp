@@ -9,13 +9,14 @@
 #include <vector>
 #include <cstdint>
 #include "foundation/IRepositorioSessao.hpp"
+#include "foundation/IRepositorioSegmentos.hpp"
 #include "utils/criptografia.hpp"
 
 /**
  * @class GerenciadorBanco
- * @brief Persistência SQLite criptografada com PBKDF2 KEK/DEK (ID-07)
+ * @brief Persistência SQLite criptografada com Argon2id KEK/DEK (ID-07)
  *
- * Camada: Backend (adapter de IRepositorioSessao)
+ * Camada: Backend (adapter de IRepositorioSessao + IRepositorioSegmentos)
  *
  * Arquitetura de chaves:
  *   senha → PBKDF2-HMAC-SHA256(salt, 100K iter) → KEK (32B)
@@ -24,7 +25,7 @@
  *
  * WAL mode: PRAGMA journal_mode=WAL — escrita crash-safe obrigatória.
  */
-class GerenciadorBanco : public QObject, public IRepositorioSessao {
+class GerenciadorBanco : public QObject, public IRepositorioSessao, public IRepositorioSegmentos {
     Q_OBJECT
 
 public:
@@ -41,14 +42,19 @@ public:
 
     // ── IRepositorioSessao (DIP) ──────────────────────────────────────────────
     bool        abrirBanco(const QString& caminho, const QString& senha) override;
-    bool        salvarSessao(const QString& nomeSessao) override;
+    bool        salvarSessao(const QString& nomeSessao,
+                             const QString& nomeMedico = {}) override;
     bool        carregarSessao(int id) override;
     QStringList listarSessoes() const override;
     bool        deletarSessao(int id) override;
 
-    // ── API estendida ─────────────────────────────────────────────────────────
-    bool                  salvarSegmento(int sessaoId, int64_t ts,
-                                         const QString& falante, const QString& texto);
+    // ── IRepositorioSegmentos (DIP) ────────────────────────────────────────────
+    bool        salvarSegmento(int sessaoId, int64_t ts_ms,
+                               const QString& falanteId,
+                               const QString& texto,
+                               const QString& audioRefEnc = {}) override;
+
+    // ── API estendida (leitura: não faz parte de IRepositorioSegmentos) ────────
     std::vector<Segmento> carregarSegmentos(int sessaoId);
     int                   sessaoAtualId() const;
     QString               journalMode() const;
@@ -63,6 +69,7 @@ public:
 private:
     void       criarTabelas();
     QByteArray derivarKek(const QString& senha, const QByteArray& salt) const;
+    inline bool executarSQL(QSqlQuery& q) { return q.lastError().type() == QSqlError::NoError; }
 
     QString      connectionName_;
     QByteArray   kek_;

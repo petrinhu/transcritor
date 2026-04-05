@@ -19,7 +19,8 @@ public:
     virtual ~IRepositorioSessao() = default;
 
     virtual bool abrirBanco(const QString& caminho, const QString& senha) = 0;
-    virtual bool salvarSessao(const QString& nomeSessao) = 0;
+    virtual bool salvarSessao(const QString& nomeSessao,
+                              const QString& nomeMedico = {}) = 0;
     virtual bool carregarSessao(int id) = 0;
     virtual QStringList listarSessoes() const = 0;
     virtual bool deletarSessao(int id) = 0;
