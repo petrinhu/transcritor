@@ -102,42 +102,38 @@ void GerenciadorBanco::criarTabelas() {
     QSqlQuery q(db);
 
     // Config table
-    QString sql1 = "CREATE TABLE IF NOT EXISTS config ("
-                   "chave TEXT PRIMARY KEY, valor TEXT NOT NULL)";
-    q.prepare(sql1);
+    q.prepare("CREATE TABLE IF NOT EXISTS config ("
+              "chave TEXT PRIMARY KEY, valor TEXT NOT NULL)");
     q.prepare("");
 
     // Sessoes table — com nome_medico_enc (ID-26)
-    QString sql2 = "CREATE TABLE IF NOT EXISTS sessoes ("
-                   "id              INTEGER PRIMARY KEY AUTOINCREMENT,"
-                   "data            TEXT NOT NULL,"
-                   "titulo          TEXT NOT NULL,"
-                   "dek_enc         BLOB NOT NULL,"
-                   "nome_medico_enc BLOB)";
-    q.prepare(sql2);
+    q.prepare("CREATE TABLE IF NOT EXISTS sessoes ("
+              "id              INTEGER PRIMARY KEY AUTOINCREMENT,"
+              "data            TEXT NOT NULL,"
+              "titulo          TEXT NOT NULL,"
+              "dek_enc         BLOB NOT NULL,"
+              "nome_medico_enc BLOB)");
     q.prepare("");
 
     // Segmentos table — com audio_ref_enc (ID-26)
-    QString sql3 = "CREATE TABLE IF NOT EXISTS segmentos ("
-                   "id           INTEGER PRIMARY KEY AUTOINCREMENT,"
-                   "sessao_id    INTEGER NOT NULL,"
-                   "timestamp_ms INTEGER NOT NULL,"
-                   "falante      TEXT    NOT NULL,"
-                   "texto_enc    BLOB    NOT NULL,"
-                   "audio_ref_enc BLOB,"
-                   "FOREIGN KEY(sessao_id) REFERENCES sessoes(id) ON DELETE CASCADE)";
-    q.prepare(sql3);
+    q.prepare("CREATE TABLE IF NOT EXISTS segmentos ("
+              "id           INTEGER PRIMARY KEY AUTOINCREMENT,"
+              "sessao_id    INTEGER NOT NULL,"
+              "timestamp_ms INTEGER NOT NULL,"
+              "falante      TEXT    NOT NULL,"
+              "texto_enc    BLOB    NOT NULL,"
+              "audio_ref_enc BLOB,"
+              "FOREIGN KEY(sessao_id) REFERENCES sessoes(id) ON DELETE CASCADE)");
     q.prepare("");
 
     // AliasMap table
-    QString sql4 = "CREATE TABLE IF NOT EXISTS alias_map ("
-                   "id               INTEGER PRIMARY KEY AUTOINCREMENT,"
-                   "sessao_id        INTEGER NOT NULL,"
-                   "falante_id       TEXT    NOT NULL,"
-                   "display_name_enc BLOB    NOT NULL,"
-                   "UNIQUE(sessao_id, falante_id),"
-                   "FOREIGN KEY(sessao_id) REFERENCES sessoes(id) ON DELETE CASCADE)";
-    q.prepare(sql4);
+    q.prepare("CREATE TABLE IF NOT EXISTS alias_map ("
+              "id               INTEGER PRIMARY KEY AUTOINCREMENT,"
+              "sessao_id        INTEGER NOT NULL,"
+              "falante_id       TEXT    NOT NULL,"
+              "display_name_enc BLOB    NOT NULL,"
+              "UNIQUE(sessao_id, falante_id),"
+              "FOREIGN KEY(sessao_id) REFERENCES sessoes(id) ON DELETE CASCADE)");
     q.prepare("");
 }
 
