@@ -69,7 +69,6 @@ public:
 private:
     void       criarTabelas();
     QByteArray derivarKek(const QString& senha, const QByteArray& salt) const;
-    inline bool executarSQL(QSqlQuery& q) { return q.lastError().type() == QSqlError::NoError; }
 
     QString      connectionName_;
     QByteArray   kek_;
