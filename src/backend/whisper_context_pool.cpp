@@ -98,7 +98,8 @@ std::optional<ContextGuard> WhisperContextPool::acquire(int timeout_ms) {
 
 void WhisperContextPool::liberarSlot(int slot_idx, bool saudavel_flag) {
     if (!saudavel_flag) {
-        whisper_free(slots_[slot_idx].ctx);
+        if (slots_[slot_idx].ctx)
+            whisper_free(slots_[slot_idx].ctx);
         slots_[slot_idx].ctx = nullptr;
         if (!modelo_path_.empty())
             slots_[slot_idx].ctx =
