@@ -6,9 +6,8 @@
 
 ## 📊 Status Geral
 
-- ✅ **~28 prontas** (~21%): IDs 00-17, 19-20, 26, 30, 90
-- ⚠️ **1 parcial**: ID-18
-- ❌ **~104 por fazer** (~79%): restantes + T01-T17, A01-A17, 110-117
+- ✅ **~29 prontas** (~22%): IDs 00-20, 26, 30, 90
+- ❌ **~106 por fazer** (~78%): restantes + T01-T17, A01-A18, 110-118
 
 **Total de itens:** 135 (126 features/infra + A11-A18 auditoria Qt/C++23 + ID-118 migração)
 
@@ -36,7 +35,7 @@
 | **15** | DATAMODEL | `SegmentoTranscricao {ts_ms, falante_id, texto}` — data model central em Foundation | CRÍTICA | Média | ✅ | ATDD+TDD: 14 testes verdes; struct {ts_ms, falante_id, texto, confianca}; toDisplayString; Q_DECLARE_METATYPE; Foundation::novaTranscricao atualizado |
 | **16** | DATAMODEL | `AliasMap<falante_id → display_name>` persistido no SQLite criptografado por sessão | CRÍTICA | Média | ✅ | ATDD+TDD: 10 testes (4 ATDD + 6 TDD); alias_map table com salvarAlias/atualizarAlias/carregarAliasMap; AES-256-GCM encryption; atdd_aliasNaoEstaEmPlaintext verifica nenhuma PII em plaintext |
 | **17** | DATAMODEL | Nome do médico configurável (QSettings + DoctorLock); não hardcoded | CRÍTICA | Fácil | ✅ | ATDD+TDD: 6 novos testes verdes (37 total); QSettings "doctor/nome_medico"; DoctorLock tem QLineEdit "nomeInput" |
-| **18** | DATAMODEL | DoctorLock: captura 5s + embedding médico + nome médico → persiste criptografado | CRÍTICA | Média | ⚠️ | Wiring de recebimento completo (ID-19 ✅); falta chamar `extrairEmbedding()` ONNX antes de emitir sinal |
+| **18** | DATAMODEL | DoctorLock: captura 5s + embedding médico + nome médico → persiste criptografado | CRÍTICA | Média | ✅ | ATDD+TDD: 7 testes verdes (2 skip com justificativa para ID-115); `finalizar()` chama `extrairEmbedding()` → emite `calibracaoConcluida` com embedding 192-dim; `Foundation::registrarMedico()` encadeia para `diarizacao->registrarMedico()`; Qt 6.10.2 / GCC 15.2.1 verificado |
 | **19** | DATAMODEL | DoctorLock → Foundation → `MotorDiarizacao::registrarMedico()` efetivamente conectado | CRÍTICA | Média | ✅ | ATDD+TDD: 5 testes verdes; incluir doctor_lock.hpp; instanciar DoctorLock em JanelaPrincipal; setupConexoes conecta signal via QOverload; Foundation::falanteAtivoAlterado emite ao trocar speaker |
 | **20** | WIZARD | SetupWizard: lógica "mostrar ao iniciar" (checkbox padrão ✅; não só 1ª execução) | CRÍTICA | Fácil | ✅ | ATDD+TDD: 11 testes verdes; checkbox WelcomePage; salva só no Finish |
 | **21** | WIZARD | SetupWizard: página download Whisper — lista de modelos oficiais (tiny/base/small/large) + campo URL/FTP para modelo customizado; nenhum modelo embarcado | CRÍTICA | Média | ❌ | Pendente revisão |
