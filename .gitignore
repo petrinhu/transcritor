@@ -157,3 +157,4 @@ yarn.lock
 .AppleDouble
 .LSOverride
 Thumbs.db
+compile_commands.json
