@@ -10,6 +10,7 @@
 
 #include <QtTest>
 #include "backend/motor_whisper.hpp"
+#include "backend/whisper_context_pool.hpp"
 
 class TestMotorWhisper : public QObject {
     Q_OBJECT
@@ -163,6 +164,64 @@ private slots:
         motor.definirPromptInicial("Texto inicial");
         motor.definirPromptInicial("");
         QVERIFY(true);
+    }
+
+    // ─── Pool Integration (ID-111) ────────────────────────────────────────────
+
+    // Pool injetado saudável → modeloCarregado() true
+    void tdd_modeloCarregadoComPoolInjetado() {
+        WhisperContextPool pool({nullptr});   // 1 slot, saudável
+        MotorWhisper motor(&pool);
+        QVERIFY(motor.modeloCarregado());
+    }
+
+    // Áudio vazio com pool: acquire + retorno antecipado → slot devolvido
+    void tdd_transcreverAudioVazioComPoolDevolveSLot() {
+        WhisperContextPool pool({nullptr});
+        MotorWhisper motor(&pool);
+        QCOMPARE(pool.disponivel(), 1);
+
+        auto res = motor.transcrever({});     // vazio → acquire + early return
+        QVERIFY(res.has_value());
+        QCOMPARE(res->texto, QString(""));
+        QCOMPARE(pool.disponivel(), 1);       // slot devolvido pelo guard
+    }
+
+    // Pool esgotado → acquire expira → transcrever retorna nullopt
+    void tdd_transcreverTimeoutRetornaNullopt() {
+        WhisperContextPool pool({nullptr});   // 1 slot
+        MotorWhisper motor(&pool);
+        {
+            auto guardExterno = pool.acquire(100);  // segura o único slot
+            QVERIFY(guardExterno.has_value());
+            QCOMPARE(pool.disponivel(), 0);
+
+            // transcrever tentará acquire por 100ms; pool vazio → nullopt
+            auto res = motor.transcrever({1.0f});
+            QVERIFY(!res.has_value());
+        } // guardExterno liberado aqui
+        QCOMPARE(pool.disponivel(), 1);
+    }
+
+    // backendAtivo() continua válido após refactor com pool injetado
+    void tdd_backendAtivoComPoolInjetado() {
+        WhisperContextPool pool({nullptr});
+        MotorWhisper motor(&pool);
+        QString backend = motor.backendAtivo();
+        bool valido = backend.contains("CPU") || backend.contains("CUDA")
+                   || backend.contains("Vulkan") || backend.contains("Metal");
+        QVERIFY2(valido, qPrintable("Backend inválido: " + backend));
+    }
+
+    // descarregarModelo() com pool injetado não deleta o pool (não é dono)
+    void tdd_descarregarComPoolInjetadoNaoCrasha() {
+        WhisperContextPool pool({nullptr});
+        {
+            MotorWhisper motor(&pool);
+            motor.descarregarModelo();
+            QVERIFY(!motor.modeloCarregado());
+        } // motor destruído — pool NÃO deve ser liberado aqui
+        QCOMPARE(pool.disponivel(), 1); // pool intacto
     }
 };
 
