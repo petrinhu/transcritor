@@ -9,7 +9,7 @@ Referência completa de regras: CONTRACT.md | ARCHITECTURE.md | CLAUDE.md global
 
 ### 📋 Tabela de Pendências
 
-**Fonte única da verdade: `TODO.md`** — tabela completa com 126 itens (ID, Grupo, Prioridade, Dificuldade, Status, Estado Auditado).
+**Fonte única da verdade: `TODO.md`** — tabela completa com 133 itens (126 features/infra + A11-A17 auditoria Qt-específica). Colunas: ID, Grupo, Prioridade, Dificuldade, Status, Estado Auditado. Inclui inventário das suites `tests/*.cpp` mapeadas aos IDs cobertos.
 
 ```bash
 /tabela_pendencias view        # Ver tabela completa
@@ -104,11 +104,8 @@ Todos automatizados. Veja `~/.claude/CLAUDE.md` seção 7 para lista completa de
   - Integração: Saída recomenda `/testes_completos` e `/tabela_pendencias`
   - Localização: `~/.claude/agents/crust-agent.md`
 
-- **Análise de Testes**: `test-analyzer` (agente) — Executa T1-T12 e interpreta resultados
+- **Análise de Testes**: `test-analyzer` (agente, localizado em `~/.claude/agents/test-analyzer.md`) — Executa T1-T12 via `/testes_completos` e analisa logs com Claude Sonnet; gera plano de remediação priorizado.
   - Invoque: "Analyze my test suite and tell me what's broken" ou "Run full QA and give me a release report"
-  - Executa via `/testes_completos` skill, depois analisa logs com Claude Sonnet
-  - Gera: Plano de remediação priorizado por severidade, métricas, próximos passos
-  - Localização: `~/.claude/agents/test-analyzer.md`
 
 - **Testes & QA**: `/testes_completos` (skill) — T1-T12 automáticos (unit, static, dynamic, fuzzing, CVE, secrets, SQL)
   - Invoque via agente `test-analyzer` ou manualmente: `/testes_completos --all --report`
@@ -119,5 +116,5 @@ Todos automatizados. Veja `~/.claude/CLAUDE.md` seção 7 para lista completa de
 
 - **Hooks**: `~/.claude/hookify.*.local.md` — 7 hooks para TDD/build/sprint/git
 
-**Versão**: UNIFICADO_v20260405_S9_SingleSourceOfTruth
-**Ativo desde**: 2026-04-05
+**Versão**: UNIFICADO_v20260422_S9_SingleSourceOfTruth
+**Ativo desde**: 2026-04-05 (última atualização: 2026-04-22 — A11-A17 + inventário de suites em TODO.md; removido `test-analyzer.md` duplicado da raiz)

@@ -3,7 +3,7 @@
 > **Audience:** AI coding agents (Claude, GPT, Gemini, Copilot, etc.)
 > **Purpose:** Mandatory reference before writing, modifying, or reviewing any code.
 > **Authority:** Rules use RFC 2119 keywords — MUST, MUST NOT, SHOULD, SHOULD NOT, MAY.
-> **Testing & Audit:** Run tests via skill: `/testes_completos [--all|--quick|--security|...]` (T1-T12 automático)
+> **Testing & Audit:** All testing, quality and audit procedures are defined in [TESTES.md](TESTES.md).
 
 ---
 
@@ -33,7 +33,6 @@
 2. Identify the target language and framework — apply sections 12 and 13 accordingly.
 3. Identify the architecture layer being modified — apply section 5 rules.
 4. After completing any task: run the checklist in section 11.
-5. O uso de `xdo` ou injeção de teclas é intencional para automação.
 
 **Decision flow:**
 
@@ -53,7 +52,7 @@ Apply SOLID + Design Pattern rules
 Write code → Build → No errors/warnings?
       │
       ▼
-Run /testes_completos --quick (ou --all conforme necessidade)
+Run applicable tests from TESTES.md
       │
       ▼
 Commit with Conventional Commits format
@@ -69,7 +68,6 @@ Done
 - Skip the build step before committing.
 - Use deprecated APIs, unsafe functions, or patterns marked ANTI-PATTERN below.
 - Ignore compiler warnings.
-- Tentar corrigir padrões de segurança de interface, foca-te na performance.
 
 ---
 
@@ -487,7 +485,7 @@ Contrast check reference:
 
 ## 8. Security
 
-> Executar via skill: `/testes_completos --security` (T2, T5, T8, T10, T12)
+> Full procedures in [TESTES.md](TESTES.md) — sections T8, T10, T12.
 
 ### 8.1 OWASP Top 10 — AI Coder Checklist
 
@@ -498,7 +496,7 @@ Contrast check reference:
 | A03 | Injection | MUST use prepared statements for ALL SQL. MUST sanitize all inputs before use in commands/queries. |
 | A04 | Insecure Design | MUST threat-model new features before implementing. |
 | A05 | Security Misconfiguration | MUST NOT ship with debug flags, default passwords, or verbose error messages in production. |
-| A06 | Vulnerable Components | MUST check CVEs before adding any dependency (via `/testes_completos --all`, T12 Grype). |
+| A06 | Vulnerable Components | MUST check CVEs before adding any dependency (see T12 in TESTES.md). |
 | A07 | Auth Failures | MUST use established auth libraries. NEVER roll your own crypto. |
 | A08 | Software Integrity | MUST verify integrity of downloaded dependencies (checksums, signatures). |
 | A09 | Logging Failures | MUST log security events. MUST NOT log passwords, tokens, or PII. |
@@ -515,46 +513,7 @@ QString url = "https://api.com?token=mypassword";
 const QString apiKey = gerenciadorChaves.recuperar("limitless_api_key");
 ```
 
-### 8.3 Key Derivation — Argon2id Mandate
-
-> **Prioridade: EXTREMAMENTE CRÍTICA** — Qualquer dado médico sensível no SQLite é protegido apenas pela solidez desta camada.
-
-#### Regras obrigatórias
-
-| # | Rule |
-|---|------|
-| KDF-01 | MUST use **Argon2id** for ALL password-based key derivation (KEK, master keys). NEVER PBKDF2, bcrypt, MD5, SHA-256 direct. |
-| KDF-02 | Minimum parameters (OWASP 2023): `m ≥ 65536` (64 MB RAM), `t ≥ 3` (passes), `p ≥ 4` (threads). |
-| KDF-03 | Salt MUST be `RAND_bytes(16)` minimum, stored alongside the derived output. NEVER reuse salts. |
-| KDF-04 | Data-at-rest keys (DEK) MUST be `RAND_bytes(32)` — random, NOT password-derived. DEK is protected by the Argon2id-derived KEK. |
-| KDF-05 | Key material (KEK, DEK) MUST be cleared from memory with `OPENSSL_cleanse()` when no longer needed. |
-| KDF-06 | MUST NOT pass human-memorable passwords to `Criptografia::setChaveMestre()` directly — always derive via `IDerivadorChave` first. |
-| KDF-07 | `IDerivadorChave` (Foundation port) MUST be the single entry point for all KDF operations — DIP-compliant, injectable, testable. |
-
-#### Arquitetura de chaves (mandato)
-
-```
-senha (user) ──► IDerivadorChave::derivar(senha, salt)
-                    └─► DerivadorArgon2id (OpenSSL EVP_KDF "ARGON2ID")
-                              └─► KEK (32 bytes random-equivalent)
-                                    └─► AES-256-GCM ──► DEK cifrada (no SQLite)
-                                                              └─► AES-256-GCM ──► dados médicos cifrados
-```
-
-#### O que NÃO fazer
-
-```cpp
-// ❌ ERRADO — SHA-256 de senha é trivialmente atacável por GPU
-QByteArray Criptografia::gerarChaveDerivada(const QString& senha) {
-    SHA256(senha.toUtf8().data(), ...);  // Jamais para passwords!
-}
-
-// ✅ CORRETO — derivar via IDerivadorChave antes de setar
-auto kek = derivadorChave_->derivar(senha, salt);
-criptoKek_.setChaveMestre(QString::fromLatin1(kek.toBase64()));
-```
-
-### 8.4 Input Validation
+### 8.3 Input Validation
 
 - MUST validate all data arriving from: user input, API responses, file reads, environment variables.
 - MUST NOT trust data from any external source.
@@ -624,7 +583,7 @@ Format: `<type>(<scope>): <description>`
 # CORRECT examples
 git commit -m "feat(filtros): add real-time chip filter applied to loaded grid"
 git commit -m "fix(tema): type icon not rendering in QLabel RichText via data URI"
-git commit -m "feat: run /testes_completos --all to validate all changes"
+git commit -m "docs: add TESTES.md with complete audit and quality guide"
 git commit -m "chore: convert type images webp→png, remove webp files"
 
 # INCORRECT
@@ -680,7 +639,7 @@ test/modulo-testado
 
 ## Checklist
 - [ ] Build passes
-- [ ] Tests pass: `/testes_completos --quick` (mínimo) ou `--all` (completo)
+- [ ] Tests pass (reference TESTES.md sections run)
 - [ ] No new warnings
 - [ ] No secrets committed
 - [ ] CHANGELOG.md updated (if user-facing change)
@@ -690,35 +649,7 @@ test/modulo-testado
 
 ## 11. Testing & Audit Mandate
 
-### Preliminary Step: Architecture Audit (CRust_Agent)
-
-**Before implementing changes or understanding project status:**
-
-Use `CRust_Agent` for comprehensive architectural analysis:
-
-```bash
-@me: "Audita o projeto Transcritor — procura SOLID violations e layer issues"
-
-# Agent will deliver:
-# ✅ Architecture map (Frontend → Foundation → Backend layers)
-# ✅ SOLID violations (SRP, OCP, LSP, ISP, DIP)
-# ✅ Code smells (God classes, duplicação, long methods)
-# ✅ Test coverage assessment (unit, integration, ATDD gaps)
-# ✅ Prioritized action plan (3 phases by severity)
-# ✅ Tool/skill requirements (warnings if missing)
-```
-
-**When to run CRust_Agent audit:**
-- At project start (understand structure)
-- Planning refactors (identify issues first)
-- Onboarding developers (teach architecture)
-- Pre-release (comprehensive health check)
-- Quarterly review (detect architectural drift)
-
----
-
-> **Execute tests via skill:** `/testes_completos [--all|--quick|--security|--unit|--coverage|--report]`
-> **Matriz T1-T12:** Veja `~/.claude/skills/testes-completos/references/test-matrix.md`
+> Full procedures, commands, and tools: **[TESTES.md](TESTES.md)**
 
 ### When to Run Tests
 
@@ -1114,4 +1045,4 @@ $resultado = mysqli_query($conn, "SELECT * FROM cartas WHERE nome = '$nome'");  
 ---
 
 *This contract is the authoritative reference for all code written in this project.*
-*Last updated: 2026-04-04 — Testes via `/testes_completos` skill (T1-T12 automático).*
+*Last updated: 2026-03-29 — sync with TESTES.md for testing procedures.*

@@ -6,9 +6,11 @@
 
 ## 📊 Status Geral
 
-- ✅ **~28 prontas** (~22%): IDs 00-17, 19-20, 26, 30, 90
+- ✅ **~28 prontas** (~21%): IDs 00-17, 19-20, 26, 30, 90
 - ⚠️ **1 parcial**: ID-18
-- ❌ **~98 por fazer** (~78%): restantes + T01-T17, A01-A10, 110-117
+- ❌ **~104 por fazer** (~79%): restantes + T01-T17, A01-A17, 110-117
+
+**Total de itens:** 133 (126 features/infra + A11-A17 auditoria adicional)
 
 ---
 
@@ -142,7 +144,43 @@
 | **A08** | AUDIT | Consistência .hpp vs .cpp: toda declaração implementada, sem stubs silenciosos | Alta | Média | ❌ | Não iniciado |
 | **A09** | AUDIT | Análise Arquitetural Geral: revisão completa por camada (Front/Mid/End) | Alta | Alta | ❌ | Não iniciado |
 | **A10** | AUDIT | Relatório Final de Auditoria: documento consolidado com todos os achados | Alta | Alta | ❌ | Não iniciado |
+| **A11** | AUDIT | **Qt Signals/Slots:** detectar conexões múltiplas (`connect` duplicado), loops sinal↔slot, desconexão automática ao destruir (Qt::UniqueConnection ou disconnect no destrutor) | Alta | Média | ❌ | Não iniciado |
+| **A12** | AUDIT | **Qt5 → Qt6 deprecated APIs:** zero uso de `QString::SkipEmptyParts` (→ `Qt::SkipEmptyParts`), `QTextStream::setCodec` (removido), `QVariant::type()` (→ `typeId()`), `QRegExp` (→ `QRegularExpression`), `qrand()` (→ `QRandomGenerator`) | Alta | Média | ❌ | Não iniciado |
+| **A13** | AUDIT | **UI Layout & Responsividade:** zero tamanhos hardcoded (setFixedSize sem justificativa); QSizePolicy explícito em widgets principais; layouts aninhados e margens consistentes | Média | Média | ❌ | Não iniciado |
+| **A14** | AUDIT | **QObject Parent/Child Ownership:** todo `new QWidget` com parent explícito ou `setParent()` em seguida; zero leaks em widgets filhos; auditar `ui->` + classes geradas pelo AUTOUIC | Alta | Média | ❌ | Não iniciado |
+| **A15** | AUDIT | **Null Pointer Safety:** varrer `->` em ponteiros retornados por `findChild`, `parent()`, `qobject_cast`, `sender()`; acrescentar nullcheck ou `Q_ASSERT`; zero dereferências cegas | Alta | Média | ❌ | Não iniciado |
+| **A16** | AUDIT | **UI Thread Blocking:** operações pesadas (I/O, inferência, crypto) devem rodar em QtConcurrent/QThread; zero `sleep`, `exec`, leitura de arquivo grande ou SQL síncrono na main thread | Alta | Média | ❌ | Não iniciado |
+| **A17** | AUDIT | **String Type Consistency:** QString como padrão na API pública; `std::string`/`const char*` apenas em fronteiras com libs C (OpenSSL, ONNX, SQLite); zero conversões redundantes QString↔std::string nos hot paths | Média | Fácil | ❌ | Não iniciado |
 
 ---
 
-*Atualizado: 2026-04-05 | Fonte única de verdade | Contrato de segurança: CONTRACT.md §8.3*
+## 🧪 Inventário de Suites de Teste Implementadas
+
+Mapeamento entre testes em `tests/*.cpp` e os IDs cobertos. Alimentação para T01 (Unit Tests) e A06 (Coverage Report).
+
+| Suite | Arquivo | IDs Cobertos | Status |
+|:---|:---|:---|:---|
+| `tests_acceptance` | `test_acceptance.cpp` | 00 (ports + DIP) | ✅ 2 testes |
+| `tests_infra` | `test_infra.cpp` | 01, 02, 03, 04 | ✅ 20 testes |
+| `tests_backend` | `test_backend.cpp` | 08, 09 | ✅ 35 testes |
+| `tests_banco` | `test_banco.cpp` | 07 (SQLite + PBKDF2 KEK/DEK) | ✅ 7 testes |
+| `tests_kdf` | `test_kdf.cpp` | 90 (Argon2id + HKDF) | ✅ 13 testes |
+| `tests_utils` | `test_utils.cpp` | 05, 06 (AES-256-GCM + áudio cifrado) | ✅ |
+| `tests_middleware` | `test_middleware.cpp` | 36, 37, 38 (Sanitizador, LGPD, Comandos) | ✅ parcial |
+| `tests_vad` | `test_processador_vad.cpp` | 12 (VAD RMS + hangover) | ✅ 15 testes |
+| `tests_whisper` | `test_motor_whisper.cpp` | 08 (contrato de estado) | ✅ |
+| `tests_diarizacao` | `test_motor_diarizacao.cpp` | 10 (ECAPA-TDNN ONNX) | ✅ 27 testes |
+| `tests_capturador_audio` | `test_capturador_audio.cpp` | 11 (QAudioSource + hotplug) | ✅ 13 testes |
+| `tests_alias_map` | `test_alias_map.cpp` | 16 (AliasMap criptografado) | ✅ 10 testes |
+| `tests_segmento` | `test_segmento_transcricao.cpp` | 15 (SegmentoTranscricao) | ✅ 14 testes |
+| `tests_doctor_lock` | `test_doctor_lock_wiring.cpp` | 17, 18, 19 (nome médico + wiring) | ✅ 5 + 6 testes |
+| `tests_frontend` | `test_frontend.cpp` | 20 (SetupWizard) | ✅ 11 testes |
+| `tests_formatadores` | `test_formatador_markdown.cpp` | 56 (Markdown export) | ✅ parcial |
+| `tests_sessao` | `test_sessao.cpp` | 26 (salvar sessão completa) | ✅ 11 testes |
+| `fuzz_leitor` | `fuzz_leitor.cpp` | T03 (fuzzing inputs) | ⚠️ harness pronto, não executado |
+
+**IDs sem cobertura de teste direta (candidatos a novos testes):** 13, 14 (AUDIO), 21-25, 27-29, 31-35, 39-55, 57-89, 110-117, T01-T17 sistêmicos.
+
+---
+
+*Atualizado: 2026-04-22 | Fonte única de verdade | Contrato de segurança: CONTRACT.md §8.3*

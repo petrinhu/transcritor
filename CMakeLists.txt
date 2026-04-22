@@ -7,7 +7,7 @@ if(NOT CMAKE_GENERATOR MATCHES "Ninja")
     message(WARNING "Generator '${CMAKE_GENERATOR}' detectado. Use Ninja: cmake -G Ninja -B build")
 endif()
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
