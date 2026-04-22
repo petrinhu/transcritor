@@ -176,7 +176,7 @@ private slots:
     }
 
     // Áudio vazio com pool: acquire + retorno antecipado → slot devolvido
-    void tdd_transcreverAudioVazioComPoolDevolveSLot() {
+    void tdd_transcreverAudioVazioComPoolDevolveSlot() {
         WhisperContextPool pool({nullptr});
         MotorWhisper motor(&pool);
         QCOMPARE(pool.disponivel(), 1);
@@ -187,16 +187,16 @@ private slots:
         QCOMPARE(pool.disponivel(), 1);       // slot devolvido pelo guard
     }
 
-    // Pool esgotado → acquire expira → transcrever retorna nullopt
-    void tdd_transcreverTimeoutRetornaNullopt() {
+    // Pool esgotado → saudavel()==false → modeloCarregado()==false → nullopt imediato
+    void tdd_transcreverPoolEsgotadoRetornaNullopt() {
         WhisperContextPool pool({nullptr});   // 1 slot
         MotorWhisper motor(&pool);
         {
-            auto guardExterno = pool.acquire(100);  // segura o único slot
+            auto guardExterno = pool.acquire(100);  // segura o único slot — pool.saudavel() retorna false enquanto disponivel()==0
             QVERIFY(guardExterno.has_value());
             QCOMPARE(pool.disponivel(), 0);
 
-            // transcrever tentará acquire por 100ms; pool vazio → nullopt
+            // pool esgotado → saudavel()==false → modeloCarregado()==false → nullopt imediato
             auto res = motor.transcrever({1.0f});
             QVERIFY(!res.has_value());
         } // guardExterno liberado aqui
