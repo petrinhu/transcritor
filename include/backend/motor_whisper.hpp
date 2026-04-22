@@ -2,13 +2,10 @@
 #define MOTOR_WHISPER_HPP
 
 #include "foundation/IMotorTranscricao.hpp"
+#include "foundation/IWhisperPool.hpp"
 #include <vector>
 #include <memory>
 #include <optional>
-
-// Forward declaration do whisper_context
-struct whisper_context;
-struct whisper_params;
 
 /**
  * @brief Adapter: implementação concreta de IMotorTranscricao via whisper.cpp
@@ -20,6 +17,8 @@ struct whisper_params;
 class MotorWhisper : public IMotorTranscricao {
 public:
     MotorWhisper();
+    // Construtor de injeção para testes: pool pré-criado, carregarModelo() valida path.
+    explicit MotorWhisper(IWhisperPool* pool_injetado);
     ~MotorWhisper() override;
 
     // IMotorTranscricao
