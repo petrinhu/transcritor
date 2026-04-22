@@ -74,6 +74,16 @@ set(WHISPER_BUILD_SHARED_LIB  OFF CACHE BOOL "" FORCE)
 set(GGML_VULKAN               ON  CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(whisper)
 
+# ── moodycamel::concurrentqueue (header-only, lock-free MPMC queue) ───────────
+FetchContent_Declare(
+    moodycamel
+    GIT_REPOSITORY https://github.com/cameron314/concurrentqueue.git
+    GIT_TAG        v1.0.4
+)
+FetchContent_MakeAvailable(moodycamel)
+# Header-only: adiciona diretório de include diretamente
+include_directories(${moodycamel_SOURCE_DIR})
+
 # ── RPATH ($ORIGIN — build reproduzível, ID 03) ───────────────────────────────
 # $ORIGIN: localiza libs relativas ao binário, sem depender de paths absolutos
 set(CMAKE_SKIP_BUILD_RPATH FALSE)
