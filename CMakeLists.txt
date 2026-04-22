@@ -133,6 +133,7 @@ set(SOURCES
     src/backend/leitor_escritor_arquivos.cpp
     src/backend/derivador_argon2id.cpp
     src/backend/gerenciador_banco.cpp
+    src/backend/whisper_context_pool.cpp
 
     # Middleware
     src/middleware/processador_vad.cpp
@@ -178,6 +179,7 @@ set(HEADERS
     include/foundation/IAudioCaptura.hpp
     include/foundation/ICriptografia.hpp
     include/foundation/IRepositorioSessao.hpp
+    include/foundation/IWhisperPool.hpp
 
     include/backend/capturador_audio.hpp
     include/backend/motor_whisper.hpp
@@ -187,6 +189,7 @@ set(HEADERS
     include/backend/audio_raii.hpp
     include/backend/leitor_escritor_arquivos.hpp
     include/backend/gerenciador_banco.hpp
+    include/backend/whisper_context_pool.hpp
 
     include/middleware/processador_vad.hpp
     include/middleware/normalizador_audio.hpp

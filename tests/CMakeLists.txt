@@ -78,4 +78,7 @@ add_test_exec(tests_doctor_lock_wiring test_doctor_lock_wiring.cpp)
 # KDF: IDerivadorChave port + DerivadorArgon2id adapter (ID-90)
 add_test_exec(tests_kdf test_kdf.cpp)
 
+# WhisperContextPool: pool RAII de contextos Whisper (ID-110)
+add_test_exec(tests_whisper_context_pool test_whisper_context_pool.cpp)
+
 enable_testing()
