@@ -1,6 +1,6 @@
 # ROADMAP — Fases Estratégicas Transcritor Médico
 
-**Versão**: 2026-04-04 | **Status**: 14/125 itens concluídos (11%)
+**Versão**: 2026-04-22 | **Status**: ~28/135 itens concluídos (~21%)
 
 ---
 
@@ -30,7 +30,7 @@ Produto médico offline (100% local, AES-256-GCM, LGPD compliant) estruturado em
 
 | ID | Nome | Descrição | Prioridade | Entrada |
 |:---|:---|:---|:---|:---|
-| **110** | GPU Context Pool | moodycamel::ConcurrentQueue, eager alloc, health check, VRAM detection | CRÍTICA | Design complete — [refinement-b-detailed.md](../docs/refinement-b-detailed.md) |
+| **110** | GPU Context Pool | moodycamel::ConcurrentQueue, eager alloc, health check, VRAM detection | CRÍTICA | Design complete |
 | **111** | STT Multi-Threading | 4 contextos Whisper dinâmicos (1-4 conforme GPU VRAM), CUDA streams c/ priorities | CRÍTICA | Design: "GPU Context Pooling com 1-4 STT threads" |
 | **112** | Diarization Async | Thread separada, paralelo c/ encryption, fallback UNKNOWN_SPEAKER, P99 <15s | CRÍTICA | Design: "Parallelização com deferred diarization" |
 | **113** | Performance Monitoring | Latency tracker (P50/P95/P99), 6 instrumentation points, zero overhead | Alta | Design complete |
@@ -286,9 +286,9 @@ Fase 5: IDs T01-T17, A01-A10 (QA + Audit) 🔴
 ## Documentação de Suporte
 
 - **Architecture Details**: `ARCHITECTURE.md` — camadas, threading, encryption, AliasMap eventual consistency
-- **Performance Design**: `refinement-b-detailed.md` — GPU context pooling, CUDA streams, latency modeling
-- **Technical Learnings**: `CLAUDE.md` → Aprendizados Técnicos (por ID, acumulado)
+- **Technical Learnings**: `../CLAUDE.md` → Aprendizados Técnicos (por ID, acumulado)
 - **Contract & Rules**: `CONTRACT.md` — SOLID, clean arch, no raw pointers, Wayland-native
+- **Task Tracking**: `../TODO.md` — tabela mestra 135 itens (fonte única de verdade)
 
 ---
 

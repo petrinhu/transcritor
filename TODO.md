@@ -10,7 +10,7 @@
 - ⚠️ **1 parcial**: ID-18
 - ❌ **~104 por fazer** (~79%): restantes + T01-T17, A01-A17, 110-117
 
-**Total de itens:** 133 (126 features/infra + A11-A17 auditoria adicional)
+**Total de itens:** 135 (126 features/infra + A11-A18 auditoria Qt/C++23 + ID-118 migração)
 
 ---
 
@@ -151,6 +151,8 @@
 | **A15** | AUDIT | **Null Pointer Safety:** varrer `->` em ponteiros retornados por `findChild`, `parent()`, `qobject_cast`, `sender()`; acrescentar nullcheck ou `Q_ASSERT`; zero dereferências cegas | Alta | Média | ❌ | Não iniciado |
 | **A16** | AUDIT | **UI Thread Blocking:** operações pesadas (I/O, inferência, crypto) devem rodar em QtConcurrent/QThread; zero `sleep`, `exec`, leitura de arquivo grande ou SQL síncrono na main thread | Alta | Média | ❌ | Não iniciado |
 | **A17** | AUDIT | **String Type Consistency:** QString como padrão na API pública; `std::string`/`const char*` apenas em fronteiras com libs C (OpenSSL, ONNX, SQLite); zero conversões redundantes QString↔std::string nos hot paths | Média | Fácil | ❌ | Não iniciado |
+| **A18** | AUDIT | **Error Handling Modernization (C++23):** mapear todos os `bool` opacos de funções falíveis (`abrirBanco`, `salvarSessao`, `carregarSessao`, `criptografarTexto`); propor migração para `std::expected<T, QString>` sem quebrar interfaces públicas | Alta | Média | ❌ | Não iniciado |
+| **118** | INFRA | **`std::expected<T,E>` Migration:** implementar retornos `std::expected<void, QString>` em `GerenciadorBanco` (ID-07), `ICriptografia` (ID-05), `GerenciadorModelos` (ID-09); atualizar todos os chamadores; zero exceptions. Dependência: A18 (auditoria de escopo) | Alta | Alta | ❌ | Não iniciado |
 
 ---
 

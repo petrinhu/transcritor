@@ -16,7 +16,7 @@ O **Transcritor Médico** é uma solução de ponta para transcrição clínica 
 
 ## 💻 Stack Tecnológica
 
-*   **Linguagem:** C++20 (Modern C++, Smart Pointers, RAII).
+*   **Linguagem:** C++23 (Modern C++, Smart Pointers, RAII, `std::expected`).
 *   **Interface:** Qt6 (Widgets) com suporte nativo a Wayland.
 *   **IA de Transcrição:** `whisper.cpp` (OpenAI Whisper local).
 *   **IA de Biometria:** `ONNX Runtime` (Modelo ECAPA-TDNN).
@@ -150,7 +150,7 @@ Manage project tasks and dependencies:
 ## 👨‍⚕️ Autor e Licença
 *   **Autor:** Dr. Petrus Silva Costa.
 *   **Início do Projeto:** 29 de março de 2026.
-*   **Tecnologias:** C++20, Qt6, Whisper.cpp, RNNoise, ONNX Runtime.
+*   **Tecnologias:** C++23, Qt6, Whisper.cpp, RNNoise, ONNX Runtime.
 *   **Licença:** PolyForm Noncommercial License 1.0.0.
 *   **Contato:** [psilva.md@gmail.com](mailto:psilva.md@gmail.com)
 *   **Repositório:** [Codeberg/drpetrus/voice-medical-transcriber](https://codeberg.org/drpetrus/voice-medical-transcriber)

@@ -3,7 +3,7 @@
 ## Contrato de Desenvolvimento (SOLID & Clean Architecture)
 
 Ambiente: Fedora 43 + KDE Plasma 6 (Wayland).
-Referência completa de regras: CONTRACT.md | ARCHITECTURE.md | CLAUDE.md global
+Referência completa de regras: docs/CONTRACT.md | docs/ARCHITECTURE.md | CLAUDE.md global
 
 ---
 
@@ -26,7 +26,7 @@ Referência completa de regras: CONTRACT.md | ARCHITECTURE.md | CLAUDE.md global
 - **Hexagonal + Clean Arch**: Isolamento via interfaces; UI e Infraestrutura = adaptadores. Zero violações de camada.
 - **SOLID Estrito**: SRP, OCP, LSP, ISP (≤5 métodos), DIP (abstrações)
 - **Wayland-Native**: DBus exclusivo para injeção (`org.kde.KWin.FakeInput`). Zero X11.
-- **C++20**: Smart pointers, RAII, Rule of Five/Zero. Zero raw pointers owning.
+- **C++23**: Smart pointers, RAII, Rule of Five/Zero. Zero raw pointers owning. `std::expected<T,E>` para retornos que podem falhar.
 - **Zero-Cloud**: 100% offline. Sem APIs externas. Modelos baixados pelo Wizard.
 
 **Segurança & Compliance:**
@@ -90,14 +90,24 @@ Todos automatizados. Veja `~/.claude/CLAUDE.md` seção 7 para lista completa de
 - **HKDF em `gerarChaveDerivada()`:** mudança de SHA-256 direto para `EVP_KDF_fetch("HKDF")` com `info="transcritor-aes-key"`. Backward-compatible nos testes (todos os testes criam objetos novos sem dados persistidos do SHA-256 era). Em produção futura, bancos antigos requereriam migração de chave.
 - **Ordem de declaração de membros C++:** membros são inicializados na ordem de **declaração**, não na ordem do initializer list. `-Wreorder` detecta discrepância. Solução: declarar `connectionName_` antes de `ownedDerivador_` para combinar com o initializer list.
 - **Migração additive `"pbkdf2_salt"` → `"kdf_salt"`:** ler `"kdf_salt"` → se vazio, ler `"pbkdf2_salt"` → se lido do legado, gravar `"kdf_salt"` → banco novo NUNCA grava `"pbkdf2_salt"`. Compatibilidade com todos os bancos existentes garantida.
-- **Regra de ouro (CONTRACT.md §8.3):** Argon2id = senhas humanas (memory-hard, 64MB); HKDF = expandir material aleatório (sem memória extra); RAND_bytes = gerar DEKs. Nunca SHA-256 direto como KDF.
+- **Regra de ouro (docs/CONTRACT.md §8.3):** Argon2id = senhas humanas (memory-hard, 64MB); HKDF = expandir material aleatório (sem memória extra); RAND_bytes = gerar DEKs. Nunca SHA-256 direto como KDF.
+
+### Spike — QMediaDevices (2026-04-22)
+- **`QMediaDevices::audioInputs()`** retorna `QList<QAudioDevice>`. Cada `QAudioDevice` expõe `.description()` (QString) e `.id()` (QByteArray). Não requer hardware real para compilar — funciona em sessão sem microfone (retorna lista vazia).
+- **Contexto necessário:** requer `QCoreApplication` instanciado antes da chamada (o construtor do Qt registra os plugins de áudio no event loop). Sem `QCoreApplication`, a função retorna lista vazia silenciosamente.
+- **Origem:** spike descartável `test_multimedia.cpp` removido da raiz em 2026-04-22; conhecimento preservado aqui.
+
+### C++23 — Padrão std::expected (2026-04-22)
+- **Uso:** `std::expected<T, ErroDb>` como retorno de funções que podem falhar (`abrirBanco`, `salvarSessao`, `carregarSessao`). Substitui `bool` opaco e elimina exception overhead — alinhado com zero-cost abstractions do CONTRACT.md.
+- **Padrão de uso:** `[[nodiscard]] std::expected<void, QString> abrirBanco(...)`. O chamador usa `.has_value()` ou `if (auto r = abrirBanco(); !r) { trataErro(r.error()); }`.
+- **Migration path:** IDs afetados: 07 (`GerenciadorBanco`), 05 (`ICriptografia`), 09 (`GerenciadorModelos`). Adicionado como ID-118 no TODO.md.
 
 ## 📚 Referências
 
 - **Contrato Global**: `~/.claude/CLAUDE.md` — Persona, stack, tools globais
 - **Contrato Projeto**: Este arquivo (CLAUDE.md) — Arquitetura, segurança, aprendizados
 - **Pendências**: `TODO.md` — Tabela mestra completa (fonte única de verdade)
-- **Especificação**: CONTRACT.md + ARCHITECTURE.md
+- **Especificação**: `docs/CONTRACT.md` + `docs/ARCHITECTURE.md` + `docs/TESTES.md` + `docs/ROADMAP.md`
 - **Auditoria Arquitetural**: `CRust_Agent` (agente) — Análise SOLID, design patterns, cobertura de testes
   - Invoque: "Audita o projeto Transcritor médico" ou "Analyze my codebase"
   - Gera: Relatório com SOLID violations, layer violations, code smells, test gaps
@@ -116,5 +126,5 @@ Todos automatizados. Veja `~/.claude/CLAUDE.md` seção 7 para lista completa de
 
 - **Hooks**: `~/.claude/hookify.*.local.md` — 7 hooks para TDD/build/sprint/git
 
-**Versão**: UNIFICADO_v20260422_S9_SingleSourceOfTruth
-**Ativo desde**: 2026-04-05 (última atualização: 2026-04-22 — A11-A17 + inventário de suites em TODO.md; removido `test-analyzer.md` duplicado da raiz)
+**Versão**: UNIFICADO_v20260422_S10_DocsReorg
+**Ativo desde**: 2026-04-05 (última atualização: 2026-04-22 — A11-A17 + A18 + inventário de suites; docs/ criado; C++23; insights QMediaDevices + std::expected)
