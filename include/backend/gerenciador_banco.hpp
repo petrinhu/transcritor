@@ -12,6 +12,7 @@
 #include "foundation/IRepositorioSessao.hpp"
 #include "foundation/IRepositorioSegmentos.hpp"
 #include "foundation/IDerivadorChave.hpp"
+#include "foundation/IRepositorioAliasMap.hpp"
 #include "backend/derivador_argon2id.hpp"
 #include "utils/criptografia.hpp"
 
@@ -32,7 +33,10 @@
  *
  * WAL mode: PRAGMA journal_mode=WAL — escrita crash-safe obrigatória.
  */
-class GerenciadorBanco : public QObject, public IRepositorioSessao, public IRepositorioSegmentos {
+class GerenciadorBanco : public QObject,
+                         public IRepositorioSessao,
+                         public IRepositorioSegmentos,
+                         public IRepositorioAliasMap {
     Q_OBJECT
 
 public:
@@ -76,10 +80,10 @@ public:
 
     // ── AliasMap (ID-16): falante_id → display_name criptografado ─────────────
     bool                    salvarAlias(int sessaoId, const QString& falanteId,
-                                        const QString& displayName);
+                                        const QString& displayName) override;
     bool                    atualizarAlias(int sessaoId, const QString& falanteId,
-                                           const QString& novoNome);
-    QMap<QString, QString>  carregarAliasMap(int sessaoId);
+                                           const QString& novoNome) override;
+    QMap<QString, QString>  carregarAliasMap(int sessaoId) override;
 
 private:
     void criarTabelas();
