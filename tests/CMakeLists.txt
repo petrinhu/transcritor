@@ -81,4 +81,7 @@ add_test_exec(tests_kdf test_kdf.cpp)
 # WhisperContextPool: pool RAII de contextos Whisper (ID-110)
 add_test_exec(tests_whisper_context_pool test_whisper_context_pool.cpp)
 
+# AliasMapLRUCache: cache LRU 20-slot write-through com zeroing LGPD (ID-114)
+add_test_exec(tests_alias_map_lru_cache test_alias_map_lru_cache.cpp)
+
 enable_testing()

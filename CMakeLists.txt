@@ -149,6 +149,7 @@ set(SOURCES
     src/middleware/gerenciador_prompts.cpp
     src/middleware/supressor_ruido.cpp
     src/middleware/gerenciador_dicionario.cpp
+    src/middleware/alias_map_lru_cache.cpp
     src/middleware/processador_comandos.cpp
 
     # Frontend
@@ -181,6 +182,9 @@ set(HEADERS
     include/foundation/ICriptografia.hpp
     include/foundation/IRepositorioSessao.hpp
     include/foundation/IWhisperPool.hpp
+    include/foundation/IAliasMapCache.hpp
+    include/foundation/IRepositorioAliasMap.hpp
+    include/middleware/alias_map_lru_cache.hpp
 
     include/backend/capturador_audio.hpp
     include/backend/motor_whisper.hpp
