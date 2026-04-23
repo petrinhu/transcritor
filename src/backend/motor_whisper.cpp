@@ -17,6 +17,7 @@ struct MotorWhisper::Impl {
     std::string                            promptBuffer_;        // template; copiado por chamada
     std::vector<std::pair<int64_t,QString>> segmentos;
     std::mutex                             segmentos_mutex;
+    std::mutex                             prompt_mutex;
     QString                                backend = "CPU";
 
     Impl() {
@@ -121,9 +122,13 @@ std::optional<MotorWhisper::ResultadoTranscricao> MotorWhisper::transcrever(
     auto* ctx = static_cast<whisper_context*>(guard->ctxRaw());
 
     // Cópias locais — thread-safe: cada chamada tem sua própria stack
-    std::string localIdioma  = idioma.toStdString();
-    std::string localPrompt  = pimpl_->promptBuffer_;
-    auto        localParams  = pimpl_->params_;
+    std::string localIdioma = idioma.toStdString();
+    std::string localPrompt;
+    auto        localParams = pimpl_->params_;
+    {
+        std::lock_guard lock(pimpl_->prompt_mutex);
+        localPrompt = pimpl_->promptBuffer_;
+    }
     localParams.language       = localIdioma.c_str();
     localParams.initial_prompt = localPrompt.empty() ? nullptr : localPrompt.c_str();
 
@@ -191,6 +196,7 @@ QString MotorWhisper::backendAtivo() const {
 // ── definirPromptInicial ──────────────────────────────────────────────────────
 
 void MotorWhisper::definirPromptInicial(const QString& prompt) {
+    std::lock_guard lock(pimpl_->prompt_mutex);
     if (prompt.isEmpty())
         pimpl_->promptBuffer_.clear();
     else

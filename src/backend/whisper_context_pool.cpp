@@ -1,4 +1,5 @@
 #include "backend/whisper_context_pool.hpp"
+#include "middleware/detector_gpu.hpp"
 #include <whisper.h>
 #include <algorithm>
 #include <cmath>
@@ -53,10 +54,15 @@ WhisperContextPool::WhisperContextPool(
     const std::string& modelo_path, int vram_mb, int modelo_mb)
     : modelo_path_(modelo_path)
 {
+    DetectorGPU detector;
+    auto cparams = whisper_context_default_params();
+    cparams.use_gpu = detector.temSuporteGpu();
+    use_gpu_ = cparams.use_gpu;
+
     int cap = calcularCapacidade(vram_mb, modelo_mb);
     slots_.resize(cap);
     for (int i = 0; i < cap; ++i) {
-        slots_[i].ctx = whisper_init_from_file(modelo_path_.c_str());
+        slots_[i].ctx = whisper_init_from_file_with_params(modelo_path_.c_str(), cparams);
         slots_[i].saudavel = (slots_[i].ctx != nullptr);
         if (slots_[i].saudavel) {
             fila_.enqueue(i);
@@ -69,6 +75,7 @@ WhisperContextPool::WhisperContextPool(
     std::vector<whisper_context*> contextos_injetados)
 // modelo_path_ vazio: liberarSlot nao tentara recriar contextos injetados.
 {
+    use_gpu_ = false;
     slots_.resize(contextos_injetados.size());
     for (int i = 0; i < static_cast<int>(contextos_injetados.size()); ++i) {
         slots_[i].ctx = contextos_injetados[i];
@@ -101,9 +108,12 @@ void WhisperContextPool::liberarSlot(int slot_idx, bool saudavel_flag) {
         if (slots_[slot_idx].ctx)
             whisper_free(slots_[slot_idx].ctx);
         slots_[slot_idx].ctx = nullptr;
-        if (!modelo_path_.empty())
+        if (!modelo_path_.empty()) {
+            auto cparams = whisper_context_default_params();
+            cparams.use_gpu = use_gpu_;
             slots_[slot_idx].ctx =
-                whisper_init_from_file(modelo_path_.c_str());
+                whisper_init_from_file_with_params(modelo_path_.c_str(), cparams);
+        }
         slots_[slot_idx].saudavel = true;
     }
     fila_.enqueue(slot_idx);

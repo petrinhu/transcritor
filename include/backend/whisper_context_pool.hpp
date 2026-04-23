@@ -43,6 +43,7 @@ public:
 
 private:
     std::string modelo_path_;
+    bool use_gpu_ = false;
     std::vector<ContextSlot> slots_;
     moodycamel::BlockingConcurrentQueue<int> fila_;
     std::atomic<int> disponivel_{0};
