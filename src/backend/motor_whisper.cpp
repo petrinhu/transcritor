@@ -58,7 +58,8 @@ bool MotorWhisper::carregarModelo(const QString& caminhoModelo) {
         return false;
     }
 
-    // Construtor de injeção: pool já definido; apenas validamos path
+    // Construtor de injeção: pool pré-criado externamente; path validado acima mas não
+    // vinculado ao pool (pool foi construído com seu próprio path). Retorna saúde do pool.
     if (pimpl_->pool)
         return pimpl_->pool->saudavel();
 

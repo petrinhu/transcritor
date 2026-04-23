@@ -44,6 +44,9 @@ private slots:
     }
 
     void tdd_marcarDoenteRecriaSemCrash() {
+        // Injected nullptr contexts: marcarDoente() → liberarSlot with saudavel_flag=false
+        // → tentativa de recriação falha (modelo_path_ vazio) → ctx = nullptr
+        // → slot não enqueued (saudavel = false) → slot permanentemente aposentado
         WhisperContextPool pool({nullptr});
         {
             auto guard = pool.acquire(100);
@@ -51,8 +54,9 @@ private slots:
             guard->marcarDoente();
         }
         QCOMPARE(pool.capacidade(), 1);
-        auto g2 = pool.acquire(100);
-        QVERIFY(g2.has_value());
+        QCOMPARE(pool.disponivel(), 0);  // Slot permanentemente retirado
+        auto g2 = pool.acquire(1);
+        QVERIFY(!g2.has_value());  // Timeout: nenhum slot saudável disponível
     }
 
     void tdd_moveGuardNaoDoubleRelease() {

@@ -114,10 +114,12 @@ void WhisperContextPool::liberarSlot(int slot_idx, bool saudavel_flag) {
             slots_[slot_idx].ctx =
                 whisper_init_from_file_with_params(modelo_path_.c_str(), cparams);
         }
-        slots_[slot_idx].saudavel = true;
+        slots_[slot_idx].saudavel = (slots_[slot_idx].ctx != nullptr);
     }
-    fila_.enqueue(slot_idx);
-    ++disponivel_;
+    if (slots_[slot_idx].saudavel) {
+        fila_.enqueue(slot_idx);
+        ++disponivel_;
+    }
 }
 
 int  WhisperContextPool::capacidade() const { return static_cast<int>(slots_.size()); }
