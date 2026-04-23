@@ -9,6 +9,7 @@
 #include <QUrl>
 #include <QThread>
 #include <QTimer>
+#include <QPointer>
 #include <algorithm>
 
 // ============================================================
@@ -38,17 +39,17 @@ struct GerenciadorModelos::Impl {
     QString diretorioModelos;
     QString arquivoHashesLocais;  // ~/.config/voice-medical-transcriber/models/.hashes
     std::vector<QString> modelosDisponiveis;
-    QNetworkAccessManager* manager = nullptr;
+    QPointer<QNetworkAccessManager> manager;
 
     // Download em curso
     InfoModelo info;
-    QNetworkReply* reply = nullptr;
+    QPointer<QNetworkReply> reply;
     QFile arquivoTemp;
     bool downloadEmProgresso = false;
     bool cancelado = false;
 
     // Validação em thread separada
-    QThread* threadValidacao = nullptr;
+    QPointer<QThread> threadValidacao;
     QString caminhoValidacao;
     QString hashEsperadoValidacao;
 
@@ -70,10 +71,12 @@ struct GerenciadorModelos::Impl {
         abortarDownload();
         if (threadValidacao) {
             threadValidacao->quit();
-            threadValidacao->wait(5000);
-            delete threadValidacao;
+            threadValidacao->wait(3000);
+            threadValidacao->deleteLater();
         }
-        delete manager;
+        if (manager) {
+            manager->deleteLater();
+        }
     }
 
     QString urlParaModelo(const QString& nome) const {
@@ -450,26 +453,35 @@ void GerenciadorModelos::validarEmThread(const QString& nomeModelo, const QStrin
     }
 
     // Lança thread para calcular hash
-    impl.threadValidacao = QThread::create([this, nomeModelo, caminho, hashEsperado]() {
+    // QPointer se zera automaticamente se GerenciadorModelos for destruído durante a validação
+    QPointer<GerenciadorModelos> guard(this);
+    impl.threadValidacao = QThread::create([guard, nomeModelo, caminho, hashEsperado]() {
         qDebug() << "GerenciadorModelos: Calculando hash em thread separada...";
+        // ModelChecksum::validar é estático — seguro sem this
         bool valido = ModelChecksum::validar(caminho, hashEsperado);
 
-        QMetaObject::invokeMethod(this, [this, nomeModelo, caminho, valido]() {
-            auto& impl = *pimpl_;
-            impl.downloadEmProgresso = false;
+        // Só posta no event loop do objeto se ele ainda existir
+        if (guard) {
+            QMetaObject::invokeMethod(guard.data(), [guard, nomeModelo, caminho, valido]() {
+                // Segunda verificação dentro do slot — a destruição pode ter ocorrido
+                // enquanto o invokeMethod estava enfileirado
+                if (!guard) return;
+                auto& impl = *guard->pimpl_;
+                impl.downloadEmProgresso = false;
 
-            if (valido) {
-                // Salva hash calculado para futuras referências
-                impl.salvarHashLocal(nomeModelo, caminho);
-                emit downloadConcluido(nomeModelo);
-            } else {
-                // Hash inválido —.remove arquivo e notifica erro
-                qCritical() << "GerenciadorModelos: Hash inválido — removendo arquivo corrompido";
-                QFile::remove(caminho);
-                emit downloadErro(nomeModelo,
-                                 "Hash SHA-256 inválido — arquivo corrompido. Tentará baixar novamente.");
-            }
-        });
+                if (valido) {
+                    // Salva hash calculado para futuras referências
+                    impl.salvarHashLocal(nomeModelo, caminho);
+                    emit guard->downloadConcluido(nomeModelo);
+                } else {
+                    // Hash inválido — remove arquivo e notifica erro
+                    qCritical() << "GerenciadorModelos: Hash inválido — removendo arquivo corrompido";
+                    QFile::remove(caminho);
+                    emit guard->downloadErro(nomeModelo,
+                                     "Hash SHA-256 inválido — arquivo corrompido. Tentará baixar novamente.");
+                }
+            }, Qt::QueuedConnection);
+        }
     });
 
     emit validacaoIniciada(nomeModelo);
