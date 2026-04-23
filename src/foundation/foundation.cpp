@@ -18,7 +18,6 @@
 #include <QDateTime>
 #include <QVector>
 #include <QFuture>
-#include <tuple>  // std::ignore
 #include <algorithm>  // std::remove_if
 #include <mutex>
 #include <openssl/rand.h>
