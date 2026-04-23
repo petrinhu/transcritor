@@ -56,6 +56,10 @@
 
 #include "frontend/janela_ajuda.hpp"
 #include "frontend/setup_wizard.hpp"
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrent>
+#include <fstream>
+#include <sstream>
 
 // Headers de Formatação
 #include "utils/formatador_markdown.hpp"
@@ -103,6 +107,12 @@ struct JanelaPrincipal::Impl {
     QTimer* timerBackup;
     QTimer* timerHardware;
     const QString arquivoBackup = "session_recovery.enc";
+
+    // ID-124: estado persistente para cálculo de delta de CPU (lido em worker thread)
+    long long cpuLastUser    = 0;
+    long long cpuLastUserLow = 0;
+    long long cpuLastSys     = 0;
+    long long cpuLastIdle    = 0;
 };
 
 
@@ -703,33 +713,65 @@ void JanelaPrincipal::abrirAjuda() {
 }
 
 #include <QGraphicsBlurEffect>
-#include <fstream>
-#include <sstream>
 
-void JanelaPrincipal::atualizarStatusHardware() {
-    static long long lastUser = 0, lastUserLow = 0, lastSys = 0, lastIdle = 0;
-    long long user = 0, userLow = 0, sys = 0, idle = 0;
-    
+// ID-124: struct e função livre para leitura de /proc/stat em worker thread
+namespace {
+
+struct HardwareStatus {
+    double cpuPercent = 0.0;
+    long long user    = 0;
+    long long userLow = 0;
+    long long sys     = 0;
+    long long idle    = 0;
+};
+
+HardwareStatus lerHardwareCPU(long long lastUser, long long lastUserLow,
+                               long long lastSys,  long long lastIdle) {
+    HardwareStatus s;
     std::ifstream file("/proc/stat");
     std::string line;
     if (std::getline(file, line)) {
         std::stringstream ss(line);
         std::string cpu;
-        ss >> cpu >> user >> userLow >> sys >> idle;
+        ss >> cpu >> s.user >> s.userLow >> s.sys >> s.idle;
     }
-    
-    double percent = 0;
-    long long totalDiff = (user - lastUser) + (userLow - lastUserLow) + (sys - lastSys);
-    long long idleDiff = (idle - lastIdle);
-    
-    if (totalDiff + idleDiff > 0) {
-        percent = (static_cast<double>(totalDiff) / static_cast<double>(totalDiff + idleDiff)) * 100.0;
-    }
-    
-    lastUser = user; lastUserLow = userLow; lastSys = sys; lastIdle = idle;
 
-    QString gpu = pimpl_->foundation->infoHardware();
-    pimpl_->labelHardwareStatus->setText(QString("💻 CPU: %1% | 🚀 GPU: %2  ").arg(static_cast<int>(percent)).arg(gpu));
+    const long long totalDiff = (s.user - lastUser) + (s.userLow - lastUserLow) + (s.sys - lastSys);
+    const long long idleDiff  = s.idle - lastIdle;
+    if (totalDiff + idleDiff > 0) {
+        s.cpuPercent = (static_cast<double>(totalDiff) /
+                        static_cast<double>(totalDiff + idleDiff)) * 100.0;
+    }
+    return s;
+}
+
+} // namespace
+
+// ID-124: leitura de /proc/stat movida para worker thread; apenas atualização
+// dos QLabels ocorre na UI thread (slot finished() via Qt::AutoConnection).
+void JanelaPrincipal::atualizarStatusHardware() {
+    const long long lu  = pimpl_->cpuLastUser;
+    const long long lul = pimpl_->cpuLastUserLow;
+    const long long ls  = pimpl_->cpuLastSys;
+    const long long li  = pimpl_->cpuLastIdle;
+
+    auto* watcher = new QFutureWatcher<HardwareStatus>(this);
+    connect(watcher, &QFutureWatcher<HardwareStatus>::finished,
+            this, [this, watcher]() {
+        const HardwareStatus s = watcher->result();
+        pimpl_->cpuLastUser    = s.user;
+        pimpl_->cpuLastUserLow = s.userLow;
+        pimpl_->cpuLastSys     = s.sys;
+        pimpl_->cpuLastIdle    = s.idle;
+
+        QString gpu = pimpl_->foundation->infoHardware();
+        pimpl_->labelHardwareStatus->setText(
+            QString("💻 CPU: %1% | 🚀 GPU: %2  ")
+                .arg(static_cast<int>(s.cpuPercent))
+                .arg(gpu));
+        watcher->deleteLater();
+    });
+    watcher->setFuture(QtConcurrent::run(lerHardwareCPU, lu, lul, ls, li));
 }
 
 void JanelaPrincipal::alternarPrivacidade() {
