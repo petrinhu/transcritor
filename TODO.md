@@ -112,7 +112,7 @@
 | **111** | BACKEND | STT Multi-Threading: 4 contextos Whisper (dinâmico 1-4 conforme GPU VRAM), CUDA streams c/ priorities, sem reload pesos | CRÍTICA | Alta | ✅ | ✅ SÓLIDO |
 | **112** | BACKEND | Diarization Async (deferred): thread separada, paralelo c/ encryption, fallback UNKNOWN_SPEAKER, P99 <15s | CRÍTICA | Média | ❌ | Design complete (ID-114 blocks) |
 | **113** | INFRA | Performance Monitoring: latency tracker (P50/P95/P99), 6 instrumentation points (capture→STT→diarization→encrypt→DB→display), zero overhead | Alta | Média | ❌ | Design complete |
-| **114** | DATAMODEL | AliasMap LRU Cache Integration: load-on-demand, 20-slot cache, event-driven invalidation, eventual consistency, O(1) hit | CRÍTICA | Média | ❌ | Design complete (blocks ID-26,27,28,29) |
+| **114** | DATAMODEL | AliasMap LRU Cache Integration: load-on-demand, 20-slot cache, event-driven invalidation, eventual consistency, O(1) hit | CRÍTICA | Média | ✅ | IAliasMapCache + IRepositorioAliasMap ports; AliasMapLRUCache LRU-20 write-through; LGPD zeroing na evicao e dtor; 7 TDD tests verdes; wiring UI em IDs 27-29 |
 | **115** | INFRA | Pipeline Integration: wire all stages (capture→preprocess→STT→diarization→encryption→DB→display), backpressure logic | CRÍTICA | Alta | ❌ | Fase 3 only (depends on 110-114) |
 | **116** | UI | QSS/Resource Paths: "No file name specified" ao carregar temas | Alta | Fácil | ❌ | Ausente |
 | **117** | AUDIO | Microphone input-level validation no Wizard | Alta | Fácil | ❌ | Ausente |
