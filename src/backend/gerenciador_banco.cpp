@@ -310,7 +310,7 @@ bool GerenciadorBanco::salvarAlias(int sessaoId, const QString& falanteId,
 
     QByteArray enc = criptoDek_.criptografarTexto(displayName);
     QSqlQuery q(db);
-    q.prepare("INSERT INTO alias_map (sessao_id, falante_id, display_name_enc)"
+    q.prepare("INSERT OR REPLACE INTO alias_map (sessao_id, falante_id, display_name_enc)"
               " VALUES (?, ?, ?)");
     q.addBindValue(sessaoId);
     q.addBindValue(falanteId);

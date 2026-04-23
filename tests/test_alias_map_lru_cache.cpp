@@ -78,6 +78,26 @@ private slots:
         QCOMPARE(mapa["MEDICO"], QString("Dr. Costa"));
     }
 
+    void tdd_escreverAliasAtualizaQuandoJaExisteNoCache() {
+        FakeRepositorioAlias fake;
+        AliasMapLRUCache cache(&fake);
+
+        // Primeira escrita: sessao fria -> chama salvarAlias
+        cache.escreverAlias(1, "MEDICO", "Dr. Silva");
+        QCOMPARE(fake.salvarCount, 1);
+        QCOMPARE(fake.atualizarCount, 0);
+
+        // Segunda escrita: alias ja existe no cache -> chama atualizarAlias
+        cache.escreverAlias(1, "MEDICO", "Dr. Costa");
+        QCOMPARE(fake.salvarCount, 1);
+        QCOMPARE(fake.atualizarCount, 1);
+
+        // Cache reflete o novo valor sem chamar carregarAliasMap
+        QMap<QString,QString> mapa = cache.buscarMapa(1);
+        QCOMPARE(fake.carregarCount, 0);
+        QCOMPARE(mapa["MEDICO"], QString("Dr. Costa"));
+    }
+
     void tdd_invalidarForcaRecarga() {
         FakeRepositorioAlias fake;
         fake.dados[1] = {{"MEDICO", "Dr. Silva"}};
