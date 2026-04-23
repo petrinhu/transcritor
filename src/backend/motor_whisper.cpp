@@ -1,177 +1,199 @@
 #include "backend/motor_whisper.hpp"
+#include "backend/whisper_context_pool.hpp"
 #include "middleware/detector_gpu.hpp"
 #include <QDebug>
 #include <QFile>
 #include <vector>
 #include <string>
-#include <algorithm>
-
-// Headers do whisper.cpp
+#include <mutex>
 #include "whisper.h"
 
-/**
- * @file motor_whisper.cpp
- * @brief Implementação do motor de transcrição Whisper via whisper.cpp
- * 
- * Camada: Backend
- * Responsabilidade: Wrapper C++ para inferência STT usando whisper.cpp
- */
+// ── Impl (pimpl) ─────────────────────────────────────────────────────────────
 
-// Estrutura interna (pimpl pattern)
 struct MotorWhisper::Impl {
-    struct whisper_context* ctx = nullptr;
-    whisper_full_params params;
-    std::string idiomaCstr;    // lifetime garantido: params.language aponta para cá
-    std::string promptBuffer_; // lifetime por instância: params.initial_prompt aponta para cá
-    std::vector<std::pair<int64_t, QString>> segmentos;
-    QString backend = "CPU";
-    bool temGpu = false;
+    IWhisperPool*                          pool      = nullptr;  // non-owning
+    std::unique_ptr<WhisperContextPool>    ownedPool;            // dono quando auto-criado
+    whisper_full_params                    params_;              // template; copiado por chamada
+    std::string                            promptBuffer_;        // template; copiado por chamada
+    std::vector<std::pair<int64_t,QString>> segmentos;
+    std::mutex                             segmentos_mutex;
+    QString                                backend = "CPU";
 
     Impl() {
-        // Inicializa parâmetros padrão
-        params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
+        params_ = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
+        params_.print_progress   = false;
+        params_.print_special    = false;
+        params_.print_realtime   = false;
+        params_.print_timestamps = true;
+        params_.translate        = false;
+        params_.no_context       = true;
+        params_.single_segment   = false;
+        params_.max_tokens       = 0;
+        params_.audio_ctx        = 0;
 
-        // Configurações recomendadas para transcrição médica/geral
-        params.print_progress   = false;
-        params.print_special    = false;
-        params.print_realtime   = false;
-        params.print_timestamps = true;
-        params.translate        = false;
-        params.no_context       = true;  // Reduz alucinações em silêncio
-        params.single_segment   = false;
-        params.max_tokens       = 0;
-        params.audio_ctx        = 0;
-
-        // Detecção de backend em runtime (não em compile-time)
         DetectorGPU detector;
         backend = detector.getNomeBackend();
-        temGpu  = detector.temSuporteGpu();
-    }
-
-    ~Impl() {
-        if (ctx) {
-            whisper_free(ctx);
-        }
     }
 };
 
-MotorWhisper::MotorWhisper() : pimpl_(std::make_unique<Impl>()) {
+// ── Construtores ──────────────────────────────────────────────────────────────
+
+MotorWhisper::MotorWhisper()
+    : pimpl_(std::make_unique<Impl>()) {}
+
+MotorWhisper::MotorWhisper(IWhisperPool* pool_injetado)
+    : pimpl_(std::make_unique<Impl>())
+{
+    pimpl_->pool = pool_injetado;
 }
 
 MotorWhisper::~MotorWhisper() = default;
 
+// ── carregarModelo ────────────────────────────────────────────────────────────
+
 bool MotorWhisper::carregarModelo(const QString& caminhoModelo) {
     if (caminhoModelo.isEmpty() || !QFile::exists(caminhoModelo)) {
-        qCritical() << "MotorWhisper: Caminho do modelo inválido ou inexistente:" << caminhoModelo;
+        qCritical() << "MotorWhisper: Caminho do modelo inválido:" << caminhoModelo;
         return false;
     }
 
+    // Construtor de injeção: pool já definido; apenas validamos path
+    if (pimpl_->pool)
+        return pimpl_->pool->saudavel();
+
+    // Construtor default: cria o pool agora com base na VRAM disponível
     descarregarModelo();
 
-    qDebug() << "MotorWhisper: Carregando modelo GGML de" << caminhoModelo;
-    
-    // Inicializa o contexto: usa GPU se DetectorGPU detectou uma em runtime
-    auto cparams = whisper_context_default_params();
-    cparams.use_gpu = pimpl_->temGpu;
-    pimpl_->ctx = whisper_init_from_file_with_params(caminhoModelo.toStdString().c_str(), cparams);
-    
-    if (!pimpl_->ctx) {
-        qCritical() << "MotorWhisper: Falha crítica ao carregar modelo GGML";
-        return false;
-    }
+    DetectorGPU detector;
+    const int vram_mb   = static_cast<int>(detector.getVramDisponivel());
+    const int modelo_mb = static_cast<int>(QFile(caminhoModelo).size() / (1024 * 1024));
 
-    qDebug() << "MotorWhisper: Modelo carregado com sucesso. Backend ativo:" << backendAtivo();
-    return true;
+    pimpl_->ownedPool = std::make_unique<WhisperContextPool>(
+        caminhoModelo.toStdString(), vram_mb, modelo_mb);
+    pimpl_->pool = pimpl_->ownedPool.get();
+
+    const bool ok = pimpl_->pool->saudavel();
+    if (ok)
+        qDebug() << "MotorWhisper: Pool criado —"
+                 << pimpl_->pool->capacidade() << "slots. Backend:" << backendAtivo();
+    else
+        qCritical() << "MotorWhisper: Falha ao criar pool de contextos Whisper";
+    return ok;
 }
 
+// ── descarregarModelo ─────────────────────────────────────────────────────────
+
 void MotorWhisper::descarregarModelo() {
-    if (pimpl_->ctx) {
-        whisper_free(pimpl_->ctx);
-        pimpl_->ctx = nullptr;
-    }
+    pimpl_->pool = nullptr;
+    pimpl_->ownedPool.reset();          // WhisperContextPool::~dtor faz whisper_free por slot
+    std::lock_guard lock(pimpl_->segmentos_mutex);
     pimpl_->segmentos.clear();
 }
 
+// ── modeloCarregado ───────────────────────────────────────────────────────────
+
 bool MotorWhisper::modeloCarregado() const {
-    return pimpl_->ctx != nullptr;
+    return pimpl_->pool && pimpl_->pool->saudavel();
 }
+
+// ── transcrever ───────────────────────────────────────────────────────────────
 
 std::optional<MotorWhisper::ResultadoTranscricao> MotorWhisper::transcrever(
     const std::vector<float>& amostras,
-    const QString& idioma
-) {
+    const QString& idioma)
+{
     if (!modeloCarregado()) {
-        qWarning() << "MotorWhisper: Tentativa de transcrição sem modelo carregado";
+        qWarning() << "MotorWhisper: transcrever chamado sem modelo carregado";
         return std::nullopt;
     }
 
-    if (amostras.empty()) {
-        // Retornar um resultado com texto vazio e confiança máxima (1.0) para entrada vazia.
-        return MotorWhisper::ResultadoTranscricao{"", 1.0f};
+    // Adquire slot do pool — bloqueante até timeout_ms
+    auto guard = pimpl_->pool->acquire(/*timeout_ms=*/100);
+    if (!guard) {
+        qWarning() << "MotorWhisper: timeout ao adquirir slot do pool";
+        return std::nullopt;
     }
 
-    // Configura o idioma — armazenamos o std::string no Impl para evitar dangling pointer
-    pimpl_->idiomaCstr = idioma.toStdString();
-    pimpl_->params.language = pimpl_->idiomaCstr.c_str();
+    // Retorno rápido para áudio vazio (guard liberado pelo destrutor ao retornar)
+    if (amostras.empty())
+        return ResultadoTranscricao{"", 1.0f};
 
-    // Executa a inferência
-    if (whisper_full(pimpl_->ctx, pimpl_->params, amostras.data(), static_cast<int>(amostras.size())) != 0) {
+    auto* ctx = static_cast<whisper_context*>(guard->ctxRaw());
+
+    // Cópias locais — thread-safe: cada chamada tem sua própria stack
+    std::string localIdioma  = idioma.toStdString();
+    std::string localPrompt  = pimpl_->promptBuffer_;
+    auto        localParams  = pimpl_->params_;
+    localParams.language       = localIdioma.c_str();
+    localParams.initial_prompt = localPrompt.empty() ? nullptr : localPrompt.c_str();
+
+    if (whisper_full(ctx, localParams, amostras.data(),
+                     static_cast<int>(amostras.size())) != 0) {
+        guard->marcarDoente();
         qCritical() << "MotorWhisper: Falha na inferência whisper_full";
         return std::nullopt;
     }
 
-    pimpl_->segmentos.clear();
+    // Coleta resultados do contexto local ao slot
+    std::vector<std::pair<int64_t, QString>> segmentosLocais;
     QString textoCompleto;
-    float somaProbabilidade = 0.0f;
-    int totalSegmentosComTexto = 0;
+    float   somaProbabilidade      = 0.0f;
+    int     totalSegmentosComTexto = 0;
 
-    const int n_segmentos = whisper_full_n_segments(pimpl_->ctx);
+    const int n_segmentos = whisper_full_n_segments(ctx);
     for (int i = 0; i < n_segmentos; ++i) {
-        const char* texto = whisper_full_get_segment_text(pimpl_->ctx, i);
-        
-        // Calcula a probabilidade média do segmento a partir dos tokens
+        const char* texto = whisper_full_get_segment_text(ctx, i);
+
         float probAcumulada = 0.0f;
-        const int n_tokens = whisper_full_n_tokens(pimpl_->ctx, i);
-        for (int j = 0; j < n_tokens; ++j) {
-            probAcumulada += whisper_full_get_token_p(pimpl_->ctx, i, j);
-        }
-        const float prob = (n_tokens > 0) ? (probAcumulada / static_cast<float>(n_tokens)) : 0.0f;
+        const int n_tokens = whisper_full_n_tokens(ctx, i);
+        for (int j = 0; j < n_tokens; ++j)
+            probAcumulada += whisper_full_get_token_p(ctx, i, j);
+        const float prob = (n_tokens > 0)
+            ? (probAcumulada / static_cast<float>(n_tokens)) : 0.0f;
 
-        const int64_t t0 = whisper_full_get_segment_t0(pimpl_->ctx, i) * 10; // converte para ms
+        const int64_t t0  = whisper_full_get_segment_t0(ctx, i) * 10;
+        QString       seg = QString::fromUtf8(texto).trimmed();
+        segmentosLocais.emplace_back(t0, seg);
 
-        QString segmentoStr = QString::fromUtf8(texto).trimmed();
-        pimpl_->segmentos.emplace_back(t0, segmentoStr);
-
-        if (!segmentoStr.isEmpty()) {
+        if (!seg.isEmpty()) {
             if (!textoCompleto.isEmpty()) textoCompleto += " ";
-            textoCompleto += segmentoStr;
+            textoCompleto     += seg;
             somaProbabilidade += prob;
-            totalSegmentosComTexto++;
+            ++totalSegmentosComTexto;
         }
     }
 
-    // Calcula a confiança média se houver segmentos com texto, caso contrário, usa 1.0 (confiança máxima para texto vazio).
-    float confiancaMedia = (totalSegmentosComTexto > 0) ? (somaProbabilidade / static_cast<float>(totalSegmentosComTexto)) : 1.0f;
+    const float confiancaMedia = (totalSegmentosComTexto > 0)
+        ? (somaProbabilidade / static_cast<float>(totalSegmentosComTexto))
+        : 1.0f;
 
-    return MotorWhisper::ResultadoTranscricao{textoCompleto, confiancaMedia};
+    {
+        std::lock_guard lock(pimpl_->segmentos_mutex);
+        pimpl_->segmentos = std::move(segmentosLocais);
+    }
+
+    return ResultadoTranscricao{textoCompleto, confiancaMedia};
 }
+
+// ── obterSegmentos ────────────────────────────────────────────────────────────
+
 std::vector<std::pair<int64_t, QString>> MotorWhisper::obterSegmentos() const {
+    std::lock_guard lock(pimpl_->segmentos_mutex);
     return pimpl_->segmentos;
 }
 
+// ── backendAtivo ──────────────────────────────────────────────────────────────
+
 QString MotorWhisper::backendAtivo() const {
-    // whisper.cpp não expõe uma string direta do backend de forma simples sem checar flags
-    // Usamos a detecção feita no construtor do Impl
     return pimpl_->backend;
 }
 
+// ── definirPromptInicial ──────────────────────────────────────────────────────
+
 void MotorWhisper::definirPromptInicial(const QString& prompt) {
-    if (prompt.isEmpty()) {
+    if (prompt.isEmpty())
         pimpl_->promptBuffer_.clear();
-        pimpl_->params.initial_prompt = nullptr;
-    } else {
+    else
         pimpl_->promptBuffer_ = prompt.toStdString();
-        pimpl_->params.initial_prompt = pimpl_->promptBuffer_.c_str();
-    }
-    qDebug() << "MotorWhisper: Prompt inicial médico configurado.";
+    qDebug() << "MotorWhisper: Prompt inicial configurado.";
 }
