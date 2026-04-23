@@ -16,7 +16,11 @@
 #include <QSettings>
 #include <QFile>
 #include <QDateTime>
+#include <QVector>
+#include <QFuture>
 #include <tuple>  // std::ignore
+#include <algorithm>  // std::remove_if
+#include <mutex>
 #include <openssl/rand.h>
 #include <openssl/crypto.h>
 
@@ -50,6 +54,10 @@ struct Foundation::Impl {
     bool ativa = false;
     SecureBuffer<float> bufferAcumulado;
     QString ultimoFalante;  // ID-19: rastreia o último falante identificado
+
+    // ID-119: rastreamento de QFutures para prevenir UAF no destrutor
+    QVector<QFuture<void>> transcricoesEmProcesso;
+    std::mutex mutexFuturos;
 };
 
 // ── Construtor de produção ────────────────────────────────────────────────────
@@ -85,7 +93,15 @@ Foundation::Foundation(
     }
 }
 
-Foundation::~Foundation() = default;
+Foundation::~Foundation() {
+    // ID-119: aguarda transcrições pendentes antes de destruir pimpl_
+    // Previne UAF de pimpl_->{vad,motor,diarizacao} em worker threads.
+    {
+        std::lock_guard<std::mutex> lock(pimpl_->mutexFuturos);
+        for (auto& f : pimpl_->transcricoesEmProcesso)
+            f.waitForFinished();
+    }
+}
 
 // ── inicializar() ─────────────────────────────────────────────────────────────
 
@@ -182,29 +198,40 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     std::vector<float> audioParaProcessar = std::move(pimpl_->bufferAcumulado.vector());
     pimpl_->bufferAcumulado.vector().clear();
 
-    std::ignore = QtConcurrent::run([this, audioParaProcessar]() {
-        if (pimpl_->vad->detectarVoz(audioParaProcessar)) {
-            auto res = pimpl_->motor->transcrever(audioParaProcessar);
-            if (res.has_value() && !res->texto.isEmpty()) {
-                auto embedding = pimpl_->diarizacao->extrairEmbedding(audioParaProcessar);
-                SegmentoTranscricao seg;
-                seg.ts_ms      = QDateTime::currentMSecsSinceEpoch();
-                seg.falante_id = pimpl_->diarizacao->identificarFalante(embedding);
-                seg.texto      = res->texto;
-                seg.confianca  = res->confianca;
+    {
+        std::lock_guard<std::mutex> lock(pimpl_->mutexFuturos);
+        // Limpa futuros já concluídos (evita crescimento indefinido do vetor)
+        pimpl_->transcricoesEmProcesso.erase(
+            std::remove_if(pimpl_->transcricoesEmProcesso.begin(),
+                           pimpl_->transcricoesEmProcesso.end(),
+                           [](const QFuture<void>& f) { return f.isFinished(); }),
+            pimpl_->transcricoesEmProcesso.end());
 
-                // ID-19: Emitir falanteAtivoAlterado se o falante mudou
-                if (seg.falante_id != pimpl_->ultimoFalante) {
-                    pimpl_->ultimoFalante = seg.falante_id;
-                    QMetaObject::invokeMethod(this, [this, nome = seg.falante_id]() {
-                        emit falanteAtivoAlterado(nome);
-                    }, Qt::QueuedConnection);
+        pimpl_->transcricoesEmProcesso.append(
+            QtConcurrent::run([this, audioParaProcessar]() {
+                if (pimpl_->vad->detectarVoz(audioParaProcessar)) {
+                    auto res = pimpl_->motor->transcrever(audioParaProcessar);
+                    if (res.has_value() && !res->texto.isEmpty()) {
+                        auto embedding = pimpl_->diarizacao->extrairEmbedding(audioParaProcessar);
+                        SegmentoTranscricao seg;
+                        seg.ts_ms      = QDateTime::currentMSecsSinceEpoch();
+                        seg.falante_id = pimpl_->diarizacao->identificarFalante(embedding);
+                        seg.texto      = res->texto;
+                        seg.confianca  = res->confianca;
+
+                        // ID-19: Emitir falanteAtivoAlterado se o falante mudou
+                        if (seg.falante_id != pimpl_->ultimoFalante) {
+                            pimpl_->ultimoFalante = seg.falante_id;
+                            QMetaObject::invokeMethod(this, [this, nome = seg.falante_id]() {
+                                emit falanteAtivoAlterado(nome);
+                            }, Qt::QueuedConnection);
+                        }
+
+                        emit novaTranscricao(seg);
+                    }
                 }
-
-                emit novaTranscricao(seg);
-            }
-        }
-    });
+            }));
+    }
 }
 
 // ── Controle de Sessão ────────────────────────────────────────────────────────
