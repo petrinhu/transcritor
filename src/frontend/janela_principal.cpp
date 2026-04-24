@@ -81,6 +81,17 @@ static const QList<QColor> kPaletaFalantes = {
     QColor("#d4d44a"),
     QColor("#d44a9e")
 };
+
+// LGPD: zera chaves e valores de um QMap<QString,QString> antes de clear().
+// const_cast nas chaves é seguro aqui: clear() vem imediatamente depois,
+// então a invariante da BST nunca é usada novamente com os dados corrompidos.
+static void zeroarMapPII(QMap<QString,QString>& map) {
+    for (auto it = map.begin(); it != map.end(); ++it) {
+        const_cast<QString&>(it.key()).fill(QChar(0));
+        it.value().fill(QChar(0));
+    }
+    map.clear();
+}
 } // namespace
 
 struct JanelaPrincipal::Impl {
@@ -456,7 +467,7 @@ void JanelaPrincipal::setupConexoes() {
     connect(pimpl_->foundation.get(), &Foundation::novaTranscricao, this, [this](const SegmentoTranscricao& seg) {
         // Adicionar ao data model — verificar se falante já tem cor
         if (pimpl_->listaFalantes->corDoFalante(seg.falante_id) == QColor(Qt::gray)) {
-            QColor cor = kPaletaFalantes[pimpl_->paletteIdx_ % 6];
+            QColor cor = kPaletaFalantes[pimpl_->paletteIdx_ % kPaletaFalantes.size()];
             ++pimpl_->paletteIdx_;
             QString nome = pimpl_->aliasesAtuais_.value(seg.falante_id, seg.falante_id);
             pimpl_->listaFalantes->adicionarFalante(seg.falante_id, nome, cor);
@@ -635,9 +646,8 @@ void JanelaPrincipal::iniciarGravacao() {
     if (pimpl_->foundation->iniciarSessao()) {
         pimpl_->gravando = true;
         // LGPD zeroing antes de limpar dados da sessão anterior
-        for (auto& v : pimpl_->aliasesAtuais_)     v.fill(QChar(0));
+        zeroarMapPII(pimpl_->aliasesAtuais_);
         for (auto& s : pimpl_->segmentosExibidos_) { s.texto.fill(QChar(0)); s.falante_id.fill(QChar(0)); }
-        pimpl_->aliasesAtuais_.clear();
         pimpl_->segmentosExibidos_.clear();
         pimpl_->paletteIdx_ = 0;
         pimpl_->sessaoAtualId_ = -1;
@@ -652,9 +662,8 @@ void JanelaPrincipal::pararGravacao() {
     pimpl_->timerBackup->stop();
     pimpl_->gravando = false;
     // LGPD: zero in-memory patient data
-    for (auto& v : pimpl_->aliasesAtuais_)     v.fill(QChar(0));
+    zeroarMapPII(pimpl_->aliasesAtuais_);
     for (auto& s : pimpl_->segmentosExibidos_) { s.texto.fill(QChar(0)); s.falante_id.fill(QChar(0)); }
-    pimpl_->aliasesAtuais_.clear();
     pimpl_->segmentosExibidos_.clear();
     pimpl_->sessaoAtualId_ = -1;
     pimpl_->paletteIdx_    = 0;
@@ -689,9 +698,8 @@ void JanelaPrincipal::_renderizarEditor() {
 void JanelaPrincipal::onSessaoCarregada(QVector<SegmentoTranscricao> segs,
                                          QMap<QString,QString> aliases) {
     // LGPD zeroing antes de substituir dados
-    for (auto& v : pimpl_->aliasesAtuais_)     v.fill(QChar(0));
+    zeroarMapPII(pimpl_->aliasesAtuais_);
     for (auto& s : pimpl_->segmentosExibidos_) { s.texto.fill(QChar(0)); s.falante_id.fill(QChar(0)); }
-    pimpl_->aliasesAtuais_.clear();
     pimpl_->segmentosExibidos_.clear();
 
     pimpl_->aliasesAtuais_     = aliases;
@@ -706,10 +714,13 @@ void JanelaPrincipal::onSessaoCarregada(QVector<SegmentoTranscricao> segs,
             falantesVistos.append(seg.falante_id);
     }
     for (const QString& fid : falantesVistos) {
-        QColor cor = kPaletaFalantes[pimpl_->paletteIdx_++ % 6];
+        QColor cor = kPaletaFalantes[pimpl_->paletteIdx_++ % kPaletaFalantes.size()];
         pimpl_->listaFalantes->adicionarFalante(fid, aliases.value(fid, fid), cor);
     }
     _renderizarEditor();
+    // LGPD: zerar cópias by-value dos parâmetros antes de sair do escopo
+    for (auto& s : segs) { s.texto.fill(QChar(0)); s.falante_id.fill(QChar(0)); }
+    zeroarMapPII(aliases);
 }
 
 void JanelaPrincipal::onFalanteRenomeado(const QString& falanteId,
