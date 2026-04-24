@@ -32,8 +32,8 @@ QString FormatadorPDF::formatar(const QVector<SegmentoTranscricao>& segs,
 
         ts << "<div class='entry'>"
            << "<span class='time'>" << time << "</span> "
-           << "<span class='speaker'>" << nome << "</span>: "
-           << "<span>" << seg.texto << "</span>"
+           << "<span class='speaker'>" << nome.toHtmlEscaped() << "</span>: "
+           << "<span>" << seg.texto.toHtmlEscaped() << "</span>"
            << "</div>";
     }
 

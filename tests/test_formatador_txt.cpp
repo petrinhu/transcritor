@@ -35,5 +35,5 @@ private slots:
         QVERIFY(resultado.contains("[PACIENTE 1]:"));
     }
 };
-QTEST_MAIN(TestFormatadorTxt)
+QTEST_GUILESS_MAIN(TestFormatadorTxt)
 #include "test_formatador_txt.moc"
