@@ -58,8 +58,11 @@
 #include "frontend/setup_wizard.hpp"
 #include <QFutureWatcher>
 #include <QtConcurrent/QtConcurrent>
+#include <QTextCursor>
+#include <QTextCharFormat>
 #include <fstream>
 #include <sstream>
+#include "foundation/IAliasMapCache.hpp"
 
 // Headers de Formatação
 #include "utils/formatador_markdown.hpp"
@@ -67,6 +70,18 @@
 #include "utils/formatador_txt.hpp"
 #include "utils/formatador_json.hpp"
 #include "utils/formatador_pdf.hpp"
+
+// ID-27-29: paleta de cores para falantes (file-local, não acessível de fora)
+namespace {
+static const QList<QColor> kPaletaFalantes = {
+    Qt::blue,
+    QColor("#5cd674"),
+    QColor("#d4a44a"),
+    QColor("#a44ad4"),
+    QColor("#d4d44a"),
+    QColor("#d44a9e")
+};
+} // namespace
 
 struct JanelaPrincipal::Impl {
     QTextEdit* editorTranscricao;
@@ -113,6 +128,13 @@ struct JanelaPrincipal::Impl {
     long long cpuLastUserLow = 0;
     long long cpuLastSys     = 0;
     long long cpuLastIdle    = 0;
+
+    // ID-27-28-29: data model for session display
+    QVector<SegmentoTranscricao> segmentosExibidos_;
+    QMap<QString,QString>        aliasesAtuais_;
+    IAliasMapCache*              aliasCache_    = nullptr;
+    int                          sessaoAtualId_ = -1;
+    int                          paletteIdx_    = 0;
 };
 
 
@@ -432,10 +454,48 @@ void JanelaPrincipal::setupConexoes() {
     connect(pimpl_->foundation.get(), &Foundation::falanteAtivoAlterado, pimpl_->listaFalantes, &ListaFalantes::setFalanteAtivo);
     
     connect(pimpl_->foundation.get(), &Foundation::novaTranscricao, this, [this](const SegmentoTranscricao& seg) {
-        qDebug() << "JanelaPrincipal: Transcrição recebida:" << seg.texto << "Confiança:" << seg.confianca;
-        pimpl_->editorTranscricao->append(seg.texto);
+        // Adicionar ao data model — verificar se falante já tem cor
+        if (pimpl_->listaFalantes->corDoFalante(seg.falante_id) == QColor(Qt::gray)) {
+            QColor cor = kPaletaFalantes[pimpl_->paletteIdx_ % 6];
+            ++pimpl_->paletteIdx_;
+            QString nome = pimpl_->aliasesAtuais_.value(seg.falante_id, seg.falante_id);
+            pimpl_->listaFalantes->adicionarFalante(seg.falante_id, nome, cor);
+        }
+        pimpl_->segmentosExibidos_.append(seg);
+        pimpl_->listaFalantes->setFalanteAtivo(seg.falante_id);
+
+        // Append incremental com rich-text (evita re-render completo)
+        QString displayName = pimpl_->aliasesAtuais_.value(seg.falante_id, seg.falante_id);
+        QColor  cor         = pimpl_->listaFalantes->corDoFalante(seg.falante_id);
+        QTextCursor cursor(pimpl_->editorTranscricao->document());
+        cursor.movePosition(QTextCursor::End);
+
+        QTextCharFormat fmtTs;
+        fmtTs.setForeground(Qt::gray);
+        QDateTime dt = QDateTime::fromMSecsSinceEpoch(seg.ts_ms);
+        cursor.insertText(dt.toString("[HH:mm:ss] - "), fmtTs);
+
+        QTextCharFormat fmtNome;
+        fmtNome.setForeground(cor);
+        fmtNome.setFontWeight(QFont::Bold);
+        cursor.insertText("[" + displayName + "]: ", fmtNome);
+
+        QTextCharFormat fmtTexto;
+        fmtTexto.setForeground(QApplication::palette().text().color());
+        cursor.insertText(seg.texto + "\n", fmtTexto);
+
         pimpl_->labelStatus->setText(QString("🎤 Capturando... (Confiança: %1%)").arg(static_cast<int>(seg.confianca * 100)));
     });
+
+    // ID-27: sinal sessaoCarregada da Foundation
+    connect(pimpl_->foundation.get(), &Foundation::sessaoCarregada,
+            this, &JanelaPrincipal::onSessaoCarregada);
+    // ID-28: renomear falante na lista
+    connect(pimpl_->listaFalantes, &ListaFalantes::falanteRenomeado,
+            this, &JanelaPrincipal::onFalanteRenomeado);
+    // ID-29: clique no histórico de sessões
+    connect(pimpl_->listaHistorico, &QListWidget::itemClicked,
+            this, &JanelaPrincipal::onHistoricoItemClicado);
 
     // ID-18+19: Conectar DoctorLock calibração ao slot registrarMedico em Foundation
     connect(pimpl_->doctorLock_,
@@ -534,8 +594,11 @@ void JanelaPrincipal::mostrarDialogoSessaoInicial() {
 
     if (dlg.exec() == QDialog::Accepted) {
         if (dlg.escolha() == DialogoSessao::Escolha::ContinuarSessao) {
-            qDebug() << "[ID-25] Continuar sessao idx:" << dlg.sessaoSelecionadaIdx();
-            // ID-27: carregarSessao() sera conectado aqui
+            int sessaoId = s.value("sessao/ultima_id", -1).toInt();
+            if (sessaoId > 0) {
+                pimpl_->sessaoAtualId_ = sessaoId;
+                pimpl_->foundation->carregarSessao(sessaoId);
+            }
         }
     }
 }
@@ -571,8 +634,15 @@ void JanelaPrincipal::verificarModelosDisponibilidade() {
 void JanelaPrincipal::iniciarGravacao() {
     if (pimpl_->foundation->iniciarSessao()) {
         pimpl_->gravando = true;
+        // LGPD zeroing antes de limpar dados da sessão anterior
+        for (auto& v : pimpl_->aliasesAtuais_)     v.fill(QChar(0));
+        for (auto& s : pimpl_->segmentosExibidos_) s.texto.fill(QChar(0));
+        pimpl_->aliasesAtuais_.clear();
+        pimpl_->segmentosExibidos_.clear();
+        pimpl_->paletteIdx_ = 0;
+        pimpl_->sessaoAtualId_ = -1;
+        pimpl_->listaFalantes->limpar();
         pimpl_->editorTranscricao->clear();
-        // bufferAudio movido
         pimpl_->timerBackup->start(30000);
     }
 }
@@ -581,6 +651,92 @@ void JanelaPrincipal::pararGravacao() {
     pimpl_->foundation->pararSessao();
     pimpl_->timerBackup->stop();
     pimpl_->gravando = false;
+    // LGPD: zero in-memory patient data
+    for (auto& v : pimpl_->aliasesAtuais_)     v.fill(QChar(0));
+    for (auto& s : pimpl_->segmentosExibidos_) s.texto.fill(QChar(0));
+    pimpl_->aliasesAtuais_.clear();
+    pimpl_->segmentosExibidos_.clear();
+    pimpl_->sessaoAtualId_ = -1;
+    pimpl_->paletteIdx_    = 0;
+    pimpl_->listaFalantes->limpar();
+}
+
+void JanelaPrincipal::_renderizarEditor() {
+    pimpl_->editorTranscricao->setUpdatesEnabled(false);
+    pimpl_->editorTranscricao->clear();
+    QTextCursor cursor(pimpl_->editorTranscricao->document());
+    for (const auto& seg : pimpl_->segmentosExibidos_) {
+        QString displayName = pimpl_->aliasesAtuais_.value(seg.falante_id, seg.falante_id);
+        QColor  cor = pimpl_->listaFalantes->corDoFalante(seg.falante_id);
+
+        QTextCharFormat fmtTs;
+        fmtTs.setForeground(Qt::gray);
+        QDateTime dt = QDateTime::fromMSecsSinceEpoch(seg.ts_ms);
+        cursor.insertText(dt.toString("[HH:mm:ss] - "), fmtTs);
+
+        QTextCharFormat fmtNome;
+        fmtNome.setForeground(cor);
+        fmtNome.setFontWeight(QFont::Bold);
+        cursor.insertText("[" + displayName + "]: ", fmtNome);
+
+        QTextCharFormat fmtTexto;
+        fmtTexto.setForeground(QApplication::palette().text().color());
+        cursor.insertText(seg.texto + "\n", fmtTexto);
+    }
+    pimpl_->editorTranscricao->setUpdatesEnabled(true);
+}
+
+void JanelaPrincipal::onSessaoCarregada(QVector<SegmentoTranscricao> segs,
+                                         QMap<QString,QString> aliases) {
+    // LGPD zeroing antes de substituir dados
+    for (auto& v : pimpl_->aliasesAtuais_)     v.fill(QChar(0));
+    for (auto& s : pimpl_->segmentosExibidos_) s.texto.fill(QChar(0));
+    pimpl_->aliasesAtuais_.clear();
+    pimpl_->segmentosExibidos_.clear();
+
+    pimpl_->aliasesAtuais_     = aliases;
+    pimpl_->segmentosExibidos_ = segs;
+    pimpl_->paletteIdx_        = 0;
+
+    pimpl_->listaFalantes->limpar();
+
+    QList<QString> falantesVistos;
+    for (const auto& seg : segs) {
+        if (!falantesVistos.contains(seg.falante_id))
+            falantesVistos.append(seg.falante_id);
+    }
+    for (const QString& fid : falantesVistos) {
+        QColor cor = kPaletaFalantes[pimpl_->paletteIdx_++ % 6];
+        pimpl_->listaFalantes->adicionarFalante(fid, aliases.value(fid, fid), cor);
+    }
+    _renderizarEditor();
+}
+
+void JanelaPrincipal::onFalanteRenomeado(const QString& falanteId,
+                                          const QString& novoNome) {
+    pimpl_->aliasesAtuais_[falanteId] = novoNome;
+    if (pimpl_->sessaoAtualId_ >= 0 && pimpl_->aliasCache_)
+        pimpl_->aliasCache_->escreverAlias(pimpl_->sessaoAtualId_, falanteId, novoNome);
+    _renderizarEditor();
+}
+
+void JanelaPrincipal::onHistoricoItemClicado(QListWidgetItem* item) {
+    if (!item) return;
+    int sessaoId = item->data(Qt::UserRole).toInt();
+
+    if (pimpl_->foundation->estaAtiva()) {
+        QMessageBox::warning(this, "Gravação ativa",
+                             "Pare a gravação antes de carregar uma sessão.");
+        return;
+    }
+    if (!pimpl_->segmentosExibidos_.isEmpty()) {
+        auto resposta = QMessageBox::question(this, "Descartar sessão atual?",
+            "A sessão atual será substituída. Continuar?",
+            QMessageBox::Yes | QMessageBox::No);
+        if (resposta == QMessageBox::No) return;
+    }
+    pimpl_->sessaoAtualId_ = sessaoId;
+    pimpl_->foundation->carregarSessao(sessaoId);
 }
 
 void JanelaPrincipal::realizarBackupEmergencia() {
@@ -642,8 +798,14 @@ void JanelaPrincipal::adicionarTermoDicionario() {
     }
 }
 
-void JanelaPrincipal::copiarParaClipboard() { 
-    QGuiApplication::clipboard()->setText(pimpl_->editorTranscricao->toPlainText());
+void JanelaPrincipal::copiarParaClipboard() {
+    if (!pimpl_->segmentosExibidos_.isEmpty()) {
+        QString texto = pimpl_->formatadores.at(2)->formatar(
+            pimpl_->segmentosExibidos_, pimpl_->aliasesAtuais_);
+        QGuiApplication::clipboard()->setText(texto);
+    } else {
+        QGuiApplication::clipboard()->setText(pimpl_->editorTranscricao->toPlainText());
+    }
     QToolTip::showText(QCursor::pos(), "Copiado! ✅", this);
 }
 
@@ -662,8 +824,7 @@ void JanelaPrincipal::sobre() {
 }
 void JanelaPrincipal::abrirArquivo() {}
 void JanelaPrincipal::exportarTranscricao() {
-    QString texto = pimpl_->editorTranscricao->toPlainText();
-    if (texto.isEmpty()) {
+    if (pimpl_->segmentosExibidos_.isEmpty() && pimpl_->editorTranscricao->toPlainText().isEmpty()) {
         QMessageBox::warning(this, "Aviso", "Não há texto para exportar.");
         return;
     }
@@ -671,7 +832,7 @@ void JanelaPrincipal::exportarTranscricao() {
     QSettings settings;
     QString tipo = settings.value("ui/tipo_pasta_saida", "padrao").toString();
     QString pasta;
-    
+
     if (tipo == "desktop") {
         pasta = QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
     } else if (tipo == "custom") {
@@ -681,25 +842,29 @@ void JanelaPrincipal::exportarTranscricao() {
     }
 
     int idFormato = pimpl_->grupoFormatos->checkedId();
-    if (idFormato < 0) idFormato = 0; // Default to MD
+    if (idFormato < 0) idFormato = 0;
 
     QString extension = "txt";
     if (pimpl_->formatadores.count(idFormato)) {
-        extension = pimpl_->formatadores[idFormato]->extensao();
+        extension = pimpl_->formatadores.at(idFormato)->extensao();
     }
 
     QString timestamp = QDateTime::currentDateTime().toString("yyyy-MM-dd_HH-mm-ss");
     QString fileName = QString("Transcricao_%1.%2").arg(timestamp, extension);
     QString filePath = QDir(pasta).filePath(fileName);
 
-    // Como no momento o editor contém o texto final já processado e sem os segmentos estruturados,
-    // faremos uma exportação direta do conteúdo do editor para os formatos básicos.
-    // Em uma versão futura, usaremos pimpl_->segmentos para formatar adequadamente.
-    
+    QString conteudo;
+    if (pimpl_->formatadores.count(idFormato) && !pimpl_->segmentosExibidos_.isEmpty()) {
+        conteudo = pimpl_->formatadores.at(idFormato)->formatar(
+            pimpl_->segmentosExibidos_, pimpl_->aliasesAtuais_);
+    } else {
+        conteudo = pimpl_->editorTranscricao->toPlainText();
+    }
+
     QFile file(filePath);
     if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
         QTextStream out(&file);
-        out << texto;
+        out << conteudo;
         file.close();
         QMessageBox::information(this, "Sucesso", "Arquivo exportado com sucesso em:\n" + filePath);
     } else {
