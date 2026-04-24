@@ -68,6 +68,10 @@ struct Foundation::Impl {
 Foundation::Foundation(QObject* parent)
     : QObject(parent)
     , pimpl_(std::make_unique<Impl>()) {
+    // Registrar metatypes para sinais cross-thread (ID-15, ID-29)
+    // Movido do inicializar() para garantir disponibilidade antes de carregarSessao
+    qRegisterMetaType<QVector<SegmentoTranscricao>>("QVector<SegmentoTranscricao>");
+    qRegisterMetaType<QMap<QString,QString>>("QMap<QString,QString>");
 }
 
 // ── Construtor de teste (DI) ──────────────────────────────────────────────────
@@ -81,6 +85,11 @@ Foundation::Foundation(
     : QObject(parent)
     , pimpl_(std::make_unique<Impl>())
 {
+    // Registrar metatypes para sinais cross-thread (ID-15, ID-29)
+    // Movido do inicializar() para garantir disponibilidade antes de carregarSessao
+    qRegisterMetaType<QVector<SegmentoTranscricao>>("QVector<SegmentoTranscricao>");
+    qRegisterMetaType<QMap<QString,QString>>("QMap<QString,QString>");
+
     pimpl_->motor      = std::move(motor);
     pimpl_->diarizacao = std::move(diarizacao);
     pimpl_->capturador = std::move(capturador);
@@ -164,10 +173,8 @@ bool Foundation::inicializar() {
             qWarning() << "Foundation: Execute o Assistente de Configuração ou baixe o modelo.";
         }
 
-        // Registrar metatypes para uso em sinais cross-thread (ID-15, ID-29)
+        // Registrar SegmentoTranscricao (outros metatypes já registrados nos construtores)
         qRegisterMetaType<SegmentoTranscricao>("SegmentoTranscricao");
-        qRegisterMetaType<QVector<SegmentoTranscricao>>("QVector<SegmentoTranscricao>");
-        qRegisterMetaType<QMap<QString, QString>>("QMap<QString,QString>");
 
         qDebug() << "Foundation: inicializado. Backend:" << pimpl_->detector.getNomeBackend();
         return true;
