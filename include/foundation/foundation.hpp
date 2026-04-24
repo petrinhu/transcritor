@@ -6,8 +6,12 @@
 #include "foundation/IAudioCaptura.hpp"
 #include "foundation/ICriptografia.hpp"
 #include "foundation/IRepositorioSessao.hpp"
+#include "foundation/IRepositorioSegmentos.hpp"
+#include "foundation/IAliasMapCache.hpp"
 #include "foundation/segmento_transcricao.hpp"
 #include <QObject>
+#include <QVector>
+#include <QMap>
 #include <memory>
 #include <vector>
 #include <QString>
@@ -54,6 +58,13 @@ public:
     IAudioCaptura*      capturador()  const;
     ProcessadorComandos* comandos()   const; // sem interface ainda — ID futuro
 
+    // Setters de ports opcionais — raw non-owning (ownership na JanelaPrincipal)
+    void setRepositorioSegmentos(IRepositorioSegmentos* repo);
+    void setAliasCache(IAliasMapCache* cache);
+
+    // Carregar sessão existente e emitir sessaoCarregada
+    void carregarSessao(int sessaoId);
+
     // Status e Telemetria
     QString infoHardware() const;
 
@@ -70,6 +81,8 @@ signals:
     void ajudaSolicitada();
     void statusAlterado(const QString& status);
     void erroOcorrido(const QString& mensagem);
+    void sessaoCarregada(QVector<SegmentoTranscricao> segmentos,
+                         QMap<QString, QString>        aliases);
 
 private:
     struct Impl;

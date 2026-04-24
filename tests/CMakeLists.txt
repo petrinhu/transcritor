@@ -87,4 +87,7 @@ add_test_exec(tests_whisper_context_pool test_whisper_context_pool.cpp)
 # AliasMapLRUCache: cache LRU 20-slot write-through com zeroing LGPD (ID-114)
 add_test_exec(tests_alias_map_lru_cache test_alias_map_lru_cache.cpp)
 
+# Foundation: carregarSessao + setRepositorioSegmentos + setAliasCache + sessaoCarregada (ID-29)
+add_test_exec(tests_foundation test_foundation.cpp)
+
 enable_testing()
