@@ -5,15 +5,17 @@
 
 /**
  * @brief Formatador PDF (via QTextDocument)
+ *
+ * Nota: Retorna HTML formatado que será convertido em PDF pela camada de
+ * serviço/UI. Segue a interface IFormatador para uniformidade.
  */
 class FormatadorPDF : public IFormatador {
 public:
-    // Nota: Retorna uma string que na verdade é o caminho para um arquivo temporário
-    // ou o conteúdo HTML que será convertido em PDF na camada de serviço/UI.
-    // Para simplificar seguindo a interface, retornaremos o conteúdo HTML formatado.
-    QString formatar(const std::vector<Segmento>& segmentos, const QString& titulo) override;
+    QString formatar(const QVector<SegmentoTranscricao>& segs,
+                     const QMap<QString,QString>&        aliases,
+                     const QString&                      titulo = {}) const override;
     QString extensao() const override { return "pdf"; }
-    QString nome() const override { return "Relatório Médico (.pdf)"; }
+    QString nome()     const override { return "Relatório Médico (.pdf)"; }
 };
 
 #endif // FORMATADOR_PDF_HPP
