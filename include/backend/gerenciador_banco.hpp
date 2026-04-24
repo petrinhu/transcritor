@@ -6,7 +6,7 @@
 #include <QStringList>
 #include <QByteArray>
 #include <QMap>
-#include <vector>
+#include <QVector>
 #include <cstdint>
 #include <memory>
 #include "foundation/IRepositorioSessao.hpp"
@@ -40,14 +40,6 @@ class GerenciadorBanco : public QObject,
     Q_OBJECT
 
 public:
-    struct Segmento {
-        int     id;
-        int     sessaoId;
-        int64_t timestampMs;
-        QString falante;
-        QString texto;  // já descriptografado ao carregar
-    };
-
     /**
      * @brief Construtor com injeção opcional de derivador de chave (DIP — ID-90).
      *
@@ -68,13 +60,13 @@ public:
     bool        deletarSessao(int id) override;
 
     // ── IRepositorioSegmentos (DIP) ────────────────────────────────────────────
-    bool        salvarSegmento(int sessaoId, int64_t ts_ms,
-                               const QString& falanteId,
-                               const QString& texto,
-                               const QString& audioRefEnc = {}) override;
+    bool                          salvarSegmento(int sessaoId, int64_t ts_ms,
+                                                 const QString& falanteId,
+                                                 const QString& texto,
+                                                 const QString& audioRefEnc = {}) override;
+    QVector<SegmentoTranscricao>  carregarSegmentos(int sessaoId) override;
 
-    // ── API estendida (leitura: não faz parte de IRepositorioSegmentos) ────────
-    std::vector<Segmento> carregarSegmentos(int sessaoId);
+    // ── API estendida ──────────────────────────────────────────────────────────
     int                   sessaoAtualId() const;
     QString               journalMode() const;
 

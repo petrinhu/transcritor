@@ -269,22 +269,22 @@ bool GerenciadorBanco::salvarSegmento(int sessaoId, int64_t ts_ms,
     return q.exec();
 }
 
-// ── API estendida (leitura) ────────────────────────────────────────────────
+// ── IRepositorioSegmentos: carregarSegmentos (ID-27) ──────────────────────────
 
-std::vector<GerenciadorBanco::Segmento> GerenciadorBanco::carregarSegmentos(int sessaoId) {
-    std::vector<Segmento> lista;
+QVector<SegmentoTranscricao> GerenciadorBanco::carregarSegmentos(int sessaoId) {
+    QVector<SegmentoTranscricao> lista;
     QSqlQuery q(QSqlDatabase::database(connectionName_));
-    q.prepare("SELECT id, timestamp_ms, falante, texto_enc FROM segmentos"
+    q.prepare("SELECT timestamp_ms, falante, texto_enc FROM segmentos"
               " WHERE sessao_id = ? ORDER BY timestamp_ms");
     q.addBindValue(sessaoId);
 
-    if (q.exec()) {
+    if (q.exec()) { // QSqlQuery::exec — not shell exec
         while (q.next()) {
-            QString texto = criptoDek_.descriptografarTexto(q.value(3).toByteArray());
-            lista.push_back({q.value(0).toInt(), sessaoId,
-                             q.value(1).toLongLong(),
-                             q.value(2).toString(),
-                             texto});
+            SegmentoTranscricao seg;
+            seg.ts_ms      = q.value(0).toLongLong();
+            seg.falante_id = q.value(1).toString();
+            seg.texto      = criptoDek_.descriptografarTexto(q.value(2).toByteArray());
+            lista.append(seg);
         }
     }
     return lista;
