@@ -14,7 +14,7 @@ public:
         bool hovered = opt.state & QStyle::State_MouseOver;
         p->save();
         p->setOpacity(hovered ? 1.0 : 0.3);
-        QRect r = opt.rect.adjusted(opt.rect.width() - 20, 0, 0, 0);
+        QRect r{opt.rect.right() - 19, opt.rect.top(), 20, opt.rect.height()};
         p->drawText(r, Qt::AlignVCenter | Qt::AlignHCenter, QString::fromUtf8("\xe2\x9c\x8e"));
         p->restore();
     }
@@ -69,6 +69,9 @@ QColor ListaFalantes::corDoFalante(const QString& falanteId) const {
 }
 
 void ListaFalantes::limpar() {
+    editOriginal_.fill(u'\0');
+    editOriginal_.clear();
+    editando_ = false;
     clear();
     cores_.clear();
 }
