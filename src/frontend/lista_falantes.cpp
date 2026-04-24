@@ -1,119 +1,101 @@
+// src/frontend/lista_falantes.cpp
 #include "frontend/lista_falantes.hpp"
-#include <QVBoxLayout>
-#include <QListWidget>
-#include <QDebug>
-#include <QFont>
+#include <QListWidgetItem>
+#include <QStyledItemDelegate>
+#include <QPainter>
+#include <QApplication>
+
+class FalanteDelegate : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+    void paint(QPainter* p, const QStyleOptionViewItem& opt,
+               const QModelIndex& idx) const override {
+        QStyledItemDelegate::paint(p, opt, idx);
+        bool hovered = opt.state & QStyle::State_MouseOver;
+        p->save();
+        p->setOpacity(hovered ? 1.0 : 0.3);
+        QRect r{opt.rect.right() - 19, opt.rect.top(), 20, opt.rect.height()};
+        p->drawText(r, Qt::AlignVCenter | Qt::AlignHCenter, QString::fromUtf8("\xe2\x9c\x8e"));
+        p->restore();
+    }
+};
 
 ListaFalantes::ListaFalantes(QWidget* parent)
-    : QWidget(parent)
-    , lista_(new QListWidget(this))
-    , timerPulso_(new QTimer(this)) {
-    
-    auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(lista_);
-    
-    // Configurar animação de pulso
-    connect(timerPulso_, &QTimer::timeout, this, &ListaFalantes::animarPulso);
-    timerPulso_->setInterval(500); // 500ms para o efeito de piscar
-    
-    // Adicionar médico como padrão
-    adicionarFalante("médico", Qt::blue);
-    
-    connect(lista_, &QListWidget::itemClicked, this, [this](QListWidgetItem* item) {
-        emit falanteSelecionado(item->text().replace(" •", ""));
-    });
+    : QListWidget(parent)
+{
+    setItemDelegate(new FalanteDelegate(this));
+    setMouseTracking(true);
+    connect(this, &QListWidget::itemDoubleClicked,
+            this, &ListaFalantes::onItemDoubleClicked);
+    connect(this, &QListWidget::itemChanged,
+            this, &ListaFalantes::onItemChanged);
 }
 
-ListaFalantes::~ListaFalantes() = default;
-
-void ListaFalantes::adicionarFalante(const QString& nome, const QColor& cor) {
-    if (cores_.contains(nome)) return;
-    
-    cores_[nome] = cor;
-    auto* item = new QListWidgetItem(nome, lista_);
+void ListaFalantes::adicionarFalante(const QString& falanteId,
+                                     const QString& displayName,
+                                     const QColor&  cor) {
+    auto* item = new QListWidgetItem(displayName, this);
     item->setForeground(cor);
+    item->setData(Qt::UserRole, falanteId);
+    item->setFlags(item->flags() | Qt::ItemIsEditable);
+    cores_[falanteId] = cor;
 }
 
-void ListaFalantes::atualizarCor(const QString& nome, const QColor& cor) {
-    if (!cores_.contains(nome)) return;
-    
-    cores_[nome] = cor;
-    for (int i = 0; i < lista_->count(); ++i) {
-        auto* item = lista_->item(i);
-        if (item->text().replace(" •", "") == nome) {
-            item->setForeground(cor);
-            break;
+void ListaFalantes::renomearFalante(const QString& falanteId,
+                                    const QString& novoDisplayName) {
+    if (novoDisplayName.trimmed().isEmpty()) return;
+    for (int i = 0; i < count(); ++i) {
+        if (item(i)->data(Qt::UserRole).toString() == falanteId) {
+            blockSignals(true);
+            item(i)->setText(novoDisplayName);
+            blockSignals(false);
+            emit falanteRenomeado(falanteId, novoDisplayName);
+            return;
         }
     }
 }
 
-void ListaFalantes::removerFalante(const QString& nome) {
-    if (!cores_.contains(nome)) return;
-    
-    cores_.remove(nome);
-    if (falanteAtivo_ == nome) {
-        setFalanteAtivo("");
-    }
-    
-    for (int i = 0; i < lista_->count(); ++i) {
-        auto* item = lista_->item(i);
-        if (item->text().replace(" •", "") == nome) {
-            delete item;
-            break;
+void ListaFalantes::setFalanteAtivo(const QString& falanteId) {
+    for (int i = 0; i < count(); ++i) {
+        if (item(i)->data(Qt::UserRole).toString() == falanteId) {
+            setCurrentItem(item(i));
+            return;
         }
     }
+}
+
+QColor ListaFalantes::corDoFalante(const QString& falanteId) const {
+    return cores_.value(falanteId, Qt::gray);
 }
 
 void ListaFalantes::limpar() {
-    timerPulso_->stop();
-    falanteAtivo_.clear();
+    editOriginal_.fill(u'\0');
+    editOriginal_.clear();
+    editando_ = false;
+    // LGPD: zerar chaves (falanteId) antes de desalocar
+    for (auto it = cores_.begin(); it != cores_.end(); ++it)
+        const_cast<QString&>(it.key()).fill(QChar(0));
     cores_.clear();
-    lista_->clear();
-    adicionarFalante("médico", Qt::blue);
+    clear();
 }
 
-void ListaFalantes::setFalanteAtivo(const QString& nome) {
-    if (falanteAtivo_ == nome) return;
-    
-    // Limpar anterior
-    for (int i = 0; i < lista_->count(); ++i) {
-        auto* item = lista_->item(i);
-        QString pureName = item->text().replace(" •", "");
-        item->setText(pureName);
-        QFont font = item->font();
-        font.setBold(false);
-        item->setFont(font);
-    }
-    
-    falanteAtivo_ = nome;
-    
-    if (falanteAtivo_.isEmpty()) {
-        timerPulso_->stop();
-    } else {
-        timerPulso_->start();
-    }
+void ListaFalantes::onItemDoubleClicked(QListWidgetItem* item) {
+    if (!item) return;
+    editOriginal_ = item->text();
+    editando_     = true;
+    editItem(item);
 }
 
-void ListaFalantes::animarPulso() {
-    if (falanteAtivo_.isEmpty()) return;
-    
-    pulsoEstado_ = !pulsoEstado_;
-    
-    for (int i = 0; i < lista_->count(); ++i) {
-        auto* item = lista_->item(i);
-        if (item->text().replace(" •", "") == falanteAtivo_) {
-            // Efeito visual: bold + bolinha
-            QFont font = item->font();
-            font.setBold(pulsoEstado_);
-            item->setFont(font);
-            
-            if (pulsoEstado_) {
-                item->setText(falanteAtivo_ + " •");
-            } else {
-                item->setText(falanteAtivo_);
-            }
-            break;
-        }
+void ListaFalantes::onItemChanged(QListWidgetItem* item) {
+    if (!editando_ || !item) return;
+    editando_ = false;
+    QString novoNome = item->text().trimmed();
+    if (novoNome.isEmpty()) {
+        blockSignals(true);
+        item->setText(editOriginal_);
+        blockSignals(false);
+        return;
     }
+    QString falanteId = item->data(Qt::UserRole).toString();
+    emit falanteRenomeado(falanteId, novoNome);
 }

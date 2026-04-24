@@ -2,7 +2,9 @@
 #include <QDateTime>
 #include <QTextStream>
 
-QString FormatadorPDF::formatar(const std::vector<Segmento>& segmentos, const QString& titulo) {
+QString FormatadorPDF::formatar(const QVector<SegmentoTranscricao>& segs,
+                                const QMap<QString,QString>&        aliases,
+                                const QString&                      titulo) const {
     QString html;
     QTextStream ts(&html);
 
@@ -16,19 +18,22 @@ QString FormatadorPDF::formatar(const std::vector<Segmento>& segmentos, const QS
        << "</style></head><body>";
 
     ts << "<h1>" << (titulo.isEmpty() ? "Transcrição Médica" : titulo) << "</h1>";
-    ts << "<div class='meta'>Gerado em: " << QDateTime::currentDateTime().toString("dd/MM/yyyy hh:mm") << "</div>";
+    ts << "<div class='meta'>Gerado em: "
+       << QDateTime::currentDateTime().toString("dd/MM/yyyy hh:mm") << "</div>";
 
-    for (const auto& s : segmentos) {
-        int64_t ms = s.timestampMs;
+    for (const auto& seg : segs) {
+        int64_t ms  = seg.ts_ms;
         QString time = QString("[%1:%2:%3]")
-            .arg(ms/3600000, 2, 10, QChar('0'))
-            .arg((ms/60000)%60, 2, 10, QChar('0'))
-            .arg((ms/1000)%60, 2, 10, QChar('0'));
+            .arg(ms / 3600000, 2, 10, QChar('0'))
+            .arg((ms / 60000) % 60, 2, 10, QChar('0'))
+            .arg((ms / 1000) % 60, 2, 10, QChar('0'));
+
+        QString nome = aliases.value(seg.falante_id, seg.falante_id);
 
         ts << "<div class='entry'>"
            << "<span class='time'>" << time << "</span> "
-           << "<span class='speaker'>" << s.falante << "</span>: "
-           << "<span>" << s.texto << "</span>"
+           << "<span class='speaker'>" << nome.toHtmlEscaped() << "</span>: "
+           << "<span>" << seg.texto.toHtmlEscaped() << "</span>"
            << "</div>";
     }
 

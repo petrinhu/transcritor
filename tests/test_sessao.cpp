@@ -15,7 +15,6 @@
 #include <QFile>
 #include <QtSql/QSqlDatabase>
 #include <QtSql/QSqlQuery>
-#include <vector>
 #include "backend/gerenciador_banco.hpp"
 #include "foundation/IRepositorioSegmentos.hpp"
 
@@ -60,11 +59,11 @@ private slots:
 
         QCOMPARE(segs.size(), 2);
         QCOMPARE(segs[0].texto, QString("Qual é o problema?"));
-        QCOMPARE(segs[0].falante, QString("MEDICO"));
-        QCOMPARE(segs[0].timestampMs, 1000LL);
+        QCOMPARE(segs[0].falante_id, QString("MEDICO"));
+        QCOMPARE(segs[0].ts_ms, 1000LL);
         QCOMPARE(segs[1].texto, QString("Dor no peito"));
-        QCOMPARE(segs[1].falante, QString("PACIENTE_1"));
-        QCOMPARE(segs[1].timestampMs, 2000LL);
+        QCOMPARE(segs[1].falante_id, QString("PACIENTE_1"));
+        QCOMPARE(segs[1].ts_ms, 2000LL);
     }
 
     /**
@@ -192,9 +191,9 @@ private slots:
 
         auto segs = banco.carregarSegmentos(sessaoId);
         QCOMPARE(segs.size(), 3);
-        QCOMPARE(segs[0].timestampMs, 1000LL);
-        QCOMPARE(segs[1].timestampMs, 2000LL);
-        QCOMPARE(segs[2].timestampMs, 3000LL);
+        QCOMPARE(segs[0].ts_ms, 1000LL);
+        QCOMPARE(segs[1].ts_ms, 2000LL);
+        QCOMPARE(segs[2].ts_ms, 3000LL);
     }
 
     /**

@@ -56,6 +56,9 @@ add_test_exec(tests_whisper test_motor_whisper.cpp)
 # Formatadores de saída: Markdown, SRT e JSON
 add_test_exec(tests_formatadores test_formatador_markdown.cpp)
 
+# FormatadorTXT: resolução de alias e fallback (ID-28)
+add_test_exec(tests_formatador_txt test_formatador_txt.cpp)
+
 # Infra: CMake config, deps, capabilities de build (ID 01)
 add_test_exec(tests_infra test_infra.cpp)
 target_link_libraries(tests_infra PRIVATE Qt6::WaylandClient)
@@ -83,5 +86,11 @@ add_test_exec(tests_whisper_context_pool test_whisper_context_pool.cpp)
 
 # AliasMapLRUCache: cache LRU 20-slot write-through com zeroing LGPD (ID-114)
 add_test_exec(tests_alias_map_lru_cache test_alias_map_lru_cache.cpp)
+
+# Foundation: carregarSessao + setRepositorioSegmentos + setAliasCache + sessaoCarregada (ID-29)
+add_test_exec(tests_foundation test_foundation.cpp)
+
+# ListaFalantes: falanteId/displayName, rename inline, delegate (ID-28-29)
+add_test_exec(tests_lista_falantes test_lista_falantes.cpp)
 
 enable_testing()

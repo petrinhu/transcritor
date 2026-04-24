@@ -1,12 +1,14 @@
-#pragma once
+#ifndef IREPOSITORIO_SEGMENTOS_HPP
+#define IREPOSITORIO_SEGMENTOS_HPP
 
 #include <QString>
-#include <vector>
+#include <QVector>
 #include <cstdint>
+#include "foundation/segmento_transcricao.hpp"
 
 /**
  * @class IRepositorioSegmentos
- * @brief Port de persistência de segmentos de transcrição (ID-26).
+ * @brief Port de persistência de segmentos de transcrição (ID-26, ID-27).
  *
  * Responsabilidades:
  * - Salvar segmentos transcritos (ts_ms, falante_id, texto, áudio_ref)
@@ -48,4 +50,18 @@ public:
                                 const QString& texto,
                                 const QString& audioRefEnc = {}) = 0;
 
+    /**
+     * @brief Carrega todos os segmentos de uma sessão, em ordem crescente de ts_ms.
+     *
+     * @param sessaoId ID da sessão a consultar
+     * @return QVector<SegmentoTranscricao> com segmentos descriptografados; vazio se não há dados.
+     *
+     * Precondições:
+     * - abrirBanco(caminho, senha) foi bem-sucedido
+     * - carregarSessao(sessaoId) foi chamado antes (DEK ativa)
+     */
+    virtual QVector<SegmentoTranscricao> carregarSegmentos(int sessaoId) = 0;
+
 };
+
+#endif // IREPOSITORIO_SEGMENTOS_HPP

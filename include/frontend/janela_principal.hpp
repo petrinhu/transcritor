@@ -5,8 +5,12 @@
 #include <memory>
 #include <vector>
 #include <QString>
+#include <QVector>
+#include <QMap>
+#include "foundation/segmento_transcricao.hpp"
 
 class QKeyEvent;
+class QListWidgetItem;
 
 /**
  * @class JanelaPrincipal
@@ -45,6 +49,12 @@ private slots:
     void sobre();
     void abrirAjuda();
 
+    // ID-27-28-29: slots de data model e historico
+    void onSessaoCarregada(QVector<SegmentoTranscricao> segmentos,
+                           QMap<QString,QString> aliases);
+    void onFalanteRenomeado(const QString& falanteId, const QString& novoNome);
+    void onHistoricoItemClicado(QListWidgetItem* item);
+
 private:
     void setupActions();
     void setupUI();
@@ -54,6 +64,7 @@ private:
     void verificarHardware();
     void mostrarDialogoSessaoInicial();     // ID-25: escolher Nova ou Continuar sessão
     void verificarModelosDisponibilidade();  // ID-3-A: auto-detect modelos, abrir Wizard se faltam
+    void _renderizarEditor();               // ID-27: re-render completo do editor com rich-text
 
     struct Impl;
     std::unique_ptr<Impl> pimpl_;

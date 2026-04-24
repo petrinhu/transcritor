@@ -14,15 +14,18 @@ namespace {
     }
 }
 
-QString FormatadorMarkdown::formatar(const std::vector<Segmento>& segmentos, const QString& titulo) {
+QString FormatadorMarkdown::formatar(const QVector<SegmentoTranscricao>& segs,
+                                     const QMap<QString,QString>&        aliases,
+                                     const QString&                      titulo) const {
     QString out;
     QTextStream ts(&out);
 
     ts << "# " << (titulo.isEmpty() ? "Transcrição Médica" : titulo) << "\n\n";
     ts << "> **Data:** " << QDateTime::currentDateTime().toString("dd/MM/yyyy hh:mm") << "\n\n---\n\n";
 
-    for (const auto& s : segmentos) {
-        ts << formatarTempo(s.timestampMs) << " **" << s.falante << "**: " << s.texto << "\n\n";
+    for (const auto& seg : segs) {
+        QString nome = aliases.value(seg.falante_id, seg.falante_id);
+        ts << formatarTempo(seg.ts_ms) << " **" << nome << "**: " << seg.texto << "\n\n";
     }
 
     return out;

@@ -1,5 +1,7 @@
 #include "foundation/foundation.hpp"
 #include "foundation/segmento_transcricao.hpp"
+#include "foundation/IRepositorioSegmentos.hpp"
+#include "foundation/IAliasMapCache.hpp"
 #include "backend/capturador_audio.hpp"
 #include "backend/motor_whisper.hpp"
 #include "backend/motor_diarizacao.hpp"
@@ -49,6 +51,10 @@ struct Foundation::Impl {
     std::unique_ptr<AnonimizadorLGPD>   lgpd;
     std::unique_ptr<GerenciadorModelos> gerenciadorModelos;
 
+    // Raw non-owning ports para carregar sessão (ownership na JanelaPrincipal)
+    IRepositorioSegmentos* repositorioSegmentos_ = nullptr;
+    IAliasMapCache*        aliasCache_           = nullptr;
+
     DetectorGPU detector;
     bool ativa = false;
     SecureBuffer<float> bufferAcumulado;
@@ -64,6 +70,10 @@ struct Foundation::Impl {
 Foundation::Foundation(QObject* parent)
     : QObject(parent)
     , pimpl_(std::make_unique<Impl>()) {
+    // Registrar metatypes para sinais cross-thread (ID-15, ID-29)
+    // Movido do inicializar() para garantir disponibilidade antes de carregarSessao
+    qRegisterMetaType<QVector<SegmentoTranscricao>>("QVector<SegmentoTranscricao>");
+    qRegisterMetaType<QMap<QString,QString>>("QMap<QString,QString>");
 }
 
 // ── Construtor de teste (DI) ──────────────────────────────────────────────────
@@ -77,6 +87,11 @@ Foundation::Foundation(
     : QObject(parent)
     , pimpl_(std::make_unique<Impl>())
 {
+    // Registrar metatypes para sinais cross-thread (ID-15, ID-29)
+    // Movido do inicializar() para garantir disponibilidade antes de carregarSessao
+    qRegisterMetaType<QVector<SegmentoTranscricao>>("QVector<SegmentoTranscricao>");
+    qRegisterMetaType<QMap<QString,QString>>("QMap<QString,QString>");
+
     pimpl_->motor      = std::move(motor);
     pimpl_->diarizacao = std::move(diarizacao);
     pimpl_->capturador = std::move(capturador);
@@ -160,7 +175,7 @@ bool Foundation::inicializar() {
             qWarning() << "Foundation: Execute o Assistente de Configuração ou baixe o modelo.";
         }
 
-        // Registrar metatype para uso em sinais cross-thread (ID-15)
+        // Registrar SegmentoTranscricao (outros metatypes já registrados nos construtores)
         qRegisterMetaType<SegmentoTranscricao>("SegmentoTranscricao");
 
         qDebug() << "Foundation: inicializado. Backend:" << pimpl_->detector.getNomeBackend();
@@ -290,6 +305,39 @@ ProcessadorComandos* Foundation::comandos() const {
 
 QString Foundation::infoHardware() const {
     return pimpl_->detector.getNomeBackend();
+}
+
+// ── Setters de ports opcionais (ID-29) ───────────────────────────────────────
+
+void Foundation::setRepositorioSegmentos(IRepositorioSegmentos* repo) {
+    pimpl_->repositorioSegmentos_ = repo;
+}
+
+void Foundation::setAliasCache(IAliasMapCache* cache) {
+    pimpl_->aliasCache_ = cache;
+}
+
+// ── carregarSessao (ID-29) ────────────────────────────────────────────────────
+
+void Foundation::carregarSessao(int sessaoId) {
+    QVector<SegmentoTranscricao> segs;
+    QMap<QString, QString> aliases;
+
+    // Notifica IRepositorioSessao (para ativar DEK, se disponível)
+    if (pimpl_->repositorio)
+        pimpl_->repositorio->carregarSessao(sessaoId);
+
+    // Carrega segmentos via port segregado
+    if (pimpl_->repositorioSegmentos_)
+        segs = pimpl_->repositorioSegmentos_->carregarSegmentos(sessaoId);
+    else
+        qWarning() << "Foundation::carregarSessao: repositorioSegmentos_ não configurado";
+
+    // Carrega aliases (sem logging do conteúdo — LGPD)
+    if (pimpl_->aliasCache_)
+        aliases = pimpl_->aliasCache_->buscarMapa(sessaoId);
+
+    emit sessaoCarregada(segs, aliases);
 }
 
 // ── Slot Público: registrarMedico (ID-18+19) ──────────────────────────────────

@@ -15,20 +15,24 @@ namespace {
     }
 }
 
-QString FormatadorSRT::formatar(const std::vector<Segmento>& segmentos, const QString&) {
+QString FormatadorSRT::formatar(const QVector<SegmentoTranscricao>& segs,
+                                const QMap<QString,QString>&        aliases,
+                                const QString&                      /*titulo*/) const {
     QString out;
     QTextStream ts(&out);
 
     int contador = 1;
-    for (size_t i = 0; i < segmentos.size(); ++i) {
-        const auto& s = segmentos[i];
-        int64_t t_inicio = s.timestampMs;
+    for (qsizetype i = 0; i < segs.size(); ++i) {
+        const auto& seg = segs[i];
+        int64_t t_inicio = seg.ts_ms;
         // Se houver próximo segmento, o fim é o início do próximo. Senão, +2 segundos.
-        int64_t t_fim = (i + 1 < segmentos.size()) ? segmentos[i+1].timestampMs : t_inicio + 2000;
+        int64_t t_fim = (i + 1 < segs.size()) ? segs[i + 1].ts_ms : t_inicio + 2000;
+
+        QString nome = aliases.value(seg.falante_id, seg.falante_id);
 
         ts << contador++ << "\n";
         ts << formatarTempoSRT(t_inicio) << " --> " << formatarTempoSRT(t_fim) << "\n";
-        ts << s.falante << ": " << s.texto << "\n\n";
+        ts << nome << ": " << seg.texto << "\n\n";
     }
 
     return out;
