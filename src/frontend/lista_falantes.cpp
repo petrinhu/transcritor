@@ -72,8 +72,11 @@ void ListaFalantes::limpar() {
     editOriginal_.fill(u'\0');
     editOriginal_.clear();
     editando_ = false;
-    clear();
+    // LGPD: zerar chaves (falanteId) antes de desalocar
+    for (auto it = cores_.begin(); it != cores_.end(); ++it)
+        const_cast<QString&>(it.key()).fill(QChar(0));
     cores_.clear();
+    clear();
 }
 
 void ListaFalantes::onItemDoubleClicked(QListWidgetItem* item) {
