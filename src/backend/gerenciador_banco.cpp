@@ -272,6 +272,7 @@ bool GerenciadorBanco::salvarSegmento(int sessaoId, int64_t ts_ms,
 // ── IRepositorioSegmentos: carregarSegmentos (ID-27) ──────────────────────────
 
 QVector<SegmentoTranscricao> GerenciadorBanco::carregarSegmentos(int sessaoId) {
+    // confianca not persisted — always 0.0f on reload (not stored in segmentos table)
     QVector<SegmentoTranscricao> lista;
     QSqlQuery q(QSqlDatabase::database(connectionName_));
     q.prepare("SELECT timestamp_ms, falante, texto_enc FROM segmentos"

@@ -15,7 +15,6 @@
 #include <QFile>
 #include <QtSql/QSqlDatabase>
 #include <QtSql/QSqlQuery>
-#include <vector>
 #include "backend/gerenciador_banco.hpp"
 #include "foundation/IRepositorioSegmentos.hpp"
 
