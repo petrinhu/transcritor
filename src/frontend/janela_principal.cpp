@@ -653,7 +653,7 @@ void JanelaPrincipal::pararGravacao() {
     pimpl_->gravando = false;
     // LGPD: zero in-memory patient data
     for (auto& v : pimpl_->aliasesAtuais_)     v.fill(QChar(0));
-    for (auto& s : pimpl_->segmentosExibidos_) s.texto.fill(QChar(0));
+    for (auto& s : pimpl_->segmentosExibidos_) { s.texto.fill(QChar(0)); s.falante_id.fill(QChar(0)); }
     pimpl_->aliasesAtuais_.clear();
     pimpl_->segmentosExibidos_.clear();
     pimpl_->sessaoAtualId_ = -1;
@@ -690,7 +690,7 @@ void JanelaPrincipal::onSessaoCarregada(QVector<SegmentoTranscricao> segs,
                                          QMap<QString,QString> aliases) {
     // LGPD zeroing antes de substituir dados
     for (auto& v : pimpl_->aliasesAtuais_)     v.fill(QChar(0));
-    for (auto& s : pimpl_->segmentosExibidos_) s.texto.fill(QChar(0));
+    for (auto& s : pimpl_->segmentosExibidos_) { s.texto.fill(QChar(0)); s.falante_id.fill(QChar(0)); }
     pimpl_->aliasesAtuais_.clear();
     pimpl_->segmentosExibidos_.clear();
 
