@@ -135,6 +135,7 @@ set(SOURCES
     src/backend/derivador_argon2id.cpp
     src/backend/gerenciador_banco.cpp
     src/backend/whisper_context_pool.cpp
+    src/backend/engine_registry.cpp
 
     # Middleware
     src/middleware/processador_vad.cpp

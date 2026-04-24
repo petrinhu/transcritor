@@ -93,4 +93,7 @@ add_test_exec(tests_foundation test_foundation.cpp)
 # ListaFalantes: falanteId/displayName, rename inline, delegate (ID-28-29)
 add_test_exec(tests_lista_falantes test_lista_falantes.cpp)
 
+# EngineRegistry: adapter concreto de IEngineFactory + TDD/ATDD (ID-130)
+add_test_exec(tests_engine_registry test_engine_registry.cpp)
+
 enable_testing()
