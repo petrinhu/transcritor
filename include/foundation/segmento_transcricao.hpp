@@ -4,6 +4,8 @@
 #include <QString>
 #include <QDateTime>
 #include <QTimeZone>
+#include <QVector>
+#include <QMap>
 #include <cstdint>
 
 /**
@@ -52,5 +54,6 @@ struct SegmentoTranscricao {
 };
 
 Q_DECLARE_METATYPE(SegmentoTranscricao)
+Q_DECLARE_METATYPE(QVector<SegmentoTranscricao>)
 
 #endif // SEGMENTO_TRANSCRICAO_HPP

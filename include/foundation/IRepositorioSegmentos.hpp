@@ -1,4 +1,5 @@
-#pragma once
+#ifndef IREPOSITORIO_SEGMENTOS_HPP
+#define IREPOSITORIO_SEGMENTOS_HPP
 
 #include <QString>
 #include <QVector>
@@ -62,3 +63,5 @@ public:
     virtual QVector<SegmentoTranscricao> carregarSegmentos(int sessaoId) = 0;
 
 };
+
+#endif // IREPOSITORIO_SEGMENTOS_HPP

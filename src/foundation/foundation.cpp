@@ -1,5 +1,7 @@
 #include "foundation/foundation.hpp"
 #include "foundation/segmento_transcricao.hpp"
+#include "foundation/IRepositorioSegmentos.hpp"
+#include "foundation/IAliasMapCache.hpp"
 #include "backend/capturador_audio.hpp"
 #include "backend/motor_whisper.hpp"
 #include "backend/motor_diarizacao.hpp"
@@ -304,8 +306,6 @@ ProcessadorComandos* Foundation::comandos() const {
 QString Foundation::infoHardware() const {
     return pimpl_->detector.getNomeBackend();
 }
-
-// ── Slot Público: registrarMedico (ID-18+19) ──────────────────────────────────
 
 // ── Setters de ports opcionais (ID-29) ───────────────────────────────────────
 
