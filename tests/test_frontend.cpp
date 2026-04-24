@@ -157,12 +157,13 @@ private slots:
 
     void tdd_listaFalantesAtivo() {
         ListaFalantes lista;
-        lista.adicionarFalante("Paciente 1", Qt::red);
-        lista.setFalanteAtivo("Paciente 1");
-        QCOMPARE(lista.falanteAtivo(), QString("Paciente 1"));
+        lista.adicionarFalante("PACIENTE_1", "Paciente 1", Qt::red);
+        lista.adicionarFalante("MEDICO",     "médico",     Qt::blue);
+        lista.setFalanteAtivo("PACIENTE_1");
+        QCOMPARE(lista.currentItem()->data(Qt::UserRole).toString(), QString("PACIENTE_1"));
 
-        lista.setFalanteAtivo("médico");
-        QCOMPARE(lista.falanteAtivo(), QString("médico"));
+        lista.setFalanteAtivo("MEDICO");
+        QCOMPARE(lista.currentItem()->data(Qt::UserRole).toString(), QString("MEDICO"));
     }
 
     // ── ATDD ID 21: ModelPage com tags dinâmicas ────────────────────────────

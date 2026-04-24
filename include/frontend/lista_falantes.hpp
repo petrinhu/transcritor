@@ -1,43 +1,38 @@
-#ifndef LISTA_FALANTES_HPP
-#define LISTA_FALANTES_HPP
-
-#include <QWidget>
+// include/frontend/lista_falantes.hpp
+#pragma once
 #include <QListWidget>
+#include <QColor>
 #include <QMap>
-#include <QTimer>
 
 /**
  * @class ListaFalantes
- * @brief Lista de falantes ativos com cores e indicação de quem está falando.
+ * @brief Lista de falantes com falanteId (Qt::UserRole) separado do displayName.
+ *
+ * Camada: Frontend
+ * Inline rename via double-click; emite falanteRenomeado(falanteId, novoNome).
  */
-class ListaFalantes : public QWidget {
+class ListaFalantes : public QListWidget {
     Q_OBJECT
-
 public:
     explicit ListaFalantes(QWidget* parent = nullptr);
-    ~ListaFalantes() override;
 
-    void adicionarFalante(const QString& nome, const QColor& cor);
-    void atualizarCor(const QString& nome, const QColor& cor);
-    void removerFalante(const QString& nome);
-    void limpar();
-
-    // Novo: Controle de quem está falando agora
-    void setFalanteAtivo(const QString& nome);
-    QString falanteAtivo() const { return falanteAtivo_; }
+    void   adicionarFalante(const QString& falanteId,
+                            const QString& displayName,
+                            const QColor&  cor);
+    void   renomearFalante(const QString& falanteId, const QString& novoDisplayName);
+    void   setFalanteAtivo(const QString& falanteId);
+    QColor corDoFalante(const QString& falanteId) const;
+    void   limpar();
 
 signals:
-    void falanteSelecionado(const QString& nome);
+    void falanteRenomeado(const QString& falanteId, const QString& novoNome);
 
 private slots:
-    void animarPulso();
+    void onItemDoubleClicked(QListWidgetItem* item);
+    void onItemChanged(QListWidgetItem* item);
 
 private:
-    QListWidget* lista_ = nullptr;
     QMap<QString, QColor> cores_;
-    QString falanteAtivo_;
-    QTimer* timerPulso_ = nullptr;
-    bool pulsoEstado_ = false;
+    QString               editOriginal_;
+    bool                  editando_ = false;
 };
-
-#endif // LISTA_FALANTES_HPP

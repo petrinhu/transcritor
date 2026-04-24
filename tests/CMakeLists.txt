@@ -90,4 +90,7 @@ add_test_exec(tests_alias_map_lru_cache test_alias_map_lru_cache.cpp)
 # Foundation: carregarSessao + setRepositorioSegmentos + setAliasCache + sessaoCarregada (ID-29)
 add_test_exec(tests_foundation test_foundation.cpp)
 
+# ListaFalantes: falanteId/displayName, rename inline, delegate (ID-28-29)
+add_test_exec(tests_lista_falantes test_lista_falantes.cpp)
+
 enable_testing()
