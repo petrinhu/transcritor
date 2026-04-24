@@ -485,7 +485,7 @@ void JanelaPrincipal::setupConexoes() {
         cursor.insertText(seg.texto + "\n", fmtTexto);
 
         pimpl_->labelStatus->setText(QString("🎤 Capturando... (Confiança: %1%)").arg(static_cast<int>(seg.confianca * 100)));
-    });
+    }, Qt::QueuedConnection);
 
     // ID-27: sinal sessaoCarregada da Foundation
     connect(pimpl_->foundation.get(), &Foundation::sessaoCarregada,
@@ -636,7 +636,7 @@ void JanelaPrincipal::iniciarGravacao() {
         pimpl_->gravando = true;
         // LGPD zeroing antes de limpar dados da sessão anterior
         for (auto& v : pimpl_->aliasesAtuais_)     v.fill(QChar(0));
-        for (auto& s : pimpl_->segmentosExibidos_) s.texto.fill(QChar(0));
+        for (auto& s : pimpl_->segmentosExibidos_) { s.texto.fill(QChar(0)); s.falante_id.fill(QChar(0)); }
         pimpl_->aliasesAtuais_.clear();
         pimpl_->segmentosExibidos_.clear();
         pimpl_->paletteIdx_ = 0;
@@ -714,6 +714,8 @@ void JanelaPrincipal::onSessaoCarregada(QVector<SegmentoTranscricao> segs,
 
 void JanelaPrincipal::onFalanteRenomeado(const QString& falanteId,
                                           const QString& novoNome) {
+    if (pimpl_->aliasesAtuais_.contains(falanteId))
+        pimpl_->aliasesAtuais_[falanteId].fill(QChar(0));
     pimpl_->aliasesAtuais_[falanteId] = novoNome;
     if (pimpl_->sessaoAtualId_ >= 0 && pimpl_->aliasCache_)
         pimpl_->aliasCache_->escreverAlias(pimpl_->sessaoAtualId_, falanteId, novoNome);
@@ -723,6 +725,7 @@ void JanelaPrincipal::onFalanteRenomeado(const QString& falanteId,
 void JanelaPrincipal::onHistoricoItemClicado(QListWidgetItem* item) {
     if (!item) return;
     int sessaoId = item->data(Qt::UserRole).toInt();
+    if (sessaoId <= 0) return;
 
     if (pimpl_->foundation->estaAtiva()) {
         QMessageBox::warning(this, "Gravação ativa",
