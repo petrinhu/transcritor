@@ -1,4 +1,7 @@
 #include "foundation/foundation.hpp"
+#include "foundation/IQObjectAdapter.hpp"
+#include "foundation/IGerenciadorModelos.hpp"
+#include "utils/settings_keys.hpp"
 #include "foundation/segmento_transcricao.hpp"
 #include "foundation/IRepositorioSegmentos.hpp"
 #include "foundation/IAliasMapCache.hpp"
@@ -57,6 +60,7 @@ struct Foundation::Impl {
 
     DetectorGPU detector;
     bool ativa = false;
+    IEngineFactory* engineFactory_ = nullptr;  // raw non-owning; ownership em JanelaPrincipal
     SecureBuffer<float> bufferAcumulado;
     QString ultimoFalante;  // ID-19: rastreia o último falante identificado
 
@@ -99,11 +103,13 @@ Foundation::Foundation(
 
     // Conectar sinal do capturador injetado (se fornecido)
     if (pimpl_->capturador) {
-        QObject::connect(
-            pimpl_->capturador->asQObject(),
-            SIGNAL(amostrasProntas(std::vector<int16_t>)),
-            this,
-            SLOT(processarAudio(std::vector<int16_t>)));
+        if (auto* adapter = dynamic_cast<IQObjectAdapter*>(pimpl_->capturador.get())) {
+            QObject::connect(
+                adapter->asQObject(),
+                SIGNAL(amostrasProntas(std::vector<int16_t>)),
+                this,
+                SLOT(processarAudio(std::vector<int16_t>)));
+        }
     }
 }
 
@@ -131,7 +137,17 @@ bool Foundation::inicializar() {
         }
 
         if (!pimpl_->motor) {
-            pimpl_->motor = std::make_unique<MotorWhisper>();
+            if (pimpl_->engineFactory_) {
+                QString key = QSettings{}.value(SK::kAiEngine, "whisper").toString();
+                if (pimpl_->engineFactory_->temEngine(key)) {
+                    pimpl_->motor = pimpl_->engineFactory_->criar(key);
+                } else {
+                    qWarning() << "Foundation: engine nao registrado:" << key
+                               << "usando MotorWhisper como fallback";
+                }
+            }
+            if (!pimpl_->motor)
+                pimpl_->motor = std::make_unique<MotorWhisper>();
         }
 
         if (!pimpl_->diarizacao) {
@@ -159,7 +175,7 @@ bool Foundation::inicializar() {
 
         // Carregar modelo padrão do QSettings
         QSettings settings;
-        QString nomeModelo = settings.value("ai/modelo_padrao", "base").toString();
+        QString nomeModelo = settings.value(SK::kAiModeloPadrao, "base").toString();
         QString path = pimpl_->gerenciadorModelos->caminhoModelo(nomeModelo);
 
         qDebug() << "Foundation: Tentando carregar modelo:" << nomeModelo << "em" << path;
@@ -297,6 +313,14 @@ IMotorDiarizacao* Foundation::diarizacao() const {
 
 IAudioCaptura* Foundation::capturador() const {
     return pimpl_->capturador.get();
+}
+
+IGerenciadorModelos* Foundation::gerenciadorModelos() const {
+    return pimpl_->gerenciadorModelos.get();
+}
+
+void Foundation::setEngineFactory(IEngineFactory* factory) {
+    pimpl_->engineFactory_ = factory;
 }
 
 ProcessadorComandos* Foundation::comandos() const {

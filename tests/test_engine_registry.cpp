@@ -87,7 +87,33 @@ private slots:
     }
 
     void atdd_foundationUsaFactory() {
-        QSKIP("Aguarda Foundation::setEngineFactory — implementado em Task 3");
+        class MockFactory : public IEngineFactory {
+        public:
+            QString ultimaKey;
+            bool criarChamado = false;
+
+            std::unique_ptr<IMotorTranscricao> criar(const QString& key) override {
+                ultimaKey    = key;
+                criarChamado = true;
+                return std::make_unique<MockMotorSTT>();
+            }
+            bool temEngine(const QString& key) const override { return key == "test-engine"; }
+            std::vector<EngineMetadata> listarEngines() const override { return {}; }
+        };
+
+        QSettings s;
+        s.setValue(SK::kAiEngine, "test-engine");
+
+        MockFactory factory;
+        Foundation  foundation;
+        foundation.setEngineFactory(&factory);
+        foundation.inicializar();
+
+        QVERIFY2(factory.criarChamado,
+                 "Foundation::inicializar() deve chamar factory->criar() quando factory configurada");
+        QCOMPARE(factory.ultimaKey, QString("test-engine"));
+
+        s.remove(SK::kAiEngine);
     }
 };
 

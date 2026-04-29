@@ -1,5 +1,4 @@
-#ifndef FOUNDATION_HPP
-#define FOUNDATION_HPP
+#pragma once
 
 #include "foundation/IMotorTranscricao.hpp"
 #include "foundation/IMotorDiarizacao.hpp"
@@ -8,6 +7,8 @@
 #include "foundation/IRepositorioSessao.hpp"
 #include "foundation/IRepositorioSegmentos.hpp"
 #include "foundation/IAliasMapCache.hpp"
+#include "foundation/IGerenciadorModelos.hpp"
+#include "foundation/IEngineFactory.hpp"
 #include "foundation/segmento_transcricao.hpp"
 #include <QObject>
 #include <QVector>
@@ -53,12 +54,14 @@ public:
     bool estaAtiva() const;
 
     // Acessores — retornam ponteiros de interface (DIP)
-    IMotorTranscricao*  motor()       const;
-    IMotorDiarizacao*   diarizacao()  const;  // ID-18: para injetar em DoctorLock
-    IAudioCaptura*      capturador()  const;
-    ProcessadorComandos* comandos()   const; // sem interface ainda — ID futuro
+    IMotorTranscricao*   motor()              const;
+    IMotorDiarizacao*    diarizacao()         const;
+    IAudioCaptura*       capturador()         const;
+    IGerenciadorModelos* gerenciadorModelos() const;
+    ProcessadorComandos* comandos()           const; // sem interface ainda — ID futuro
 
     // Setters de ports opcionais — raw non-owning (ownership na JanelaPrincipal)
+    void setEngineFactory(IEngineFactory* factory);
     void setRepositorioSegmentos(IRepositorioSegmentos* repo);
     void setAliasCache(IAliasMapCache* cache);
 
@@ -89,4 +92,3 @@ private:
     std::unique_ptr<Impl> pimpl_;
 };
 
-#endif // FOUNDATION_HPP
