@@ -1,8 +1,11 @@
 // src/backend/engine_registry.cpp
 #include "backend/EngineRegistry.hpp"
 #include <algorithm>
+#include <QtGlobal>
 
 void EngineRegistry::registrar(const QString& key, EngineMetadata meta, FactoryFn fn) {
+    Q_ASSERT_X(!temEngine(key), "EngineRegistry::registrar",
+               qPrintable("Engine '" + key + "' ja registrado"));
     meta.key = key;
     entries_.push_back({std::move(meta), std::move(fn)});
 }
