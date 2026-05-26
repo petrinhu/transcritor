@@ -55,6 +55,8 @@
 #include "middleware/gerenciador_dicionario.hpp"
 #include "middleware/processador_comandos.hpp"
 #include "middleware/sanitizador_medico.hpp"
+#include "middleware/anonimizador_lgpd.hpp"
+#include "utils/logger.hpp"
 #include "frontend/doctor_lock.hpp"
 #include "frontend/dialogo_sessao.hpp"
 
@@ -924,11 +926,20 @@ void JanelaPrincipal::exportarTranscricao() {
         conteudo = pimpl_->editorTranscricao->toPlainText();
     }
 
+    // ID-145: anonimizar PII estruturado (CPF, tel, datas) antes de gravar em disco
+    AnonimizadorLGPD anon;
+    QString conteudoExport = anon.anonimizar(conteudo);
+
     QFile file(filePath);
     if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
         QTextStream out(&file);
-        out << conteudo;
+        out << conteudoExport;
         file.close();
+        // ID-145: audit log LGPD — sem PII, apenas metadados da operação
+        LOG_INFO(QString("LGPD_AUDIT export: formato=%1 segmentos=%2 arquivo=%3")
+            .arg(extension)
+            .arg(pimpl_->segmentosExibidos_.size())
+            .arg(QFileInfo(filePath).fileName()));
         QMessageBox::information(this, "Sucesso", "Arquivo exportado com sucesso em:\n" + filePath);
     } else {
         QMessageBox::critical(this, "Erro", "Falha ao criar o arquivo em:\n" + filePath);
