@@ -4,6 +4,7 @@
 #include <openssl/params.h>
 #include <openssl/core_names.h>
 #include <openssl/rand.h>
+#include <openssl/crypto.h>
 #include <QFile>
 #include <QDebug>
 #include <cstring>
@@ -19,7 +20,10 @@ Criptografia::Criptografia() {
     setChaveMestre(QString{});
 }
 
-Criptografia::~Criptografia() = default;
+Criptografia::~Criptografia() {
+    // ID-147: zera chave AES da heap antes de liberar — evita janela de exposição em memória
+    if (!chave_.isEmpty()) OPENSSL_cleanse(chave_.data(), chave_.size());
+}
 
 void Criptografia::setChaveMestre(const QString& chave) {
     chave_ = gerarChaveDerivada(chave);
@@ -81,21 +85,40 @@ QByteArray Criptografia::criptografarTexto(const QString& texto) {
     int len = 0;
     unsigned char tag[TAG_SIZE];
 
+    // ID-147: checar cada EVP call — falha em qualquer passo retorna vazio (fail-secure)
     EVP_CIPHER_CTX* ctx = EVP_CIPHER_CTX_new();
-    EVP_EncryptInit_ex(ctx, EVP_aes_256_gcm(), nullptr, nullptr, nullptr);
-    EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, IV_SIZE, nullptr);
-    EVP_EncryptInit_ex(ctx, nullptr, nullptr, reinterpret_cast<const unsigned char*>(chave_.constData()), reinterpret_cast<const unsigned char*>(iv.constData()));
+    if (!ctx) { qCritical() << "Criptografia: EVP_CIPHER_CTX_new falhou"; return {}; }
 
-    EVP_EncryptUpdate(ctx, reinterpret_cast<unsigned char*>(ciphertext.data()), &len, reinterpret_cast<const unsigned char*>(plaintext.constData()), static_cast<int>(plaintext.size()));
+    auto cleanup = [&]() { EVP_CIPHER_CTX_free(ctx); };
 
+    if (!EVP_EncryptInit_ex(ctx, EVP_aes_256_gcm(), nullptr, nullptr, nullptr)) {
+        cleanup(); qCritical() << "Criptografia: EncryptInit_ex(cipher) falhou"; return {};
+    }
+    if (!EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, IV_SIZE, nullptr)) {
+        cleanup(); qCritical() << "Criptografia: SET_IVLEN falhou"; return {};
+    }
+    if (!EVP_EncryptInit_ex(ctx, nullptr, nullptr,
+                            reinterpret_cast<const unsigned char*>(chave_.constData()),
+                            reinterpret_cast<const unsigned char*>(iv.constData()))) {
+        cleanup(); qCritical() << "Criptografia: EncryptInit_ex(key+iv) falhou"; return {};
+    }
+    if (!EVP_EncryptUpdate(ctx, reinterpret_cast<unsigned char*>(ciphertext.data()), &len,
+                           reinterpret_cast<const unsigned char*>(plaintext.constData()),
+                           static_cast<int>(plaintext.size()))) {
+        cleanup(); qCritical() << "Criptografia: EncryptUpdate falhou"; return {};
+    }
     int finalLen = 0;
-    EVP_EncryptFinal_ex(ctx, reinterpret_cast<unsigned char*>(ciphertext.data()) + len, &finalLen);
-    ciphertext.resize(len + finalLen); // GCM: sem padding, mas resize garante tamanho correto
+    if (!EVP_EncryptFinal_ex(ctx, reinterpret_cast<unsigned char*>(ciphertext.data()) + len, &finalLen)) {
+        cleanup(); qCritical() << "Criptografia: EncryptFinal_ex falhou"; return {};
+    }
+    ciphertext.resize(len + finalLen);
 
-    EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_GET_TAG, TAG_SIZE, tag);
-    EVP_CIPHER_CTX_free(ctx);
+    if (!EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_GET_TAG, TAG_SIZE, tag)) {
+        cleanup(); qCritical() << "Criptografia: GET_TAG falhou"; return {};
+    }
+    cleanup();
 
-    // Formato final: IV (12) + TAG (16) + Ciphertext
+    // Formato: IV (12) + TAG (16) + Ciphertext
     QByteArray result;
     result.append(iv);
     result.append(reinterpret_cast<const char*>(tag), TAG_SIZE);
