@@ -32,13 +32,17 @@
 #include <QTemporaryFile>
 #include <QKeyEvent>
 #include <QInputDialog>
+#include <QGraphicsEffect>
 
+// ID-154: includes de Backend concretos a remover quando abrirArquivo() for implementado via port
 #include "backend/leitor_escritor_arquivos.hpp"
 #include "backend/motor_diarizacao.hpp"
-#include "backend/gerenciador_modelos.hpp"
+#include "foundation/IQObjectAdapter.hpp"
 #include "frontend/lista_falantes.hpp"
 // capturador_audio.hpp removido — JanelaPrincipal acessa IAudioCaptura via Foundation (DIP)
+// motor_whisper.hpp mantido aqui: composition root — usado na factory lambda do EngineRegistry
 #include "backend/motor_whisper.hpp"
+#include "backend/EngineRegistry.hpp"
 #include "middleware/detector_gpu.hpp"
 #include "middleware/normalizador_audio.hpp"
 #include "middleware/processador_vad.hpp"
@@ -63,6 +67,7 @@
 #include <fstream>
 #include <sstream>
 #include "foundation/IAliasMapCache.hpp"
+#include "utils/settings_keys.hpp"
 
 // Headers de Formatação
 #include "utils/formatador_markdown.hpp"
@@ -119,7 +124,8 @@ struct JanelaPrincipal::Impl {
     QAction* actAjuda;
     QAction* actAbrir;
 
-    std::unique_ptr<Foundation> foundation;
+    std::unique_ptr<Foundation>      foundation;
+    std::unique_ptr<EngineRegistry>  engineRegistry_;   // owned; raw ptr passado p/ Foundation (não-owning)
     ThemeManager* themeMgr;
     MiniPainel* miniPainel = nullptr;
     DoctorLock* doctorLock_ = nullptr;  // ID-18+19: DoctorLock para calibração de médico
@@ -140,6 +146,9 @@ struct JanelaPrincipal::Impl {
     long long cpuLastSys     = 0;
     long long cpuLastIdle    = 0;
 
+    // ID-125: instância única de blur — criada lazily, Qt toma ownership via setGraphicsEffect
+    QGraphicsBlurEffect* blurEffect_ = nullptr;
+
     // ID-27-28-29: data model for session display
     QVector<SegmentoTranscricao> segmentosExibidos_;
     QMap<QString,QString>        aliasesAtuais_;
@@ -157,6 +166,21 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
     pimpl_->themeMgr = new ThemeManager(this);
     
     pimpl_->foundation = std::make_unique<Foundation>(this);
+
+    // ID-130 Task 4: registrar engines antes de inicializar() para que Foundation use a factory
+    pimpl_->engineRegistry_ = std::make_unique<EngineRegistry>();
+    pimpl_->engineRegistry_->registrar(
+        "whisper",
+        EngineMetadata{
+            .nomeDisplay = "Whisper.cpp",
+            .idiomas     = {"pt", "pt-BR", "*"},
+            .vramMinMB   = 0,
+            .descricao   = "OpenAI Whisper via whisper.cpp — engine padrão, suporte GPU/CPU"
+        },
+        []() { return std::make_unique<MotorWhisper>(); }
+    );
+    pimpl_->foundation->setEngineFactory(pimpl_->engineRegistry_.get());
+
     pimpl_->foundation->inicializar();
     
     pimpl_->formatadores[0] = std::make_unique<FormatadorMarkdown>();
@@ -172,8 +196,9 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
     connect(pimpl_->timerHardware, &QTimer::timeout, this, &JanelaPrincipal::atualizarStatusHardware);
     pimpl_->timerHardware->start(2000);
 
-    // ID-18+19: Criar instância de DoctorLock para calibração do médico
-    pimpl_->doctorLock_ = new DoctorLock(pimpl_->foundation->diarizacao(), this);
+    // ID-18+19: Criar instância de DoctorLock — injeta IAudioCaptura via Foundation (DIP)
+    pimpl_->doctorLock_ = new DoctorLock(pimpl_->foundation->diarizacao(),
+                                         pimpl_->foundation->capturador(), this);
 
     setupActions();
     setupUI();
@@ -429,13 +454,19 @@ void JanelaPrincipal::setupMenu() {
 }
 
 void JanelaPrincipal::setupConexoes() {
-    // Conexões de captura
-    // Conexões via asQObject() — IAudioCaptura não expõe sinais Qt diretamente (DIP)
-    QObject* cap = pimpl_->foundation->capturador()->asQObject();
-    connect(cap, SIGNAL(capturaIniciada()),              this, SLOT(onCapturaIniciada()));
-    connect(cap, SIGNAL(capturaParada()),                this, SLOT(onCapturaParada()));
-    connect(cap, SIGNAL(erro(QString)),                  this, SLOT(onCapturaErro(QString)));
-    connect(cap, SIGNAL(dispositivoDesconectado()),      this, SLOT(onDispositivoDesconectado()));
+    // Conexões de captura via IQObjectAdapter (IAudioCaptura não expõe sinais diretamente)
+    {
+        auto* adapter = dynamic_cast<IQObjectAdapter*>(pimpl_->foundation->capturador());
+        QObject* cap = adapter ? adapter->asQObject() : nullptr;
+        if (cap) {
+            connect(cap, SIGNAL(capturaIniciada()),         this, SLOT(onCapturaIniciada()));
+            connect(cap, SIGNAL(capturaParada()),           this, SLOT(onCapturaParada()));
+            connect(cap, SIGNAL(erro(QString)),             this, SLOT(onCapturaErro(QString)));
+            connect(cap, SIGNAL(dispositivoDesconectado()), this, SLOT(onDispositivoDesconectado()));
+            connect(cap, SIGNAL(amostrasProntas(std::vector<int16_t>)),
+                    this, SLOT(onAmostrasProntas(std::vector<int16_t>)));
+        }
+    }
 
     // Conexões de comandos
     connect(pimpl_->foundation->comandos(), &ProcessadorComandos::pausarSolicitado, this, [this]() {
@@ -514,9 +545,6 @@ void JanelaPrincipal::setupConexoes() {
             pimpl_->foundation.get(),
             &Foundation::registrarMedico);
 
-    // Conexão de áudio para waveform via asQObject()
-    connect(cap, SIGNAL(amostrasProntas(std::vector<int16_t>)),
-            this, SLOT(onAmostrasProntas(std::vector<int16_t>)));
 }
 
 
@@ -579,8 +607,10 @@ void JanelaPrincipal::keyPressEvent(QKeyEvent* event) {
 void JanelaPrincipal::alternarModoMini() {
     if (!pimpl_->miniPainel) {
         pimpl_->miniPainel = new MiniPainel();
-        connect(pimpl_->foundation->capturador()->asQObject(), SIGNAL(nivelVolume(float)),
-                pimpl_->miniPainel, SLOT(atualizarVolume(float)));
+        if (auto* adapter = dynamic_cast<IQObjectAdapter*>(pimpl_->foundation->capturador())) {
+            connect(adapter->asQObject(), SIGNAL(nivelVolume(float)),
+                    pimpl_->miniPainel, SLOT(atualizarVolume(float)));
+        }
         connect(pimpl_->miniPainel, &MiniPainel::solicitarGravacao, this, &JanelaPrincipal::iniciarGravacao);
         connect(pimpl_->miniPainel, &MiniPainel::solicitarParada, this, &JanelaPrincipal::pararGravacao);
         connect(pimpl_->miniPainel, &MiniPainel::solicitarRestaurar, this, [this]() {
@@ -596,16 +626,16 @@ void JanelaPrincipal::alternarModoMini() {
 void JanelaPrincipal::mostrarDialogoSessaoInicial() {
     // ID-25: verificar se há sessão salva anterior
     QSettings s;
-    if (!s.contains("sessao/ultima_descricao")) {
+    if (!s.contains(SK::kSessaoUltimaDescricao)) {
         return;  // sem sessão anterior
     }
 
-    QStringList sessoes = { s.value("sessao/ultima_descricao").toString() };
+    QStringList sessoes = { s.value(SK::kSessaoUltimaDescricao).toString() };
     DialogoSessao dlg(sessoes, this);
 
     if (dlg.exec() == QDialog::Accepted) {
         if (dlg.escolha() == DialogoSessao::Escolha::ContinuarSessao) {
-            int sessaoId = s.value("sessao/ultima_id", -1).toInt();
+            int sessaoId = s.value(SK::kSessaoUltimaId, -1).toInt();
             if (sessaoId > 0) {
                 pimpl_->sessaoAtualId_ = sessaoId;
                 pimpl_->foundation->carregarSessao(sessaoId);
@@ -622,8 +652,8 @@ void JanelaPrincipal::verificarModelosDisponibilidade() {
     // ID-3-A: Verifica se modelos Whisper e ECAPA-TDNN existem.
     // Se faltar algum, abre SetupWizard automaticamente.
 
-    auto* mgr = new GerenciadorModelos(this);
-    QString modeloWhisper = QSettings{}.value("ai/modelo_padrao", "base").toString();
+    auto* mgr = pimpl_->foundation->gerenciadorModelos();
+    QString modeloWhisper = QSettings{}.value(SK::kAiModeloPadrao, "base").toString();
 
     bool whisperFaltando = !mgr->modeloDisponivel(modeloWhisper);
     bool ecapaFaltando = !mgr->modeloDisponivel("ecapa-tdnn");
@@ -955,12 +985,15 @@ void JanelaPrincipal::atualizarStatusHardware() {
 
 void JanelaPrincipal::alternarPrivacidade() {
     if (pimpl_->actPrivacidade->isChecked()) {
-        auto* blur = new QGraphicsBlurEffect(this);
-        blur->setBlurRadius(10);
-        pimpl_->editorTranscricao->setGraphicsEffect(blur);
+        if (!pimpl_->blurEffect_) {
+            pimpl_->blurEffect_ = new QGraphicsBlurEffect();
+            pimpl_->blurEffect_->setBlurRadius(10);
+            pimpl_->editorTranscricao->setGraphicsEffect(pimpl_->blurEffect_);
+        }
+        pimpl_->blurEffect_->setEnabled(true);
         pimpl_->labelStatus->setText("🕶 Modo Stealth Ativo");
     } else {
-        pimpl_->editorTranscricao->setGraphicsEffect(nullptr);
+        if (pimpl_->blurEffect_) pimpl_->blurEffect_->setEnabled(false);
         if (pimpl_->gravando) pimpl_->labelStatus->setText("🎤 Gravando...");
         else pimpl_->labelStatus->setText("Pronto");
     }
