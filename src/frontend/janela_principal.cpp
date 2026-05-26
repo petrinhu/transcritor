@@ -40,8 +40,9 @@
 #include "foundation/IQObjectAdapter.hpp"
 #include "frontend/lista_falantes.hpp"
 // capturador_audio.hpp removido — JanelaPrincipal acessa IAudioCaptura via Foundation (DIP)
-// motor_whisper.hpp mantido aqui: composition root — usado na factory lambda do EngineRegistry
+// motor_*.hpp aqui: composition root — factories usadas no EngineRegistry
 #include "backend/motor_whisper.hpp"
+#include "backend/motor_faster_whisper.hpp"
 #include "backend/EngineRegistry.hpp"
 #include "middleware/detector_gpu.hpp"
 #include "middleware/normalizador_audio.hpp"
@@ -183,6 +184,16 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
             .descricao   = "OpenAI Whisper via whisper.cpp — engine padrão, suporte GPU/CPU"
         },
         []() { return std::make_unique<MotorWhisper>(); }
+    );
+    pimpl_->engineRegistry_->registrar(
+        "faster-whisper",
+        EngineMetadata{
+            .nomeDisplay = "Faster-Whisper (CTranslate2)",
+            .idiomas     = {"pt", "pt-BR", "*"},
+            .vramMinMB   = 0,
+            .descricao   = "Whisper via CTranslate2 — até 4× mais rápido, CPU-only INT8"
+        },
+        []() { return std::make_unique<MotorFasterWhisper>(); }
     );
     pimpl_->foundation->setEngineFactory(pimpl_->engineRegistry_.get());
 

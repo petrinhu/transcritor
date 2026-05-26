@@ -96,4 +96,9 @@ add_test_exec(tests_lista_falantes test_lista_falantes.cpp)
 # EngineRegistry: adapter concreto de IEngineFactory + TDD/ATDD (ID-130)
 add_test_exec(tests_engine_registry test_engine_registry.cpp)
 
+# MotorFasterWhisper: CTranslate2 adapter + mel spectrogram FFTW3 (ID-131)
+add_executable(tests_faster_whisper test_faster_whisper.cpp)
+target_link_libraries(tests_faster_whisper PRIVATE transcritor_core Qt6::Test Qt6::Concurrent)
+add_test(NAME tests_faster_whisper COMMAND tests_faster_whisper)
+
 enable_testing()

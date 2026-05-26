@@ -42,6 +42,7 @@ pkg_check_modules(SWRESAMPLE REQUIRED IMPORTED_TARGET libswresample)
 pkg_check_modules(RNNOISE    REQUIRED IMPORTED_TARGET rnnoise)
 pkg_check_modules(ONNXRUNTIME REQUIRED IMPORTED_TARGET libonnxruntime)
 pkg_check_modules(FFTW3      REQUIRED IMPORTED_TARGET fftw3)
+pkg_check_modules(FFTW3F     REQUIRED IMPORTED_TARGET fftw3f)
 
 # ── glslc (SPIR-V compiler — necessário para GGML_VULKAN, ID 03) ─────────────
 find_program(GLSLC_EXECUTABLE glslc)
@@ -74,6 +75,32 @@ set(WHISPER_BUILD_EXAMPLES    OFF CACHE BOOL "" FORCE)
 set(WHISPER_BUILD_SHARED_LIB  OFF CACHE BOOL "" FORCE)
 set(GGML_VULKAN               ON  CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(whisper)
+
+# ── CTranslate2 (faster-whisper backend, ID-131) — opcional ──────────────────
+option(WITH_FASTER_WHISPER "Compilar MotorFasterWhisper com CTranslate2" OFF)
+if(WITH_FASTER_WHISPER)
+    set(WITH_MKL         OFF  CACHE BOOL   "" FORCE)
+    set(WITH_OPENBLAS    OFF  CACHE BOOL   "" FORCE)
+    set(WITH_DNNL        OFF  CACHE BOOL   "" FORCE)
+    set(WITH_RUY         OFF  CACHE BOOL   "" FORCE)
+    set(WITH_CUDA        OFF  CACHE BOOL   "" FORCE)
+    set(BUILD_CLI        OFF  CACHE BOOL   "" FORCE)
+    set(BUILD_TESTS      OFF  CACHE BOOL   "" FORCE)
+    set(BUILD_SHARED_LIBS OFF CACHE BOOL   "" FORCE)
+    set(OPENMP_RUNTIME   "COMP" CACHE STRING "" FORCE)
+    FetchContent_Declare(
+        ctranslate2
+        GIT_REPOSITORY https://github.com/OpenNMT/CTranslate2.git
+        GIT_TAG        v4.7.2
+        GIT_SHALLOW    TRUE
+        GIT_SUBMODULES "third_party/cpu_features;third_party/spdlog"
+    )
+    FetchContent_MakeAvailable(ctranslate2)
+    add_compile_definitions(HAS_FASTER_WHISPER)
+    message(STATUS "MotorFasterWhisper: CTranslate2 v4.7.2 habilitado (CPU-only).")
+else()
+    message(STATUS "MotorFasterWhisper: desativado (use -DWITH_FASTER_WHISPER=ON para habilitar).")
+endif()
 
 # ── moodycamel::concurrentqueue (header-only, lock-free MPMC queue) ───────────
 FetchContent_Declare(
@@ -128,6 +155,7 @@ set(SOURCES
     # Backend
     src/backend/capturador_audio.cpp
     src/backend/motor_whisper.cpp
+    src/backend/motor_faster_whisper.cpp
     src/backend/motor_diarizacao.cpp
     src/backend/gerenciador_modelos.cpp
     src/backend/model_checksum.cpp
@@ -189,6 +217,7 @@ set(HEADERS
 
     include/backend/capturador_audio.hpp
     include/backend/motor_whisper.hpp
+    include/backend/motor_faster_whisper.hpp
     include/backend/motor_diarizacao.hpp
     include/backend/gerenciador_modelos.hpp
     include/backend/model_checksum.hpp
@@ -257,11 +286,17 @@ target_link_libraries(transcritor_core PUBLIC
     PkgConfig::RNNOISE
     PkgConfig::ONNXRUNTIME
     PkgConfig::FFTW3
+    PkgConfig::FFTW3F
     OpenSSL::Crypto
 )
 
 if(BLAS_LIBRARY)
     target_link_libraries(transcritor_core PUBLIC ${BLAS_LIBRARY})
+endif()
+
+if(WITH_FASTER_WHISPER)
+    target_link_libraries(transcritor_core PUBLIC ctranslate2)
+    target_include_directories(transcritor_core PRIVATE ${ctranslate2_SOURCE_DIR}/include)
 endif()
 
 if(Vulkan_FOUND)

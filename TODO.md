@@ -156,7 +156,7 @@
 | ID | Grupo | Descrição Técnica | Prioridade | Dif | Status | Refazer | Modelos | Notas |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **130** | ARCH | **`IEngineFactory` + `EngineRegistry`:** factory abstrata que instancia o `IMotorTranscricao` escolhido (whisper/ct2/vosk/parakeet/qwen3); registro com metadados (nome, idiomas suportados, VRAM mínima, formato de modelo) | CRÍTICA | Alta | ✅ | 🟡 | 🌍 | Tasks 1-4 ✅ — commit 8f47b42 |
-| **131** | BACKEND | **Adapter `MotorFasterWhisper`:** wrapper CTranslate2 via libctranslate2; mesmo `IMotorTranscricao`; 4x mais rápido que whisper.cpp; suporta todos idiomas Whisper | Alta | Alta | ❌ | 🟢 | 🇧🇷🌍 | dep: FetchContent CTranslate2; Int8/Int16 quantization |
+| **131** | BACKEND | **Adapter `MotorFasterWhisper`:** wrapper CTranslate2 via libctranslate2; mesmo `IMotorTranscricao`; 4x mais rápido que whisper.cpp; suporta todos idiomas Whisper | Alta | Alta | ✅ | 🟢 | 🇧🇷🌍 | dep: FetchContent CTranslate2; Int8/Int16 quantization |
 | **132** | BACKEND | **Adapter `MotorVosk`:** wrapper libvosk (Kaldi-based); extremamente leve (CPU ≤500MB RAM); modelo PT-BR oficial disponível | Média | Média | ❌ | 🟢 | 🇧🇷 | Ideal para hardware mínimo; modo offline puro |
 | **133** | BACKEND | **Adapter `MotorParakeet`:** wrapper ONNX Runtime c/ modelo Parakeet-TDT-0.6B-v3 convertido p/ ONNX; sem pt-BR oficial (pt europeu) — oferecido como opção avançada | Baixa | Alta | ❌ | 🟡 | 🇺🇸🌍 | Só expor se usuário seleciona idioma ≠ pt |
 | **134** | BACKEND | **Adapter `MotorQwen3ASR`:** wrapper ONNX Runtime para Qwen3-ASR 1.7B (52 idiomas inclui pt-BR); Apache 2.0; pode ser overkill para VRAM <4GB | Baixa | Alta | ❌ | 🟢 | 🇧🇷🌍 | Requer quantização GGUF/ONNX |
