@@ -1,8 +1,10 @@
 #include "backend/motor_diarizacao.hpp"
+#include "utils/settings_keys.hpp"
 #include <QDebug>
 #include <cmath>
 #include <algorithm>
 #include <numeric>
+#include <mutex>
 #include <onnxruntime/onnxruntime_cxx_api.h>
 #include <QStandardPaths>
 #include <QDir>
@@ -24,8 +26,9 @@ struct MotorDiarizacao::Impl {
         std::vector<float> embedding;
     };
     std::vector<FalanteConhecido> falantes;
+    mutable std::mutex mutexFalantes_;
     bool inicializado = false;
-    
+
     const float THRESHOLD_MEDICO = 0.85f;
     const float THRESHOLD_NOVO   = 0.70f;
     const int   LIMITE_FALANTES  = 9; // médico pré-configurado + até 9 outros
@@ -118,17 +121,19 @@ float MotorDiarizacao::compararEmbeddings(const std::vector<float>& emb1, const 
 }
 
 void MotorDiarizacao::registrarMedico(const std::vector<float>& embedding) {
+    std::lock_guard<std::mutex> lk(pimpl_->mutexFalantes_);
     pimpl_->embeddingMedico = embedding;
 }
 
 QString MotorDiarizacao::identificarFalante(const std::vector<float>& embedding) {
     if (embedding.empty()) return "Desconhecido";
+    std::lock_guard<std::mutex> lk(pimpl_->mutexFalantes_);
 
     if (!pimpl_->embeddingMedico.empty()) {
         float sim = compararEmbeddings(embedding, pimpl_->embeddingMedico);
         if (sim > pimpl_->THRESHOLD_MEDICO) {
             QSettings s;
-            return s.value("doctor/nome_medico", "MÉDICO").toString();
+            return s.value(SK::kDoctorNomeMedico, "MÉDICO").toString();
         }
     }
 
@@ -158,5 +163,6 @@ QString MotorDiarizacao::identificarFalante(const std::vector<float>& embedding)
 }
 
 void MotorDiarizacao::reset() {
+    std::lock_guard<std::mutex> lk(pimpl_->mutexFalantes_);
     pimpl_->falantes.clear();
 }

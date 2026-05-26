@@ -1,6 +1,5 @@
 #include "foundation/foundation.hpp"
 #include "foundation/IQObjectAdapter.hpp"
-#include "foundation/IGerenciadorModelos.hpp"
 #include "utils/settings_keys.hpp"
 #include "foundation/segmento_transcricao.hpp"
 #include "foundation/IRepositorioSegmentos.hpp"
@@ -62,7 +61,8 @@ struct Foundation::Impl {
     bool ativa = false;
     IEngineFactory* engineFactory_ = nullptr;  // raw non-owning; ownership em JanelaPrincipal
     SecureBuffer<float> bufferAcumulado;
-    QString ultimoFalante;  // ID-19: rastreia o último falante identificado
+    QString ultimoFalante;
+    std::mutex mutexFalante_;  // ID-143: protege ultimoFalante contra data race em workers paralelos
 
     // ID-119: rastreamento de QFutures para prevenir UAF no destrutor
     QVector<QFuture<void>> transcricoesEmProcesso;
@@ -138,7 +138,8 @@ bool Foundation::inicializar() {
 
         if (!pimpl_->motor) {
             if (pimpl_->engineFactory_) {
-                QString key = QSettings{}.value(SK::kAiEngine, "whisper").toString();
+                QSettings engineSettings;
+                QString key = engineSettings.value(SK::kAiEngine, "whisper").toString();
                 if (pimpl_->engineFactory_->temEngine(key)) {
                     pimpl_->motor = pimpl_->engineFactory_->criar(key);
                 } else {
@@ -249,9 +250,16 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
                         seg.texto      = res->texto;
                         seg.confianca  = res->confianca;
 
-                        // ID-19: Emitir falanteAtivoAlterado se o falante mudou
-                        if (seg.falante_id != pimpl_->ultimoFalante) {
-                            pimpl_->ultimoFalante = seg.falante_id;
+                        // ID-19/ID-143: Emitir falanteAtivoAlterado se o falante mudou (thread-safe)
+                        bool falanteAlterado = false;
+                        {
+                            std::lock_guard<std::mutex> lk(pimpl_->mutexFalante_);
+                            if (seg.falante_id != pimpl_->ultimoFalante) {
+                                pimpl_->ultimoFalante = seg.falante_id;
+                                falanteAlterado = true;
+                            }
+                        }
+                        if (falanteAlterado) {
                             QMetaObject::invokeMethod(this, [this, nome = seg.falante_id]() {
                                 emit falanteAtivoAlterado(nome);
                             }, Qt::QueuedConnection);
