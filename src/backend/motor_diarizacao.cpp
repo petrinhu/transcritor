@@ -1,5 +1,6 @@
 #include "backend/motor_diarizacao.hpp"
 #include "utils/settings_keys.hpp"
+#include "utils/criptografia.hpp"
 #include <QDebug>
 #include <cmath>
 #include <algorithm>
@@ -31,15 +32,23 @@ struct MotorDiarizacao::Impl {
 
     const float THRESHOLD_MEDICO = 0.85f;
     const float THRESHOLD_NOVO   = 0.70f;
-    const int   LIMITE_FALANTES  = 9; // médico pré-configurado + até 9 outros
+    const int   LIMITE_FALANTES  = 9;
 
-    // Configurações do modelo ECAPA-TDNN
     const int64_t SAMPLE_RATE = 16000;
+
+    // ID-148: cripto para ler kDoctorNomeMedicoEnc — chave derivada uma vez no construtor
+    Criptografia criptoNome_;
+    void inicializarCriptoNome() {
+        QSettings s;
+        QString chave = s.value(SK::kBackupChave).toString();
+        if (!chave.isEmpty()) criptoNome_.setChaveMestre(chave);
+    }
 };
 
-MotorDiarizacao::MotorDiarizacao() 
-    : pimpl_(std::make_unique<Impl>()) 
+MotorDiarizacao::MotorDiarizacao()
+    : pimpl_(std::make_unique<Impl>())
 {
+    pimpl_->inicializarCriptoNome();
 }
 
 MotorDiarizacao::~MotorDiarizacao() = default;
@@ -132,7 +141,14 @@ QString MotorDiarizacao::identificarFalante(const std::vector<float>& embedding)
     if (!pimpl_->embeddingMedico.empty()) {
         float sim = compararEmbeddings(embedding, pimpl_->embeddingMedico);
         if (sim > pimpl_->THRESHOLD_MEDICO) {
+            // ID-148: ler nome cifrado; fallback plaintext para instalações não migradas
             QSettings s;
+            QString enc = s.value(SK::kDoctorNomeMedicoEnc).toString();
+            if (!enc.isEmpty()) {
+                QString dec = pimpl_->criptoNome_.descriptografarTexto(
+                    QByteArray::fromBase64(enc.toLatin1()));
+                if (!dec.isEmpty()) return dec;
+            }
             return s.value(SK::kDoctorNomeMedico, "MÉDICO").toString();
         }
     }

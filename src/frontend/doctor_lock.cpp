@@ -1,5 +1,8 @@
 #include "frontend/doctor_lock.hpp"
-#include "backend/capturador_audio.hpp"
+#include "foundation/IAudioCaptura.hpp"
+#include "utils/settings_keys.hpp"
+#include "utils/criptografia.hpp"
+#include "foundation/IQObjectAdapter.hpp"
 #include "foundation/IMotorDiarizacao.hpp"
 #include <QVBoxLayout>
 #include <QPushButton>
@@ -11,27 +14,45 @@
 #include <cmath>
 #include <numeric>
 
-DoctorLock::DoctorLock(IMotorDiarizacao* motorDiarizacao, QWidget* parent)
-    : QDialog(parent), motorDiarizacao_(motorDiarizacao) {
+DoctorLock::DoctorLock(IMotorDiarizacao* motorDiarizacao, IAudioCaptura* capturador, QWidget* parent)
+    : QDialog(parent), capturador_(capturador), motorDiarizacao_(motorDiarizacao) {
     setupUi();
-    capturador_ = std::make_unique<CapturadorAudio>(this);
-
-    connect(capturador_.get(), &CapturadorAudio::amostrasProntas, this, &DoctorLock::processarAudio);
+    if (capturador_) {
+        if (auto* adapter = dynamic_cast<IQObjectAdapter*>(capturador_)) {
+            connect(adapter->asQObject(), SIGNAL(amostrasProntas(std::vector<int16_t>)),
+                    this, SLOT(processarAudio(std::vector<int16_t>)));
+        }
+    }
 }
 
 DoctorLock::~DoctorLock() = default;
 
 void DoctorLock::setupUi() {
     setWindowTitle("DoctorLock - Calibração de Voz");
-    setFixedSize(400, 240);
+    setMinimumSize(400, 240);
+    setSizeGripEnabled(true);
 
     auto* layout = new QVBoxLayout(this);
 
     auto* labelNome = new QLabel("Nome do médico:", this);
     nomeInput_ = new QLineEdit(this);
     nomeInput_->setObjectName("nomeInput");
+    // ID-148: ler nome cifrado; fallback para chave plaintext legada
     QSettings s;
-    nomeInput_->setText(s.value("doctor/nome_medico", "MÉDICO").toString());
+    QString nomeLido = "MÉDICO";
+    QString enc = s.value(SK::kDoctorNomeMedicoEnc).toString();
+    if (!enc.isEmpty()) {
+        QString chave = s.value(SK::kBackupChave).toString();
+        if (!chave.isEmpty()) {
+            Criptografia c;
+            c.setChaveMestre(chave);
+            QString dec = c.descriptografarTexto(QByteArray::fromBase64(enc.toLatin1()));
+            if (!dec.isEmpty()) nomeLido = dec;
+        }
+    } else {
+        nomeLido = s.value(SK::kDoctorNomeMedico, "MÉDICO").toString();
+    }
+    nomeInput_->setText(nomeLido);
 
     labelInstrucoes_ = new QLabel("Fale naturalmente por 5 segundos para calibrar o sistema.", this);
     labelInstrucoes_->setWordWrap(true);
@@ -58,12 +79,13 @@ void DoctorLock::iniciarCalibracao() {
     somaRMS_ = 0;
     contagemFrames_ = 0;
     progresso_->setValue(0);
-    
-    if (capturador_->iniciar()) {
+
+    if (capturador_ && capturador_->iniciar()) {
         labelInstrucoes_->setText("Gravando... Por favor, continue falando.");
         QTimer::singleShot(5000, this, &DoctorLock::finalizar);
     } else {
-        labelInstrucoes_->setText("Erro ao acessar microfone.");
+        labelInstrucoes_->setText(capturador_ ? "Erro ao acessar microfone."
+                                              : "Microfone não configurado.");
         btnIniciar_->setEnabled(true);
     }
 }
@@ -87,7 +109,7 @@ void DoctorLock::processarAudio(const std::vector<int16_t>& amostrasInt) {
 }
 
 void DoctorLock::finalizar() {
-    capturador_->parar();
+    if (capturador_) capturador_->parar();
 
     float avgRMS = (contagemFrames_ > 0) ? (somaRMS_ / static_cast<float>(contagemFrames_)) : 0.05f;
 
@@ -103,11 +125,20 @@ void DoctorLock::finalizar() {
         embedding.clear();
     }
 
-    // Persiste o nome do médico configurado
+    // ID-148: persistir nome cifrado; apagar chave plaintext legada
     QString nome = nomeInput_->text().trimmed();
     if (nome.isEmpty()) nome = "MÉDICO";
     QSettings s;
-    s.setValue("doctor/nome_medico", nome);
+    QString chave = s.value(SK::kBackupChave).toString();
+    if (!chave.isEmpty()) {
+        Criptografia c;
+        c.setChaveMestre(chave);
+        QByteArray encBytes = c.criptografarTexto(nome);
+        s.setValue(SK::kDoctorNomeMedicoEnc, QString::fromLatin1(encBytes.toBase64()));
+        s.remove(SK::kDoctorNomeMedico);  // apaga plaintext legado ao calibrar
+    } else {
+        s.setValue(SK::kDoctorNomeMedico, nome);  // edge: kBackupChave não inicializada
+    }
     s.sync();
 
     labelInstrucoes_->setText("Calibração concluída com sucesso!");

@@ -8,7 +8,7 @@
 
 ## 📊 Status Geral (Atualizado 2026-05-26 — Auditoria 4 agentes)
 
-- ✅ **~43 prontas** (~25%): IDs 00-12, 14-20, 26-29, 90, 110-111, 114, 119-129, 130, 143, 144, 145
+- ✅ **~46 prontas** (~27%): IDs 00-12, 14-20, 26-29, 90, 110-111, 114, 119-129, 130, 143-148
 - ⚠️ **~7 parciais**: IDs 30, 34, 35, 54, 56, 57, 58
 - ❌ **~124 por fazer** (~72%): 13, 21-25, 31-33, 36-53, 55, 59-89, 91-118, 131-142, 145-167, T01-T17, A01-A18
 - **Discrepâncias auditadas 2026-04-24:** ID-13 redefinido; IDs 27-29 commitados ✅
@@ -191,9 +191,9 @@
 | **143** | SEGURANÇA | **Data race MotorDiarizacao + ultimoFalante** — `pimpl_->falantes.push_back()` e `pimpl_->ultimoFalante` acessados sem mutex por múltiplos `QtConcurrent::run` concorrentes → UB, corrupção de embeddings biométricos, possível crash silencioso | EXTREMA | Fácil | ✅ | 🟢 | N/A | commit b563753 — mutexFalantes_ em MotorDiarizacao::Impl + mutexFalante_ em Foundation::Impl |
 | **144** | SEGURANÇA | **Backup emergência com chave AES determinística** — `realizarBackupEmergencia` instancia `Criptografia` default (IKM=vazio → chave pública/idêntica em toda instalação); temp file grava transcrição em claro antes de cifrar (recuperável por forense) | EXTREMA | Média | ✅ | 🟢 | N/A | commit HEAD — `criptoBkp_` com chave aleatória por instalação (RAND_bytes → QSettings); criptografar/descriptografar em memória via criptografarTexto/descriptografarTexto (zero disco em claro) |
 | **145** | SEGURANÇA | **Export PII em claro** — `exportarTranscricao` grava .txt/.md/.pdf em `Documents/` sem criptografia, sem `AnonimizadorLGPD`, sem audit log; violação LGPD Art.6 (segurança) e Art.11 (dado de saúde) | EXTREMA | Média | ✅ | 🟢 | N/A | commit HEAD — AnonimizadorLGPD aplicado ao conteúdo antes de gravar; LOG_INFO(LGPD_AUDIT) sem PII registra formato/segmentos/filename |
-| **146** | SEGURANÇA | **Embedding biométrico em claro** — `GerenciadorEmbeddings::salvarEmbeddingMedico` serializa vetor float[512] (dado biométrico LGPD Art.11) sem criptografia via QDataStream | EXTREMA | Média | ❌ | 🟢 | N/A | `gerenciador_embeddings.cpp:28-38`. Cifrar com KEK antes de gravar (padrão `dek_enc`/`nome_medico_enc`) |
-| **147** | SEGURANÇA | **Criptografia fail-open + chave AES não zerada** — `EVP_Encrypt*`/`EVP_Decrypt*` sem checar retorno → falha silenciosa pode gravar dado não cifrado; `~Criptografia() = default` → chave AES 256-bit permanece na heap após destruição; `criptografarArquivo` usa `fromUtf8` em dados binários (corrompe áudio) | CRÍTICA | Alta | ❌ | 🟢 | N/A | `criptografia.cpp:84-103,140-166`. Checar `== 1`; destrutor com `OPENSSL_cleanse`; API binária pura sem QString. Depende de ID-118 (`std::expected`) |
-| **148** | LGPD | **`nome_medico` em QSettings em claro** — `doctor/nome_medico` gravado via `QSettings::setValue` em `~/.config/...` texto claro; inconsistente com SQLite que cifra `nome_medico_enc` com KEK | CRÍTICA | Fácil | ❌ | 🟢 | N/A | `doctor_lock.cpp:116-118`. Mover para config table cifrada com KEK; ler via Foundation |
+| **146** | SEGURANÇA | **Embedding biométrico em claro** — `GerenciadorEmbeddings::salvarEmbeddingMedico` serializa vetor float[512] (dado biométrico LGPD Art.11) sem criptografia via QDataStream | EXTREMA | Média | ✅ | 🟢 | N/A | commit HEAD — API exige `ICriptografia*` obrigatório; fail-secure se null; serializa via base64+criptografarTexto |
+| **147** | SEGURANÇA | **Criptografia fail-open + chave AES não zerada** — `EVP_Encrypt*`/`EVP_Decrypt*` sem checar retorno → falha silenciosa pode gravar dado não cifrado; `~Criptografia() = default` → chave AES 256-bit permanece na heap após destruição; `criptografarArquivo` usa `fromUtf8` em dados binários (corrompe áudio) | CRÍTICA | Alta | ✅ | 🟢 | N/A | commit HEAD — checks em todas EVP calls + return {} fail-secure; destrutor com OPENSSL_cleanse(chave_) |
+| **148** | LGPD | **`nome_medico` em QSettings em claro** — `doctor/nome_medico` gravado via `QSettings::setValue` em `~/.config/...` texto claro; inconsistente com SQLite que cifra `nome_medico_enc` com KEK | CRÍTICA | Fácil | ✅ | 🟢 | N/A | commit HEAD — DoctorLock grava SK::kDoctorNomeMedicoEnc (AES-GCM) e remove plaintext; MotorDiarizacao lê enc com fallback plaintext legado |
 | **149** | SEGURANÇA | **`salvarAudio()` API plaintext pública** — `LeitorEscritorArquivos::salvarAudio` grava WAV em claro; não é chamado hoje mas é API pública que viola mandato "áudio nunca em plaintext" | Alta | Trivial | ❌ | 🟢 | N/A | `leitor_escritor_arquivos.cpp:115-145`. Privatizar ou marcar `[[deprecated("use salvarAudioCriptografado")]]` |
 | **150** | SEGURANÇA | **Pipeline processarAudio desconectado do store cifrado** — `processarAudio` emite `novaTranscricao(seg)` mas nunca chama `repositorioSegmentos_->salvarSegmento`; toda infra KEK/DEK existe mas transcrições só vivem em RAM + backup com chave fixa | CRÍTICA | Alta | ❌ | 🟢 | N/A | `foundation.cpp:210-265`. Wire obrigatório ao `salvarSegmento` cifrado com DEK. Blocks ID-45 (auto-save) |
 | **151** | LGPD | **qInstallMessageHandler ausente + Logger sem anonimização + bug setFileName** — sem handler: qDebug vaza para journald; Logger grava em arquivo sem `AnonimizadorLGPD`; bug: `pimpl_->arquivo` nunca recebe `setFileName` → `open()` sempre falha silenciosamente | Alta | Média | ❌ | 🟢 | N/A | `main.cpp` + `logger.cpp:54-67`. Handler obrigatório em release; Logger passa por `AnonimizadorLGPD`. Complementa ID-48 |
@@ -314,9 +314,9 @@ Mapeamento entre testes em `tests/*.cpp` e IDs cobertos. **Total real: ~317 fun�
 1. ~~**ID-143** Data race mutex~~ ✅ commit b563753
 2. ~~**ID-144** Backup com chave de sessão real~~ ✅ commit HEAD
 3. ~~**ID-145** Export LGPD compliance + audit log~~ ✅ commit HEAD
-4. **ID-146** Cifrar embedding biométrico
-5. **ID-147** Criptografia fail-secure + zeroing chave AES
-6. **ID-148** nome_medico fora do QSettings plaintext
+4. ~~**ID-146** Cifrar embedding biométrico~~ ✅ commit HEAD
+5. ~~**ID-147** Criptografia fail-secure + zeroing chave AES~~ ✅ commit HEAD
+6. ~~**ID-148** nome_medico fora do QSettings plaintext~~ ✅ commit HEAD
 
 ### Fase 1 — Multi-Engine STT (base funcional)
 7. ~~**ID-130 Task 4**~~ ✅ commit 8f47b42

@@ -32,4 +32,7 @@ inline constexpr const char* kUiPastaSaida             = "ui/pasta_saida";
 // Backup emergência (ID-144)
 inline constexpr const char* kBackupChave              = "backup/chave_enc";
 
+// Doctor — nome cifrado (ID-148); fallback plaintext: kDoctorNomeMedico
+inline constexpr const char* kDoctorNomeMedicoEnc      = "doctor/nome_medico_enc";
+
 } // namespace SK
