@@ -1,201 +1,343 @@
 # TODO — Tabela Mestra de Pendências
 
-**Fonte única da verdade. Gerenciada via `/tabela_pendencias view|add|update|report`.**
+**Fonte única da verdade. Versão 2026-04-24 — Análise completa + multi-engine STT + diarização C++.**
+
+**Modelo anterior:** Opus 4.7 (1M) · **Próxima sessão recomendada:** Sonnet 4.6 (high effort) lendo `memory/handoff_analise_2026_04_24.md` antes de tudo.
 
 ---
 
-## 📊 Status Geral
+## 📊 Status Geral (Atualizado 2026-05-26 — Auditoria 4 agentes)
 
-- ✅ **~29 prontas** (~22%): IDs 00-20, 26, 30, 90
-- ❌ **~106 por fazer** (~78%): restantes + T01-T17, A01-A18, 110-118
+- ✅ **~42 prontas** (~24%): IDs 00-12, 14-20, 26-29, 90, 110-111, 114, 119-129, 130, 143, 144
+- ⚠️ **~7 parciais**: IDs 30, 34, 35, 54, 56, 57, 58
+- ❌ **~124 por fazer** (~72%): 13, 21-25, 31-33, 36-53, 55, 59-89, 91-118, 131-142, 145-167, T01-T17, A01-A18
+- **Discrepâncias auditadas 2026-04-24:** ID-13 redefinido; IDs 27-29 commitados ✅
+- **Auditoria 2026-05-26:** 25 novos IDs (143-167); IDs 57/58 promovidos para ⚠️ (cobertos em test_formatador_markdown.cpp); ID-130 promovido para ⚠️ (Tasks 1-3 done)
+- **Sessão 2026-05-26 (cont.):** ID-130 Task 4 ✅, ID-143 ✅, ID-144 ✅
 
-**Total de itens:** 135 (126 features/infra + A11-A18 auditoria Qt/C++23 + ID-118 migração)
-
----
-
-## Tabela Completa
-
-| ID | Grupo | Descrição Técnica | Prioridade | Dificuldade | Status | Estado Auditado |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **00** | ARCH | **Interfaces (ports) obrigatórias:** `IMotorTranscricao`, `IMotorDiarizacao`, `ICriptografia`, `IRepositorioSessao`, `IAudioCaptura` — toda camada cruza fronteira via interface (DIP) | CRÍTICA | Alta | ✅ | ATDD: 2 testes verdes; Foundation usa unique_ptr<IInterface>; asQObject() para sinais Qt |
-| **01** | INFRA | CMake config: Fedora 43, Qt6, Ninja, todas as deps declaradas | CRÍTICA | Média | ✅ | Ninja configurado; Qt6WaylandClient adicionado; ATDD+TDD: 8 testes verdes |
-| **02** | INFRA | FetchContent: whisper.cpp v1.7.2, ONNX Runtime, FFTW3, RNNoise | CRÍTICA | Média | ✅ | ATDD: 6 testes verdes (13/13 total test_infra); whisper FetchContent v1.7.2 + ONNX/FFTW3/RNNoise pkg-config sistema |
-| **03** | INFRA | Build reproduzível: RPATH ($ORIGIN), zero warnings, glslc instalado | CRÍTICA | Média | ✅ | ATDD+TDD: 3 novos testes verdes (16/16 tests_infra); CMAKE_INSTALL_RPATH="$ORIGIN;$ORIGIN/../lib"; find_program(glslc); zero warnings |
-| **04** | INFRA | GPU runtime: GGML_VULKAN=ON, DetectorGPU Vulkan (NVIDIA/AMD/Intel → CPU fallback) | CRÍTICA | Média | ✅ | ATDD+TDD: 4 novos testes verdes (20/20 tests_infra); vendor detection por VkPhysicalDeviceProperties.vendorID; preferência DISCRETE_GPU; getNomeBackend() retorna nome real do dispositivo |
-| **05** | SEGURANÇA | AES-256-GCM com seed aleatória por sessão — **toda informação médica é sensível e deve ser criptografada** | CRÍTICA | Alta | ✅ | ATDD+TDD: 6 novos testes verdes; RAND_bytes(32) → base64 → setChaveMestre em iniciarSessao; OPENSSL_cleanse em pararSessao; SecureBuffer::limpar via OPENSSL_cleanse; Criptografia sem hardcoded key |
-| **06** | SEGURANÇA | Áudios sempre criptografados com seed aleatória por arquivo; nunca em plaintext em disco | CRÍTICA | Alta | ✅ | ATDD+TDD: 3 novos testes verdes; salvarAudioCriptografado: WAV in-memory → base64 → AES-256-GCM (IV RAND_bytes por arquivo); carregarAudioCriptografado: decrypt → fromBase64 → parse WAV |
-| **07** | DATABASE | SQLite único criptografado: sessões, segmentos, AliasMap, audit log, refs áudio. Chave derivada via **PBKDF2-HMAC-SHA256** de senha do usuário → master-key (KEK) → chave de dados por sessão (DEK). DEK criptografado com KEK e armazenado no SQLite. Sem senha = sem acesso. **WAL mode obrigatório** (Write-Ahead Logging) para crash-safe writes. | CRÍTICA | Alta | ✅ | ATDD+TDD: 7 novos testes; GerenciadorBanco implementa IRepositorioSessao; PBKDF2-HMAC-SHA256(100K iter); DEK por sessão; WAL mode; kek_check para autenticação; OPENSSL_cleanse no destrutor |
-| **08** | BACKEND | MotorWhisper: wrapper whisper.cpp + runtime GPU via DetectorGPU + multi-modelo (**sem modelo incluso na distribuição**) | CRÍTICA | Alta | ✅ | ATDD+TDD: 6 novos testes verdes (21/21 total); DIP satisfeito; GPU via DetectorGPU; multi-modelo swap; fix bug static prompt → Impl::promptBuffer_ |
-| **09** | BACKEND | GerenciadorModelos: download assíncrono + listagem + SHA-256 — **nenhum modelo embarcado** | CRÍTICA | Alta | ✅ | ATDD+TDD: 9 novos testes verdes (35/35 total test_backend); fix sinal validacaoIniciada nunca emitido; fix downloadEmProgresso duplicado |
-| **10** | BACKEND | MotorDiarizacao: ECAPA-TDNN via ONNX Runtime + identificarFalante() + registrarMedico() (**sem modelo incluso**) | CRÍTICA | Alta | ✅ | ATDD+TDD: 27 testes verdes; ONNX session; L2-norm; cosine similarity; thresholds MEDICO=0.85/NOVO=0.70; LIMITE_FALANTES=9; reset() preserva embedding médico |
-| **11** | AUDIO | CapturadorAudio: QAudioSource, hotplug, lista dispositivos, low-latency | CRÍTICA | Média | ✅ | ATDD+TDD: 9 novos testes verdes (13/13 total); hotplug real via QMediaDevices::audioInputsChanged; remove reconexaoTimer_ morto |
-| **12** | AUDIO | ProcessadorVAD: energia RMS + hangover + sensibilidade configurável | CRÍTICA | Média | ✅ | ATDD+TDD: 15 testes verdes; RMS com noise floor dinâmico; MAX_HANGOVER=15 frames (~300-500ms); sensibilidade inversível |
-| **13** | AUDIO | Buffer circular 3s zero-copy para Whisper Large | CRÍTICA | Média | ❌ | Pendente revisão |
-| **14** | AUDIO | SupressorRuido: RNNoise integration, processamento in-place | CRÍTICA | Média | ✅ | ATDD+TDD: RNNoise ativo com frames 160-sample (10ms @ 16kHz); processamento com zero-padding para 480-sample; já integrado em Foundation::processarAudio() |
-| **15** | DATAMODEL | `SegmentoTranscricao {ts_ms, falante_id, texto}` — data model central em Foundation | CRÍTICA | Média | ✅ | ATDD+TDD: 14 testes verdes; struct {ts_ms, falante_id, texto, confianca}; toDisplayString; Q_DECLARE_METATYPE; Foundation::novaTranscricao atualizado |
-| **16** | DATAMODEL | `AliasMap<falante_id → display_name>` persistido no SQLite criptografado por sessão | CRÍTICA | Média | ✅ | ATDD+TDD: 10 testes (4 ATDD + 6 TDD); alias_map table com salvarAlias/atualizarAlias/carregarAliasMap; AES-256-GCM encryption; atdd_aliasNaoEstaEmPlaintext verifica nenhuma PII em plaintext |
-| **17** | DATAMODEL | Nome do médico configurável (QSettings + DoctorLock); não hardcoded | CRÍTICA | Fácil | ✅ | ATDD+TDD: 6 novos testes verdes (37 total); QSettings "doctor/nome_medico"; DoctorLock tem QLineEdit "nomeInput" |
-| **18** | DATAMODEL | DoctorLock: captura 5s + embedding médico + nome médico → persiste criptografado | CRÍTICA | Média | ✅ | ATDD+TDD: 7 testes verdes (2 skip com justificativa para ID-115); `finalizar()` chama `extrairEmbedding()` → emite `calibracaoConcluida` com embedding 192-dim; `Foundation::registrarMedico()` encadeia para `diarizacao->registrarMedico()`; Qt 6.10.2 / GCC 15.2.1 verificado |
-| **19** | DATAMODEL | DoctorLock → Foundation → `MotorDiarizacao::registrarMedico()` efetivamente conectado | CRÍTICA | Média | ✅ | ATDD+TDD: 5 testes verdes; incluir doctor_lock.hpp; instanciar DoctorLock em JanelaPrincipal; setupConexoes conecta signal via QOverload; Foundation::falanteAtivoAlterado emite ao trocar speaker |
-| **20** | WIZARD | SetupWizard: lógica "mostrar ao iniciar" (checkbox padrão ✅; não só 1ª execução) | CRÍTICA | Fácil | ✅ | ATDD+TDD: 11 testes verdes; checkbox WelcomePage; salva só no Finish |
-| **21** | WIZARD | SetupWizard: página download Whisper — lista de modelos oficiais (tiny/base/small/large) + campo URL/FTP para modelo customizado; nenhum modelo embarcado | CRÍTICA | Média | ❌ | Pendente revisão |
-| **22** | WIZARD | SetupWizard: página download ECAPA-TDNN (voice fingerprint) — lista de modelos compatíveis + campo URL/FTP para modelo customizado; nenhum modelo embarcado | CRÍTICA | Alta | ❌ | Ausente |
-| **23** | WIZARD | SetupWizard: configuração de microfone + teste de áudio ao vivo | CRÍTICA | Fácil | ❌ | Pendente revisão |
-| **24** | WIZARD | Aviso ao iniciar se modelo Whisper ou ECAPA-TDNN não encontrado → link para Wizard | CRÍTICA | Fácil | ❌ | Ausente |
-| **25** | SESSÃO | Diálogo ao iniciar: "Nova Sessão" / "Continuar sessão anterior" (somente se houver sessão salva) | CRÍTICA | Média | ❌ | Ausente |
-| **26** | SESSÃO | Salvar sessão: segmentos + AliasMap + nome médico + refs áudio criptografados no SQLite | CRÍTICA | Alta | ✅ | ATDD+TDD: 11 testes verdes; IRepositorioSegmentos (ISP 1 método); nome_medico_enc cifrado com KEK; audio_ref_enc nullable; schema: sessoes +nome_medico_enc, segmentos +audio_ref_enc; zero regressão |
-| **27** | SESSÃO | Carregar sessão: descriptografar + recarregar editor rich text + ListaFalantes + AliasMap | CRÍTICA | Alta | ❌ | Ausente |
-| **28** | DIARIZAÇÃO | Display por segmento: `[ddmmyyyy - hh:mm:ss.d - utc+x] - [nome]: texto` (QTextEdit rich text, não plain text) | CRÍTICA | Média | ❌ | Ausente |
-| **29** | DIARIZAÇÃO | ListaFalantes: rename (duplo clique) → atualiza AliasMap → rebind retroativo na tela + export + clipboard | CRÍTICA | Média | ❌ | Ausente |
-| **30** | DIARIZAÇÃO | Limite **9 falantes além do médico** (PACIENTE_1..9); aviso visual ao atingir limite | CRÍTICA | Fácil | ✅ | Implementado em ID-10: LIMITE_FALANTES=9 em identificarFalante(); teste tdd_limiteNoveFalantes passa; faltam avisos visuais (UI) |
-| **31** | EXPORT | Export .txt: `[timestamp] - [nome]: texto`, um segmento por linha | CRÍTICA | Fácil | ❌ | Pendente revisão |
-| **32** | EXPORT | Clipboard export: mesmo formato .txt, retroativo com nomes renomeados | CRÍTICA | Fácil | ❌ | Pendente revisão |
-| **33** | BACKEND | ModelChecksum: SHA-256 integridade de todos os modelos baixados | Alta | Fácil | ❌ | Pendente revisão |
-| **34** | BACKEND | GerenciadorBanco: SQLite schema v1, prepared statements em todas as queries, audit log | Alta | Alta | ❌ | Pendente revisão |
-| **35** | BACKEND | LeitorEscritorArquivos: leitura áudio (WAV/FFmpeg) + export multiformato | Alta | Média | ❌ | Pendente revisão |
-| **36** | MIDDLEWARE | SanitizadorMedico: dicionário JSON dinâmico, siglas PT-BR (2000+ termos) | Alta | Média | ❌ | Pendente revisão |
-| **37** | MIDDLEWARE | AnonimizadorLGPD: remoção de PII (CPF, RG, nomes, e-mails, telefones) | Alta | Média | ❌ | Pendente revisão |
-| **38** | MIDDLEWARE | ProcessadorComandos: regex engine para comandos de voz estruturais (pontuação, seções médicas) | Alta | Média | ❌ | Pendente revisão |
-| **39** | MIDDLEWARE | GerenciadorDicionario: CRUD de termos médicos (JSON persistido, criptografado) | Alta | Média | ❌ | Pendente revisão |
-| **40** | MIDDLEWARE | InjetorTexto: DBus `org.kde.KWin.FakeInput`, Wayland nativo, sem X11 | Alta | Alta | ❌ | Pendente revisão |
-| **41** | MIDDLEWARE | DetectorGPU: runtime Vulkan enumeration, getNomeBackend(), temSuporteGpu() | Alta | Média | ❌ | Pendente revisão |
-| **42** | MIDDLEWARE | GerenciadorPrompts: especialidades médicas para contextualizar inferência Whisper | Alta | Média | ❌ | Pendente revisão |
-| **43** | AUDIO | NormalizadorAudio: auto-gain, fator configurável | Alta | Média | ❌ | Pendente revisão |
-| **44** | AUDIO | Visualizador FFT: espectrograma via FFTW3, conectado ao CapturadorAudio | Alta | Média | ❌ | Pendente revisão |
-| **45** | SEGURANÇA | Auto-save incremental criptografado: persiste apenas segmentos novos desde o último save; SecureBuffer com DEK da sessão; intervalo padrão 30s, mínimo 10s, configurável | Alta | Média | ❌ | Pendente revisão |
-| **46** | SEGURANÇA | Backup de emergência + dirty session detection: flag `encerrada_normalmente` (coluna SQLite); N sessões de recuperação configurável; snapshot pré-falha criptografado com DEK | Alta | Média | ❌ | Pendente revisão |
-| **47** | LGPD | Expurgo de dados: data retention policy, exclusão segura de sessões (wipe criptográfico) | Alta | Média | ❌ | Pendente revisão |
-| **48** | LGPD | Logs anonimizados antes de persistência — nenhum PII em disco sem criptografia | Alta | Média | ❌ | Pendente revisão |
-| **49** | CONFIG | PainelConfiguracoes: abas (Áudio, IA, Modelos, Privacidade, Exportação, Aparência) | Alta | Alta | ❌ | Pendente revisão |
-| **50** | CONFIG | Aba "Sessões": lista de todas as sessões salvas, visualizar, deletar (exclusão segura) | Alta | Alta | ❌ | Ausente |
-| **51** | CONFIG | Config: toggle "exibir wizard ao iniciar" (sincronizado com checkbox do Wizard) | Alta | Fácil | ❌ | Ausente |
-| **52** | CONFIG | Aba "Modelos" nas Config: lista Whisper + voice fingerprint (radiobutton) + download por URL/FTP + deletar modelo | Alta | Alta | ❌ | Ausente |
-| **53** | CONFIG | Config: seleção de dispositivo de áudio + teste ao vivo | Alta | Fácil | ❌ | Pendente revisão |
-| **54** | UI | JanelaPrincipal: editor QTextEdit rich text, ListaFalantes, PreviewAudio, StatusBar | Alta | Alta | ❌ | Pendente revisão |
-| **55** | UI | Atalhos teclado: Espaço (pausar/continuar), Ctrl+S, Ctrl+P (stealth), F1 (ajuda) | Alta | Fácil | ❌ | Pendente revisão |
-| **56** | EXPORT | Export .md: Markdown formatado com cabeçalho de sessão + segmentos por falante | Alta | Fácil | ❌ | Pendente revisão |
-| **57** | EXPORT | Export .json: metadados sessão + array SegmentoTranscricao + AliasMap | Alta | Média | ❌ | Pendente revisão |
-| **58** | EXPORT | Export .srt: legenda com timestamp SRT + identificação de falante | Alta | Média | ❌ | Pendente revisão |
-| **59** | BACKEND | MotorWhisper: confidence score (média de prob. de tokens por segmento) | Média | Média | ❌ | Pendente revisão |
-| **60** | MIDDLEWARE | HotSwapModel: troca de modelo Whisper sem reiniciar o app | Média | Alta | ❌ | Pendente revisão |
-| **61** | AUDIO | PreviewAudio: waveform display (QGraphicsView) | Média | Média | ❌ | Pendente revisão |
-| **62** | UI | QToolBar: ícones + ações (gravar, parar, exportar, config, stealth, tema) | Média | Fácil | ❌ | Pendente revisão |
-| **63** | UI | QMenuBar: menus Arquivo, Editar, Visualizar, Ajuda completos | Média | Fácil | ❌ | Pendente revisão |
-| **64** | UI | StatusBar: backend GPU ativo, modelo carregado, confiança, CPU% | Média | Fácil | ❌ | Pendente revisão |
-| **65** | UI | Motor de temas Light/Dark via QSS, troca dinâmica sem reiniciar | Média | Fácil | ❌ | Pendente revisão |
-| **66** | UI | Indicador visual de confiança de transcrição por segmento (barra ou %) | Média | Média | ❌ | Pendente revisão |
-| **67** | DIARIZAÇÃO | ListaFalantes: pulse animation para quem está falando agora | Média | Fácil | ❌ | Pendente revisão |
-| **68** | EXPORT | Export .pdf: relatório médico formatado com cabeçalho + segmentos por falante | Média | Alta | ❌ | Pendente revisão |
-| **69** | SEGURANÇA | Modo Stealth (Ctrl+P): QGraphicsBlurEffect, janela sem destaque no Wayland | Média | Fácil | ❌ | Pendente revisão |
-| **70** | UI | MiniPainel flutuante always-on-top (modo compacto para consulta ativa) | Baixa | Fácil | ❌ | Pendente revisão |
-| **71** | UI | JanelaAjuda (F1): visualizador interno de README.md com Markdown renderizado | Baixa | Fácil | ❌ | Pendente revisão |
-| **72** | UI | Assets: ícones SVG médicos, sistema .qrc integrado com temas | Baixa | Fácil | ❌ | Pendente revisão |
-| **73** | UI | Ícone de tema dinâmico no toolbar (sol/lua) | Baixa | Fácil | ❌ | Pendente revisão |
-| **74** | BACKEND | GerenciadorDownload: download assíncrono por URL/FTP (HTTP/HTTPS/FTP), progresso, SHA-256 pós-download, cancelamento, retry; usado pelo Wizard e pela aba Modelos nas Config | Alta | Alta | ❌ | Ausente |
-| **75** | BACKEND | Catálogo de modelos: lista curada de modelos Whisper e voice fingerprint (nome, URL oficial, SHA-256 esperado, tamanho) — mantida localmente em JSON, atualizável manualmente | Alta | Média | ❌ | Ausente |
-| **76** | SEGURANÇA | Crash recovery dialog: ao iniciar, detecta sessão com `encerrada_normalmente = false`; exibe preview; retomada recarrega segmentos + AliasMap criptografados; descarte faz wipe seguro | Alta | Média | ❌ | Ausente |
-| **77** | WIZARD | Aviso de VRAM insuficiente ao selecionar modelo Whisper: comparar `tamanho_vram_modelo` com VRAM via `DetectorGPU`; diálogo de confirmação com fallback CPU/RAM | Alta | Fácil | ❌ | Ausente |
-| **78** | UI | Aviso de senha incorreta: ao falhar `abrirBanco()`, `QMessageBox::warning` com até 3 tentativas; após 3 falhas, fechar o app | Alta | Fácil | ❌ | Ausente |
-| **79** | UX | Aviso ao iniciar se modelo ECAPA-TDNN não encontrado: `QMessageBox::warning` + botão "Abrir Wizard" | Alta | Fácil | ❌ | Ausente |
-| **80** | UX | Alerta de dispositivo de áudio desconectado durante gravação: interromper captura, `QMessageBox::critical` com opções "Reconectar" ou "Encerrar sessão" | Alta | Média | ❌ | Ausente |
-| **81** | UX | Indicador de estado do VAD na StatusBar: "Silêncio", "Voz detectada", "Sem sinal" em tempo real | Alta | Fácil | ❌ | Ausente |
-| **82** | UX | Diferenciar "Senha incorreta" vs. "Banco corrompido": `abrirBanco()` retorna código de erro distinto; UI exibe mensagem específica | Alta | Fácil | ❌ | Ausente |
-| **83** | UX | Diálogo de falha no export: `QMessageBox::critical` com mensagem do SO (permissão negada, disco cheio, caminho inválido) | Alta | Fácil | ❌ | Ausente |
-| **84** | UX | Aviso de SHA-256 inválido após download: diálogo "Arquivo corrompido ou adulterado" com opções "Re-download" ou "Cancelar" | Alta | Fácil | ❌ | Ausente |
-| **85** | UX | Indicador permanente de CPU fallback na StatusBar se `DetectorGPU::temSuporteGpu()` = false | Alta | Fácil | ❌ | Ausente |
-| **86** | UX | Alerta de falha no auto-save (ID-45): alerta na StatusBar persistente até próximo save bem-sucedido | Alta | Fácil | ❌ | Ausente |
-| **87** | UX | Toast de confirmação de sessão salva manualmente (Ctrl+S): snackbar 2s "Sessão salva às HH:MM" | Média | Fácil | ❌ | Ausente |
-| **88** | UX | Aviso de médico não configurado: se QSettings["doctor/nome_medico"] vazio ou embedding ausente, `QMessageBox::warning` + "Configurar agora" ou "Continuar sem identificação" | Alta | Fácil | ❌ | Ausente |
-| **89** | LGPD | Aviso LGPD ao copiar para clipboard: diálogo com checkbox "Não mostrar novamente" (QSettings); opção equivalente na aba Privacidade para reativar | Alta | Fácil | ❌ | Ausente |
-| **90** | SEGURANÇA | **`IDerivadorChave` (port) + `DerivadorArgon2id` (adapter):** extrair KDF de `GerenciadorBanco`; HKDF-SHA256 em `Criptografia`; renomear `pbkdf2_salt`→`kdf_salt` (migration additive); Argon2id m=65536,t=3,p=4 | **EXTREMAMENTE CRÍTICA** | Média | ✅ | ATDD+TDD: 13 testes verdes; IDerivadorChave (1 método, ISP); DerivadorArgon2id; GerenciadorBanco(IDerivadorChave*); kdf_salt + fallback pbkdf2_salt; HKDF-SHA256; zero regressão (58 testes ok) |
-| **110** | INFRA | GPU Context Pool: moodycamel::ConcurrentQueue (MPMC), eager alloc, health check, VRAM detection | CRÍTICA | Média | ✅ | ✅ SÓLIDO |
-| **111** | BACKEND | STT Multi-Threading: 4 contextos Whisper (dinâmico 1-4 conforme GPU VRAM), CUDA streams c/ priorities, sem reload pesos | CRÍTICA | Alta | ✅ | ✅ SÓLIDO |
-| **112** | BACKEND | Diarization Async (deferred): thread separada, paralelo c/ encryption, fallback UNKNOWN_SPEAKER, P99 <15s | CRÍTICA | Média | ❌ | Design complete (ID-114 blocks) |
-| **113** | INFRA | Performance Monitoring: latency tracker (P50/P95/P99), 6 instrumentation points (capture→STT→diarization→encrypt→DB→display), zero overhead | Alta | Média | ❌ | Design complete |
-| **114** | DATAMODEL | AliasMap LRU Cache Integration: load-on-demand, 20-slot cache, event-driven invalidation, eventual consistency, O(1) hit | CRÍTICA | Média | ✅ | IAliasMapCache + IRepositorioAliasMap ports; AliasMapLRUCache LRU-20 write-through; LGPD zeroing na evicao e dtor; 7 TDD tests verdes; wiring UI em IDs 27-29 |
-| **115** | INFRA | Pipeline Integration: wire all stages (capture→preprocess→STT→diarization→encryption→DB→display), backpressure logic | CRÍTICA | Alta | ❌ | Fase 3 only (depends on 110-114) |
-| **116** | UI | QSS/Resource Paths: "No file name specified" ao carregar temas | Alta | Fácil | ❌ | Ausente |
-| **117** | AUDIO | Microphone input-level validation no Wizard | Alta | Fácil | ❌ | Ausente |
-| **T01** | TESTE | Testes Unitários: cobertura ≥70% (QtTest + GTest + LCOV) | Alta | Alta | ❌ | Pendente revisão |
-| **T02** | TESTE | Análise Estática: Clang-Tidy (bugprone-*, modernize-*) + CppCheck zero erros reais | Alta | Média | ❌ | Pendente revisão |
-| **T03** | TESTE | Fuzzing de Inputs: AFL++ nos parsers (JSON, sanitizador, comandos) | Média | Alta | ❌ | Não iniciado |
-| **T04** | TESTE | Análise Dinâmica: ASan + UBSan (zero leaks, zero UB) | Alta | Alta | ❌ | Pendente revisão |
-| **T05** | TESTE | Scanning de Dependências: Trivy (sem CVEs críticos) | Média | Média | ❌ | Pendente revisão |
-| **T06** | TESTE | Teste de APIs: DBus FakeInput + SQLite via Hurl | Média | Média | ❌ | Não iniciado |
-| **T07** | TESTE | Scanning de Binário: Radare2 (symbols, strings hardcoded) | Média | Média | ❌ | Não iniciado |
-| **T08** | TESTE | Verificação de Secrets: Gitleaks (zero secrets no histórico git) | Alta | Fácil | ❌ | Não iniciado |
-| **T09** | TESTE | Teste de Rede: Nmap (zero portas abertas — app 100% local) | Baixa | Fácil | ❌ | Não iniciado |
-| **T10** | TESTE | SQL Injection: prepared statements auditados em todas as queries SQLite | Alta | Média | ❌ | Não iniciado |
-| **T11** | TESTE | Fuzzing DBus: FakeInput com inputs malformados | Média | Alta | ❌ | Não iniciado |
-| **T12** | TESTE | Busca de CVEs nas Dependências: Grype | Média | Média | ❌ | Não iniciado |
-| **T13** | TESTE | Auditoria Protocolo DBus (KWin/Wayland): replay + validação | Alta | Média | ❌ | Não iniciado |
-| **T14** | TESTE | Baseline de Performance: RSS/CPU/GPU por sessão de 30min | Média | Fácil | ❌ | Não iniciado |
-| **T15** | TESTE | Property-Based Testing: SanitizadorMedico (inputs aleatórios, sem crash) | Alta | Média | ❌ | Não iniciado |
-| **T16** | TESTE | Auditoria de Permissões: arquivos criptografados com chmod 0600 | Baixa | Fácil | ❌ | Não iniciado |
-| **T17** | TESTE | Visual/Screenshot Testing: Headless Wayland (Weston) | Média | Alta | ❌ | Não iniciado |
-| **A01** | AUDIT | Descoberta e Modelagem: mapa completo de classes, dependências e camadas | Alta | Alta | ❌ | Não iniciado |
-| **A02** | AUDIT | Auditoria de Arquitetura: violações Clean Arch / DIP / SRP identificadas e corrigidas | Alta | Alta | ❌ | Não iniciado |
-| **A03** | AUDIT | UI/UX e Acessibilidade: contraste, navegação teclado, tooltips | Média | Média | ❌ | Não iniciado |
-| **A04** | AUDIT | QA Geral C++: Rule of Five/Zero, RAII, smart pointers, sem raw pointers owning | Alta | Alta | ❌ | Não iniciado |
-| **A05** | AUDIT | Análise Estática + Dinâmica: Clang-Tidy full + Valgrind Memcheck | Alta | Alta | ❌ | Não iniciado |
-| **A06** | AUDIT | Cobertura de Testes: LCOV/Gcovr relatório HTML, ≥70% por módulo | Alta | Média | ❌ | Não iniciado |
-| **A07** | AUDIT | Dependências e Acoplamento: CA, CE, instabilidade por módulo | Média | Média | ❌ | Não iniciado |
-| **A08** | AUDIT | Consistência .hpp vs .cpp: toda declaração implementada, sem stubs silenciosos | Alta | Média | ❌ | Não iniciado |
-| **A09** | AUDIT | Análise Arquitetural Geral: revisão completa por camada (Front/Mid/End) | Alta | Alta | ❌ | Não iniciado |
-| **A10** | AUDIT | Relatório Final de Auditoria: documento consolidado com todos os achados | Alta | Alta | ❌ | Não iniciado |
-| **A11** | AUDIT | **Qt Signals/Slots:** detectar conexões múltiplas (`connect` duplicado), loops sinal↔slot, desconexão automática ao destruir (Qt::UniqueConnection ou disconnect no destrutor) | Alta | Média | ❌ | Não iniciado |
-| **A12** | AUDIT | **Qt5 → Qt6 deprecated APIs:** zero uso de `QString::SkipEmptyParts` (→ `Qt::SkipEmptyParts`), `QTextStream::setCodec` (removido), `QVariant::type()` (→ `typeId()`), `QRegExp` (→ `QRegularExpression`), `qrand()` (→ `QRandomGenerator`) | Alta | Média | ❌ | Não iniciado |
-| **A13** | AUDIT | **UI Layout & Responsividade:** zero tamanhos hardcoded (setFixedSize sem justificativa); QSizePolicy explícito em widgets principais; layouts aninhados e margens consistentes | Média | Média | ❌ | Não iniciado |
-| **A14** | AUDIT | **QObject Parent/Child Ownership:** todo `new QWidget` com parent explícito ou `setParent()` em seguida; zero leaks em widgets filhos; auditar `ui->` + classes geradas pelo AUTOUIC | Alta | Média | ❌ | Não iniciado |
-| **A15** | AUDIT | **Null Pointer Safety:** varrer `->` em ponteiros retornados por `findChild`, `parent()`, `qobject_cast`, `sender()`; acrescentar nullcheck ou `Q_ASSERT`; zero dereferências cegas | Alta | Média | ❌ | Não iniciado |
-| **A16** | AUDIT | **UI Thread Blocking:** operações pesadas (I/O, inferência, crypto) devem rodar em QtConcurrent/QThread; zero `sleep`, `exec`, leitura de arquivo grande ou SQL síncrono na main thread | Alta | Média | ❌ | Não iniciado |
-| **A17** | AUDIT | **String Type Consistency:** QString como padrão na API pública; `std::string`/`const char*` apenas em fronteiras com libs C (OpenSSL, ONNX, SQLite); zero conversões redundantes QString↔std::string nos hot paths | Média | Fácil | ❌ | Não iniciado |
-| **A18** | AUDIT | **Error Handling Modernization (C++23):** mapear todos os `bool` opacos de funções falíveis (`abrirBanco`, `salvarSessao`, `carregarSessao`, `criptografarTexto`); propor migração para `std::expected<T, QString>` sem quebrar interfaces públicas | Alta | Média | ❌ | Não iniciado |
-| **118** | INFRA | **`std::expected<T,E>` Migration:** implementar retornos `std::expected<void, QString>` em `GerenciadorBanco` (ID-07), `ICriptografia` (ID-05), `GerenciadorModelos` (ID-09); atualizar todos os chamadores; zero exceptions. Dependência: A18 (auditoria de escopo) | Alta | Alta | ❌ | Não iniciado |
-| **119** | INFRA | **Foundation QtConcurrent lifetime fix:** `src/foundation/foundation.cpp:185` usa `std::ignore = QtConcurrent::run([this,...])` sem armazenar `QFuture`. Se Foundation for destruído durante transcrição, UAF de `pimpl_->{vad,motor,diarizacao}`. Solução: armazenar `QVector<QFuture<void>>` em Impl + aguardar em destrutor via `waitForFinished()` | CRÍTICA | Baixa | ✅ | QVector<QFuture> + mutex em Impl; destrutor aguarda via waitForFinished; tuple removido; 19/19 testes |
-| **120** | BACKEND | **GerenciadorModelos threading refactor:** `src/backend/gerenciador_modelos.cpp` tem raw pointers owning em Impl (linhas 41,45,51), `delete` direto em QThread/QNetworkAccessManager no destrutor (74,76), e lambda `[this,...]` em thread download (453-457) com risco de UAF. Trocar para smart pointers + `quit()+wait()+deleteLater()` + `QPointer` nas lambdas | CRÍTICA | Média | ✅ | QPointer em Impl (manager/reply/threadValidacao); deleteLater + quit+wait(3000); QPointer guard nas lambdas com checks em 2 pontos; 19/19 testes |
-| **121** | FRONT | **DoctorLock DIP fix:** `src/frontend/doctor_lock.cpp:17` instancia `CapturadorAudio` diretamente. Refatorar construtor para receber `IAudioCaptura*` por injeção (como já faz com `IMotorDiarizacao*`). Atualizar chamada em `janela_principal.cpp:133` | IMPORTANTE | Baixa | ❌ | Achado em auditoria 2026-04-23 (A19) |
-| **122** | FRONT | **JanelaPrincipal DIP fix (GerenciadorModelos):** `src/frontend/janela_principal.cpp:541` cria `new GerenciadorModelos(this)` — viola DIP. Expor `GerenciadorModelos` via port `IRepositorioModelos` em Foundation e acessar via `foundation->repositorioModelos()` | IMPORTANTE | Média | ❌ | Achado em auditoria 2026-04-23 (A19) |
-| **123** | FOUND | **IAudioCaptura::asQObject() removal:** `include/foundation/IAudioCaptura.hpp:27` vaza detalhe Qt na interface (ISP). Solução: expor sinais relevantes (`nivelVolume`) como método virtual com `std::function` callback, OU dividir em 2 interfaces (`IAudioCaptura` pura + `IAudioCapturaQt` para signals) | IMPORTANTE | Alta | ❌ | Achado em auditoria 2026-04-23 (A19) |
-| **124** | FRONT | **Hardware monitor fora da UI thread:** `src/frontend/janela_principal.cpp:709-733` (`atualizarStatusHardware`) lê `/proc/stat` síncrono em timer de 2s na UI thread. Mover para `QtConcurrent::run` + signal com resultado, aplicar via `Qt::QueuedConnection` | CRÍTICA | Baixa | ✅ | namespace anônimo com `lerHardwareCPU`; QFutureWatcher atualiza labels na UI thread após worker; state delta movido para Impl; 19/19 testes |
-| **125** | FRONT | **QGraphicsBlurEffect leak:** `src/frontend/janela_principal.cpp:737-742` cria `new QGraphicsBlurEffect(this)` a cada toggle. Reutilizar instância única em membro de Impl | IMPORTANTE | Trivial | ❌ | Achado em auditoria 2026-04-23 (A19) |
-| **126** | FRONT | **ListaFalantes delete item:** `src/frontend/lista_falantes.cpp:62` chama `delete item` em `QListWidgetItem` sem `takeItem()` prévio. Usar `delete lista_->takeItem(i)` para semântica explícita | IMPORTANTE | Trivial | ❌ | Achado em auditoria 2026-04-23 (A19) |
-| **127** | INFRA | **QSettings keys centralizadas:** chaves mágicas espalhadas em ~6 arquivos (`"ai/modelo_padrao"`, `"doctor/nome_medico"`, `"ui/pasta_saida"`, `"sessao/ultima_descricao"`, `"geral/exibir_wizard_ao_iniciar"`, `"ui/tipo_pasta_saida"`). Criar `namespace Settings` em `include/utils/settings_keys.hpp` com constantes | COSMÉTICA | Baixa | ❌ | Achado em auditoria 2026-04-23 (A19) |
-| **128** | INFRA | **Padronização headers:** 50 headers usam `#ifndef`, 4 usam `#pragma once`. Padronizar para `#pragma once` (mais limpo, sem risco de macro clash). Mover `src/frontend/mini_painel.hpp` para `include/frontend/mini_painel.hpp` | COSMÉTICA | Baixa | ❌ | Achado em auditoria 2026-04-23 (A19) |
-| **129** | FRONT | **Dialogs responsivos:** `doctor_lock.cpp:26`, `dialogo_sessao.cpp:17`, `mini_painel.cpp:16`, `janela_principal.cpp:262-300` usam `setFixedSize/Height` sem `QSizePolicy`. Substituir por `setMinimumSize` + layout elástico | COSMÉTICA | Média | ❌ | Achado em auditoria 2026-04-23 (A19) |
-| **A19** | AUDIT | **Auditoria 2026-04-23 follow-up:** 22 achados verificáveis — 5 críticos, 7 importantes, 10 cosméticos. IDs 119-129 cobrem os acionáveis. Falsos positivos descartados: ISP contando destrutor, `alternarModoMini` connection leak (protegido por `if`), widgets "sem parent" que são imediatamente consumidos por layouts | Alta | — | ✅ | Relatório completo em conversa do dia; mitigações catalogadas nos IDs 119-129 |
+**Total de itens:** 173 (148 base + 25 novos auditoria 2026-05-26)
 
 ---
 
-## 🧪 Inventário de Suites de Teste Implementadas
+## 🎨 Legenda de colunas
 
-Mapeamento entre testes em `tests/*.cpp` e os IDs cobertos. Alimentação para T01 (Unit Tests) e A06 (Coverage Report).
+**Status:** ✅ pronto · ❌ pendente · ⚠️ parcial · 🚧 em progresso
+**Refazer (🟢/🟡/🔴):**
+- 🟢 **fazer/refazer**: item a fazer do zero OU item pronto que viola arquitetura/LGPD e precisa reescrita
+- 🟡 **adaptar**: pronto mas requer ajuste pequeno (ex: expandir p/ multi-engine)
+- 🔴 **não mexer**: pronto OK OU item descartado (não faz mais sentido)
 
-| Suite | Arquivo | IDs Cobertos | Status |
+**Modelos STT (para IDs que lidam com engine):** 🇧🇷=serve pt-BR · 🇺🇸=só inglês · 🌍=multilíngue · N/A=não aplicável
+
+---
+
+## Tabela Principal
+
+| ID | Grupo | Descrição Técnica | Prioridade | Dif | Status | Refazer | Modelos | Estado Auditado |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **00** | ARCH | Interfaces (ports) obrigatórias: `IMotorTranscricao`, `IMotorDiarizacao`, `ICriptografia`, `IRepositorioSessao`, `IAudioCaptura` (DIP) | CRÍTICA | Alta | ✅ | 🟡 | N/A | Pronta, mas precisa absorver IEngineFactory (ID-130) |
+| **01** | INFRA | CMake Fedora 43, Qt6, Ninja, todas deps | CRÍTICA | Média | ✅ | 🔴 | N/A | 8 testes verdes; preservar |
+| **02** | INFRA | FetchContent: whisper.cpp v1.7.2, ONNX, FFTW3, RNNoise | CRÍTICA | Média | ✅ | 🟡 | 🇧🇷 | Adicionar CTranslate2 + Vosk como deps opcionais (ID-131/132) |
+| **03** | INFRA | Build reproduzível: RPATH $ORIGIN, zero warnings, glslc | CRÍTICA | Média | ✅ | 🔴 | N/A | Preservar |
+| **04** | INFRA | GPU runtime: GGML_VULKAN=ON, DetectorGPU Vulkan (NVIDIA/AMD/Intel → CPU fallback) | CRÍTICA | Média | ✅ | 🟡 | N/A | Expandir `DetectorGPU` p/ retornar VRAM total (requerido por ID-135) |
+| **05** | SEGURANÇA | AES-256-GCM com seed aleatória por sessão | CRÍTICA | Alta | ✅ | 🔴 | N/A | 6 testes verdes; sólido |
+| **06** | SEGURANÇA | Áudios sempre criptografados com seed aleatória por arquivo | CRÍTICA | Alta | ✅ | 🔴 | N/A | Sólido |
+| **07** | DATABASE | SQLite único criptografado: PBKDF2/Argon2id KEK→DEK, WAL mode | CRÍTICA | Alta | ✅ | 🔴 | N/A | 7 testes verdes |
+| **08** | BACKEND | MotorWhisper: wrapper whisper.cpp + GPU via DetectorGPU + multi-modelo | CRÍTICA | Alta | ✅ | 🟡 | 🇧🇷🌍 | Vira **um dos N** adapters (ID-130); manter como default |
+| **09** | BACKEND | GerenciadorModelos: download assíncrono + listagem + SHA-256 | CRÍTICA | Alta | ✅ | 🟡 | 🌍 | Expandir catálogo p/ novos engines (ID-137) |
+| **10** | BACKEND | MotorDiarizacao: ECAPA-TDNN via ONNX + identificarFalante + registrarMedico | CRÍTICA | Alta | ✅ | 🟡 | N/A | Manter como baseline; migra p/ pyannote-C++ em ID-138 |
+| **11** | AUDIO | CapturadorAudio: QAudioSource, hotplug, lista dispositivos, low-latency | CRÍTICA | Média | ✅ | 🔴 | N/A | 13 testes verdes |
+| **12** | AUDIO | ProcessadorVAD: energia RMS + hangover + sensibilidade | CRÍTICA | Média | ✅ | 🟡 | N/A | Será substituído pelo VAD neural (ID-139), mantido como fallback |
+| **13** | AUDIO | **REDEFINIDO 2026-04-24:** Buffer streaming unificado para multi-engine STT — alimenta whisper.cpp/CT2/Vosk/Parakeet via contrato comum `IAudioFrame` | CRÍTICA | Média | ❌ | 🟢 | 🌍 | Originalmente "Buffer circular 3s zero-copy" (fantasma); redefinido para servir multi-engine |
+| **14** | AUDIO | SupressorRuido: RNNoise integration, processamento in-place | CRÍTICA | Média | ✅ | 🔴 | N/A | Sólido |
+| **15** | DATAMODEL | `SegmentoTranscricao {ts_ms, falante_id, texto, confianca}` | CRÍTICA | Média | ✅ | 🔴 | N/A | 14 testes; Q_DECLARE_METATYPE |
+| **16** | DATAMODEL | `AliasMap<falante_id → display_name>` persistido no SQLite criptografado | CRÍTICA | Média | ✅ | 🔴 | N/A | 10 testes verdes |
+| **17** | DATAMODEL | Nome do médico configurável (QSettings + DoctorLock) | CRÍTICA | Fácil | ✅ | 🔴 | N/A | Sólido |
+| **18** | DATAMODEL | DoctorLock: captura 5s + embedding médico + nome → persiste criptografado | CRÍTICA | Média | ✅ | 🟡 | N/A | DIP fix pendente (ID-121) — injetar IAudioCaptura |
+| **19** | DATAMODEL | DoctorLock → Foundation → MotorDiarizacao::registrarMedico conectado | CRÍTICA | Média | ✅ | 🔴 | N/A | 5 testes verdes |
+| **20** | WIZARD | SetupWizard: "mostrar ao iniciar" checkbox | CRÍTICA | Fácil | ✅ | 🟡 | N/A | Expandir com recomendador de engine (ID-135) |
+| **21** | WIZARD | SetupWizard: página download STT — lista engines+modelos + campo URL/FTP | CRÍTICA | Média | ❌ | 🟢 | 🇧🇷🌍 | Multi-engine: whisper/faster-whisper/vosk/parakeet/qwen3 |
+| **22** | WIZARD | SetupWizard: página download diarização (ECAPA-TDNN + pyannote-C++ models) | CRÍTICA | Alta | ❌ | 🟢 | N/A | |
+| **23** | WIZARD | SetupWizard: configuração microfone + teste áudio ao vivo | CRÍTICA | Fácil | ❌ | 🟢 | N/A | |
+| **24** | WIZARD | Aviso se modelo STT ou diarização não encontrado → link Wizard | CRÍTICA | Fácil | ❌ | 🟢 | N/A | |
+| **25** | SESSÃO | Diálogo iniciar: Nova Sessão / Continuar | CRÍTICA | Média | ❌ | 🟢 | N/A | |
+| **26** | SESSÃO | Salvar sessão: segmentos + AliasMap + nome médico + refs áudio criptografados | CRÍTICA | Alta | ✅ | 🔴 | N/A | 11 testes verdes |
+| **27** | SESSÃO | Carregar sessão: decrypt + recarregar editor + ListaFalantes + AliasMap | CRÍTICA | Alta | ✅ | 🔴 | N/A | Commit `a8f9707` 2026-04-24 |
+| **28** | DIARIZAÇÃO | Display rich text: `[dd/mm/yyyy - hh:mm:ss.d - utc+x] - [nome]: texto` | CRÍTICA | Média | ✅ | 🔴 | N/A | Commit `a8f9707` |
+| **29** | DIARIZAÇÃO | ListaFalantes: rename inline + AliasMap rebind retroativo + export | CRÍTICA | Média | ✅ | 🔴 | N/A | Commit `a8f9707` |
+| **30** | DIARIZAÇÃO | Limite 9 falantes (PACIENTE_1..9) + aviso visual | CRÍTICA | Fácil | ⚠️ | 🟡 | N/A | Lógica ok; falta UI warning |
+| **31** | EXPORT | Export .txt: `[timestamp] - [nome]: texto`, um segmento/linha | CRÍTICA | Fácil | ❌ | 🟢 | N/A | |
+| **32** | EXPORT | Clipboard export (mesmo formato .txt) | CRÍTICA | Fácil | ❌ | 🟢 | N/A | |
+| **33** | BACKEND | ModelChecksum: SHA-256 integridade todos modelos | Alta | Fácil | ❌ | 🟢 | 🌍 | |
+| **34** | BACKEND | GerenciadorBanco: schema v1, prepared statements, audit log | Alta | Alta | ⚠️ | 🟡 | N/A | Schema ok; audit log ausente |
+| **35** | BACKEND | LeitorEscritorArquivos: leitura WAV/FFmpeg + export multiformato | Alta | Média | ⚠️ | 🟡 | N/A | Áudio cifrado ok; export pendente |
+| **36** | MIDDLEWARE | SanitizadorMedico: dicionário JSON, siglas PT-BR 2000+ termos | Alta | Média | ❌ | 🟢 | 🇧🇷 | |
+| **37** | MIDDLEWARE | AnonimizadorLGPD: CPF/RG/nomes/e-mails/telefones | Alta | Média | ❌ | 🟢 | N/A | |
+| **38** | MIDDLEWARE | ProcessadorComandos: regex de voz (pontuação, seções médicas) | Alta | Média | ❌ | 🟢 | N/A | |
+| **39** | MIDDLEWARE | GerenciadorDicionario: CRUD termos médicos (JSON criptografado) | Alta | Média | ❌ | 🟢 | N/A | |
+| **40** | MIDDLEWARE | InjetorTexto: DBus `org.kde.KWin.FakeInput` Wayland | Alta | Alta | ❌ | 🟢 | N/A | ⚠️ Loop de injeção `for (const QChar&c : texto)` está **vazio** em produção — `enviarTecla()` nunca é chamado; funcionalidade completamente não-operacional |
+| **41** | MIDDLEWARE | DetectorGPU: Vulkan enumeration + getNomeBackend + temSuporteGpu | Alta | Média | ✅ | 🟡 | N/A | Expandir getVRAMTotal (ID-04 depende) |
+| **42** | MIDDLEWARE | GerenciadorPrompts: especialidades médicas p/ contextualizar STT | Alta | Média | ❌ | 🟢 | 🌍 | Útil só p/ engines que suportam prompt (Whisper, Qwen3) |
+| **43** | AUDIO | NormalizadorAudio: auto-gain, fator configurável | Alta | Média | ❌ | 🟢 | N/A | |
+| **44** | AUDIO | Visualizador FFT: espectrograma FFTW3 conectado CapturadorAudio | Alta | Média | ❌ | 🟢 | N/A | |
+| **45** | SEGURANÇA | Auto-save incremental criptografado (30s, mín 10s) | Alta | Média | ❌ | 🟢 | N/A | |
+| **46** | SEGURANÇA | Backup emergência + dirty session flag + N sessões recuperação | Alta | Média | ❌ | 🟢 | N/A | |
+| **47** | LGPD | Expurgo de dados + data retention + wipe criptográfico | Alta | Média | ❌ | 🟢 | N/A | |
+| **48** | LGPD | Logs anonimizados antes de persistência | Alta | Média | ❌ | 🟢 | N/A | |
+| **49** | CONFIG | PainelConfiguracoes: abas Áudio/IA/Modelos/Privacidade/Export/Aparência | Alta | Alta | ❌ | 🟢 | N/A | |
+| **50** | CONFIG | Aba Sessões: listar/visualizar/deletar (wipe seguro) | Alta | Alta | ❌ | 🟢 | N/A | |
+| **51** | CONFIG | Toggle "exibir wizard ao iniciar" (sync com Wizard) | Alta | Fácil | ❌ | 🟢 | N/A | |
+| **52** | CONFIG | Aba Modelos: lista STT engines+modelos + voice fingerprint + URL/FTP | Alta | Alta | ❌ | 🟢 | 🌍 | |
+| **53** | CONFIG | Config: seleção dispositivo áudio + teste ao vivo | Alta | Fácil | ❌ | 🟢 | N/A | |
+| **54** | UI | JanelaPrincipal: QTextEdit rich, ListaFalantes, PreviewAudio, StatusBar | Alta | Alta | ⚠️ | 🟡 | N/A | Parcial — rich text commit a8f9707 |
+| **55** | UI | Atalhos: Espaço, Ctrl+S, Ctrl+P, F1 | Alta | Fácil | ❌ | 🟢 | N/A | |
+| **56** | EXPORT | Export .md: Markdown com cabeçalho sessão + segmentos/falante | Alta | Fácil | ⚠️ | 🟡 | N/A | Formatador existe, wiring pendente |
+| **57** | EXPORT | Export .json: metadados + array SegmentoTranscricao + AliasMap | Alta | Média | ⚠️ | 🟡 | N/A | Lógica coberta em `test_formatador_markdown.cpp` (12 funções JSON); falta wiring UI |
+| **58** | EXPORT | Export .srt: legenda SRT + identificação falante | Alta | Média | ⚠️ | 🟡 | N/A | Lógica coberta em `test_formatador_markdown.cpp` (11 funções SRT); falta wiring UI |
+| **59** | BACKEND | MotorWhisper: confidence score (média prob tokens) | Média | Média | ❌ | 🟢 | 🇧🇷 | |
+| **60** | MIDDLEWARE | HotSwapModel: troca modelo STT sem reiniciar | Média | Alta | ❌ | 🟢 | 🌍 | Fundamental no multi-engine — hot swap entre engines também |
+| **61** | AUDIO | PreviewAudio: waveform display QGraphicsView | Média | Média | ❌ | 🟢 | N/A | |
+| **62** | UI | QToolBar: gravar/parar/export/config/stealth/tema | Média | Fácil | ❌ | 🟢 | N/A | |
+| **63** | UI | QMenuBar: Arquivo/Editar/Visualizar/Ajuda | Média | Fácil | ❌ | 🟢 | N/A | |
+| **64** | UI | StatusBar: backend GPU, modelo, confiança, CPU% | Média | Fácil | ❌ | 🟢 | N/A | |
+| **65** | UI | Motor temas Light/Dark QSS (troca dinâmica) | Média | Fácil | ❌ | 🟢 | N/A | |
+| **66** | UI | Indicador confiança por segmento (barra ou %) | Média | Média | ❌ | 🟢 | N/A | |
+| **67** | DIARIZAÇÃO | ListaFalantes: pulse animation quem está falando | Média | Fácil | ❌ | 🟢 | N/A | |
+| **68** | EXPORT | Export .pdf: relatório médico formatado | Média | Alta | ❌ | 🟢 | N/A | |
+| **69** | SEGURANÇA | Modo Stealth (Ctrl+P): QGraphicsBlurEffect Wayland | Média | Fácil | ❌ | 🟢 | N/A | |
+| **70** | UI | MiniPainel flutuante always-on-top | Baixa | Fácil | ❌ | 🟢 | N/A | |
+| **71** | UI | JanelaAjuda (F1): Markdown viewer README.md interno | Baixa | Fácil | ❌ | 🟢 | N/A | |
+| **72** | UI | Assets: ícones SVG médicos + .qrc com temas | Baixa | Fácil | ❌ | 🟢 | N/A | |
+| **73** | UI | Ícone de tema dinâmico toolbar (sol/lua) | Baixa | Fácil | ❌ | 🟢 | N/A | |
+| **74** | BACKEND | GerenciadorDownload: HTTP/HTTPS/FTP async + SHA-256 + retry + cancel | Alta | Alta | ❌ | 🟢 | 🌍 | |
+| **75** | BACKEND | Catálogo modelos: JSON curado (engine, nome, URL, SHA-256, tamanho, idiomas, VRAM mín) | Alta | Média | ❌ | 🟢 | 🌍 | **Expandido em ID-137** |
+| **76** | SEGURANÇA | Crash recovery dialog + retomada/descarte criptografado | Alta | Média | ❌ | 🟢 | N/A | |
+| **77** | WIZARD | Aviso VRAM insuficiente ao selecionar modelo + fallback CPU/RAM | Alta | Fácil | ❌ | 🟢 | 🌍 | Será implementado como parte do recomendador (ID-135) |
+| **78** | UI | Aviso senha incorreta: QMessageBox + 3 tentativas → close | Alta | Fácil | ❌ | 🟢 | N/A | |
+| **79** | UX | Aviso modelo diarização ausente | Alta | Fácil | ❌ | 🟢 | N/A | |
+| **80** | UX | Alerta dispositivo áudio desconectado + reconectar/encerrar | Alta | Média | ❌ | 🟢 | N/A | |
+| **81** | UX | Indicador VAD na StatusBar (Silêncio/Voz/Sem sinal) | Alta | Fácil | ❌ | 🟢 | N/A | |
+| **82** | UX | Diferenciar senha incorreta vs banco corrompido | Alta | Fácil | ❌ | 🟢 | N/A | |
+| **83** | UX | Diálogo falha export (msg SO) | Alta | Fácil | ❌ | 🟢 | N/A | |
+| **84** | UX | Aviso SHA-256 inválido pós-download + Re-download/Cancel | Alta | Fácil | ❌ | 🟢 | 🌍 | |
+| **85** | UX | Indicador permanente CPU fallback na StatusBar | Alta | Fácil | ❌ | 🟢 | N/A | |
+| **86** | UX | Alerta falha auto-save na StatusBar | Alta | Fácil | ❌ | 🟢 | N/A | |
+| **87** | UX | Toast confirmação sessão salva manual Ctrl+S | Média | Fácil | ❌ | 🟢 | N/A | |
+| **88** | UX | Aviso médico não configurado + Configurar/Continuar | Alta | Fácil | ❌ | 🟢 | N/A | |
+| **89** | LGPD | Aviso LGPD ao copiar clipboard + checkbox "não mostrar" | Alta | Fácil | ❌ | 🟢 | N/A | |
+| **90** | SEGURANÇA | IDerivadorChave + DerivadorArgon2id (DIP) + HKDF-SHA256 | EXTREMA | Média | ✅ | 🔴 | N/A | 13 testes verdes |
+| **110** | INFRA | GPU Context Pool: moodycamel ConcurrentQueue MPMC | CRÍTICA | Média | ✅ | 🔴 | N/A | Sólido |
+| **111** | BACKEND | STT Multi-Threading: 4 contextos Whisper dinâmicos (VRAM) | CRÍTICA | Alta | ✅ | 🟡 | 🇧🇷🌍 | Adaptar para multi-engine pool (ID-130) |
+| **112** | BACKEND | Diarization Async: thread separada paralela c/ encrypt, fallback | CRÍTICA | Média | ❌ | 🟢 | N/A | Design pronto, blocked by ID-138 |
+| **113** | INFRA | Performance Monitoring: latency P50/P95/P99 + 6 pontos | Alta | Média | ❌ | 🟢 | N/A | |
+| **114** | DATAMODEL | AliasMap LRU Cache: load-on-demand, 20-slot, LGPD zeroing | CRÍTICA | Média | ✅ | 🔴 | N/A | 8 testes verdes |
+| **115** | INFRA | Pipeline Integration: wire all stages + backpressure | CRÍTICA | Alta | ❌ | 🟢 | N/A | |
+| **116** | UI | QSS/Resource Paths: "No file name specified" ao carregar temas | Alta | Fácil | ❌ | 🟢 | N/A | |
+| **117** | AUDIO | Microphone input-level validation no Wizard | Alta | Fácil | ❌ | 🟢 | N/A | |
+| **118** | INFRA | std::expected<T,E> Migration: GerenciadorBanco, Criptografia, Modelos | Alta | Alta | ❌ | 🟢 | N/A | Dep: A18 |
+| **119** | INFRA | Foundation QtConcurrent lifetime fix (UAF guard) | CRÍTICA | Baixa | ✅ | 🔴 | N/A | QVector<QFuture>+mutex, 19/19 |
+| **120** | BACKEND | GerenciadorModelos threading refactor (QPointer + deleteLater) | CRÍTICA | Média | ✅ | 🔴 | N/A | 19/19 testes |
+| **121** | FRONT | DoctorLock DIP fix (injetar IAudioCaptura) | IMPORTANTE | Baixa | ✅ | 🔴 | N/A | IQObjectAdapter mixin; null-guard em iniciar/finalizar |
+| **122** | FRONT | JanelaPrincipal DIP fix: GerenciadorModelos via Foundation port | IMPORTANTE | Média | ✅ | 🔴 | N/A | IGerenciadorModelos port criado; Foundation expõe accessor |
+| **123** | FOUND | IAudioCaptura::asQObject() removal (ISP violation) | IMPORTANTE | Alta | ✅ | 🔴 | N/A | IQObjectAdapter separado; IAudioCaptura com 5 métodos |
+| **124** | FRONT | Hardware monitor fora da UI thread (QtConcurrent) | CRÍTICA | Baixa | ✅ | 🔴 | N/A | 19/19 testes |
+| **125** | FRONT | QGraphicsBlurEffect leak: reutilizar instância | IMPORTANTE | Trivial | ✅ | 🔴 | N/A | blurEffect_ em Impl; setEnabled toggle; criado uma vez |
+| **126** | FRONT | ListaFalantes delete item: takeItem + delete | IMPORTANTE | Trivial | ✅ | 🔴 | N/A | clear() já é seguro; comentário-guarda no código |
+| **127** | INFRA | QSettings keys centralizadas (`include/utils/settings_keys.hpp`) | COSMÉTICA | Baixa | ✅ | 🔴 | N/A | SK:: namespace; bug "ai/modelo" -> kAiModeloPadrao corrigido |
+| **128** | INFRA | Padronização headers: todos `#pragma once` | COSMÉTICA | Baixa | ✅ | 🔴 | N/A | 45 headers convertidos |
+| **129** | FRONT | Dialogs responsivos: QSizePolicy + minimumSize | COSMÉTICA | Média | ✅ | 🔴 | N/A | setFixedSize -> setMinimumSize + setSizeGripEnabled |
+
+---
+
+## 🆕 Novos IDs (2026-04-24) — Multi-Engine STT + Diarização C++ Pura
+
+### Multi-Engine STT (decisão usuário: "D — escolha no Wizard + recomendação por hardware/língua")
+
+| ID | Grupo | Descrição Técnica | Prioridade | Dif | Status | Refazer | Modelos | Notas |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **130** | ARCH | **`IEngineFactory` + `EngineRegistry`:** factory abstrata que instancia o `IMotorTranscricao` escolhido (whisper/ct2/vosk/parakeet/qwen3); registro com metadados (nome, idiomas suportados, VRAM mínima, formato de modelo) | CRÍTICA | Alta | ✅ | 🟡 | 🌍 | Tasks 1-4 ✅ — commit 8f47b42 |
+| **131** | BACKEND | **Adapter `MotorFasterWhisper`:** wrapper CTranslate2 via libctranslate2; mesmo `IMotorTranscricao`; 4x mais rápido que whisper.cpp; suporta todos idiomas Whisper | Alta | Alta | ❌ | 🟢 | 🇧🇷🌍 | dep: FetchContent CTranslate2; Int8/Int16 quantization |
+| **132** | BACKEND | **Adapter `MotorVosk`:** wrapper libvosk (Kaldi-based); extremamente leve (CPU ≤500MB RAM); modelo PT-BR oficial disponível | Média | Média | ❌ | 🟢 | 🇧🇷 | Ideal para hardware mínimo; modo offline puro |
+| **133** | BACKEND | **Adapter `MotorParakeet`:** wrapper ONNX Runtime c/ modelo Parakeet-TDT-0.6B-v3 convertido p/ ONNX; sem pt-BR oficial (pt europeu) — oferecido como opção avançada | Baixa | Alta | ❌ | 🟡 | 🇺🇸🌍 | Só expor se usuário seleciona idioma ≠ pt |
+| **134** | BACKEND | **Adapter `MotorQwen3ASR`:** wrapper ONNX Runtime para Qwen3-ASR 1.7B (52 idiomas inclui pt-BR); Apache 2.0; pode ser overkill para VRAM <4GB | Baixa | Alta | ❌ | 🟢 | 🇧🇷🌍 | Requer quantização GGUF/ONNX |
+| **135** | WIZARD | **Recomendador de engine no Wizard:** detecta (a) GPU via `DetectorGPU`, (b) VRAM total, (c) RAM total, (d) idioma escolhido; retorna tupla `(engine, modelo, qualidade esperada)` com explicação humana. Ex.: `"Dr. Petrus, sua RTX 3050 6GB + pt-BR → Faster-Whisper Small int8 (P95 <3s)"` | CRÍTICA | Alta | ❌ | 🟢 | 🇧🇷🌍 | Depende de ID-130, 04 (VRAM), 21 (página download) |
+| **136** | MIDDLEWARE | **HotSwap engine em runtime:** trocar entre engines durante a sessão sem restart (drain queue → swap pool → resume); UI: dropdown na StatusBar | Média | Alta | ❌ | 🟢 | 🌍 | Extensão do ID-60 para cross-engine |
+| **137** | BACKEND | **Catálogo expandido em `config/engines.json`:** para cada engine lista modelos disponíveis com URL, SHA-256, tamanho MB, VRAM mín GB, idiomas, WER médio, licença; editável manualmente pelo usuário | Alta | Média | ❌ | 🟢 | 🌍 | Substitui ID-75 legado |
+
+### Diarização 100% C++23 (Estratégia D Híbrida — decisão usuário 2026-04-24)
+
+**Regra dura:** ZERO Python no runtime. Modelos PyTorch convertidos para `.onnx` UMA VEZ em dev-time via `scripts/convert_models.py` isolado (não vai pro binário). Runtime consome apenas `.onnx` via ONNX Runtime C++. Detalhes em `memory/handoff_analise_2026_04_24.md` §7.11.
+
+**Insight-chave:** consulta médica com DoctorLock é **classificação com âncora**, não **clustering**. Logo, Agglomerative+PLDA é dispensado — a lógica greedy do ID-10 é reutilizada.
+
+| ID | Grupo | Descrição Técnica | Prioridade | Dif | Status | Refazer | Modelos | Notas |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **138** | BACKEND | **Port `pyannote/segmentation-3.0` → ONNX (C++23):** sliding window 5s; log-mel spec via FFTW3; Powerset decoder em C++ combinando 7 classes → decisão de turno + overlap | CRÍTICA | Alta | ❌ | 🟢 | N/A | ~6 MB, MIT. Detecta quem fala quando + overlap |
+| **139** | BACKEND | **Port `speechbrain/spkrec-ecapa-voxceleb` → ONNX (C++23):** embedding 192-dim por chunk; MFCC/FBank pre-proc em C++; L2-norm. Alternativa leve: WeSpeaker ResNet34 (MIT, ~16MB) | CRÍTICA | Alta | ❌ | 🟢 | N/A | ~20 MB, Apache 2.0. Superior ao ECAPA-TDNN atual |
+| **140** | — | **DESCARTADO 2026-04-24** — Clustering Agglomerative+PLDA era overkill p/ caso clínico 2-3 falantes. Substituído por classificação greedy com âncora DoctorLock (reuso ID-10). Se Sonnet sentir necessidade, PARAR e perguntar | — | — | 🔴 | 🔴 | N/A | Preservado no ID só p/ histórico |
+| **141** | MIDDLEWARE | **VAD neural Silero-VAD ONNX (C++23):** substitui VAD RMS (ID-12); estado LSTM manual entre janelas em `std::vector<float>`; 8ms/frame CPU | Alta | Média | ❌ | 🟢 | N/A | 2.3 MB, MIT. Mais robusto a ruído |
+| **142** | BACKEND | **`MotorDiarizacaoPyannoteCpp` (C++23):** `IMotorDiarizacao` que encadeia 138+139+141 + **classificação greedy com âncora** (cos>0.85 MÉDICO / >0.70 PACIENTE_N / senão novo até 9); seleção runtime via `QSettings["diarizacao/motor"]="ecapa"\|"pyannote"`; teste automático `ldd \| grep python` deve retornar vazio | CRÍTICA | Alta | ❌ | 🟢 | N/A | Orquestrador final. **Sem clustering.** Fallback ECAPA se modelos falharem ao carregar |
+
+---
+
+## 🆕 Achados Auditoria 2026-05-26 (IDs 143–167)
+
+**Fonte:** 4 agentes paralelos (SOLID/camadas, cobertura de testes, segurança/LGPD, Qt patterns). Todos os problemas confirmados com file:line.
+
+### Segurança & LGPD — EXTREMA/CRÍTICA
+
+| ID | Grupo | Descrição Técnica | Prioridade | Dif | Status | Refazer | Modelos | Notas |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **143** | SEGURANÇA | **Data race MotorDiarizacao + ultimoFalante** — `pimpl_->falantes.push_back()` e `pimpl_->ultimoFalante` acessados sem mutex por múltiplos `QtConcurrent::run` concorrentes → UB, corrupção de embeddings biométricos, possível crash silencioso | EXTREMA | Fácil | ✅ | 🟢 | N/A | commit b563753 — mutexFalantes_ em MotorDiarizacao::Impl + mutexFalante_ em Foundation::Impl |
+| **144** | SEGURANÇA | **Backup emergência com chave AES determinística** — `realizarBackupEmergencia` instancia `Criptografia` default (IKM=vazio → chave pública/idêntica em toda instalação); temp file grava transcrição em claro antes de cifrar (recuperável por forense) | EXTREMA | Média | ✅ | 🟢 | N/A | commit HEAD — `criptoBkp_` com chave aleatória por instalação (RAND_bytes → QSettings); criptografar/descriptografar em memória via criptografarTexto/descriptografarTexto (zero disco em claro) |
+| **145** | SEGURANÇA | **Export PII em claro** — `exportarTranscricao` grava .txt/.md/.pdf em `Documents/` sem criptografia, sem `AnonimizadorLGPD`, sem audit log; violação LGPD Art.6 (segurança) e Art.11 (dado de saúde) | EXTREMA | Média | ❌ | 🟢 | N/A | `janela_principal.cpp:851-893`. Obrigatório: aviso ao usuário, opção anonimização LGPD, registro export em audit log (who/what/when). Blocks ID-89 |
+| **146** | SEGURANÇA | **Embedding biométrico em claro** — `GerenciadorEmbeddings::salvarEmbeddingMedico` serializa vetor float[512] (dado biométrico LGPD Art.11) sem criptografia via QDataStream | EXTREMA | Média | ❌ | 🟢 | N/A | `gerenciador_embeddings.cpp:28-38`. Cifrar com KEK antes de gravar (padrão `dek_enc`/`nome_medico_enc`) |
+| **147** | SEGURANÇA | **Criptografia fail-open + chave AES não zerada** — `EVP_Encrypt*`/`EVP_Decrypt*` sem checar retorno → falha silenciosa pode gravar dado não cifrado; `~Criptografia() = default` → chave AES 256-bit permanece na heap após destruição; `criptografarArquivo` usa `fromUtf8` em dados binários (corrompe áudio) | CRÍTICA | Alta | ❌ | 🟢 | N/A | `criptografia.cpp:84-103,140-166`. Checar `== 1`; destrutor com `OPENSSL_cleanse`; API binária pura sem QString. Depende de ID-118 (`std::expected`) |
+| **148** | LGPD | **`nome_medico` em QSettings em claro** — `doctor/nome_medico` gravado via `QSettings::setValue` em `~/.config/...` texto claro; inconsistente com SQLite que cifra `nome_medico_enc` com KEK | CRÍTICA | Fácil | ❌ | 🟢 | N/A | `doctor_lock.cpp:116-118`. Mover para config table cifrada com KEK; ler via Foundation |
+| **149** | SEGURANÇA | **`salvarAudio()` API plaintext pública** — `LeitorEscritorArquivos::salvarAudio` grava WAV em claro; não é chamado hoje mas é API pública que viola mandato "áudio nunca em plaintext" | Alta | Trivial | ❌ | 🟢 | N/A | `leitor_escritor_arquivos.cpp:115-145`. Privatizar ou marcar `[[deprecated("use salvarAudioCriptografado")]]` |
+| **150** | SEGURANÇA | **Pipeline processarAudio desconectado do store cifrado** — `processarAudio` emite `novaTranscricao(seg)` mas nunca chama `repositorioSegmentos_->salvarSegmento`; toda infra KEK/DEK existe mas transcrições só vivem em RAM + backup com chave fixa | CRÍTICA | Alta | ❌ | 🟢 | N/A | `foundation.cpp:210-265`. Wire obrigatório ao `salvarSegmento` cifrado com DEK. Blocks ID-45 (auto-save) |
+| **151** | LGPD | **qInstallMessageHandler ausente + Logger sem anonimização + bug setFileName** — sem handler: qDebug vaza para journald; Logger grava em arquivo sem `AnonimizadorLGPD`; bug: `pimpl_->arquivo` nunca recebe `setFileName` → `open()` sempre falha silenciosamente | Alta | Média | ❌ | 🟢 | N/A | `main.cpp` + `logger.cpp:54-67`. Handler obrigatório em release; Logger passa por `AnonimizadorLGPD`. Complementa ID-48 |
+| **152** | INFRA | **SQLite sem secure_delete + sem VACUUM pós-delete** — `deletarSessao` faz `DELETE` SQL sem `PRAGMA secure_delete=ON`; dados decifráveis ficam em páginas livres do WAL após expurgo | Alta | Fácil | ❌ | 🟢 | N/A | `gerenciador_banco.cpp`. `PRAGMA secure_delete=ON` em `abrirBanco`; `VACUUM` pós-delete. Complementa ID-47 |
+
+### Arquitetura & SOLID
+
+| ID | Grupo | Descrição Técnica | Prioridade | Dif | Status | Refazer | Modelos | Notas |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **153** | ARCH | **HotSwapModel Middleware→Backend violação** — `hot_swap_model.hpp:7` inclui `backend/motor_whisper.hpp` e armazena `std::shared_ptr<MotorWhisper>` (concreto); Middleware nunca deve depender de adaptadores Backend | CRÍTICA | Fácil | ❌ | 🟢 | N/A | Substituir por `std::shared_ptr<IMotorTranscricao>`; remover include Backend do header público |
+| **154** | ARCH | **JanelaPrincipal inclui concretos Backend** — `janela_principal.cpp:37-43` inclui `leitor_escritor_arquivos.hpp`, `motor_diarizacao.hpp`, `motor_whisper.hpp`; `abrirArquivo()` tem corpo vazio — nenhum include justificado | CRÍTICA | Fácil | ❌ | 🟢 | N/A | Remover os 3 includes; Frontend usa apenas interfaces Foundation |
+| **155** | ARCH | **SetupWizard DIP violation** — `setup_wizard.cpp:139` instancia `GerenciadorModelos` concreto (`make_unique<GerenciadorModelos>(this)`); inclui `capturador_audio.hpp`; ModelPage/EcapaPage duplicam ~90% da estrutura | Alta | Média | ❌ | 🟢 | N/A | Injetar `IGerenciadorModelos*`; ou documentar como composition root em CONTRACT.md. Extrair `ModelDownloadPage` base (DRY) |
+| **156** | ARCH | **JanelaPrincipal instancia infraestrutura concreta** — `realizarBackupEmergencia` e `verificarSessaoPerdida` instanciam `Criptografia` local; `adicionarTermoDicionario` instancia `GerenciadorDicionario` diretamente | Alta | Média | ❌ | 🟢 | N/A | `janela_principal.cpp:769,782,806`. Expor `ICriptografia*` via Foundation; criar `IGerenciadorDicionario` + injetar |
+| **157** | ARCH | **GerenciadorBanco.hpp expõe tipos concretos no header público** — inclui `backend/derivador_argon2id.hpp` e `utils/criptografia.hpp`; qualquer cliente inclui transitivamente OpenSSL | Média | Média | ❌ | 🟢 | N/A | `gerenciador_banco.hpp:15-16`. Mover membros concretos para PIMPL ou `unique_ptr<ICriptografia>` |
+| **158** | ARCH | **Foundation SRP + ausência de IFoundation** — 14+ métodos públicos (container DI + proxy + sessão + setters); sem `IFoundation` impede mock de `JanelaPrincipal` em testes de integração | Média | Alta | ❌ | 🟢 | N/A | `foundation.hpp:51-72`. Criar `IFoundation` mínima com métodos usados por JanelaPrincipal; ou segregar em `IFoundationPipeline` + `IFoundationSessao` |
+
+### Qt6/C++ Runtime
+
+| ID | Grupo | Descrição Técnica | Prioridade | Dif | Status | Refazer | Modelos | Notas |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **159** | QT | **QThread sem `finished→deleteLater` em GerenciadorModelos** — `QThread::create(...)` em `gerenciador_modelos.cpp:458` sem conexão `finished→deleteLater`; se `validarDownload()` chamado 2x, `QThread*` anterior fica sem dono | Alta | Trivial | ❌ | 🟢 | N/A | `gerenciador_modelos.cpp:458`. Adicionar `connect(thread, &QThread::finished, thread, &QObject::deleteLater)` antes de `start()` |
+| **160** | QT | **Qt::X11BypassWindowManagerHint em MiniPainel (Wayland-only)** — `mini_painel.cpp:12` usa flag X11 (proibido, zero X11); silenciosamente ignorado em Wayland; always-on-top pode não funcionar; `setFixedSize(220,80)` viola regra dialogs responsivos | Alta | Trivial | ❌ | 🟢 | N/A | `mini_painel.cpp:12,16`. Remover `X11BypassWindowManagerHint`; substituir `setFixedSize` por `setMinimumSize + setMaximumSize` |
+| **161** | QT | **emit de worker thread sem invokeMethod + SK:: hardcoded em exportarTranscricao** — `foundation.cpp:260` emite `novaTranscricao` direto de QtConcurrent (deve usar `invokeMethod Qt::QueuedConnection`); `janela_principal.cpp:858,864` hardcoded "ui/tipo_pasta_saida"/"ui/pasta_saida" em vez de `SK::` | Alta | Trivial | ❌ | 🟢 | N/A | 2 fixes em 2 arquivos. Substituir strings por `SK::kUiTipoPastaSaida` + `SK::kUiPastaSaida` |
+
+### Testes
+
+| ID | Grupo | Descrição Técnica | Prioridade | Dif | Status | Refazer | Modelos | Notas |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **162** | TESTE | **Renomear 160 funções `teste*` → `tdd_*/atdd_*`** — 7 suites com prefixo incorreto; invisíveis para grep/CI/skill `/testes_completos`; count real ~317 funções vs 157 declarado no inventário | Alta | Fácil | ❌ | 🟢 | N/A | `test_utils.cpp`, `test_middleware.cpp`, `test_processador_vad.cpp`, `test_motor_whisper.cpp`, `test_motor_diarizacao.cpp`, `test_backend.cpp`, `test_formatador_markdown.cpp`, `test_segmento_transcricao.cpp` |
+| **163** | TESTE | **Testes SupressorRuido (ID-14 ✅ sem cobertura)** — ID-14 marcado ✅ mas nenhuma suite cobre `SupressorRuido`; regressões em RNNoise 10ms @16kHz são invisíveis | Alta | Fácil | ❌ | 🟢 | N/A | Criar `tests/test_supressor_ruido.cpp` com tdd_ para padding, processamento in-place, fallback |
+| **164** | TESTE | **GerenciadorEmbeddings stub não testado + sem ID no TODO** — `extrairEmbedding()` retorna float[512]=0.0f explicitamente; sem teste contratual mínimo; componente sem mapeamento de ID | Alta | Média | ❌ | 🟢 | N/A | `gerenciador_embeddings.cpp:9-10`. Criar testes contratuais; planejar implementação ONNX (relacionado a ID-139, VoxCeleb2) |
+| **165** | TESTE | **Testes NormalizadorAudio AGC** — implementação AGC real (suavização exponencial, clamp ganho) existe; `calcularFatorGanho` possivelmente dead code; sem nenhum teste | Média | Fácil | ❌ | 🟢 | N/A | `normalizador_audio.cpp`. Criar `test_normalizador_audio.cpp`; verificar se `calcularFatorGanho` é chamado |
+| **166** | TESTE | **Testes HotSwapModel + fix emTroca_ RAII** — implementação real com mutex/atomic sem testes; `emTroca_` pode ficar `true` permanentemente se `carregarModelo()` lançar (sem RAII guard) | Média | Média | ❌ | 🟢 | N/A | `hot_swap_model.cpp`. Criar suite; usar RAII para `emTroca_` (ex: `std::lock_guard` com reset no destrutor) |
+| **167** | TESTE | **Foundation::processarAudio pipeline end-to-end** — VAD→STT→diarização→emit nunca testado com mocks; `test_acceptance.cpp` contorna pipeline emitindo sinal diretamente | Alta | Alta | ❌ | 🟢 | N/A | Adicionar `atdd_` injetando amostras via `IAudioCaptura` mock e verificando `novaTranscricao` emitido após pipeline |
+
+---
+
+## 🧪 Testes & Auditoria (legado, mantidos)
+
+| ID | Grupo | Descrição Técnica | Prioridade | Dif | Status | Refazer | Modelos | Estado |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **T01** | TESTE | Testes Unitários: cobertura ≥70% (QtTest + GTest + LCOV) | Alta | Alta | ❌ | 🟢 | N/A | Pendente |
+| **T02** | TESTE | Análise Estática: Clang-Tidy + CppCheck zero erros reais | Alta | Média | ❌ | 🟢 | N/A | |
+| **T03** | TESTE | Fuzzing AFL++ parsers (JSON, sanitizador, comandos) | Média | Alta | ❌ | 🟢 | N/A | |
+| **T04** | TESTE | ASan + UBSan zero leaks, zero UB | Alta | Alta | ❌ | 🟢 | N/A | |
+| **T05** | TESTE | Trivy (sem CVEs críticos) | Média | Média | ❌ | 🟢 | N/A | |
+| **T06** | TESTE | DBus FakeInput + SQLite Hurl | Média | Média | ❌ | 🟢 | N/A | |
+| **T07** | TESTE | Radare2 (symbols, strings hardcoded) | Média | Média | ❌ | 🟢 | N/A | |
+| **T08** | TESTE | Gitleaks (zero secrets git history) | Alta | Fácil | ❌ | 🟢 | N/A | |
+| **T09** | TESTE | Nmap (zero portas abertas — 100% local) | Baixa | Fácil | ❌ | 🟢 | N/A | |
+| **T10** | TESTE | SQL Injection: prepared statements auditados | Alta | Média | ❌ | 🟢 | N/A | |
+| **T11** | TESTE | Fuzzing DBus FakeInput | Média | Alta | ❌ | 🟢 | N/A | |
+| **T12** | TESTE | CVEs dependências: Grype | Média | Média | ❌ | 🟢 | N/A | |
+| **T13** | TESTE | Auditoria protocolo DBus (KWin/Wayland) | Alta | Média | ❌ | 🟢 | N/A | |
+| **T14** | TESTE | Baseline performance RSS/CPU/GPU 30min | Média | Fácil | ❌ | 🟢 | N/A | |
+| **T15** | TESTE | Property-Based Testing SanitizadorMedico | Alta | Média | ❌ | 🟢 | N/A | |
+| **T16** | TESTE | Auditoria Permissões: arquivos cripto chmod 0600 | Baixa | Fácil | ❌ | 🟢 | N/A | |
+| **T17** | TESTE | Visual/Screenshot Testing: Headless Wayland (Weston) | Média | Alta | ❌ | 🟢 | N/A | |
+| **A01** | AUDIT | Descoberta e Modelagem: mapa classes/deps/camadas | Alta | Alta | ❌ | 🟢 | N/A | |
+| **A02** | AUDIT | Auditoria arquitetura: Clean Arch/DIP/SRP | Alta | Alta | ❌ | 🟢 | N/A | |
+| **A03** | AUDIT | UI/UX + A11y: contraste, teclado, tooltips | Média | Média | ❌ | 🟢 | N/A | |
+| **A04** | AUDIT | QA C++: Rule 5/0, RAII, smart pointers | Alta | Alta | ❌ | 🟢 | N/A | |
+| **A05** | AUDIT | Análise Estática + Dinâmica Clang-Tidy + Valgrind | Alta | Alta | ❌ | 🟢 | N/A | |
+| **A06** | AUDIT | Cobertura de testes LCOV ≥70% módulo | Alta | Média | ❌ | 🟢 | N/A | |
+| **A07** | AUDIT | Dependências/Acoplamento CA/CE/instabilidade | Média | Média | ❌ | 🟢 | N/A | |
+| **A08** | AUDIT | Consistência .hpp vs .cpp sem stubs | Alta | Média | ❌ | 🟢 | N/A | |
+| **A09** | AUDIT | Arquitetural Geral por camada (Front/Mid/End) | Alta | Alta | ❌ | 🟢 | N/A | |
+| **A10** | AUDIT | Relatório Final de Auditoria consolidado | Alta | Alta | ❌ | 🟢 | N/A | |
+| **A11** | AUDIT | Qt Signals/Slots: UniqueConnection + disconnect destructor | Alta | Média | ❌ | 🟢 | N/A | |
+| **A12** | AUDIT | Qt5→Qt6 deprecated APIs zero | Alta | Média | ❌ | 🟢 | N/A | |
+| **A13** | AUDIT | UI Layout & Responsividade: sem fixed sizes | Média | Média | ❌ | 🟢 | N/A | |
+| **A14** | AUDIT | QObject Parent/Child Ownership | Alta | Média | ❌ | 🟢 | N/A | |
+| **A15** | AUDIT | Null Pointer Safety: findChild/parent/qobject_cast | Alta | Média | ❌ | 🟢 | N/A | |
+| **A16** | AUDIT | UI Thread Blocking: zero sleep/exec/SQL síncrono | Alta | Média | ❌ | 🟢 | N/A | |
+| **A17** | AUDIT | String Type Consistency: QString padrão público | Média | Fácil | ❌ | 🟢 | N/A | |
+| **A18** | AUDIT | Error Handling Modernization std::expected | Alta | Média | ❌ | 🟢 | N/A | Blocks ID-118 |
+| **A19** | AUDIT | Follow-up 2026-04-23: 22 achados → IDs 119-129 | Alta | — | ✅ | 🔴 | N/A | Catalogado |
+
+---
+
+## 🧪 Inventário de Suites de Teste (Atualizado 2026-05-26)
+
+Mapeamento entre testes em `tests/*.cpp` e IDs cobertos. **Total real: ~317 funções (157 tdd_/atdd_ + 160 teste* ainda com prefixo incorreto — ver ID-162).**
+
+| Suite | Arquivo | IDs Cobertos | Testes |
 |:---|:---|:---|:---|
-| `tests_acceptance` | `test_acceptance.cpp` | 00 (ports + DIP) | ✅ 2 testes |
-| `tests_infra` | `test_infra.cpp` | 01, 02, 03, 04 | ✅ 20 testes |
-| `tests_backend` | `test_backend.cpp` | 08, 09 | ✅ 35 testes |
-| `tests_banco` | `test_banco.cpp` | 07 (SQLite + PBKDF2 KEK/DEK) | ✅ 7 testes |
-| `tests_kdf` | `test_kdf.cpp` | 90 (Argon2id + HKDF) | ✅ 13 testes |
-| `tests_utils` | `test_utils.cpp` | 05, 06 (AES-256-GCM + áudio cifrado) | ✅ |
-| `tests_middleware` | `test_middleware.cpp` | 36, 37, 38 (Sanitizador, LGPD, Comandos) | ✅ parcial |
-| `tests_vad` | `test_processador_vad.cpp` | 12 (VAD RMS + hangover) | ✅ 15 testes |
-| `tests_whisper` | `test_motor_whisper.cpp` | 08 (contrato de estado) | ✅ |
-| `tests_diarizacao` | `test_motor_diarizacao.cpp` | 10 (ECAPA-TDNN ONNX) | ✅ 27 testes |
-| `tests_capturador_audio` | `test_capturador_audio.cpp` | 11 (QAudioSource + hotplug) | ✅ 13 testes |
-| `tests_alias_map` | `test_alias_map.cpp` | 16 (AliasMap criptografado) | ✅ 10 testes |
-| `tests_segmento` | `test_segmento_transcricao.cpp` | 15 (SegmentoTranscricao) | ✅ 14 testes |
-| `tests_doctor_lock` | `test_doctor_lock_wiring.cpp` | 17, 18, 19 (nome médico + wiring) | ✅ 5 + 6 testes |
-| `tests_whisper_context_pool` | `test_whisper_context_pool.cpp` | 110 (pool de contextos Whisper) | ✅ 8 testes |
-| `tests_alias_map_lru_cache` | `test_alias_map_lru_cache.cpp` | 114 (LRU cache 20-slot write-through) | ✅ 8 testes |
-| `tests_frontend` | `test_frontend.cpp` | 20 (SetupWizard) | ✅ 11 testes |
-| `tests_formatadores` | `test_formatador_markdown.cpp` | 56 (Markdown export) | ✅ parcial |
-| `tests_sessao` | `test_sessao.cpp` | 26 (salvar sessão completa) | ✅ 11 testes |
-| `fuzz_leitor` | `fuzz_leitor.cpp` | T03 (fuzzing inputs) | ⚠️ harness pronto, não executado |
+| `tests_acceptance` | `test_acceptance.cpp` | 00 | 2 |
+| `tests_infra` | `test_infra.cpp` | 01, 02, 03, 04 | 18 |
+| `tests_backend` | `test_backend.cpp` | 08, 09 | 12 |
+| `tests_banco` | `test_banco.cpp` | 07 | 10 |
+| `tests_kdf` | `test_kdf.cpp` | 90 | 11 |
+| `tests_utils` | `test_utils.cpp` | 05, 06 | — |
+| `tests_middleware` | `test_middleware.cpp` | 36, 37, 38 | parcial |
+| `tests_vad` | `test_processador_vad.cpp` | 12 | 15 |
+| `tests_whisper` | `test_motor_whisper.cpp` | 08 | 11 |
+| `tests_diarizacao` | `test_motor_diarizacao.cpp` | 10 | 27 |
+| `tests_capturador_audio` | `test_capturador_audio.cpp` | 11 | 11 |
+| `tests_alias_map` | `test_alias_map.cpp` | 16 | 10 |
+| `tests_segmento` | `test_segmento_transcricao.cpp` | 15 | 2 |
+| `tests_doctor_lock` | `test_doctor_lock_wiring.cpp` | 17, 18, 19 | 7 |
+| `tests_whisper_context_pool` | `test_whisper_context_pool.cpp` | 110 | 8 |
+| `tests_alias_map_lru_cache` | `test_alias_map_lru_cache.cpp` | 114 | 8 |
+| `tests_frontend` | `test_frontend.cpp` | 20 | 23 |
+| `tests_formatadores` | `test_formatador_markdown.cpp` + `_txt.cpp` | 56, 57 (JSON), 58 (SRT) | 2 tdd_ + ~57 teste* |
+| `tests_engine_registry` | `test_engine_registry.cpp` | 130 | 8 |
+| `tests_sessao` | `test_sessao.cpp` | 26, 27, 28, 29 | 9 |
+| `tests_lista_falantes` | `test_lista_falantes.cpp` | 29 | 8 |
+| `fuzz_leitor` | `fuzz_leitor.cpp` | T03 | ⚠️ harness pronto, não executado |
 
-**IDs sem cobertura de teste direta (candidatos a novos testes):** 13, 14 (AUDIO), 21-25, 27-29, 31-35, 39-55, 57-89, 110-117, T01-T17 sistêmicos.
+**IDs sem cobertura direta (candidatos a novos testes):** 13, 14 (sem testes — ver ID-163), 21-25, 31-35, 39-55, 59-89, 112-113, 115-117, 131-142, T01-T17 sistêmicos.
+**Novos IDs de teste descobertos pela auditoria 2026-05-26:** 162-167.
 
 ---
 
-*Atualizado: 2026-04-22 | Fonte única de verdade | Contrato de segurança: CONTRACT.md §8.3*
+## 📌 Prioridade sugerida (atualizada 2026-05-26 pós-auditoria)
+
+### Fase 0 — Segurança Imediata (EXTREMA/CRÍTICA — antes de qualquer feature nova)
+1. ~~**ID-143** Data race mutex~~ ✅ commit b563753
+2. ~~**ID-144** Backup com chave de sessão real~~ ✅ commit HEAD
+3. **ID-145** Export LGPD compliance + audit log
+4. **ID-146** Cifrar embedding biométrico
+5. **ID-147** Criptografia fail-secure + zeroing chave AES
+6. **ID-148** nome_medico fora do QSettings plaintext
+
+### Fase 1 — Multi-Engine STT (base funcional)
+7. ~~**ID-130 Task 4**~~ ✅ commit 8f47b42
+8. **ID-131** MotorFasterWhisper (mesmos modelos, 4× mais rápido)
+9. **ID-135** Wizard recomendador de engine (coração da decisão "D")
+
+### Fase 2 — Correções Arquiteturais (compliance SOLID)
+10. **ID-153/154** HotSwapModel + JanelaPrincipal inclui concretos
+11. **ID-150** Wire pipeline → salvarSegmento cifrado
+12. **ID-162** Renomear 160 funções teste* (métricas corretas)
+
+### Fase 3 — Fluxo Sessão + UI Completa
+13. IDs 21-25, 31-32, 50-54 — ciclo sessão + UI
+14. IDs 138-142 — pyannote C++ (diarização neural)
+
+### Fase 4 — Testes + Auditoria
+15. IDs 163-167 (testes SupressorRuido, GerenciadorEmbeddings, NormalizadorAudio, HotSwapModel, pipeline e2e)
+16. T01-T17, A01-A18 — sistêmicos
+
+**NÃO começar por:** IDs 70-73 (UI refinamento), 116-117 (cosméticos).
+
+---
+
+*Atualizado: 2026-05-26 por Sonnet 4.6 (auditoria 4 agentes) | Base: Opus 4.7 (1M) 2026-04-24 | Fonte única de verdade | Contrato: docs/CONTRACT.md §8.3 | Handoff: `memory/handoff_analise_2026_04_24.md`*

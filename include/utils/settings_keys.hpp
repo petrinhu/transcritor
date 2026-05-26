@@ -29,4 +29,7 @@ inline constexpr const char* kSessaoUltimaId           = "sessao/ultima_id";
 inline constexpr const char* kUiTipoPastaSaida         = "ui/tipo_pasta_saida";
 inline constexpr const char* kUiPastaSaida             = "ui/pasta_saida";
 
+// Backup emergência (ID-144)
+inline constexpr const char* kBackupChave              = "backup/chave_enc";
+
 } // namespace SK

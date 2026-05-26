@@ -75,6 +75,8 @@
 #include "utils/formatador_txt.hpp"
 #include "utils/formatador_json.hpp"
 #include "utils/formatador_pdf.hpp"
+#include <openssl/rand.h>
+#include <openssl/crypto.h>
 
 // ID-27-29: paleta de cores para falantes (file-local, não acessível de fora)
 namespace {
@@ -139,6 +141,7 @@ struct JanelaPrincipal::Impl {
     QTimer* timerBackup;
     QTimer* timerHardware;
     const QString arquivoBackup = "session_recovery.enc";
+    Criptografia criptoBkp_;  // ID-144: chave aleatória por instalação — não usar Criptografia{} default
 
     // ID-124: estado persistente para cálculo de delta de CPU (lido em worker thread)
     long long cpuLastUser    = 0;
@@ -199,6 +202,20 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
     // ID-18+19: Criar instância de DoctorLock — injeta IAudioCaptura via Foundation (DIP)
     pimpl_->doctorLock_ = new DoctorLock(pimpl_->foundation->diarizacao(),
                                          pimpl_->foundation->capturador(), this);
+
+    // ID-144: inicializar crypto de backup com chave aleatória por instalação
+    {
+        QSettings s;
+        QString bkpChave = s.value(SK::kBackupChave).toString();
+        if (bkpChave.isEmpty()) {
+            unsigned char rawKey[32];
+            RAND_bytes(rawKey, 32);
+            bkpChave = QByteArray(reinterpret_cast<const char*>(rawKey), 32).toBase64();
+            OPENSSL_cleanse(rawKey, 32);
+            s.setValue(SK::kBackupChave, bkpChave);
+        }
+        pimpl_->criptoBkp_.setChaveMestre(bkpChave);
+    }
 
     setupActions();
     setupUI();
@@ -785,22 +802,24 @@ void JanelaPrincipal::onHistoricoItemClicado(QListWidgetItem* item) {
 
 void JanelaPrincipal::realizarBackupEmergencia() {
     if (!pimpl_->gravando || pimpl_->editorTranscricao->toPlainText().isEmpty()) return;
-    Criptografia cripto;
-    QTemporaryFile tempFile;
-    if (tempFile.open()) {
-        tempFile.write(pimpl_->editorTranscricao->toPlainText().toUtf8());
-        tempFile.close();
-        cripto.criptografarArquivo(tempFile.fileName(), QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/" + pimpl_->arquivoBackup);
-    }
+    // ID-144: cifrar em memória — sem passar pelo disco em claro
+    QByteArray cifragem = pimpl_->criptoBkp_.criptografarTexto(pimpl_->editorTranscricao->toPlainText());
+    if (cifragem.isEmpty()) return;
+    QString destino = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/" + pimpl_->arquivoBackup;
+    QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
+    QFile f(destino);
+    if (f.open(QIODevice::WriteOnly)) f.write(cifragem);
 }
 
 void JanelaPrincipal::verificarSessaoPerdida() {
     QString path = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/" + pimpl_->arquivoBackup;
     if (QFile::exists(path)) {
         if (QMessageBox::question(this, "Recuperação", "Deseja recuperar a última sessão?") == QMessageBox::Yes) {
-            Criptografia cripto;
-            QByteArray dados = cripto.descriptografarArquivo(path);
-            if (!dados.isEmpty()) pimpl_->editorTranscricao->setPlainText(QString::fromUtf8(dados));
+            QFile f(path);
+            if (f.open(QIODevice::ReadOnly)) {
+                QString texto = pimpl_->criptoBkp_.descriptografarTexto(f.readAll());
+                if (!texto.isEmpty()) pimpl_->editorTranscricao->setPlainText(texto);
+            }
         }
         QFile::remove(path);
     }
