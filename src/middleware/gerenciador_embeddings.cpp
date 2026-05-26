@@ -25,31 +25,45 @@ float GerenciadorEmbeddings::similaridade(const std::vector<float>& a, const std
     return dot / (std::sqrt(normA) * std::sqrt(normB));
 }
 
-void GerenciadorEmbeddings::salvarEmbeddingMedico(const QString& caminho) {
-    QFile arquivo(caminho);
-    if (!arquivo.open(QIODevice::WriteOnly)) {
-        qWarning() << "Falha ao salvar embedding médico";
+void GerenciadorEmbeddings::salvarEmbeddingMedico(const QString& caminho, ICriptografia* cripto) {
+    // ID-146: dado biométrico (voice fingerprint) — cifra obrigatória
+    if (!cripto) {
+        qCritical() << "GerenciadorEmbeddings: salvarEmbeddingMedico sem cripto — abortando (fail-secure)";
         return;
     }
-    QDataStream out(&arquivo);
-    for (float v : embeddingMedico_) {
-        out << v;
-    }
+    if (embeddingMedico_.empty()) return;
+
+    QByteArray rawBytes(reinterpret_cast<const char*>(embeddingMedico_.data()),
+                        static_cast<int>(embeddingMedico_.size() * sizeof(float)));
+    QByteArray enc = cripto->criptografarTexto(QString::fromLatin1(rawBytes.toBase64()));
+    if (enc.isEmpty()) { qCritical() << "GerenciadorEmbeddings: criptografia falhou"; return; }
+
+    QFile arquivo(caminho);
+    if (!arquivo.open(QIODevice::WriteOnly))
+        qWarning() << "GerenciadorEmbeddings: falha ao salvar embedding médico";
+    else
+        arquivo.write(enc);
 }
 
-bool GerenciadorEmbeddings::carregarEmbeddingMedico(const QString& caminho) {
-    QFile arquivo(caminho);
-    if (!arquivo.open(QIODevice::ReadOnly)) {
+bool GerenciadorEmbeddings::carregarEmbeddingMedico(const QString& caminho, ICriptografia* cripto) {
+    // ID-146: dado biométrico — recusa leitura sem cripto (fail-secure)
+    if (!cripto) {
+        qCritical() << "GerenciadorEmbeddings: carregarEmbeddingMedico sem cripto — abortando";
         return false;
     }
-    QDataStream in(&arquivo);
-    embeddingMedico_.clear();
-    while (!in.atEnd()) {
-        float v;
-        in >> v;
-        embeddingMedico_.push_back(v);
-    }
-    return !embeddingMedico_.empty();
+    QFile arquivo(caminho);
+    if (!arquivo.open(QIODevice::ReadOnly)) return false;
+
+    QString base64Str = cripto->descriptografarTexto(arquivo.readAll());
+    if (base64Str.isEmpty()) return false;
+
+    QByteArray rawBytes = QByteArray::fromBase64(base64Str.toLatin1());
+    size_t numFloats = static_cast<size_t>(rawBytes.size()) / sizeof(float);
+    if (numFloats == 0) return false;
+
+    const float* floatData = reinterpret_cast<const float*>(rawBytes.constData());
+    embeddingMedico_.assign(floatData, floatData + numFloats);
+    return true;
 }
 
 void GerenciadorEmbeddings::adicionarFalante(const QString& nome, const std::vector<float>& embedding) {
