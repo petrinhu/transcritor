@@ -51,6 +51,7 @@
 #include "utils/criptografia.hpp"
 #include "frontend/painel_configuracoes.hpp"
 #include "middleware/gerenciador_dicionario.hpp"
+#include "foundation/IGerenciadorDicionario.hpp"
 #include "middleware/processador_comandos.hpp"
 #include "middleware/sanitizador_medico.hpp"
 #include "middleware/anonimizador_lgpd.hpp"
@@ -164,6 +165,9 @@ struct JanelaPrincipal::Impl {
     // ID-150: banco SQLite criptografado + cache LRU — owned aqui, injetados como non-owning em Foundation
     std::unique_ptr<GerenciadorBanco>   banco_;
     std::unique_ptr<AliasMapLRUCache>   aliasLRU_;
+
+    // ID-156: dicionário acessado pela porta (DIP); concreto criado no composition root.
+    std::unique_ptr<IGerenciadorDicionario> dicionario_;
 };
 
 
@@ -201,7 +205,10 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
     pimpl_->foundation->setEngineFactory(pimpl_->engineRegistry_.get());
 
     pimpl_->foundation->inicializar();
-    
+
+    // ID-156: composition root cria o dicionário concreto; UI o usa via porta.
+    pimpl_->dicionario_ = std::make_unique<GerenciadorDicionario>(this);
+
     pimpl_->formatadores[0] = std::make_unique<FormatadorMarkdown>();
     pimpl_->formatadores[1] = std::make_unique<FormatadorSRT>();
     pimpl_->formatadores[2] = std::make_unique<FormatadorTXT>();
@@ -730,9 +737,9 @@ void JanelaPrincipal::iniciarGravacao() {
         QString nomeMedico;
         QString enc = s.value(SK::kDoctorNomeMedicoEnc).toString();
         if (!enc.isEmpty()) {
-            Criptografia c;
-            c.setChaveMestre(s.value(SK::kBackupChave).toString());
-            nomeMedico = c.descriptografarTexto(QByteArray::fromBase64(enc.toLatin1()));
+            // ID-156: reusa criptoBkp_ (mesma kBackupChave, já setada no construtor)
+            // em vez de instanciar Criptografia concreto local.
+            nomeMedico = pimpl_->criptoBkp_.descriptografarTexto(QByteArray::fromBase64(enc.toLatin1()));
         }
         if (nomeMedico.isEmpty())
             nomeMedico = s.value(SK::kDoctorNomeMedico, "MÉDICO").toString();
@@ -901,21 +908,20 @@ void JanelaPrincipal::adicionarTermoDicionario() {
     QString tipo = QInputDialog::getItem(this, "Adicionar ao Dicionário", "Tipo:", opcoes, 0, false, &ok);
     if (!ok) return;
 
-    GerenciadorDicionario dict;
     if (tipo == "Sigla") {
         QString sigla = QInputDialog::getText(this, "Nova Sigla", "Sigla (ex: PA):", QLineEdit::Normal, "", &ok);
         if (!ok || sigla.isEmpty()) return;
         QString significado = QInputDialog::getText(this, "Nova Sigla", "Significado:", QLineEdit::Normal, "", &ok);
         if (!ok || significado.isEmpty()) return;
-        
-        if (dict.adicionarSigla(sigla, significado)) {
+
+        if (pimpl_->dicionario_->adicionarSigla(sigla, significado)) {
             QMessageBox::information(this, "Sucesso", "Sigla adicionada. Reinicie a gravação para aplicar.");
         }
     } else {
         QString nome = QInputDialog::getText(this, "Novo Medicamento", "Nome:", QLineEdit::Normal, "", &ok);
         if (!ok || nome.isEmpty()) return;
-        
-        if (dict.adicionarMedicamento(nome)) {
+
+        if (pimpl_->dicionario_->adicionarMedicamento(nome)) {
             QMessageBox::information(this, "Sucesso", "Medicamento cadastrado.");
         }
     }
