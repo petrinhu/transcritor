@@ -231,6 +231,70 @@
 
 ---
 
+## 🆕 Achados Auditoria 2026-05-27 (IDs 168–205) — 4 agentes (security, architect, qa, code-reviewer)
+
+> Revisão multi-agente do estado pós-correções 149/151/152/155/156/157/40/162/166/158-Fase1. IDs que referenciam "complementa ID-XX" indicam lacuna remanescente de fix já marcado ✅ (commit original mantido). Achados de cripto convergem para a raiz: **chave mestra em QSettings plaintext (ID-169)**.
+
+### Segurança & LGPD
+
+| ID | Grupo | Descrição Técnica | Prioridade | Dif | Status | Refazer | Modelos | Notas |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **168** | SEGURANÇA | **`descriptografarTexto` fail-open** — `criptografia.cpp:129-160` não checa retorno de `EVP_DecryptInit/Update/SET_TAG`; falha de init retorna lixo como "plaintext" sem erro. Caminho de cifragem foi blindado mas o de decifragem não | CRÍTICA | Fácil | ❌ | 🟢 | N/A | Espelhar fail-secure do `criptografarTexto` em cada `EVP_*`; retornar `QString()` em qualquer falha. **Complementa ID-147** (só encrypt foi coberto) |
+| **169** | SEGURANÇA | **Chave mestra do banco em QSettings plaintext** — `janela_principal.cpp:229-247`: `SK::kBackupChave` é chave aleatória gravada em `~/.config` em claro e usada como senha Argon2id da KEK; quem lê o config lê a senha → KEK/DEK de TODA a base médica neutralizadas | CRÍTICA | Alta | ❌ | 🟢 | N/A | Derivar KEK de senha do usuário ou keystore do SO (KWallet/Secret Service); nunca persistir chave mestra ao lado do `.db`. Raiz dos achados 170/181 |
+| **170** | SEGURANÇA | **HKDF sem salt + RAND_bytes não validado** — `criptografia.cpp:32-77`: `gerarChaveDerivada` faz HKDF sem salt → chave AES determinística por "senha"; `RAND_bytes` do IV (linha 82) sem checagem de retorno | CRÍTICA | Média | ❌ | 🟢 | N/A | Salt aleatório persistido no HKDF; validar retorno de `RAND_bytes`/`EVP_KDF_derive` (fail-secure) |
+| **171** | LGPD | **Export deixa texto livre em claro** — `janela_principal.cpp:~997` grava `.txt/.md/.json/.pdf` fora do banco cifrado; `AnonimizadorLGPD` só remove PII estruturada (CPF/RG/tel), nome de paciente/diagnóstico/queixa permanecem | CRÍTICA | Média | ❌ | 🟢 | N/A | Tratar export como dado médico (cifrar saída ou confirmação explícita); regex ≠ desidentificação. **Complementa ID-145** |
+| **172** | SEGURANÇA | **Banco novo abre com qualquer senha** — `gerenciador_banco.cpp:115-187`: `kek_check` só existe após 1ª escrita; qualquer senha "abre" um banco recém-criado e grava `kek_check` com ela; sem rejeição de KEK derivada de senha vazia | ALTA | Média | ❌ | 🟢 | N/A | Exigir marcador de inicialização/`kek_check` obrigatório; rejeitar senha vazia |
+| **173** | SEGURANÇA | **WAL/-shm não zerado por secure_delete** — `gerenciador_banco.cpp:125-131`: páginas com PII cifrada residem no `-wal` após DELETE/VACUUM até checkpoint; `VACUUM` não cobre WAL | ALTA | Fácil | ❌ | 🟢 | N/A | `wal_checkpoint(TRUNCATE)` após `deletarSessao` (ou journal_mode=DELETE p/ dados sensíveis). **Complementa ID-152** |
+| **174** | LGPD | **Coluna `falante` em claro** — `gerenciador_banco.cpp:267-287`: `salvarSegmento` grava `falante` TEXT sem cifra (pode conter nome real do médico decifrado de `identificarFalante`); `display_name` é cifrado em `alias_map` mas o `falante` de segmentos não | ALTA | Média | ❌ | 🟢 | N/A | Cifrar a coluna ou garantir só IDs sintéticos opacos (nunca nome real) |
+| **175** | LGPD | **Embeddings biométricos sem zeroing** — `motor_diarizacao.cpp:24,79-135` (`embeddingMedico`/`falantes`) e `gerenciador_embeddings.cpp:64-66`: vetores biométricos (dado sensível) em heap; `reset()` faz `clear()` (não zera), `embeddingMedico` nunca apagado | ALTA | Média | ❌ | 🟢 | N/A | `OPENSSL_cleanse` dos embeddings em reset/dtor; usar `SecureBuffer`. **Complementa ID-146** |
+| **176** | LGPD | **Áudio PCM do worker não zerado** — `foundation.cpp:232-249`: `audioParaProcessar` (PCM da consulta) copiado por valor pro lambda QtConcurrent e nunca zerado ao fim | ALTA | Fácil | ❌ | 🟢 | N/A | `OPENSSL_cleanse` da cópia ao final do worker, ou `SecureBuffer` móvel |
+| **177** | SEGURANÇA | **SecureBuffer move não zera origem** — `secure_buffer.hpp:31-38`: move-ctor/assign usam `std::move` do vector sem zerar a origem; bytes sensíveis podem persistir na memória liberada | MÉDIA | Fácil | ❌ | 🟢 | N/A | Zerar explicitamente a origem pós-move antes de devolver ao alocador |
+| **178** | SEGURANÇA | **Modelos sem pin de hash** — `gerenciador_modelos.cpp:206-216` + `model_checksum.cpp:52-65`: hashes esperados vazios, política "sem hash → aceita"; arquivo adulterado (MITM/CDN) é carregado e executado pelo ONNX runtime; checksum inválido pós-download não rejeita | MÉDIA | Média | ❌ | 🟢 | N/A | Embutir SHA-256 oficiais; recusar carregamento sem hash verificado (fail-secure) |
+| **179** | SEGURANÇA | **`baixarModeloDeUrl` aceita URL arbitrária** — `gerenciador_modelos.cpp:506-546`: aceita `ftp://`/host qualquer, grava como modelo executado; só disclaimer textual | MÉDIA | Fácil | ❌ | 🟢 | N/A | Restringir a `https://` + allowlist de host; hash obrigatório pós-download |
+| **180** | SEGURANÇA | **Cifragem de arquivo via QString corrompe binário** — `leitor_escritor_arquivos.cpp:163-189`: `criptografar/descriptografarArquivo` passam binário por `QString::fromUtf8/toUtf8`, corrompendo bytes não-UTF8 | MÉDIA | Fácil | ❌ | 🟢 | N/A | Operar em `QByteArray` puro; ou remover a API se não usada |
+| **181** | LGPD | **CNS/Cartão Nacional de Saúde não anonimizado** — `anonimizador_lgpd.cpp`: sem regra para CNS (15 dígitos); identificador de saúde escapa da anonimização | ALTA | Fácil | ❌ | 🟢 | N/A | Adicionar regra regex CNS + teste de regressão |
+| **182** | LGPD | **Consolidado PII residual em memória/logs (BAIXA)** — `sessionSeed`/base64 da KEK como `QString` não-zerada (`foundation.cpp:293-309`, `gerenciador_banco.cpp:166`); backup `remove()` sem secure-delete (`janela_principal.cpp:870-892`); `injetor_texto.cpp:100` restaura clipboard sem hint; `gerenciador_dicionario.cpp:91` loga nome de medicamento; `zeroarMapPII` COW pode não atingir cópias | BAIXA | Média | ❌ | 🟢 | N/A | Itens menores agrupados; zerar QString intermediárias, secure-delete no backup, hint na restauração, remover valor do log |
+
+### Arquitetura & SOLID
+
+| ID | Grupo | Descrição Técnica | Prioridade | Dif | Status | Refazer | Modelos | Notas |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **183** | ARCH | **`IFoundation::comandos()` vaza concreto** — `IFoundation.hpp:51`/`foundation.hpp:62`: a porta retorna `ProcessadorComandos*` (concreto de Middleware) na assinatura da abstração; UI fica acoplada ao concreto (`janela_principal.cpp:527,534,541`) | CRÍTICA | Média | ❌ | 🟢 | N/A | Extrair `IProcessadorComandos` (port Foundation); `comandos()` retorna a interface |
+| **184** | ARCH | **SetupWizard usa estáticos Backend** — `setup_wizard.cpp:122,296`: `CapturadorAudio::listaDispositivos()` e `GerenciadorModelos::listarModelosDisponiveis()` (estáticos concretos) furam a injeção por porta | ALTA | Média | ❌ | 🟢 | N/A | Expor listagens via porta (`IDownloadModelos`/novo `IAudioDevices`). **Lacuna do ID-155** |
+| **185** | ARCH | **Composition root na UI + God object** — `janela_principal.cpp:181-251` (~1094 linhas) constrói Foundation/EngineRegistry/Banco/AliasLRU/formatadores e acumula UI+gravação+persistência+export+tema; `main.cpp` não injeta nada | ALTA | Alta | ❌ | 🟢 | N/A | Mover wiring p/ `AppBootstrap`/`main.cpp`; injetar `IFoundation`+deps; extrair colaboradores (Controlador Gravacao/Sessao/Export). **Engloba ID-158 Fase 2** |
+| **186** | ARCH | **`processarAudio` método longo** — `foundation.cpp:214-292` (78 linhas) mistura conversão PCM→float, supressão, buffering 3s, gestão de `QFuture` e o pipeline inline | MÉDIA | Média | ❌ | 🟢 | N/A | Extrair `converterPCM`, gestão de buffer e corpo do `QtConcurrent::run`; manter orquestrador curto |
+| **187** | ARCH | **Portas falíveis retornam `bool`** — `IRepositorioSessao`/`IMotorTranscricao`/`IDownloadModelos`/`IRepositorioSegmentos`: `bool` opaco contradiz `std::expected` decidido (ID-118); `std::expected` não aparece no repo | MÉDIA | Alta | ❌ | 🟢 | N/A | Migrar para `std::expected<T,E>` começando pela persistência. **Concretiza ID-118** |
+
+### Qt6/C++ Runtime
+
+| ID | Grupo | Descrição Técnica | Prioridade | Dif | Status | Refazer | Modelos | Notas |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **188** | INFRA | **`avcodec_find_decoder` nullptr não checado** — `leitor_escritor_arquivos.cpp:61-62`: codec desconhecido retorna `nullptr`; `parameters_to_context`/`open2` a seguir = UB/crash | CRÍTICA | Fácil | ❌ | 🟢 | N/A | Checar `codec != nullptr` após linha 61; early-return com cleanup |
+| **189** | QT | **DoctorLock calibra com capturador em uso** — `doctor_lock.cpp:83`/`foundation.cpp:303`: `iniciarCalibracao` chama `capturador_->iniciar()` que pode já estar em uso pela sessão; 2º `iniciar()` retorna false silencioso e `singleShot(5s,finalizar)` dispara sobre buffer vazio | CRÍTICA | Média | ❌ | 🟢 | N/A | DoctorLock verificar que nenhuma sessão está ativa; ou API de calibração que pausa o pipeline |
+| **190** | INFRA | **`pimpl_->ativa` não-atômico (data race)** — `foundation.cpp:215-233`: `bool ativa` checado sem sync enquanto `pararSessao` o seta `false` de outro contexto → UB | CRÍTICA | Fácil | ❌ | 🟢 | N/A | `std::atomic<bool>`; ou garantir `pararSessao` só na main thread (assert + doc) |
+| **191** | INFRA | **`swr_init` retorno não checado + leak** — `leitor_escritor_arquivos.cpp:81`: falha de init → `swr_convert` sobre contexto inválido (silêncio/crash); contextos não liberados em falha | ALTA | Fácil | ❌ | 🟢 | N/A | Checar `swr_init`; liberar `swr_ctx`/`codec_ctx`/`fmt_ctx` e retornar `{}` |
+| **192** | QT | **MiniPainel leak** — `janela_principal.cpp:663-664`: `new MiniPainel()` sem parent, membro raw não-owning, dtor `= default` não deleta → leak ao reabrir | ALTA | Fácil | ❌ | 🟢 | N/A | `std::unique_ptr<MiniPainel>` ou `this` como parent |
+| **193** | QT | **QFutureWatcher de hardware dangling** — `janela_principal.cpp:1061-1077`: `new QFutureWatcher` a cada 2s, lambda captura `this`; se janela destruída antes do `finished` → acesso pendurado | ALTA | Média | ❌ | 🟢 | N/A | `QPointer<JanelaPrincipal>` na captura, ou único watcher membro reusado quando `!isRunning()` |
+| **194** | INFRA | **SupressorRuido descarta amostras de borda** — `supressor_ruido.cpp:43-54`: `buffer_sobra` (membro previsto) não é usado; amostras que não completam frame de 160 são ignoradas → distorção sistemática a cada chunk de 3s | ALTA | Média | ❌ | 🟢 | N/A | Guardar resto em `buffer_sobra` e pré-pender ao próximo frame. Relaciona ID-163 |
+| **195** | QT | **CapturadorAudio singleShot dangling** — `capturador_audio.cpp:175-180`: `singleShot(1000,this,...)` em recuperação de `FatalError`; `this` pode ser destruído antes → chama `parar()/iniciar()` sobre objeto morto | MÉDIA | Fácil | ❌ | 🟢 | N/A | `QPointer` na captura + checar validade |
+| **196** | PERF | **`QThread::msleep` trava main thread** — `gerenciador_modelos.cpp:383-388`: throttle de bandwidth com `msleep` dentro do slot `processarFimRequest` (main thread) congela a UI | MÉDIA | Média | ❌ | 🟢 | N/A | Mover throttle p/ worker thread ou `QTimer::singleShot` sem bloquear |
+
+### Testes
+
+| ID | Grupo | Descrição Técnica | Prioridade | Dif | Status | Refazer | Modelos | Notas |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **197** | TESTE | **thread_pool sem teste de concorrência** — `thread_pool.cpp` (77 linhas, mutex/cv/futures/workers) sem nenhuma suite | CRÍTICA | Média | ❌ | 🟢 | N/A | N tarefas concorrentes executam 1x, sem deadlock no dtor, futures corretos sob TSan |
+| **198** | TESTE | **GCM tamper ausente** — `criptografia.cpp`: nenhum teste flipa byte de ciphertext/tag VÁLIDO; `tdd_ChaveDiferente` usa `!=` (assertiva fraca) em vez de exigir falha de auth | CRÍTICA | Fácil | ❌ | 🟢 | N/A | Flip de 1 byte no ciphertext e na tag → exigir retorno vazio; chave errada → falha de auth, não plaintext alternativo |
+| **199** | TESTE | **AnonimizadorLGPD 4/7 regras sem teste** — só CPF/email cobertos; RG, telefone, data, nome não testados | ALTA | Fácil | ❌ | 🟢 | N/A | 1 teste por regra com boundary (telefone c/s DDD e 9º dígito) |
+| **200** | TESTE | **gerenciador_dicionario sem suite** — 93 linhas de correção de termos clínicos (erro muda diagnóstico) sem teste | ALTA | Fácil | ❌ | 🟢 | N/A | Substituição, no-op sem match, idempotência, case-handling |
+| **201** | TESTE | **deletarSessao não verifica irrecuperabilidade** — testado só por "some da lista" + `secureDeleteAtivo()` (lê PRAGMA); ninguém verifica PII irrecuperável pós-VACUUM | ALTA | Média | ❌ | 🟢 | N/A | Varrer bytes do `.db` pós-delete e assertar ausência do ciphertext |
+| **202** | TESTE | **gerenciador_modelos download e2e** — resume `.part`, throttle efetivo e rejeição por checksum inválido pós-download não exercitados | ALTA | Alta | ❌ | 🟢 | N/A | Fake `QNetworkReply`/file URL: verificar resume, throttle, e `downloadErro` em checksum divergente |
+| **203** | TESTE | **formatador_pdf sem teste** — único formatador sem suite (export médico crítico) | ALTA | Fácil | ❌ | 🟢 | N/A | Gerar PDF, verificar header `%PDF`, não-vazio, título custom, segmentos vazios |
+| **204** | TESTE | **gerenciador_prompts sem teste** — prompts por especialidade afetam acurácia do Whisper | ALTA | Fácil | ❌ | 🟢 | N/A | Por `Especialidade`: prompt não-vazio e estável; desconhecida → default determinístico |
+| **205** | TESTE | **Consolidado gaps menores (MÉDIA/BAIXA)** — `painel_configuracoes` round-trip QSettings; `preview_audio` buffer/zeroing; `leitor_escritor` sanitização de path-traversal de saída; `motor_faster_whisper` concorrência sob TSan; smoke UI (`theme_manager`, `janela_ajuda`, `mini_painel`, `dialogo_sessao`) | MÉDIA | Média | ❌ | 🟢 | N/A | Suites pequenas por componente conforme prioridade |
+
+---
+
 ## 🧪 Testes & Auditoria (legado, mantidos)
 
 | ID | Grupo | Descrição Técnica | Prioridade | Dif | Status | Refazer | Modelos | Estado |
@@ -340,4 +404,4 @@ Mapeamento entre testes em `tests/*.cpp` e IDs cobertos. **Total real: ~317 fun�
 
 ---
 
-*Atualizado: 2026-05-26 por Sonnet 4.6 (auditoria 4 agentes) | Base: Opus 4.7 (1M) 2026-04-24 | Fonte única de verdade | Contrato: docs/CONTRACT.md §8.3 | Handoff: `memory/handoff_analise_2026_04_24.md`*
+*Atualizado: 2026-05-27 por Opus 4.7 (1M) — auditoria 4 agentes (security/architect/qa/code-reviewer), IDs 168–205 + fechados 40/149/151/152/153/154/155/156/157/158-F1/159/160/161/162/166 | Base anterior: Sonnet 4.6 2026-05-26 | Opus 4.7 2026-04-24 | Fonte única de verdade | Contrato: docs/CONTRACT.md §8.3*
