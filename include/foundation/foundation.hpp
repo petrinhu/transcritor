@@ -68,6 +68,9 @@ public:
     // Carregar sessão existente e emitir sessaoCarregada
     void carregarSessao(int sessaoId);
 
+    // ID-150: define sessão ativa para persistência de segmentos
+    void definirSessaoAtual(int sessaoId);
+
     // Status e Telemetria
     QString infoHardware() const;
 

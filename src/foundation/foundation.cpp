@@ -57,6 +57,9 @@ struct Foundation::Impl {
     IRepositorioSegmentos* repositorioSegmentos_ = nullptr;
     IAliasMapCache*        aliasCache_           = nullptr;
 
+    // ID-150: ID da sessão ativa; -1 = nenhuma sessão em andamento
+    int sessaoAtualId_ = -1;
+
     DetectorGPU detector;
     bool ativa = false;
     IEngineFactory* engineFactory_ = nullptr;  // raw non-owning; ownership em JanelaPrincipal
@@ -266,6 +269,18 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
                         }
 
                         emit novaTranscricao(seg);
+
+                        // ID-150: persistir segmento criptografado na sessão ativa
+                        if (pimpl_->repositorioSegmentos_ && pimpl_->sessaoAtualId_ > 0) {
+                            bool ok = pimpl_->repositorioSegmentos_->salvarSegmento(
+                                pimpl_->sessaoAtualId_,
+                                seg.ts_ms,
+                                seg.falante_id,
+                                seg.texto);
+                            if (!ok)
+                                qWarning() << "Foundation: falha ao persistir segmento (sessao"
+                                           << pimpl_->sessaoAtualId_ << ")";
+                        }
                     }
                 }
             }));
@@ -295,6 +310,7 @@ bool Foundation::iniciarSessao() {
 void Foundation::pararSessao() {
     pimpl_->capturador->parar();
     pimpl_->ativa = false;
+    pimpl_->sessaoAtualId_ = -1;  // ID-150: impede persistência após sessão encerrada
 
     // ID-05: apaga chave da sessão e zera buffer de áudio residual
     if (pimpl_->cripto) {
@@ -349,9 +365,15 @@ void Foundation::setAliasCache(IAliasMapCache* cache) {
     pimpl_->aliasCache_ = cache;
 }
 
+void Foundation::definirSessaoAtual(int sessaoId) {
+    pimpl_->sessaoAtualId_ = sessaoId;
+}
+
 // ── carregarSessao (ID-29) ────────────────────────────────────────────────────
 
 void Foundation::carregarSessao(int sessaoId) {
+    pimpl_->sessaoAtualId_ = sessaoId;  // ID-150: persistência de novos segmentos nesta sessão
+
     QVector<SegmentoTranscricao> segs;
     QMap<QString, QString> aliases;
 

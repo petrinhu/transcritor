@@ -62,6 +62,8 @@
 #include "frontend/dialogo_sessao.hpp"
 
 #include "frontend/janela_ajuda.hpp"
+#include "backend/gerenciador_banco.hpp"
+#include "middleware/alias_map_lru_cache.hpp"
 #include "frontend/setup_wizard.hpp"
 #include <QFutureWatcher>
 #include <QtConcurrent/QtConcurrent>
@@ -161,6 +163,10 @@ struct JanelaPrincipal::Impl {
     IAliasMapCache*              aliasCache_    = nullptr;
     int                          sessaoAtualId_ = -1;
     int                          paletteIdx_    = 0;
+
+    // ID-150: banco SQLite criptografado + cache LRU — owned aqui, injetados como non-owning em Foundation
+    std::unique_ptr<GerenciadorBanco>   banco_;
+    std::unique_ptr<AliasMapLRUCache>   aliasLRU_;
 };
 
 
@@ -228,6 +234,21 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
             s.setValue(SK::kBackupChave, bkpChave);
         }
         pimpl_->criptoBkp_.setChaveMestre(bkpChave);
+
+        // ID-150: abrir banco SQLite criptografado (kBackupChave = senha Argon2id → KEK)
+        pimpl_->banco_ = std::make_unique<GerenciadorBanco>(nullptr, this);
+        QString dbPath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+                         + "/transcricoes.db";
+        QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
+        if (!pimpl_->banco_->abrirBanco(dbPath, bkpChave)) {
+            qCritical() << "JanelaPrincipal: falha ao abrir banco em" << dbPath;
+        } else {
+            // AliasMapLRUCache: camada de cache em memória sobre IRepositorioAliasMap (GerenciadorBanco)
+            pimpl_->aliasLRU_ = std::make_unique<AliasMapLRUCache>(pimpl_->banco_.get());
+            pimpl_->foundation->setRepositorioSegmentos(pimpl_->banco_.get());
+            pimpl_->aliasCache_ = pimpl_->aliasLRU_.get();
+            pimpl_->foundation->setAliasCache(pimpl_->aliasLRU_.get());
+        }
     }
 
     setupActions();
@@ -668,6 +689,8 @@ void JanelaPrincipal::mostrarDialogoSessaoInicial() {
             int sessaoId = s.value(SK::kSessaoUltimaId, -1).toInt();
             if (sessaoId > 0) {
                 pimpl_->sessaoAtualId_ = sessaoId;
+                // ID-150: ativar DEK do banco para que carregarSegmentos decifre corretamente
+                if (pimpl_->banco_) pimpl_->banco_->carregarSessao(sessaoId);
                 pimpl_->foundation->carregarSessao(sessaoId);
             }
         }
@@ -703,6 +726,33 @@ void JanelaPrincipal::verificarModelosDisponibilidade() {
 }
 
 void JanelaPrincipal::iniciarGravacao() {
+    // ID-150: criar sessão no banco antes de iniciar captura — garante sessaoId > 0
+    if (pimpl_->banco_) {
+        // Ler nome do médico (decriptado) para associar à sessão
+        QSettings s;
+        QString nomeMedico;
+        QString enc = s.value(SK::kDoctorNomeMedicoEnc).toString();
+        if (!enc.isEmpty()) {
+            Criptografia c;
+            c.setChaveMestre(s.value(SK::kBackupChave).toString());
+            nomeMedico = c.descriptografarTexto(QByteArray::fromBase64(enc.toLatin1()));
+        }
+        if (nomeMedico.isEmpty())
+            nomeMedico = s.value(SK::kDoctorNomeMedico, "MÉDICO").toString();
+
+        QString descricao = "Sessão " + QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm");
+        if (pimpl_->banco_->salvarSessao(descricao, nomeMedico)) {
+            int id = pimpl_->banco_->sessaoAtualId();
+            pimpl_->foundation->definirSessaoAtual(id);
+            pimpl_->sessaoAtualId_ = id;
+            // Persistir para possível retomada (verificarSessaoPerdida)
+            s.setValue(SK::kSessaoUltimaId, id);
+            s.setValue(SK::kSessaoUltimaDescricao, descricao);
+        } else {
+            qWarning() << "JanelaPrincipal: falha ao criar sessão no banco — segmentos não persistidos";
+        }
+    }
+
     if (pimpl_->foundation->iniciarSessao()) {
         pimpl_->gravando = true;
         // LGPD zeroing antes de limpar dados da sessão anterior
@@ -710,7 +760,6 @@ void JanelaPrincipal::iniciarGravacao() {
         for (auto& s : pimpl_->segmentosExibidos_) { s.texto.fill(QChar(0)); s.falante_id.fill(QChar(0)); }
         pimpl_->segmentosExibidos_.clear();
         pimpl_->paletteIdx_ = 0;
-        pimpl_->sessaoAtualId_ = -1;
         pimpl_->listaFalantes->limpar();
         pimpl_->editorTranscricao->clear();
         pimpl_->timerBackup->start(30000);
@@ -810,6 +859,7 @@ void JanelaPrincipal::onHistoricoItemClicado(QListWidgetItem* item) {
         if (resposta == QMessageBox::No) return;
     }
     pimpl_->sessaoAtualId_ = sessaoId;
+    if (pimpl_->banco_) pimpl_->banco_->carregarSessao(sessaoId);  // ID-150: ativar DEK
     pimpl_->foundation->carregarSessao(sessaoId);
 }
 
