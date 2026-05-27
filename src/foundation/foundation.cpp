@@ -75,7 +75,7 @@ struct Foundation::Impl {
 // ── Construtor de produção ────────────────────────────────────────────────────
 
 Foundation::Foundation(QObject* parent)
-    : QObject(parent)
+    : IFoundation(parent)
     , pimpl_(std::make_unique<Impl>()) {
     // Registrar metatypes para sinais cross-thread (ID-15, ID-29)
     // Movido do inicializar() para garantir disponibilidade antes de carregarSessao
@@ -91,7 +91,7 @@ Foundation::Foundation(
     std::unique_ptr<IAudioCaptura>     capturador,
     std::unique_ptr<ICriptografia>     cripto,
     QObject* parent)
-    : QObject(parent)
+    : IFoundation(parent)
     , pimpl_(std::make_unique<Impl>())
 {
     // Registrar metatypes para sinais cross-thread (ID-15, ID-29)

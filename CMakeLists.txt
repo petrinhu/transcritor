@@ -152,6 +152,7 @@ set(SOURCES
     src/main.cpp
     src/foundation/foundation.cpp
     src/foundation/IDownloadModelos.cpp
+    src/foundation/IFoundation.cpp
 
     # Backend
     src/backend/capturador_audio.cpp
@@ -216,6 +217,7 @@ set(HEADERS
     include/foundation/IRepositorioAliasMap.hpp
     include/foundation/IGerenciadorDicionario.hpp
     include/foundation/IDownloadModelos.hpp
+    include/foundation/IFoundation.hpp
     include/middleware/alias_map_lru_cache.hpp
 
     include/backend/capturador_audio.hpp
