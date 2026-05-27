@@ -34,9 +34,6 @@
 #include <QInputDialog>
 #include <QGraphicsEffect>
 
-// ID-154: includes de Backend concretos a remover quando abrirArquivo() for implementado via port
-#include "backend/leitor_escritor_arquivos.hpp"
-#include "backend/motor_diarizacao.hpp"
 #include "foundation/IQObjectAdapter.hpp"
 #include "frontend/lista_falantes.hpp"
 // capturador_audio.hpp removido — JanelaPrincipal acessa IAudioCaptura via Foundation (DIP)

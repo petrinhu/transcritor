@@ -1,7 +1,7 @@
 #include "middleware/hot_swap_model.hpp"
 #include <QDebug>
 
-HotSwapModel::HotSwapModel(std::shared_ptr<MotorWhisper> motor) 
+HotSwapModel::HotSwapModel(std::shared_ptr<IMotorTranscricao> motor)
     : motor_(std::move(motor)) 
 {
 }
