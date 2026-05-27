@@ -113,6 +113,12 @@ Todos automatizados. Veja `~/.claude/CLAUDE.md` seção 7 para lista completa de
 - **LGPD via klipper hint:** `QMimeData` marcado com `x-kde-passwordManagerHint = "secret"` faz o klipper (gerenciador de clipboard do KDE) NÃO arquivar a PII no histórico. Sem isso, todo texto injetado vazaria pro histórico persistente do clipboard. Restaurar o clipboard ~400ms após o paste (QTimer) remove a PII da área de transferência; rajadas reiniciam o timer e preservam o backup original.
 - **Teste com efeito colateral de sistema:** a sessão de dev/KDE tem FakeInput VIVO no session bus — testes ingênuos de injeção digitam Ctrl+V real na janela ativa e poluem o clipboard. Regra: detectar `disponivel()` e `QSKIP` quando o backend está vivo. Nunca fixar valor de `disponivel()` (depende do ambiente: true sob KWin, false em CI headless).
 
+### ID-166 — RAII scope guard p/ flag de estado (2026-05-26)
+- **`std::lock_guard` libera só o mutex, não flags adjacentes:** `emTroca_ = false` como statement comum é pulado no stack unwinding se `carregarModelo()` lança → flag trava em `true` permanentemente. Sintoma: todas as trocas futuras de modelo bloqueadas silenciosamente.
+- **Padrão correto:** scope guard RAII local cujo destrutor reseta o flag (`struct EmTrocaGuard { atomic<bool>& f; ~EmTrocaGuard(){ f.store(false); } }`). Roda em retorno normal E exceção. C++23 não tem `std::scope_exit` estável — guard inline é a forma idiomática.
+- **try/catch em fronteira de contrato:** `trocarModelo()` retorna `bool` — engolir a exceção e retornar `false` mantém o contrato (chamador vê falha, não exceção); o guard reseta o flag durante o unwinding do `return`.
+- **Teste de concorrência prova mutex:** fake com contador `concorrentesAtuais`/`maxConcorrentes` — 8 threads chamando `trocarModelo`, assertiva `maxConcorrentes==1` prova serialização sem depender de timing/sleep.
+
 ### ID-162 — Rename seguro de slots QtTest (2026-05-26)
 - **Slots privados QtTest são invocados por moc/metaobject, nunca por call site C++:** renomear não quebra chamadas. Único acoplamento por nome = convenção data-driven `xxx_data()` ↔ `xxx()`. Confirmar `0` pares `_data()` antes de bulk rename elimina o único risco real.
 - **Ancorar regex em `void`:** `perl -pe 's/(\bvoid\s+)teste([A-Za-z0-9_]*\s*\(\s*\))/${1}tdd_$2/g'` evita colateral na palavra portuguesa "teste" em comentários/strings.
