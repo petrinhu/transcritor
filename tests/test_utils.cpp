@@ -72,8 +72,39 @@ private slots:
         Criptografia cripto2;
         cripto2.setChaveMestre("chave-B");
         QString dec = cripto2.descriptografarTexto(enc);
-        // Com chave errada → não deve recuperar o texto original
-        QVERIFY(dec != "segredo médico");
+        // ID-168: chave errada → GCM rejeita → QString() VAZIA (fail-secure),
+        // não "plaintext alternativo". Assertiva forte em vez de só `!= original`.
+        QVERIFY2(dec.isEmpty(), "chave errada deveria falhar autenticação GCM (vazio)");
+    }
+
+    // ID-168: adulterar 1 byte do CIPHERTEXT → falha de autenticação → vazio, sem crash.
+    void tdd_CriptografiaTamperCiphertextRejeitado() {
+        Criptografia cripto;
+        cripto.setChaveMestre("chave-med");
+        QByteArray enc = cripto.criptografarTexto("pressão arterial 120/80");
+        QVERIFY(enc.size() > 12 + 16);
+        enc[enc.size() - 1] = enc[enc.size() - 1] ^ 0x01;  // flip último byte (ciphertext)
+        QVERIFY2(cripto.descriptografarTexto(enc).isEmpty(),
+                 "ciphertext adulterado deve falhar autenticação (vazio)");
+    }
+
+    // ID-168: adulterar 1 byte da TAG GCM → falha de autenticação → vazio, sem crash.
+    void tdd_CriptografiaTamperTagRejeitado() {
+        Criptografia cripto;
+        cripto.setChaveMestre("chave-med");
+        QByteArray enc = cripto.criptografarTexto("diagnóstico reservado");
+        enc[12] = enc[12] ^ 0x01;  // tag começa após IV (12 bytes)
+        QVERIFY2(cripto.descriptografarTexto(enc).isEmpty(),
+                 "tag adulterada deve falhar autenticação (vazio)");
+    }
+
+    // ID-168: blob menor que IV+TAG e lixo arbitrário → vazio, sem UB/crash.
+    void tdd_CriptografiaBlobInvalidoNaoCrasha() {
+        Criptografia cripto;
+        cripto.setChaveMestre("k");
+        QVERIFY(cripto.descriptografarTexto(QByteArray()).isEmpty());
+        QVERIFY(cripto.descriptografarTexto(QByteArray("xy")).isEmpty());
+        QVERIFY(cripto.descriptografarTexto(QByteArray(40, '\xAA')).isEmpty());
     }
 
     void tdd_CriptografiaSetChaveMestre() {

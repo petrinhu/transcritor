@@ -137,27 +137,55 @@ QString Criptografia::descriptografarTexto(const QByteArray& dados) {
     int len = 0;
     int plaintext_len = 0;
 
-    EVP_CIPHER_CTX* ctx = EVP_CIPHER_CTX_new();
-    EVP_DecryptInit_ex(ctx, EVP_aes_256_gcm(), nullptr, nullptr, nullptr);
-    EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, IV_SIZE, nullptr);
-    EVP_DecryptInit_ex(ctx, nullptr, nullptr, reinterpret_cast<const unsigned char*>(chave_.constData()), reinterpret_cast<const unsigned char*>(iv.constData()));
+    // ID-168: checar CADA EVP call (espelha criptografarTexto). Sem isso, ctx nulo
+    // ou init falho levava a UB/crash; agora qualquer falha é fail-secure → QString().
+    // O buffer de plaintext (PII parcial) é zerado em toda saída (OPENSSL_cleanse).
+    auto limparPlaintext = [&]() {
+        if (!plaintext.isEmpty()) OPENSSL_cleanse(plaintext.data(), plaintext.size());
+    };
 
-    EVP_DecryptUpdate(ctx, reinterpret_cast<unsigned char*>(plaintext.data()), &len, reinterpret_cast<const unsigned char*>(ciphertext.constData()), static_cast<int>(ciphertext.size()));
+    EVP_CIPHER_CTX* ctx = EVP_CIPHER_CTX_new();
+    if (!ctx) {
+        qCritical() << "Criptografia: EVP_CIPHER_CTX_new (decrypt) falhou";
+        limparPlaintext(); return QString();
+    }
+    auto cleanup = [&]() { EVP_CIPHER_CTX_free(ctx); limparPlaintext(); };
+
+    if (!EVP_DecryptInit_ex(ctx, EVP_aes_256_gcm(), nullptr, nullptr, nullptr)) {
+        cleanup(); qCritical() << "Criptografia: DecryptInit_ex(cipher) falhou"; return QString();
+    }
+    if (!EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, IV_SIZE, nullptr)) {
+        cleanup(); qCritical() << "Criptografia: SET_IVLEN (decrypt) falhou"; return QString();
+    }
+    if (!EVP_DecryptInit_ex(ctx, nullptr, nullptr,
+                            reinterpret_cast<const unsigned char*>(chave_.constData()),
+                            reinterpret_cast<const unsigned char*>(iv.constData()))) {
+        cleanup(); qCritical() << "Criptografia: DecryptInit_ex(key+iv) falhou"; return QString();
+    }
+    if (!EVP_DecryptUpdate(ctx, reinterpret_cast<unsigned char*>(plaintext.data()), &len,
+                           reinterpret_cast<const unsigned char*>(ciphertext.constData()),
+                           static_cast<int>(ciphertext.size()))) {
+        cleanup(); qCritical() << "Criptografia: DecryptUpdate falhou"; return QString();
+    }
     plaintext_len = len;
 
-    EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_TAG, TAG_SIZE, const_cast<unsigned char*>(reinterpret_cast<const unsigned char*>(tag.constData())));
-    
+    if (!EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_TAG, TAG_SIZE,
+                             const_cast<unsigned char*>(reinterpret_cast<const unsigned char*>(tag.constData())))) {
+        cleanup(); qCritical() << "Criptografia: SET_TAG falhou"; return QString();
+    }
+
     int ret = EVP_DecryptFinal_ex(ctx, reinterpret_cast<unsigned char*>(plaintext.data()) + len, &len);
     EVP_CIPHER_CTX_free(ctx);
 
     if (ret > 0) {
         plaintext_len += len;
-        plaintext.resize(plaintext_len);
-        return QString::fromUtf8(plaintext);
-    } else {
-        qWarning() << "Criptografia: Falha na autenticação GCM (Tag inválida)";
-        return QString();
+        QString resultado = QString::fromUtf8(plaintext.constData(), plaintext_len);
+        limparPlaintext();  // zera a PII decifrada do buffer local
+        return resultado;
     }
+    qWarning() << "Criptografia: Falha na autenticação GCM (Tag inválida)";
+    limparPlaintext();
+    return QString();
 }
 
 bool Criptografia::criptografarArquivo(const QString& origem, const QString& destino) {
