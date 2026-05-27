@@ -108,7 +108,7 @@ private slots:
 
     // ─── Inicialização ────────────────────────────────────────────────────────
 
-    void testeInicializacaoSemModelo() {
+    void tdd_InicializacaoSemModelo() {
         MotorDiarizacao motor;
         // Sem o arquivo ecapa-tdnn.onnx presente → deve retornar false
         QVERIFY(!motor.inicializar());
@@ -116,14 +116,14 @@ private slots:
 
     // ─── compararEmbeddings ──────────────────────────────────────────────────
 
-    void testeCompararIdenticos() {
+    void tdd_CompararIdenticos() {
         MotorDiarizacao motor;
         std::vector<float> emb = {1.0f, 0.0f, 0.0f};
         // Produto interno de um vetor unitário consigo mesmo = 1.0
         QCOMPARE(motor.compararEmbeddings(emb, emb), 1.0f);
     }
 
-    void testeCompararOrtogonais() {
+    void tdd_CompararOrtogonais() {
         MotorDiarizacao motor;
         std::vector<float> emb1 = {1.0f, 0.0f, 0.0f};
         std::vector<float> emb2 = {0.0f, 1.0f, 0.0f};
@@ -131,7 +131,7 @@ private slots:
         QCOMPARE(motor.compararEmbeddings(emb1, emb2), 0.0f);
     }
 
-    void testeCompararOpostos() {
+    void tdd_CompararOpostos() {
         MotorDiarizacao motor;
         std::vector<float> emb1 = {1.0f, 0.0f, 0.0f};
         std::vector<float> emb2 = {-1.0f, 0.0f, 0.0f};
@@ -139,12 +139,12 @@ private slots:
         QCOMPARE(motor.compararEmbeddings(emb1, emb2), -1.0f);
     }
 
-    void testeCompararVazios() {
+    void tdd_CompararVazios() {
         MotorDiarizacao motor;
         QCOMPARE(motor.compararEmbeddings({}, {}), 0.0f);
     }
 
-    void testeCompararTamanhosDiferentes() {
+    void tdd_CompararTamanhosDiferentes() {
         MotorDiarizacao motor;
         std::vector<float> emb1 = {1.0f, 0.0f};
         std::vector<float> emb2 = {1.0f, 0.0f, 0.0f};
@@ -152,7 +152,7 @@ private slots:
         QCOMPARE(motor.compararEmbeddings(emb1, emb2), 0.0f);
     }
 
-    void testeCompararSimilaridadeParcial() {
+    void tdd_CompararSimilaridadeParcial() {
         MotorDiarizacao motor;
         // Vetores diagonais normalizados: [1/√2, 1/√2] vs [1, 0]
         const float inv_sqrt2 = 1.0f / std::sqrt(2.0f);
@@ -163,7 +163,7 @@ private slots:
         QVERIFY(std::fabs(sim - inv_sqrt2) < 0.001f);
     }
 
-    void testeCompararResultadoClampado() {
+    void tdd_CompararResultadoClampado() {
         MotorDiarizacao motor;
         // Resultado deve estar sempre em [-1.0, 1.0]
         std::vector<float> emb1 = {0.9f, 0.1f, 0.0f};
@@ -174,20 +174,20 @@ private slots:
 
     // ─── identificarFalante ───────────────────────────────────────────────────
 
-    void testeIdentificarFalanteVazio() {
+    void tdd_IdentificarFalanteVazio() {
         MotorDiarizacao motor;
         // Embedding vazio → Desconhecido
         QCOMPARE(motor.identificarFalante({}), QString("Desconhecido"));
     }
 
-    void testeIdentificarNovoPaciente() {
+    void tdd_IdentificarNovoPaciente() {
         MotorDiarizacao motor;
         std::vector<float> emb = {1.0f, 0.0f, 0.0f};
         // Primeiro falante desconhecido → PACIENTE 1
         QCOMPARE(motor.identificarFalante(emb), QString("PACIENTE 1"));
     }
 
-    void testeIdentificarFalanteReconhecido() {
+    void tdd_IdentificarFalanteReconhecido() {
         MotorDiarizacao motor;
         std::vector<float> emb = {1.0f, 0.0f, 0.0f};
         motor.identificarFalante(emb); // Registra como PACIENTE 1
@@ -195,7 +195,7 @@ private slots:
         QCOMPARE(motor.identificarFalante(emb), QString("PACIENTE 1"));
     }
 
-    void testeIdentificarDoisPacientes() {
+    void tdd_IdentificarDoisPacientes() {
         MotorDiarizacao motor;
         std::vector<float> emb1 = {1.0f, 0.0f, 0.0f};
         std::vector<float> emb2 = {0.0f, 1.0f, 0.0f}; // ortogonal → diferente
@@ -204,7 +204,7 @@ private slots:
         QCOMPARE(motor.identificarFalante(emb2), QString("PACIENTE 2"));
     }
 
-    void testeIdentificarMedico() {
+    void tdd_IdentificarMedico() {
         MotorDiarizacao motor;
         std::vector<float> embMedico = {1.0f, 0.0f, 0.0f};
         motor.registrarMedico(embMedico);
@@ -213,7 +213,7 @@ private slots:
         QCOMPARE(motor.identificarFalante(embMedico), QString("MÉDICO"));
     }
 
-    void testeMedicoNaoConfundidoComPaciente() {
+    void tdd_MedicoNaoConfundidoComPaciente() {
         MotorDiarizacao motor;
         std::vector<float> embMedico = {1.0f, 0.0f, 0.0f};
         std::vector<float> embPaciente = {0.0f, 1.0f, 0.0f}; // ortogonal
@@ -227,7 +227,7 @@ private slots:
 
     // ─── registrarMedico ─────────────────────────────────────────────────────
 
-    void testeRegistrarMedicoSubstituiAnterior() {
+    void tdd_RegistrarMedicoSubstituiAnterior() {
         MotorDiarizacao motor;
         std::vector<float> medico1 = {1.0f, 0.0f, 0.0f};
         std::vector<float> medico2 = {0.0f, 1.0f, 0.0f};
@@ -241,7 +241,7 @@ private slots:
 
     // ─── reset ───────────────────────────────────────────────────────────────
 
-    void testeResetLimpaFalantes() {
+    void tdd_ResetLimpaFalantes() {
         MotorDiarizacao motor;
         std::vector<float> emb = {1.0f, 0.0f, 0.0f};
 
@@ -252,7 +252,7 @@ private slots:
         QCOMPARE(motor.identificarFalante(emb), QString("PACIENTE 1"));
     }
 
-    void testeResetMultiplosResets() {
+    void tdd_ResetMultiplosResets() {
         MotorDiarizacao motor;
         std::vector<float> emb1 = {1.0f, 0.0f, 0.0f};
         std::vector<float> emb2 = {0.0f, 1.0f, 0.0f};
@@ -265,7 +265,7 @@ private slots:
         QCOMPARE(motor.identificarFalante(emb1), QString("PACIENTE 1"));
     }
 
-    void testeResetNaoAffetaMedico() {
+    void tdd_ResetNaoAffetaMedico() {
         MotorDiarizacao motor;
         std::vector<float> embMedico = {1.0f, 0.0f, 0.0f};
         motor.registrarMedico(embMedico);

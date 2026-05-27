@@ -19,31 +19,31 @@ private slots:
 
     // ─── Estado inicial ───────────────────────────────────────────────────────
 
-    void testeEstadoInicial() {
+    void tdd_EstadoInicial() {
         MotorWhisper motor;
         QVERIFY(!motor.modeloCarregado());
     }
 
-    void testeSegmentosIniciaisVazios() {
+    void tdd_SegmentosIniciaisVazios() {
         MotorWhisper motor;
         QVERIFY(motor.obterSegmentos().empty());
     }
 
     // ─── carregarModelo ───────────────────────────────────────────────────────
 
-    void testeCarregarModeloCaminhoVazio() {
+    void tdd_CarregarModeloCaminhoVazio() {
         MotorWhisper motor;
         QVERIFY(!motor.carregarModelo(""));
         QVERIFY(!motor.modeloCarregado());
     }
 
-    void testeCarregarModeloCaminhoInexistente() {
+    void tdd_CarregarModeloCaminhoInexistente() {
         MotorWhisper motor;
         QVERIFY(!motor.carregarModelo("/nonexistent/path/model.bin"));
         QVERIFY(!motor.modeloCarregado());
     }
 
-    void testeCarregarModeloExtensaoErrada() {
+    void tdd_CarregarModeloExtensaoErrada() {
         MotorWhisper motor;
         QVERIFY(!motor.carregarModelo("/tmp/fake_model.txt"));
         QVERIFY(!motor.modeloCarregado());
@@ -51,7 +51,7 @@ private slots:
 
     // ─── descarregarModelo ────────────────────────────────────────────────────
 
-    void testeDescarregarSemModeloNaoCrasha() {
+    void tdd_DescarregarSemModeloNaoCrasha() {
         MotorWhisper motor;
         motor.descarregarModelo(); // Sem modelo carregado → não deve crashar
         QVERIFY(!motor.modeloCarregado());
@@ -59,14 +59,14 @@ private slots:
 
     // ─── transcrever ─────────────────────────────────────────────────────────
 
-    void testeTranscricaoSemModelo() {
+    void tdd_TranscricaoSemModelo() {
         MotorWhisper motor;
         std::vector<float> audio(16000, 0.0f);
         auto resultado = motor.transcrever(audio);
         QVERIFY(!resultado.has_value());
     }
 
-    void testeTranscricaoAudioVazioSemModelo() {
+    void tdd_TranscricaoAudioVazioSemModelo() {
         MotorWhisper motor;
         auto resultado = motor.transcrever({});
         QVERIFY(!resultado.has_value());
@@ -74,7 +74,7 @@ private slots:
 
     // ─── obterSegmentos ───────────────────────────────────────────────────────
 
-    void testeSegmentosSemModeloVazios() {
+    void tdd_SegmentosSemModeloVazios() {
         MotorWhisper motor;
         auto segs = motor.obterSegmentos();
         QVERIFY(segs.empty());
@@ -82,14 +82,14 @@ private slots:
 
     // ─── definirPromptInicial ─────────────────────────────────────────────────
 
-    void testeDefinirPromptNaoCrasha() {
+    void tdd_DefinirPromptNaoCrasha() {
         MotorWhisper motor;
         // Definir prompt sem modelo carregado não deve crashar
         motor.definirPromptInicial("Transcrição de consulta médica em PT-BR");
         QVERIFY(true);
     }
 
-    void testeDefinirPromptVazioNaoCrasha() {
+    void tdd_DefinirPromptVazioNaoCrasha() {
         MotorWhisper motor;
         motor.definirPromptInicial("");
         QVERIFY(true);
@@ -97,7 +97,7 @@ private slots:
 
     // ─── backendAtivo ─────────────────────────────────────────────────────────
 
-    void testeBackendAtivoValido() {
+    void tdd_BackendAtivoValido() {
         MotorWhisper motor;
         QString backend = motor.backendAtivo();
         // Deve conter um dos tokens de backend válidos (o nome completo inclui o vendor)
@@ -106,7 +106,7 @@ private slots:
         QVERIFY2(valido, qPrintable("Backend inválido: " + backend));
     }
 
-    void testeBackendAtivoNaoVazio() {
+    void tdd_BackendAtivoNaoVazio() {
         MotorWhisper motor;
         QVERIFY(!motor.backendAtivo().isEmpty());
     }

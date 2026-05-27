@@ -21,12 +21,12 @@ private slots:
     // SanitizadorMedico
     // ═══════════════════════════════════════════════════════════════════════
 
-    void testeSanitizarSiglaPA() {
+    void tdd_SanitizarSiglaPA() {
         SanitizadorMedico sanit;
         QVERIFY(sanit.processar("A PA está 120x80.").contains("Pressão Arterial"));
     }
 
-    void testeSanitizarTextoSemSiglas() {
+    void tdd_SanitizarTextoSemSiglas() {
         SanitizadorMedico sanit;
         QString original = "O paciente chegou caminhando.";
         QString resultado = sanit.processar(original);
@@ -34,13 +34,13 @@ private slots:
         QVERIFY(resultado.contains("paciente") || resultado.contains("Paciente"));
     }
 
-    void testeSanitizarTextoVazio() {
+    void tdd_SanitizarTextoVazio() {
         SanitizadorMedico sanit;
         QString result = sanit.processar("");
         QVERIFY(result.isEmpty() || result.trimmed().isEmpty());
     }
 
-    void testeSanitizarNaoDestruirTextoNormal() {
+    void tdd_SanitizarNaoDestruirTextoNormal() {
         SanitizadorMedico sanit;
         QString original = "O exame foi normal.";
         QString result = sanit.processar(original);
@@ -49,7 +49,7 @@ private slots:
         QVERIFY(result.contains("normal") || result.contains("Normal"));
     }
 
-    void testeSanitizarIdempotente() {
+    void tdd_SanitizarIdempotente() {
         SanitizadorMedico sanit;
         // Processar duas vezes não deve gerar expansão dupla
         QString primeira = sanit.processar("PA 120x80");
@@ -63,35 +63,35 @@ private slots:
     // ProcessadorComandos — Pontuação
     // ═══════════════════════════════════════════════════════════════════════
 
-    void testeComandoPonto() {
+    void tdd_ComandoPonto() {
         ProcessadorComandos proc;
         QCOMPARE(proc.processar("ponto"), QString("."));
     }
 
-    void testeComandoVirgula() {
+    void tdd_ComandoVirgula() {
         ProcessadorComandos proc;
         QCOMPARE(proc.processar("vírgula"), QString(","));
     }
 
-    void testeComandoInterrogacao() {
+    void tdd_ComandoInterrogacao() {
         ProcessadorComandos proc;
         QString result = proc.processar("interrogação");
         QVERIFY(result.contains("?"));
     }
 
-    void testeComandoExclamacao() {
+    void tdd_ComandoExclamacao() {
         ProcessadorComandos proc;
         QString result = proc.processar("exclamação");
         QVERIFY(result.contains("!"));
     }
 
-    void testeComandoDoisPontos() {
+    void tdd_ComandoDoisPontos() {
         ProcessadorComandos proc;
         QString result = proc.processar("dois pontos");
         QVERIFY(result.contains(":"));
     }
 
-    void testeComandoPontoEVirgula() {
+    void tdd_ComandoPontoEVirgula() {
         ProcessadorComandos proc;
         // Nota: QMap processa " ponto " antes de " ponto e vírgula " (ordem alfabética),
         // portanto "ponto" é substituído por ". " antes da frase completa ser avaliada.
@@ -101,7 +101,7 @@ private slots:
         QVERIFY(result.contains("."));
     }
 
-    void testeComandoTextoVazio() {
+    void tdd_ComandoTextoVazio() {
         ProcessadorComandos proc;
         QCOMPARE(proc.processar(""), QString(""));
     }
@@ -110,31 +110,31 @@ private slots:
     // ProcessadorComandos — Seções Médicas
     // ═══════════════════════════════════════════════════════════════════════
 
-    void testeSecaoHDA() {
+    void tdd_SecaoHDA() {
         ProcessadorComandos proc;
         QString result = proc.processar("histórico da doença");
         QVERIFY(result.contains("H.D.A."));
     }
 
-    void testeSecaoExameFisico() {
+    void tdd_SecaoExameFisico() {
         ProcessadorComandos proc;
         QString result = proc.processar("exame físico");
         QVERIFY(result.contains("EXAME FÍSICO"));
     }
 
-    void testeSecaoConduta() {
+    void tdd_SecaoConduta() {
         ProcessadorComandos proc;
         QString result = proc.processar("conduta");
         QVERIFY(result.contains("CONDUTA"));
     }
 
-    void testeSecaoHipotese() {
+    void tdd_SecaoHipotese() {
         ProcessadorComandos proc;
         QString result = proc.processar("hipótese diagnóstica");
         QVERIFY(result.contains("HIPÓTESE DIAGNÓSTICA"));
     }
 
-    void testeSecaoDinamica() {
+    void tdd_SecaoDinamica() {
         ProcessadorComandos proc;
         // "nova seção X" deve criar "## X" (usar palavra sem acento para compatibilidade
         // com [\w\s]+ da regex que não captura unicode completo)
@@ -147,13 +147,13 @@ private slots:
     // ProcessadorComandos — Listas
     // ═══════════════════════════════════════════════════════════════════════
 
-    void testeIniciarLista() {
+    void tdd_IniciarLista() {
         ProcessadorComandos proc;
         QString result = proc.processar("iniciar lista");
         QVERIFY(result.contains("-"));
     }
 
-    void testeProximoItem() {
+    void tdd_ProximoItem() {
         ProcessadorComandos proc;
         proc.processar("iniciar lista"); // ativa modo lista
         QString result = proc.processar("próximo item cefaleia");
@@ -164,7 +164,7 @@ private slots:
     // ProcessadorComandos — Ações (sinais Qt)
     // ═══════════════════════════════════════════════════════════════════════
 
-    void testeComandoLimpar() {
+    void tdd_ComandoLimpar() {
         ProcessadorComandos proc;
         QSignalSpy spy(&proc, &ProcessadorComandos::comandoLimparSolicitado);
         QString result = proc.processar("limpar tudo");
@@ -172,14 +172,14 @@ private slots:
         QCOMPARE(spy.count(), 1);
     }
 
-    void testeComandoApagarTudo() {
+    void tdd_ComandoApagarTudo() {
         ProcessadorComandos proc;
         QSignalSpy spy(&proc, &ProcessadorComandos::comandoLimparSolicitado);
         proc.processar("apagar tudo");
         QCOMPARE(spy.count(), 1);
     }
 
-    void testeComandoCopiar() {
+    void tdd_ComandoCopiar() {
         ProcessadorComandos proc;
         QSignalSpy spy(&proc, &ProcessadorComandos::comandoCopiarSolicitado);
         QString result = proc.processar("copiar tudo");
@@ -187,35 +187,35 @@ private slots:
         QCOMPARE(spy.count(), 1);
     }
 
-    void testeComandoSalvar() {
+    void tdd_ComandoSalvar() {
         ProcessadorComandos proc;
         QSignalSpy spy(&proc, &ProcessadorComandos::comandoSalvarSolicitado);
         proc.processar("salvar transcrição");
         QCOMPARE(spy.count(), 1);
     }
 
-    void testeComandoPausar() {
+    void tdd_ComandoPausar() {
         ProcessadorComandos proc;
         QSignalSpy spy(&proc, &ProcessadorComandos::pausarSolicitado);
         proc.processar("pausar gravação");
         QCOMPARE(spy.count(), 1);
     }
 
-    void testeComandoContinuar() {
+    void tdd_ComandoContinuar() {
         ProcessadorComandos proc;
         QSignalSpy spy(&proc, &ProcessadorComandos::continuarSolicitado);
         proc.processar("continuar gravação");
         QCOMPARE(spy.count(), 1);
     }
 
-    void testeComandoApagarUltima() {
+    void tdd_ComandoApagarUltima() {
         ProcessadorComandos proc;
         QSignalSpy spy(&proc, &ProcessadorComandos::apagarUltimaSolicitado);
         proc.processar("apagar última");
         QCOMPARE(spy.count(), 1);
     }
 
-    void testeComandoAjuda() {
+    void tdd_ComandoAjuda() {
         ProcessadorComandos proc;
         QSignalSpy spy(&proc, &ProcessadorComandos::ajudaSolicitada);
         QString result = proc.processar("abrir ajuda");
@@ -223,14 +223,14 @@ private slots:
         QCOMPARE(spy.count(), 1);
     }
 
-    void testeComandoMostrarManual() {
+    void tdd_ComandoMostrarManual() {
         ProcessadorComandos proc;
         QSignalSpy spy(&proc, &ProcessadorComandos::ajudaSolicitada);
         proc.processar("mostrar manual");
         QCOMPARE(spy.count(), 1);
     }
 
-    void testeComandoAjudaNaoEmiteDuasVezes() {
+    void tdd_ComandoAjudaNaoEmiteDuasVezes() {
         ProcessadorComandos proc;
         QSignalSpy spy(&proc, &ProcessadorComandos::ajudaSolicitada);
         proc.processar("abrir ajuda");
@@ -242,7 +242,7 @@ private slots:
     // AnonimizadorLGPD
     // ═══════════════════════════════════════════════════════════════════════
 
-    void testeAnonimizarCPFFormatado() {
+    void tdd_AnonimizarCPFFormatado() {
         AnonimizadorLGPD anon;
         QString texto = "CPF do paciente: 123.456.789-00.";
         QString result = anon.anonimizar(texto);
@@ -250,7 +250,7 @@ private slots:
         QVERIFY(!result.contains("123.456.789-00"));
     }
 
-    void testeAnonimizarCPFSemFormato() {
+    void tdd_AnonimizarCPFSemFormato() {
         AnonimizadorLGPD anon;
         QString texto = "CPF 12345678900 registrado.";
         QString result = anon.anonimizar(texto);
@@ -258,7 +258,7 @@ private slots:
         QVERIFY(result != texto);
     }
 
-    void testeAnonimizarTextoSemPII() {
+    void tdd_AnonimizarTextoSemPII() {
         AnonimizadorLGPD anon;
         // Texto médico sem PII, sem iniciar com "Paciente" para não ativar a heurística
         // de detecção de nomes (regex LGPD: "paciente\s+([A-Z][a-z]+\s*){2,}")
@@ -268,13 +268,13 @@ private slots:
         QVERIFY(result.contains("cefaleia"));
     }
 
-    void testeAnonimizarTextoVazio() {
+    void tdd_AnonimizarTextoVazio() {
         AnonimizadorLGPD anon;
         QString result = anon.anonimizar("");
         QVERIFY(result.isEmpty());
     }
 
-    void testeAnonimizarEmail() {
+    void tdd_AnonimizarEmail() {
         AnonimizadorLGPD anon;
         QString texto = "Contato: paciente@email.com para retorno.";
         QString result = anon.anonimizar(texto);
@@ -283,7 +283,7 @@ private slots:
         QVERIFY(!result.contains("paciente@email.com"));
     }
 
-    void testeAnonimizarNaoAlteraTextoMedico() {
+    void tdd_AnonimizarNaoAlteraTextoMedico() {
         AnonimizadorLGPD anon;
         QString texto = "PA 120x80 mmHg, FC 72 bpm, SaO2 98%.";
         QString result = anon.anonimizar(texto);

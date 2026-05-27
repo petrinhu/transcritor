@@ -18,25 +18,25 @@ private slots:
 
     // ─── Estado inicial ───────────────────────────────────────────────────────
 
-    void testeEstadoInicial() {
+    void tdd_EstadoInicial() {
         MotorFasterWhisper motor;
         QVERIFY(!motor.modeloCarregado());
     }
 
-    void testeBackendAtivo() {
+    void tdd_BackendAtivo() {
         MotorFasterWhisper motor;
         QCOMPARE(motor.backendAtivo(), QString("faster-whisper/ctranslate2"));
     }
 
     // ─── carregarModelo ───────────────────────────────────────────────────────
 
-    void testeCarregarModeloCaminhoVazio() {
+    void tdd_CarregarModeloCaminhoVazio() {
         MotorFasterWhisper motor;
         QVERIFY(!motor.carregarModelo(""));
         QVERIFY(!motor.modeloCarregado());
     }
 
-    void testeCarregarModeloPathInexistente() {
+    void tdd_CarregarModeloPathInexistente() {
         MotorFasterWhisper motor;
         QVERIFY(!motor.carregarModelo("/nonexistent/faster-whisper-model"));
         QVERIFY(!motor.modeloCarregado());
@@ -44,26 +44,26 @@ private slots:
 
     // ─── transcrever sem modelo ───────────────────────────────────────────────
 
-    void testeTranscreverSemModeloRetornaNullopt() {
+    void tdd_TranscreverSemModeloRetornaNullopt() {
         MotorFasterWhisper motor;
         std::vector<float> amostras(16000, 0.0f);
         QVERIFY(!motor.transcrever(amostras).has_value());
     }
 
-    void testeTranscreverAmostrasVazias() {
+    void tdd_TranscreverAmostrasVazias() {
         MotorFasterWhisper motor;
         QVERIFY(!motor.transcrever({}).has_value());
     }
 
     // ─── prompt e idioma ─────────────────────────────────────────────────────
 
-    void testeDefinirPromptNaoCrasha() {
+    void tdd_DefinirPromptNaoCrasha() {
         MotorFasterWhisper motor;
         motor.definirPromptInicial("Médico:");  // não deve crashar
         QVERIFY(!motor.modeloCarregado());
     }
 
-    void testeTranscreverIdiomaPadraoEhPt() {
+    void tdd_TranscreverIdiomaPadraoEhPt() {
         MotorFasterWhisper motor;
         std::vector<float> amostras(16000, 0.0f);
         // sem modelo, retorna nullopt — verifica que não crasha com idioma omitido
@@ -73,7 +73,7 @@ private slots:
 
     // ─── implementa IMotorTranscricao ────────────────────────────────────────
 
-    void testeHerdaInterface() {
+    void tdd_HerdaInterface() {
         // Garante que MotorFasterWhisper satisfaz o port Foundation
         MotorFasterWhisper motor;
         IMotorTranscricao* iface = &motor;
@@ -84,7 +84,7 @@ private slots:
 
     // ─── thread-safety ────────────────────────────────────────────────────────
 
-    void testeCarregarModeloConcorrente() {
+    void tdd_CarregarModeloConcorrente() {
         // Dois carregarModelo("") simultâneos não devem crashar
         MotorFasterWhisper motor;
         bool r1 = false, r2 = false;

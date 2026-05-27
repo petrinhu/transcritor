@@ -31,13 +31,13 @@ private slots:
     // GerenciadorModelos
     // ═══════════════════════════════════════════════════════════════════════
 
-    void testeListarModelosNaoVazio() {
+    void tdd_ListarModelosNaoVazio() {
         auto modelos = GerenciadorModelos::listarModelosDisponiveis();
         QVERIFY2(!modelos.empty(),
                  "listarModelosDisponiveis() não deve retornar lista vazia");
     }
 
-    void testeListarModelosContemEssenciais() {
+    void tdd_ListarModelosContemEssenciais() {
         auto modelos = GerenciadorModelos::listarModelosDisponiveis();
         QStringList nomes;
         for (const auto& m : modelos) nomes << m;
@@ -46,42 +46,42 @@ private slots:
         QVERIFY(nomes.contains("small"));
     }
 
-    void testeModeloInexistenteNaoDisponivel() {
+    void tdd_ModeloInexistenteNaoDisponivel() {
         GerenciadorModelos gm;
         QVERIFY(!gm.modeloDisponivel("modelo-que-nao-existe-xyz"));
     }
 
-    void testeDiretorioModelosNaoVazio() {
+    void tdd_DiretorioModelosNaoVazio() {
         GerenciadorModelos gm;
         QVERIFY(!gm.getDiretorioModelos().isEmpty());
     }
 
-    void testeBandwidthLimitDefault() {
+    void tdd_BandwidthLimitDefault() {
         GerenciadorModelos gm;
         // Padrão deve ser 0 (ilimitado)
         QCOMPARE(gm.getBandwidthLimit(), 0);
     }
 
-    void testeBandwidthLimitSetGet() {
+    void tdd_BandwidthLimitSetGet() {
         GerenciadorModelos gm;
         gm.setBandwidthLimit(512);
         QCOMPARE(gm.getBandwidthLimit(), 512);
     }
 
-    void testeBandwidthLimitZeroIlimitado() {
+    void tdd_BandwidthLimitZeroIlimitado() {
         GerenciadorModelos gm;
         gm.setBandwidthLimit(1024);
         gm.setBandwidthLimit(0);
         QCOMPARE(gm.getBandwidthLimit(), 0);
     }
 
-    void testeBandwidthLimitAlto() {
+    void tdd_BandwidthLimitAlto() {
         GerenciadorModelos gm;
         gm.setBandwidthLimit(99999);
         QCOMPARE(gm.getBandwidthLimit(), 99999);
     }
 
-    void testeModelosBaixadosInicio() {
+    void tdd_ModelosBaixadosInicio() {
         GerenciadorModelos gm;
         // Em ambiente de teste limpo, nenhum modelo deve estar baixado
         // (O teste verifica que o método não crasha)
@@ -89,7 +89,7 @@ private slots:
         QVERIFY(baixados.size() == 0 || baixados.size() > 0); // Não crasha — vazio ou com modelos reais
     }
 
-    void testeCaminhoModeloRetornaPath() {
+    void tdd_CaminhoModeloRetornaPath() {
         GerenciadorModelos gm;
         // caminhoModelo retorna o caminho esperado no disco (mesmo sem o arquivo existir)
         QString caminho = gm.caminhoModelo("tiny");
@@ -227,13 +227,13 @@ private slots:
     // ModelChecksum
     // ═══════════════════════════════════════════════════════════════════════
 
-    void testeSHA256ArquivoInexistente() {
+    void tdd_SHA256ArquivoInexistente() {
         // Arquivo não existe → hash vazio
         QString hash = ModelChecksum::calcularSHA256("/nonexistent/file.bin");
         QVERIFY(hash.isEmpty());
     }
 
-    void testeSHA256ArquivoValido() {
+    void tdd_SHA256ArquivoValido() {
         // Cria arquivo temporário com conteúdo conhecido
         QTemporaryFile tmp;
         QVERIFY(tmp.open());
@@ -246,7 +246,7 @@ private slots:
         QVERIFY(QRegularExpression("^[0-9a-f]{64}$").match(hash).hasMatch());
     }
 
-    void testeSHA256Determinismo() {
+    void tdd_SHA256Determinismo() {
         // Mesmo conteúdo → mesmo hash
         QTemporaryFile tmp;
         QVERIFY(tmp.open());
@@ -258,7 +258,7 @@ private slots:
         QCOMPARE(hash1, hash2);
     }
 
-    void testeSHA256ConteudosDiferentes() {
+    void tdd_SHA256ConteudosDiferentes() {
         QTemporaryFile tmp1, tmp2;
         QVERIFY(tmp1.open());
         QVERIFY(tmp2.open());
@@ -272,7 +272,7 @@ private slots:
         QVERIFY(h1 != h2);
     }
 
-    void testeValidarHashCorreto() {
+    void tdd_ValidarHashCorreto() {
         QTemporaryFile tmp;
         QVERIFY(tmp.open());
         tmp.write("dados de modelo simulado");
@@ -283,7 +283,7 @@ private slots:
         QVERIFY(ModelChecksum::validar(tmp.fileName(), hash));
     }
 
-    void testeValidarHashIncorreto() {
+    void tdd_ValidarHashIncorreto() {
         QTemporaryFile tmp;
         QVERIFY(tmp.open());
         tmp.write("dados de modelo simulado");
@@ -294,7 +294,7 @@ private slots:
             "0000000000000000000000000000000000000000000000000000000000000000"));
     }
 
-    void testeValidarHashVazioAceita() {
+    void tdd_ValidarHashVazioAceita() {
         QTemporaryFile tmp;
         QVERIFY(tmp.open());
         tmp.write("qualquer dado");
@@ -304,12 +304,12 @@ private slots:
         QVERIFY(ModelChecksum::validar(tmp.fileName(), ""));
     }
 
-    void testeValidarArquivoInexistente() {
+    void tdd_ValidarArquivoInexistente() {
         // Arquivo inexistente → validação falha
         QVERIFY(!ModelChecksum::validar("/nonexistent/model.bin", "abc123"));
     }
 
-    void testeGetHashEsperadoModelosConhecidos() {
+    void tdd_GetHashEsperadoModelosConhecidos() {
         // Modelos conhecidos devem retornar string (vazia ou preenchida)
         const QStringList modelos = {"tiny", "base", "small", "medium", "large-v3"};
         for (const QString& m : modelos) {
@@ -320,12 +320,12 @@ private slots:
         }
     }
 
-    void testeGetHashEsperadoModeloDesconhecido() {
+    void tdd_GetHashEsperadoModeloDesconhecido() {
         // Modelo desconhecido → retorna vazio
         QVERIFY(ModelChecksum::getHashEsperado("modelo-xyz-desconhecido").isEmpty());
     }
 
-    void testeSHA256CaseInsensitive() {
+    void tdd_SHA256CaseInsensitive() {
         QTemporaryFile tmp;
         QVERIFY(tmp.open());
         tmp.write("case test");

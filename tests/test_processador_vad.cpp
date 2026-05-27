@@ -22,53 +22,53 @@ private slots:
 
     // ─── Inicialização ───────────────────────────────────────────────────────
 
-    void testeInicializacaoPadrao() {
+    void tdd_InicializacaoPadrao() {
         ProcessadorVAD vad;
         QVERIFY(vad.inicializar());
     }
 
-    void testeInicializacaoComSampleRate() {
+    void tdd_InicializacaoComSampleRate() {
         ProcessadorVAD vad;
         QVERIFY(vad.inicializar(16000));
         QVERIFY(vad.inicializar(8000));
         QVERIFY(vad.inicializar(44100));
     }
 
-    void testeDetectarVozSemInicializar() {
+    void tdd_DetectarVozSemInicializar() {
         ProcessadorVAD vad; // Não inicializado
         QVERIFY(!vad.detectarVoz(amostras(480, 0.5f)));
     }
 
     // ─── Detecção de Voz ─────────────────────────────────────────────────────
 
-    void testeDetectarVozSilencioTotal() {
+    void tdd_DetectarVozSilencioTotal() {
         ProcessadorVAD vad;
         vad.inicializar();
         // Zeros → RMS=0, abaixo do threshold → silêncio
         QVERIFY(!vad.detectarVoz(amostras(480, 0.0f)));
     }
 
-    void testeDetectarVozSinalAlto() {
+    void tdd_DetectarVozSinalAlto() {
         ProcessadorVAD vad;
         vad.inicializar();
         // Amplitude 0.5f → RMS=0.5, bem acima do threshold padrão (0.05) → voz
         QVERIFY(vad.detectarVoz(amostras(480, 0.5f)));
     }
 
-    void testeDetectarVozAmostraVazia() {
+    void tdd_DetectarVozAmostraVazia() {
         ProcessadorVAD vad;
         vad.inicializar();
         QVERIFY(!vad.detectarVoz({}));
     }
 
-    void testeDetectarVozSinalFracoAbaixoThreshold() {
+    void tdd_DetectarVozSinalFracoAbaixoThreshold() {
         ProcessadorVAD vad;
         vad.inicializar();
         // 0.04f < ruídoFundo(0.01) + threshold(0.05) = 0.06 → silêncio
         QVERIFY(!vad.detectarVoz(amostras(480, 0.04f)));
     }
 
-    void testeDetectarVozSinalAcimaThreshold() {
+    void tdd_DetectarVozSinalAcimaThreshold() {
         ProcessadorVAD vad;
         vad.inicializar();
         // 0.1f > 0.01 + 0.05 = 0.06 → voz
@@ -77,7 +77,7 @@ private slots:
 
     // ─── Hangover (Hysteresis) ────────────────────────────────────────────────
 
-    void testeHangoverMantemVozAtiva() {
+    void tdd_HangoverMantemVozAtiva() {
         ProcessadorVAD vad;
         vad.inicializar();
 
@@ -88,7 +88,7 @@ private slots:
         QVERIFY(vad.detectarVoz(amostras(480, 0.0f)));
     }
 
-    void testeHangoverExpirado() {
+    void tdd_HangoverExpirado() {
         ProcessadorVAD vad;
         vad.inicializar();
 
@@ -106,7 +106,7 @@ private slots:
 
     // ─── Sensibilidade ────────────────────────────────────────────────────────
 
-    void testeSensibilidadeMaxima() {
+    void tdd_SensibilidadeMaxima() {
         ProcessadorVAD vad;
         vad.inicializar();
         // setSensibilidade(1.0) → threshold interno = 0.0
@@ -116,7 +116,7 @@ private slots:
         QVERIFY(vad.detectarVoz(amostras(480, 0.1f)));
     }
 
-    void testeSensibilidadeMinima() {
+    void tdd_SensibilidadeMinima() {
         ProcessadorVAD vad;
         vad.inicializar();
         // setSensibilidade(0.0) → threshold interno = 0.2 (máxima resistência)
@@ -125,7 +125,7 @@ private slots:
         QVERIFY(!vad.detectarVoz(amostras(480, 0.1f)));
     }
 
-    void testeSensibilidadeLimiteClamp() {
+    void tdd_SensibilidadeLimiteClamp() {
         ProcessadorVAD vad;
         vad.inicializar();
         // Não deve crashar com valores fora de [0,1]
@@ -136,7 +136,7 @@ private slots:
 
     // ─── Extração de Segmentos ───────────────────────────────────────────────
 
-    void testeExtrairSegmentosSilencioTotal() {
+    void tdd_ExtrairSegmentosSilencioTotal() {
         ProcessadorVAD vad;
         vad.inicializar(16000);
         // 1 segundo de silêncio → nenhum segmento
@@ -144,7 +144,7 @@ private slots:
         QVERIFY(segs.empty());
     }
 
-    void testeExtrairSegmentosVozContinua() {
+    void tdd_ExtrairSegmentosVozContinua() {
         ProcessadorVAD vad;
         vad.inicializar(16000);
         // 1 segundo de voz contínua → ao menos 1 segmento
@@ -152,7 +152,7 @@ private slots:
         QVERIFY(!segs.empty());
     }
 
-    void testeExtrairSegmentosOrdenados() {
+    void tdd_ExtrairSegmentosOrdenados() {
         ProcessadorVAD vad;
         vad.inicializar(16000);
         auto segs = vad.extrairSegmentosVoz(amostras(16000, 0.5f));
@@ -162,14 +162,14 @@ private slots:
         }
     }
 
-    void testeExtrairSegmentosVazio() {
+    void tdd_ExtrairSegmentosVazio() {
         ProcessadorVAD vad;
         vad.inicializar();
         auto segs = vad.extrairSegmentosVoz({});
         QVERIFY(segs.empty());
     }
 
-    void testeExtrairSegmentosTimestampMs() {
+    void tdd_ExtrairSegmentosTimestampMs() {
         ProcessadorVAD vad;
         vad.inicializar(16000);
         auto segs = vad.extrairSegmentosVoz(amostras(16000, 0.5f));

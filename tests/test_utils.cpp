@@ -28,7 +28,7 @@ private slots:
     // Criptografia — Round-trip de Texto
     // ═══════════════════════════════════════════════════════════════════════
 
-    void testeCriptografiaRoundTrip() {
+    void tdd_CriptografiaRoundTrip() {
         Criptografia cripto;
         QString original = "Texto ultra secreto médico 123";
         QByteArray enc = cripto.criptografarTexto(original);
@@ -36,20 +36,20 @@ private slots:
         QCOMPARE(dec, original);
     }
 
-    void testeCriptografiaOutputDiferenteDoInput() {
+    void tdd_CriptografiaOutputDiferenteDoInput() {
         Criptografia cripto;
         QString original = "Dado sensível do paciente";
         QByteArray enc = cripto.criptografarTexto(original);
         QVERIFY(enc != original.toUtf8());
     }
 
-    void testeCriptografiaOutputNaoVazio() {
+    void tdd_CriptografiaOutputNaoVazio() {
         Criptografia cripto;
         QByteArray enc = cripto.criptografarTexto("teste");
         QVERIFY(!enc.isEmpty());
     }
 
-    void testeCriptografiaTextoComCaracteresEspeciais() {
+    void tdd_CriptografiaTextoComCaracteresEspeciais() {
         Criptografia cripto;
         QString original = "Paciente João: PA 120×80 mmHg; SaO₂ 98% ✓";
         QByteArray enc = cripto.criptografarTexto(original);
@@ -57,14 +57,14 @@ private slots:
         QCOMPARE(cripto.descriptografarTexto(enc), original);
     }
 
-    void testeCriptografiaTextoLongo() {
+    void tdd_CriptografiaTextoLongo() {
         Criptografia cripto;
         QString original = QString("Anamnese completa. ").repeated(200);
         QByteArray enc = cripto.criptografarTexto(original);
         QCOMPARE(cripto.descriptografarTexto(enc), original);
     }
 
-    void testeCriptografiaChaveDiferenteNaoDecripta() {
+    void tdd_CriptografiaChaveDiferenteNaoDecripta() {
         Criptografia cripto1;
         cripto1.setChaveMestre("chave-A");
         QByteArray enc = cripto1.criptografarTexto("segredo médico");
@@ -76,7 +76,7 @@ private slots:
         QVERIFY(dec != "segredo médico");
     }
 
-    void testeCriptografiaSetChaveMestre() {
+    void tdd_CriptografiaSetChaveMestre() {
         Criptografia cripto;
         cripto.setChaveMestre("minha-chave-medica-segura");
         QString original = "Diagnóstico reservado";
@@ -84,7 +84,7 @@ private slots:
         QCOMPARE(cripto.descriptografarTexto(enc), original);
     }
 
-    void testeCriptografiaEncriptacaoNaoDeterministica() {
+    void tdd_CriptografiaEncriptacaoNaoDeterministica() {
         // AES-GCM usa IV aleatório → dois encrypts do mesmo texto geram outputs diferentes
         Criptografia cripto;
         QString msg = "mesmo texto";
@@ -100,7 +100,7 @@ private slots:
     // Criptografia — Arquivos
     // ═══════════════════════════════════════════════════════════════════════
 
-    void testeCriptografiaArquivoRoundTrip() {
+    void tdd_CriptografiaArquivoRoundTrip() {
         QTemporaryFile origem;
         QVERIFY(origem.open());
         origem.write("Conteúdo médico confidencial — LGPD");
@@ -122,13 +122,13 @@ private slots:
         QVERIFY(fOrig.readAll() != fDest.readAll());
     }
 
-    void testeCriptografiaArquivoOrigemInexistente() {
+    void tdd_CriptografiaArquivoOrigemInexistente() {
         Criptografia cripto;
         bool ok = cripto.criptografarArquivo("/nonexistent/source.txt", "/tmp/out.enc");
         QVERIFY(!ok);
     }
 
-    void testeCriptografiaDescriptografarArquivoCorrompido() {
+    void tdd_CriptografiaDescriptografarArquivoCorrompido() {
         QTemporaryFile tmp;
         QVERIFY(tmp.open());
         tmp.write("dados aleatórios sem criptografia GCM");
@@ -144,33 +144,33 @@ private slots:
     // Logger
     // ═══════════════════════════════════════════════════════════════════════
 
-    void testeLoggerInstanciaUnica() {
+    void tdd_LoggerInstanciaUnica() {
         // Logger deve ser usável (não crasha)
         Logger::instancia().info("Teste de log unitário");
         QVERIFY(true);
     }
 
-    void testeLoggerNivelInfo() {
+    void tdd_LoggerNivelInfo() {
         Logger::instancia().info("Evento de informação");
         QVERIFY(true);
     }
 
-    void testeLoggerNivelWarning() {
+    void tdd_LoggerNivelWarning() {
         Logger::instancia().warning("Aviso de teste");
         QVERIFY(true);
     }
 
-    void testeLoggerNivelError() {
+    void tdd_LoggerNivelError() {
         Logger::instancia().error("Erro de teste");
         QVERIFY(true);
     }
 
-    void testeLoggerNivelDebug() {
+    void tdd_LoggerNivelDebug() {
         Logger::instancia().debug("Debug de teste");
         QVERIFY(true);
     }
 
-    void testeLoggerMensagemVazia() {
+    void tdd_LoggerMensagemVazia() {
         Logger::instancia().info(""); // Não deve crashar com mensagem vazia
         QVERIFY(true);
     }
@@ -185,7 +185,7 @@ private slots:
      * Dois objetos Criptografia recém-construídos compartilham a mesma chave
      * padrão (SHA256 de string vazia) e conseguem descriptografar um do outro.
      */
-    void testeCriptografiaConstrutorPadraoUsaChaveVazia() {
+    void tdd_CriptografiaConstrutorPadraoUsaChaveVazia() {
         Criptografia c1, c2;
         QByteArray enc = c1.criptografarTexto("x");
         QVERIFY(!c2.descriptografarTexto(enc).isEmpty());
@@ -194,7 +194,7 @@ private slots:
     /**
      * @brief TDD ID-05 — Base64 de 32 bytes aleatórios funciona como chave de sessão.
      */
-    void testeCriptografiaChaveBase64AleatoriaSessao() {
+    void tdd_CriptografiaChaveBase64AleatoriaSessao() {
         QByteArray rawKey(32, 0);
         RAND_bytes(reinterpret_cast<unsigned char*>(rawKey.data()), 32);
         Criptografia cripto;
@@ -206,7 +206,7 @@ private slots:
     /**
      * @brief TDD ID-05 — SecureBuffer::limpar() zera conteúdo explicitamente.
      */
-    void testeSecureBufferLimparZeraConteudo() {
+    void tdd_SecureBufferLimparZeraConteudo() {
         SecureBuffer<float> buf(4);
         buf.vector() = {1.0f, 2.0f, 3.0f, 4.0f};
         buf.limpar();
@@ -217,7 +217,7 @@ private slots:
     /**
      * @brief TDD ID-05 — SecureBuffer move semântico funciona corretamente.
      */
-    void testeSecureBufferMoveSemantic() {
+    void tdd_SecureBufferMoveSemantic() {
         SecureBuffer<float> a(4);
         a.vector() = {1.0f, 2.0f, 3.0f, 4.0f};
         SecureBuffer<float> b = std::move(a);

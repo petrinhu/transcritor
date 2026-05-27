@@ -59,31 +59,31 @@ private slots:
     // FormatadorMarkdown
     // ═══════════════════════════════════════════════════════════════════════
 
-    void testeMDExtensao() {
+    void tdd_MDExtensao() {
         FormatadorMarkdown fmt;
         QCOMPARE(fmt.extensao(), QString("md"));
     }
 
-    void testeMDNome() {
+    void tdd_MDNome() {
         FormatadorMarkdown fmt;
         QVERIFY(fmt.nome().contains("Markdown", Qt::CaseInsensitive) ||
                 fmt.nome().contains(".md", Qt::CaseInsensitive));
     }
 
-    void testeMDTituloCustomizado() {
+    void tdd_MDTituloCustomizado() {
         FormatadorMarkdown fmt;
         QString result = fmt.formatar({}, {}, "Consulta Dr. Petrus");
         QVERIFY(result.contains("# Consulta Dr. Petrus"));
     }
 
-    void testeMDTituloVazioUsaPadrao() {
+    void tdd_MDTituloVazioUsaPadrao() {
         FormatadorMarkdown fmt;
         QString result = fmt.formatar({}, {}, "");
         // Deve usar título padrão ao invés de "# "
         QVERIFY(result.contains("# Transcrição Médica"));
     }
 
-    void testeMDSegmentosVazios() {
+    void tdd_MDSegmentosVazios() {
         FormatadorMarkdown fmt;
         QString result = fmt.formatar(QVector<SegmentoTranscricao>{}, {}, "Teste");
         QVERIFY(result.contains("# Teste"));
@@ -91,14 +91,14 @@ private slots:
         QVERIFY(!result.contains("**MÉDICO**"));
     }
 
-    void testeMDSegmentoUnico() {
+    void tdd_MDSegmentoUnico() {
         FormatadorMarkdown fmt;
         QString result = fmt.formatar(segUnico(), {}, "Consulta");
         QVERIFY(result.contains("MÉDICO"));
         QVERIFY(result.contains("Bom dia, como está se sentindo?"));
     }
 
-    void testeMDDoisFalantes() {
+    void tdd_MDDoisFalantes() {
         FormatadorMarkdown fmt;
         QString result = fmt.formatar(segDuplo(), {}, "Consulta");
         QVERIFY(result.contains("MÉDICO"));
@@ -107,7 +107,7 @@ private slots:
         QVERIFY(result.contains("Estou com dor de cabeça."));
     }
 
-    void testeMDOrdemDosFalantes() {
+    void tdd_MDOrdemDosFalantes() {
         FormatadorMarkdown fmt;
         QString result = fmt.formatar(segDuplo(), {}, "T");
         // MÉDICO deve aparecer antes de PACIENTE 1
@@ -116,27 +116,27 @@ private slots:
         QVERIFY(posMedico < posPaciente);
     }
 
-    void testeMDTimestampZero() {
+    void tdd_MDTimestampZero() {
         FormatadorMarkdown fmt;
         QString result = fmt.formatar({makeSeg(0, "M", "texto")}, {}, "T");
         QVERIFY(result.contains("[00:00:00]"));
     }
 
-    void testeMDTimestampUmaHora() {
+    void tdd_MDTimestampUmaHora() {
         FormatadorMarkdown fmt;
         // 1h02m03s = (3600 + 120 + 3) * 1000 = 3723000 ms
         QString result = fmt.formatar({makeSeg(3723000, "M", "texto")}, {}, "T");
         QVERIFY(result.contains("[01:02:03]"));
     }
 
-    void testeMDTimestamp90Segundos() {
+    void tdd_MDTimestamp90Segundos() {
         FormatadorMarkdown fmt;
         // 90s = 90000 ms → [00:01:30]
         QString result = fmt.formatar({makeSeg(90000, "M", "texto")}, {}, "T");
         QVERIFY(result.contains("[00:01:30]"));
     }
 
-    void testeMDContemData() {
+    void tdd_MDContemData() {
         FormatadorMarkdown fmt;
         QString result = fmt.formatar(QVector<SegmentoTranscricao>{}, {}, "T");
         // Deve conter campo de data
@@ -147,56 +147,56 @@ private slots:
     // FormatadorSRT
     // ═══════════════════════════════════════════════════════════════════════
 
-    void testeSRTExtensao() {
+    void tdd_SRTExtensao() {
         FormatadorSRT fmt;
         QCOMPARE(fmt.extensao(), QString("srt"));
     }
 
-    void testeSRTNome() {
+    void tdd_SRTNome() {
         FormatadorSRT fmt;
         QVERIFY(fmt.nome().contains("srt", Qt::CaseInsensitive) ||
                 fmt.nome().contains("Legenda", Qt::CaseInsensitive));
     }
 
-    void testeSRTVazio() {
+    void tdd_SRTVazio() {
         FormatadorSRT fmt;
         QString result = fmt.formatar(QVector<SegmentoTranscricao>{}, {}, "T");
         QVERIFY(result.isEmpty()); // SRT sem segmentos = vazio
     }
 
-    void testeSRTContadorIniciaNaUm() {
+    void tdd_SRTContadorIniciaNaUm() {
         FormatadorSRT fmt;
         QString result = fmt.formatar(segUnico(), {}, "T");
         QVERIFY(result.startsWith("1\n"));
     }
 
-    void testeSRTContemSeparador() {
+    void tdd_SRTContemSeparador() {
         FormatadorSRT fmt;
         QString result = fmt.formatar(segUnico(), {}, "T");
         QVERIFY(result.contains("-->"));
     }
 
-    void testeSRTTimestampFormatoCorreto() {
+    void tdd_SRTTimestampFormatoCorreto() {
         FormatadorSRT fmt;
         // 0ms → 00:00:00,000
         QString result = fmt.formatar({makeSeg(0, "M", "texto")}, {}, "T");
         QVERIFY(result.contains("00:00:00,000"));
     }
 
-    void testeSRTTimestampMilissegundos() {
+    void tdd_SRTTimestampMilissegundos() {
         FormatadorSRT fmt;
         // 1500ms → 00:00:01,500
         QString result = fmt.formatar({makeSeg(1500, "M", "texto")}, {}, "T");
         QVERIFY(result.contains("00:00:01,500"));
     }
 
-    void testeSRTContemTextoFalante() {
+    void tdd_SRTContemTextoFalante() {
         FormatadorSRT fmt;
         QString result = fmt.formatar(segUnico(), {}, "T");
         QVERIFY(result.contains("MÉDICO: Bom dia, como está se sentindo?"));
     }
 
-    void testeSRTDoisSegmentos() {
+    void tdd_SRTDoisSegmentos() {
         FormatadorSRT fmt;
         QString result = fmt.formatar(segDuplo(), {}, "T");
         QVERIFY(result.contains("1\n"));
@@ -205,14 +205,14 @@ private slots:
         QVERIFY(result.contains("PACIENTE 1"));
     }
 
-    void testeSRTFimDoSegmentoEInicioDoProximo() {
+    void tdd_SRTFimDoSegmentoEInicioDoProximo() {
         FormatadorSRT fmt;
         // Segmento 1 começa em 0ms → fim deve ser 3000ms (início do seg 2)
         QString result = fmt.formatar(segDuplo(), {}, "T");
         QVERIFY(result.contains("00:00:00,000 --> 00:00:03,000"));
     }
 
-    void testeSRTUltimoSegmentoFimAutoCalculado() {
+    void tdd_SRTUltimoSegmentoFimAutoCalculado() {
         FormatadorSRT fmt;
         // Último segmento não tem próximo → fim = início + 2000ms
         // início em 3000ms → fim em 5000ms
@@ -224,39 +224,39 @@ private slots:
     // FormatadorJSON
     // ═══════════════════════════════════════════════════════════════════════
 
-    void testeJSONExtensao() {
+    void tdd_JSONExtensao() {
         FormatadorJSON fmt;
         QCOMPARE(fmt.extensao(), QString("json"));
     }
 
-    void testeJSONNome() {
+    void tdd_JSONNome() {
         FormatadorJSON fmt;
         QVERIFY(fmt.nome().contains("json", Qt::CaseInsensitive) ||
                 fmt.nome().contains("JSON", Qt::CaseInsensitive));
     }
 
-    void testeJSONOutputValido() {
+    void tdd_JSONOutputValido() {
         FormatadorJSON fmt;
         QString result = fmt.formatar(QVector<SegmentoTranscricao>{}, {}, "Teste");
         QJsonDocument doc = QJsonDocument::fromJson(result.toUtf8());
         QVERIFY2(!doc.isNull(), "Saída do FormatadorJSON não é JSON válido");
     }
 
-    void testeJSONTitulo() {
+    void tdd_JSONTitulo() {
         FormatadorJSON fmt;
         QString result = fmt.formatar(QVector<SegmentoTranscricao>{}, {}, "Consulta Cardiologia");
         QJsonDocument doc = QJsonDocument::fromJson(result.toUtf8());
         QCOMPARE(doc.object()["titulo"].toString(), QString("Consulta Cardiologia"));
     }
 
-    void testeJSONTituloVazioUsaPadrao() {
+    void tdd_JSONTituloVazioUsaPadrao() {
         FormatadorJSON fmt;
         QString result = fmt.formatar(QVector<SegmentoTranscricao>{}, {}, "");
         QJsonDocument doc = QJsonDocument::fromJson(result.toUtf8());
         QVERIFY(!doc.object()["titulo"].toString().isEmpty());
     }
 
-    void testeJSONContemCampoData() {
+    void tdd_JSONContemCampoData() {
         FormatadorJSON fmt;
         QString result = fmt.formatar(QVector<SegmentoTranscricao>{}, {}, "T");
         QJsonDocument doc = QJsonDocument::fromJson(result.toUtf8());
@@ -264,14 +264,14 @@ private slots:
         QVERIFY(!doc.object()["data"].toString().isEmpty());
     }
 
-    void testeJSONContemVersaoMotor() {
+    void tdd_JSONContemVersaoMotor() {
         FormatadorJSON fmt;
         QString result = fmt.formatar(QVector<SegmentoTranscricao>{}, {}, "T");
         QJsonDocument doc = QJsonDocument::fromJson(result.toUtf8());
         QVERIFY(doc.object().contains("versao_motor"));
     }
 
-    void testeJSONSegmentosVazios() {
+    void tdd_JSONSegmentosVazios() {
         FormatadorJSON fmt;
         QString result = fmt.formatar(QVector<SegmentoTranscricao>{}, {}, "T");
         QJsonDocument doc = QJsonDocument::fromJson(result.toUtf8());
@@ -279,7 +279,7 @@ private slots:
         QCOMPARE(arr.size(), 0);
     }
 
-    void testeJSONSegmentoUnico() {
+    void tdd_JSONSegmentoUnico() {
         FormatadorJSON fmt;
         QString result = fmt.formatar(segUnico(), {}, "T");
         QJsonDocument doc = QJsonDocument::fromJson(result.toUtf8());
@@ -291,7 +291,7 @@ private slots:
         QCOMPARE(static_cast<int64_t>(seg["timestamp_ms"].toInteger()), int64_t(0));
     }
 
-    void testeJSONDoisSegmentos() {
+    void tdd_JSONDoisSegmentos() {
         FormatadorJSON fmt;
         QString result = fmt.formatar(segDuplo(), {}, "T");
         QJsonDocument doc = QJsonDocument::fromJson(result.toUtf8());
@@ -302,7 +302,7 @@ private slots:
         QCOMPARE(static_cast<int64_t>(arr[1].toObject()["timestamp_ms"].toInteger()), int64_t(3000));
     }
 
-    void testeJSONOrdemPreservada() {
+    void tdd_JSONOrdemPreservada() {
         FormatadorJSON fmt;
         QString result = fmt.formatar(segDuplo(), {}, "T");
         QJsonDocument doc = QJsonDocument::fromJson(result.toUtf8());
