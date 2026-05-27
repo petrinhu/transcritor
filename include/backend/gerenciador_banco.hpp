@@ -11,9 +11,13 @@
 #include "foundation/IRepositorioSessao.hpp"
 #include "foundation/IRepositorioSegmentos.hpp"
 #include "foundation/IDerivadorChave.hpp"
+#include "foundation/ICriptografia.hpp"
 #include "foundation/IRepositorioAliasMap.hpp"
-#include "backend/derivador_argon2id.hpp"
-#include "utils/criptografia.hpp"
+
+// ID-157: membros guardados por INTERFACE (ICriptografia / IDerivadorChave) para
+// que este header público NÃO arraste OpenSSL transitivamente. As implementações
+// concretas (Criptografia, DerivadorArgon2id) são criadas no .cpp via make_unique,
+// onde os headers concretos (e o OpenSSL) ficam confinados.
 
 /**
  * @class GerenciadorBanco
@@ -83,11 +87,16 @@ private:
     QString      connectionName_;
     QByteArray   kek_;
     int          currentSessaoId_ = -1;
-    Criptografia criptoKek_;   // cifra/decifra DEK com KEK
-    Criptografia criptoDek_;   // cifra/decifra campos com DEK da sessão ativa
 
-    // KDF injetável (ID-90): ownedDerivador_ criado se nenhum é injetado via construtor
-    std::unique_ptr<DerivadorArgon2id> ownedDerivador_;
-    IDerivadorChave*                   derivador_;     // não-owning; aponta para owned ou injetado
+    // ID-157: instâncias DISTINTAS — uma cifra a DEK com a KEK, a outra cifra os
+    // campos da sessão com a DEK. Não colapsar em uma só. Tipo estático = interface
+    // (sem OpenSSL no header); concreto Criptografia criado no .cpp.
+    std::unique_ptr<ICriptografia> criptoKek_;   // cifra/decifra DEK com KEK
+    std::unique_ptr<ICriptografia> criptoDek_;   // cifra/decifra campos com DEK da sessão ativa
+
+    // KDF injetável (ID-90): ownedDerivador_ criado se nenhum é injetado via construtor.
+    // Tipo estático = interface (concreto DerivadorArgon2id criado no .cpp).
+    std::unique_ptr<IDerivadorChave> ownedDerivador_;
+    IDerivadorChave*                 derivador_;     // não-owning; aponta para owned ou injetado
 };
 

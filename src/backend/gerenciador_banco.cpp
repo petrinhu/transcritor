@@ -1,4 +1,7 @@
 #include "backend/gerenciador_banco.hpp"
+// ID-157: headers concretos (e o OpenSSL transitivo) confinados ao .cpp.
+#include "backend/derivador_argon2id.hpp"
+#include "utils/criptografia.hpp"
 #include <QtSql/QSqlDatabase>
 #include <QtSql/QSqlQuery>
 #include <QtSql/QSqlError>
@@ -23,6 +26,10 @@
 GerenciadorBanco::GerenciadorBanco(IDerivadorChave* derivador, QObject* parent)
     : QObject(parent)
     , connectionName_("transcritor_" + QString::number(reinterpret_cast<quintptr>(this)))
+    // ID-157: duas instâncias concretas DISTINTAS criadas aqui (no .cpp) — KEK e DEK.
+    , criptoKek_(std::make_unique<Criptografia>())
+    , criptoDek_(std::make_unique<Criptografia>())
+    // ID-90: ownership duplo — cria DerivadorArgon2id próprio só se nenhum foi injetado.
     , ownedDerivador_(derivador ? nullptr : std::make_unique<DerivadorArgon2id>())
     , derivador_(derivador ? derivador : ownedDerivador_.get())
 {}
@@ -156,13 +163,13 @@ bool GerenciadorBanco::abrirBanco(const QString& caminho, const QString& senha) 
         db.close();
         return false;
     }
-    criptoKek_.setChaveMestre(QString::fromLatin1(kek_.toBase64()));
+    criptoKek_->setChaveMestre(QString::fromLatin1(kek_.toBase64()));
 
     // ── Verificar/registrar kek_check ─────────────────────────────────────────
     QString kekCheckB64 = lerConfig(db, "kek_check");
     if (!kekCheckB64.isEmpty()) {
         QByteArray check = QByteArray::fromBase64(kekCheckB64.toLatin1());
-        QString decrypted = criptoKek_.descriptografarTexto(check);
+        QString decrypted = criptoKek_->descriptografarTexto(check);
         if (decrypted != "TRANSCRITOR_OK") {
             OPENSSL_cleanse(kek_.data(), static_cast<size_t>(kek_.size()));
             kek_.clear();
@@ -171,7 +178,7 @@ bool GerenciadorBanco::abrirBanco(const QString& caminho, const QString& senha) 
             return false;
         }
     } else {
-        QByteArray kekCheck = criptoKek_.criptografarTexto("TRANSCRITOR_OK");
+        QByteArray kekCheck = criptoKek_->criptografarTexto("TRANSCRITOR_OK");
         inserirConfig(db, "kek_check", QString::fromLatin1(kekCheck.toBase64()));
     }
 
@@ -184,12 +191,12 @@ bool GerenciadorBanco::salvarSessao(const QString& nomeSessao, const QString& no
     RAND_bytes(reinterpret_cast<unsigned char*>(dek.data()), 32);
     QString dekB64 = QString::fromLatin1(dek.toBase64());
 
-    QByteArray dekEnc = criptoKek_.criptografarTexto(dekB64);
+    QByteArray dekEnc = criptoKek_->criptografarTexto(dekB64);
 
     // Criptografar nome médico (se fornecido)
     QByteArray nomeMedicoEnc;
     if (!nomeMedico.isEmpty()) {
-        nomeMedicoEnc = criptoKek_.criptografarTexto(nomeMedico);
+        nomeMedicoEnc = criptoKek_->criptografarTexto(nomeMedico);
     }
 
     QSqlDatabase db = QSqlDatabase::database(connectionName_);
@@ -206,7 +213,7 @@ bool GerenciadorBanco::salvarSessao(const QString& nomeSessao, const QString& no
     }
 
     currentSessaoId_ = q.lastInsertId().toInt();
-    criptoDek_.setChaveMestre(dekB64);
+    criptoDek_->setChaveMestre(dekB64);
     OPENSSL_cleanse(dek.data(), static_cast<size_t>(dek.size()));
     return true;
 }
@@ -219,11 +226,11 @@ bool GerenciadorBanco::carregarSessao(int id) {
 
     if (!q.exec() || !q.next()) return false;
 
-    QString dekB64 = criptoKek_.descriptografarTexto(q.value(0).toByteArray());
+    QString dekB64 = criptoKek_->descriptografarTexto(q.value(0).toByteArray());
     if (dekB64.isEmpty()) return false;
 
     currentSessaoId_ = id;
-    criptoDek_.setChaveMestre(dekB64);
+    criptoDek_->setChaveMestre(dekB64);
     return true;
 }
 
@@ -263,7 +270,7 @@ bool GerenciadorBanco::salvarSegmento(int sessaoId, int64_t ts_ms,
                                       const QString& audioRefEnc) {
     if (sessaoId <= 0) return false;
 
-    QByteArray textoEnc = criptoDek_.criptografarTexto(texto);
+    QByteArray textoEnc = criptoDek_->criptografarTexto(texto);
     QByteArray audioRefEncBytes = audioRefEnc.isEmpty() ? QByteArray() : audioRefEnc.toLatin1();
 
     QSqlDatabase db = QSqlDatabase::database(connectionName_);
@@ -294,7 +301,7 @@ QVector<SegmentoTranscricao> GerenciadorBanco::carregarSegmentos(int sessaoId) {
             SegmentoTranscricao seg;
             seg.ts_ms      = q.value(0).toLongLong();
             seg.falante_id = q.value(1).toString();
-            seg.texto      = criptoDek_.descriptografarTexto(q.value(2).toByteArray());
+            seg.texto      = criptoDek_->descriptografarTexto(q.value(2).toByteArray());
             lista.append(seg);
         }
     }
@@ -326,7 +333,7 @@ bool GerenciadorBanco::salvarAlias(int sessaoId, const QString& falanteId,
     QSqlDatabase db = QSqlDatabase::database(connectionName_);
     if (!db.isOpen()) return false;
 
-    QByteArray enc = criptoDek_.criptografarTexto(displayName);
+    QByteArray enc = criptoDek_->criptografarTexto(displayName);
     QSqlQuery q(db);
     q.prepare("INSERT OR REPLACE INTO alias_map (sessao_id, falante_id, display_name_enc)"
               " VALUES (?, ?, ?)");
@@ -341,7 +348,7 @@ bool GerenciadorBanco::atualizarAlias(int sessaoId, const QString& falanteId,
     QSqlDatabase db = QSqlDatabase::database(connectionName_);
     if (!db.isOpen()) return false;
 
-    QByteArray enc = criptoDek_.criptografarTexto(novoNome);
+    QByteArray enc = criptoDek_->criptografarTexto(novoNome);
     QSqlQuery q(db);
     q.prepare("INSERT OR REPLACE INTO alias_map (sessao_id, falante_id, display_name_enc)"
               " VALUES (?, ?, ?)");
@@ -363,7 +370,7 @@ QMap<QString, QString> GerenciadorBanco::carregarAliasMap(int sessaoId) {
     if (q.exec()) {
         while (q.next()) {
             QString falanteId   = q.value(0).toString();
-            QString displayName = criptoDek_.descriptografarTexto(q.value(1).toByteArray());
+            QString displayName = criptoDek_->descriptografarTexto(q.value(1).toByteArray());
             mapa[falanteId] = displayName;
         }
     }
