@@ -119,6 +119,9 @@ bool GerenciadorBanco::abrirBanco(const QString& caminho, const QString& senha) 
     q.exec();
     q.prepare("PRAGMA foreign_keys=ON");
     q.exec();
+    // ID-152: zera páginas liberadas em DELETE → PII cifrada não recuperável da free-list.
+    q.prepare("PRAGMA secure_delete=ON");
+    q.exec();
     criarTabelas();
 
     // ── Salt: recuperar ou gerar (migração additive ID-90: "pbkdf2_salt" → "kdf_salt") ──
@@ -239,10 +242,17 @@ QStringList GerenciadorBanco::listarSessoes() const {
 }
 
 bool GerenciadorBanco::deletarSessao(int id) {
-    QSqlQuery q(QSqlDatabase::database(connectionName_));
+    QSqlDatabase db = QSqlDatabase::database(connectionName_);
+    QSqlQuery q(db);
     q.prepare("DELETE FROM sessoes WHERE id = ?");
     q.addBindValue(id);
-    return q.exec();
+    // CASCADE remove segmentos + alias_map; secure_delete zera as páginas.
+    if (!q.exec()) return false;
+    // ID-152: VACUUM reconstrói o arquivo, eliminando free-list/WAL remanescentes
+    // que poderiam reter PII cifrada após o expurgo.
+    QSqlQuery vac(db);
+    vac.exec("VACUUM");
+    return true;
 }
 
 // ── IRepositorioSegmentos (ID-26) ──────────────────────────────────────────
@@ -300,6 +310,13 @@ QString GerenciadorBanco::journalMode() const {
     q.prepare("PRAGMA journal_mode");
     q.exec();
     return q.next() ? q.value(0).toString() : QString{};
+}
+
+bool GerenciadorBanco::secureDeleteAtivo() const {
+    QSqlQuery q(QSqlDatabase::database(connectionName_));
+    q.prepare("PRAGMA secure_delete");
+    q.exec();
+    return q.next() && q.value(0).toInt() != 0;
 }
 
 // ── AliasMap (ID-16) ──────────────────────────────────────────────────────────

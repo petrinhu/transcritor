@@ -1,0 +1,98 @@
+/**
+ * @file test_logger.cpp
+ * @brief Testes do Logger (ID-151) — bug setFileName, hook de anonimização LGPD.
+ *
+ * O path do log é redirecionado por TRANSCRITOR_LOG_PATH (setado em
+ * initTestCase, ANTES do primeiro Logger::instancia()) para um arquivo
+ * temporário — não polui ~/.config. Como Logger é singleton, o anonimizador
+ * é resetado para identidade entre testes via init().
+ */
+
+#include <QtTest>
+#include <QTemporaryDir>
+#include <QFile>
+#include <QTextStream>
+
+#include "utils/logger.hpp"
+#include "middleware/anonimizador_lgpd.hpp"
+
+class TestLogger : public QObject {
+    Q_OBJECT
+
+    QTemporaryDir tempDir_;
+    QString logPath_;
+
+    QString lerLog() const {
+        QFile f(logPath_);
+        if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return {};
+        const QString c = QTextStream(&f).readAll();
+        f.close();
+        return c;
+    }
+
+    void limparLog() const {
+        QFile f(logPath_);
+        if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            f.close();
+    }
+
+private slots:
+    void initTestCase() {
+        QVERIFY(tempDir_.isValid());
+        logPath_ = tempDir_.path() + "/teste.log";
+        // Deve ser setado ANTES do primeiro instancia() (ctor lê o env uma vez).
+        qputenv("TRANSCRITOR_LOG_PATH", logPath_.toLocal8Bit());
+    }
+
+    void init() {
+        Logger::instancia().definirAnonimizador(nullptr);  // identidade
+        limparLog();
+    }
+
+    // Bug ID-151: sem setFileName, open() falhava e o arquivo ficava vazio.
+    void tdd_setFileNameBugCorrigido_arquivoEscrito() {
+        Logger::instancia().info(QStringLiteral("mensagem de teste 123"));
+        const QString conteudo = lerLog();
+        QVERIFY2(!conteudo.isEmpty(), "log de arquivo vazio — setFileName não aplicado");
+        QVERIFY(conteudo.contains(QStringLiteral("[INFO]")));
+        QVERIFY(conteudo.contains(QStringLiteral("mensagem de teste 123")));
+    }
+
+    void tdd_niveisDeLogGravamTag() {
+        Logger::instancia().warning(QStringLiteral("alerta"));
+        Logger::instancia().error(QStringLiteral("erro"));
+        const QString c = lerLog();
+        QVERIFY(c.contains(QStringLiteral("[WARNING]")));
+        QVERIFY(c.contains(QStringLiteral("[ERROR]")));
+    }
+
+    void tdd_anonimizadorAplicadoAntesDeEscrever() {
+        Logger::instancia().definirAnonimizador([](const QString& s) {
+            QString r = s; r.replace(QStringLiteral("SEGREDO"), QStringLiteral("[OCULTO]"));
+            return r;
+        });
+        Logger::instancia().info(QStringLiteral("contém SEGREDO aqui"));
+        const QString c = lerLog();
+        QVERIFY2(!c.contains(QStringLiteral("SEGREDO")), "PII não anonimizada vazou para o arquivo");
+        QVERIFY(c.contains(QStringLiteral("[OCULTO]")));
+    }
+
+    void tdd_semAnonimizadorEscreveLiteral() {
+        Logger::instancia().info(QStringLiteral("texto literal XYZ"));
+        QVERIFY(lerLog().contains(QStringLiteral("texto literal XYZ")));
+    }
+
+    // Integração com o AnonimizadorLGPD real (mesmo wiring do main.cpp).
+    void tdd_integracaoAnonimizadorLGPD_mascaraCPF() {
+        Logger::instancia().definirAnonimizador([](const QString& s) {
+            static AnonimizadorLGPD anon;
+            return anon.anonimizar(s);
+        });
+        Logger::instancia().info(QStringLiteral("paciente CPF 123.456.789-09"));
+        const QString c = lerLog();
+        QVERIFY2(!c.contains(QStringLiteral("123.456.789-09")), "CPF vazou em claro no log");
+    }
+};
+
+QTEST_MAIN(TestLogger)
+#include "test_logger.moc"

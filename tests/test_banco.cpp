@@ -160,8 +160,19 @@ private slots:
         QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha"));
         QVERIFY(banco.salvarSessao("Para Deletar"));
         int id = banco.sessaoAtualId();
+        // Segmento garante que o CASCADE + secure_delete tem o que expurgar.
+        banco.salvarSegmento(id, 0, "MEDICO", "texto a expurgar");
         QVERIFY(banco.deletarSessao(id));
         QVERIFY(banco.listarSessoes().isEmpty());
+        QVERIFY(banco.carregarSegmentos(id).isEmpty());  // CASCADE removeu segmentos
+    }
+
+    // ID-152: secure_delete=ON zera páginas liberadas → PII não recuperável.
+    void tdd_secureDeleteAtivoAposAbrir() {
+        QTemporaryDir dir;
+        GerenciadorBanco banco;
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha"));
+        QVERIFY2(banco.secureDeleteAtivo(), "PRAGMA secure_delete não habilitado");
     }
 
     void tdd_segmentoSalvoNaoEhPlaintext() {

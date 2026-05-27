@@ -1,5 +1,4 @@
-#ifndef GERENCIADOR_BANCO_HPP
-#define GERENCIADOR_BANCO_HPP
+#pragma once
 
 #include <QObject>
 #include <QString>
@@ -69,6 +68,7 @@ public:
     // ── API estendida ──────────────────────────────────────────────────────────
     int                   sessaoAtualId() const;
     QString               journalMode() const;
+    bool                  secureDeleteAtivo() const;  // ID-152: expurgo seguro de PII
 
     // ── AliasMap (ID-16): falante_id → display_name criptografado ─────────────
     bool                    salvarAlias(int sessaoId, const QString& falanteId,
@@ -91,4 +91,3 @@ private:
     IDerivadorChave*                   derivador_;     // não-owning; aponta para owned ou injetado
 };
 
-#endif // GERENCIADOR_BANCO_HPP

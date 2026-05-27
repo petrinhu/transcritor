@@ -1,5 +1,4 @@
-#ifndef LEITOR_ESCRITOR_ARQUIVOS_HPP
-#define LEITOR_ESCRITOR_ARQUIVOS_HPP
+#pragma once
 
 #include <QString>
 #include <vector>
@@ -20,6 +19,8 @@ public:
 
     // Audio (plaintext — uso interno/debug apenas; nunca chamar para dados médicos)
     [[nodiscard]] std::vector<float> carregarAudio(const QString& caminho) const;
+    // ID-149: gravar áudio em claro viola o mandato "áudio nunca em plaintext".
+    [[deprecated("Dados médicos: use salvarAudioCriptografado (ID-06). Plaintext proibido.")]]
     [[nodiscard]] bool salvarAudio(const QString& caminho, const std::vector<float>& dados, int taxaAmostragem) const;
 
     // Audio criptografado (ID-06 — nunca plaintext em disco)
@@ -35,4 +36,3 @@ public:
     [[nodiscard]] QString carregarArquivo(const QString& caminho) const;
 };
 
-#endif // LEITOR_ESCRITOR_ARQUIVOS_HPP

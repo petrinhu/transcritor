@@ -1,19 +1,44 @@
 #include "frontend/janela_principal.hpp"
 #include "frontend/setup_wizard.hpp"
 #include "utils/logger.hpp"
+#include "middleware/anonimizador_lgpd.hpp"
 #include <QApplication>
 #include <QStyleFactory>
-#include <QDebug>
 #include <QSettings>
 
 /**
  * @file main.cpp
  * @brief Ponto de entrada da aplicação
- * 
+ *
  * Inicializa Qt, aplica configurações globais e inicia UI.
  */
 
+/**
+ * @brief Handler global de mensagens Qt (ID-151).
+ *
+ * Roteia qDebug/qInfo/qWarning/qCritical para o Logger, que anonimiza (LGPD)
+ * antes de escrever em stderr/arquivo. Sem isso, qDebug vazaria PII crua para
+ * o journald. O Logger NÃO usa qXxx internamente → sem recursão.
+ */
+static void handlerMensagensQt(QtMsgType tipo, const QMessageLogContext&, const QString& msg) {
+    switch (tipo) {
+        case QtDebugMsg:    Logger::instancia().debug(msg);   break;
+        case QtInfoMsg:     Logger::instancia().info(msg);    break;
+        case QtWarningMsg:  Logger::instancia().warning(msg); break;
+        case QtCriticalMsg:
+        case QtFatalMsg:    Logger::instancia().error(msg);   break;
+    }
+}
+
 int main(int argc, char *argv[]) {
+    // LGPD (ID-151): injeta anonimizador no Logger e captura todas as mensagens Qt
+    // ANTES de qualquer log, para que nada vaze em claro para o journald.
+    Logger::instancia().definirAnonimizador([](const QString& s) {
+        static AnonimizadorLGPD anon;  // regras imutáveis pós-construção (thread-safe p/ leitura)
+        return anon.anonimizar(s);
+    });
+    qInstallMessageHandler(handlerMensagensQt);
+
     // Inicializa aplicação Qt
     QApplication app(argc, argv);
     
