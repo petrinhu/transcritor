@@ -38,6 +38,9 @@ add_test_exec(tests_middleware test_middleware.cpp)
 # Middleware: InjetorTexto — FakeInput/clipboard (ID-40)
 add_test_exec(tests_injetor_texto test_injetor_texto.cpp)
 
+# Middleware: HotSwapModel — troca de engine STT em runtime (ID-166)
+add_test_exec(tests_hot_swap_model test_hot_swap_model.cpp)
+
 # Backend: GerenciadorModelos e ModelChecksum
 add_test_exec(tests_backend test_backend.cpp)
 
