@@ -1,32 +1,50 @@
-#ifndef INJETOR_TEXTO_HPP
-#define INJETOR_TEXTO_HPP
+#pragma once
 
 #include <QString>
 #include <QObject>
 #include <QtDBus/QtDBus>
+#include <memory>
+
+class QTimer;
 
 /**
  * @class InjetorTexto
- * @brief Responsável por injetar texto no sistema via protocolos Wayland/DBus
- * 
+ * @brief Injeta texto transcrito no campo de entrada ativo via Wayland/KWin.
+ *
  * Camada: Middleware
- * Responsabilidade: Automação de escrita (Substitui o antigo conceito de xdo)
+ * Responsabilidade: automação de escrita ("digitação") no sistema.
+ *
+ * Estratégia (Wayland-native, DBus exclusivo `org.kde.KWin.FakeInput`):
+ * o FakeInput só envia keycodes evdev de baixo nível — impróprio para texto
+ * Unicode arbitrário (acentos PT-BR, dead-keys, dependência de layout). A via
+ * robusta é colar via clipboard + Ctrl+V sintético. Para conformidade LGPD, o
+ * conteúdo é marcado com `x-kde-passwordManagerHint: secret` para que o klipper
+ * NÃO arquive a PII médica no histórico, e o clipboard é restaurado logo após
+ * a colagem, removendo a PII da área de transferência.
  */
 class InjetorTexto : public QObject {
     Q_OBJECT
 public:
     explicit InjetorTexto(QObject* parent = nullptr);
-    ~InjetorTexto() = default;
+    ~InjetorTexto() override;
 
     /**
-     * @brief Injeta uma string simulando pressionamento de teclas
-     * @param texto O conteúdo a ser "digitado"
+     * @brief Injeta uma string no campo ativo (clipboard + Ctrl+V).
+     * @param texto Conteúdo a ser inserido. Vazio = no-op.
      */
     void injetarTexto(const QString& texto);
 
-private:
-    bool m_dbusDisponivel;
-    void enviarTecla(uint32_t keycode, bool pressed);
-};
+    /// @return true se o backend FakeInput foi detectado e autenticado.
+    bool disponivel() const { return m_dbusDisponivel; }
 
-#endif // INJETOR_TEXTO_HPP
+private:
+    void enviarTecla(quint32 keycode, bool pressed);
+    void colarViaClipboard(const QString& texto);
+    void restaurarClipboard();
+
+    bool m_dbusDisponivel = false;
+    std::unique_ptr<QDBusInterface> m_fakeInput;
+    QTimer* m_restoreTimer = nullptr;
+    QString m_clipboardBackup;
+    bool m_restaurePendente = false;
+};
