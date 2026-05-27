@@ -102,6 +102,36 @@ else()
     message(STATUS "MotorFasterWhisper: desativado (use -DWITH_FASTER_WHISPER=ON para habilitar).")
 endif()
 
+# ── QtKeychain (guarda da chave-mestra no keyring do SO, ID-169 / ADR-0002) ───
+# Abstrai Secret Service (ksecretd) e KWallet (kwalletd6). Preferimos o pacote do
+# sistema (qtkeychain-qt6) quando presente; caso contrário buildamos só a lib via
+# FetchContent com tag FIXA (build reproduzível, ID-03). O nome do pacote/target
+# varia entre distros: tentamos Qt6Keychain (padrão atual) e QtKeychain (legado).
+find_package(Qt6Keychain QUIET)
+if(NOT Qt6Keychain_FOUND)
+    find_package(QtKeychain QUIET)
+endif()
+
+if(Qt6Keychain_FOUND OR QtKeychain_FOUND)
+    message(STATUS "QtKeychain: pacote do sistema encontrado.")
+else()
+    message(STATUS "QtKeychain: ausente no sistema — buildando via FetchContent (v0.15.0).")
+    # Pin em 0.15.0: release estável (jan/2025), mesma série do pacote Fedora 44
+    # (qtkeychain-qt6-0.15.0), garantindo paridade de comportamento entre o build
+    # local-com-pacote e o build reproduzível. Inclui QKeychain::isAvailable().
+    set(BUILD_TEST_APPLICATION OFF CACHE BOOL "" FORCE)  # não buildar o app de teste do upstream
+    set(BUILD_TRANSLATIONS     OFF CACHE BOOL "" FORCE)  # sem .qm — não precisamos das traduções
+    set(QTKEYCHAIN_STATIC      ON  CACHE BOOL "" FORCE)  # lib estática: single-binary, sem .so extra
+    set(BUILD_WITH_QT6         ON  CACHE BOOL "" FORCE)  # forçar Qt6 (evita autodetecção p/ Qt5)
+    FetchContent_Declare(
+        qtkeychain
+        GIT_REPOSITORY https://github.com/frankosterfeld/qtkeychain.git
+        GIT_TAG        0.15.0
+        GIT_SHALLOW    TRUE
+    )
+    FetchContent_MakeAvailable(qtkeychain)
+endif()
+
 # ── moodycamel::concurrentqueue (header-only, lock-free MPMC queue) ───────────
 FetchContent_Declare(
     moodycamel
@@ -160,6 +190,8 @@ set(SOURCES
     src/backend/motor_faster_whisper.cpp
     src/backend/motor_diarizacao.cpp
     src/backend/gerenciador_modelos.cpp
+    src/backend/resolvedor_chave_mestra.cpp
+    src/backend/armazenamento_seguro_keychain.cpp
     src/backend/model_checksum.cpp
     src/backend/leitor_escritor_arquivos.cpp
     src/backend/derivador_argon2id.cpp
@@ -218,6 +250,9 @@ set(HEADERS
     include/foundation/IGerenciadorDicionario.hpp
     include/foundation/IDownloadModelos.hpp
     include/foundation/IFoundation.hpp
+    include/foundation/IArmazenamentoSeguro.hpp
+    include/backend/resolvedor_chave_mestra.hpp
+    include/backend/armazenamento_seguro_keychain.hpp
     include/middleware/alias_map_lru_cache.hpp
 
     include/backend/capturador_audio.hpp
@@ -271,6 +306,21 @@ set(RESOURCES
     resources/resources.qrc
 )
 
+# ── Target QtKeychain (nome varia: sistema vs FetchContent, alias vs concreto) ─
+# Preferimos o alias namespaced; caímos no target concreto se o alias não existir.
+if(TARGET Qt6Keychain::Qt6Keychain)
+    set(QTKEYCHAIN_TARGET Qt6Keychain::Qt6Keychain)
+elseif(TARGET qt6keychain)
+    set(QTKEYCHAIN_TARGET qt6keychain)
+elseif(TARGET QtKeychain::QtKeychain)
+    set(QTKEYCHAIN_TARGET QtKeychain::QtKeychain)
+elseif(TARGET qtkeychain)
+    set(QTKEYCHAIN_TARGET qtkeychain)
+else()
+    message(FATAL_ERROR "QtKeychain resolvido mas nenhum target conhecido foi exposto (Qt6Keychain::Qt6Keychain / qt6keychain).")
+endif()
+message(STATUS "QtKeychain target de linkagem: ${QTKEYCHAIN_TARGET}")
+
 # ── Core library ──────────────────────────────────────────────────────────────
 add_library(transcritor_core STATIC ${SOURCES} ${HEADERS} ${RESOURCES})
 target_link_libraries(transcritor_core PUBLIC
@@ -293,6 +343,7 @@ target_link_libraries(transcritor_core PUBLIC
     PkgConfig::FFTW3
     PkgConfig::FFTW3F
     OpenSSL::Crypto
+    ${QTKEYCHAIN_TARGET}
 )
 
 if(BLAS_LIBRARY)

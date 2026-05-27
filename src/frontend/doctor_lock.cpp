@@ -1,5 +1,6 @@
 #include "frontend/doctor_lock.hpp"
 #include "foundation/IAudioCaptura.hpp"
+#include "backend/resolvedor_chave_mestra.hpp"
 #include "utils/settings_keys.hpp"
 #include "utils/criptografia.hpp"
 #include "foundation/IQObjectAdapter.hpp"
@@ -42,7 +43,7 @@ void DoctorLock::setupUi() {
     QString nomeLido = "MÉDICO";
     QString enc = s.value(SK::kDoctorNomeMedicoEnc).toString();
     if (!enc.isEmpty()) {
-        QString chave = s.value(SK::kBackupChave).toString();
+        QString chave = ChaveMestra::doProcesso();  // ID-169: keystore do SO
         if (!chave.isEmpty()) {
             Criptografia c;
             c.setChaveMestre(chave);
@@ -129,7 +130,7 @@ void DoctorLock::finalizar() {
     QString nome = nomeInput_->text().trimmed();
     if (nome.isEmpty()) nome = "MÉDICO";
     QSettings s;
-    QString chave = s.value(SK::kBackupChave).toString();
+    QString chave = ChaveMestra::doProcesso();  // ID-169: keystore do SO
     if (!chave.isEmpty()) {
         Criptografia c;
         c.setChaveMestre(chave);
@@ -137,7 +138,7 @@ void DoctorLock::finalizar() {
         s.setValue(SK::kDoctorNomeMedicoEnc, QString::fromLatin1(encBytes.toBase64()));
         s.remove(SK::kDoctorNomeMedico);  // apaga plaintext legado ao calibrar
     } else {
-        s.setValue(SK::kDoctorNomeMedico, nome);  // edge: kBackupChave não inicializada
+        s.setValue(SK::kDoctorNomeMedico, nome);  // edge: keyring indisponível
     }
     s.sync();
 

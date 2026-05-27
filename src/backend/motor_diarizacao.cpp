@@ -1,4 +1,5 @@
 #include "backend/motor_diarizacao.hpp"
+#include "backend/resolvedor_chave_mestra.hpp"
 #include "utils/settings_keys.hpp"
 #include "utils/criptografia.hpp"
 #include <QDebug>
@@ -39,8 +40,8 @@ struct MotorDiarizacao::Impl {
     // ID-148: cripto para ler kDoctorNomeMedicoEnc — chave derivada uma vez no construtor
     Criptografia criptoNome_;
     void inicializarCriptoNome() {
-        QSettings s;
-        QString chave = s.value(SK::kBackupChave).toString();
+        // ID-169: chave-mestra vem do keystore do SO (não mais QSettings plaintext).
+        QString chave = ChaveMestra::doProcesso();
         if (!chave.isEmpty()) criptoNome_.setChaveMestre(chave);
     }
 };

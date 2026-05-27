@@ -61,6 +61,7 @@
 
 #include "frontend/janela_ajuda.hpp"
 #include "backend/gerenciador_banco.hpp"
+#include "backend/resolvedor_chave_mestra.hpp"
 #include "middleware/alias_map_lru_cache.hpp"
 #include "frontend/setup_wizard.hpp"
 #include <QFutureWatcher>
@@ -226,20 +227,16 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
     pimpl_->doctorLock_ = new DoctorLock(pimpl_->foundation->diarizacao(),
                                          pimpl_->foundation->capturador(), this);
 
-    // ID-144: inicializar crypto de backup com chave aleatória por instalação
+    // ID-144/ID-169: chave-mestra resolvida do keystore do SO (migra do QSettings
+    // legado na 1ª vez). Não há mais chave aleatória gravada em texto claro.
     {
-        QSettings s;
-        QString bkpChave = s.value(SK::kBackupChave).toString();
-        if (bkpChave.isEmpty()) {
-            unsigned char rawKey[32];
-            RAND_bytes(rawKey, 32);
-            bkpChave = QByteArray(reinterpret_cast<const char*>(rawKey), 32).toBase64();
-            OPENSSL_cleanse(rawKey, 32);
-            s.setValue(SK::kBackupChave, bkpChave);
-        }
+        QString bkpChave = ChaveMestra::doProcesso();
+        if (bkpChave.isEmpty())
+            qCritical() << "JanelaPrincipal: chave-mestra indisponível (keyring fora?) —"
+                        << "backup e banco ficarão inacessíveis nesta sessão";
         pimpl_->criptoBkp_.setChaveMestre(bkpChave);
 
-        // ID-150: abrir banco SQLite criptografado (kBackupChave = senha Argon2id → KEK)
+        // ID-150: abrir banco SQLite criptografado (chave-mestra = senha Argon2id → KEK)
         pimpl_->banco_ = std::make_unique<GerenciadorBanco>(nullptr, this);
         QString dbPath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
                          + "/transcricoes.db";

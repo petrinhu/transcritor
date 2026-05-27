@@ -44,6 +44,9 @@ add_test_exec(tests_hot_swap_model test_hot_swap_model.cpp)
 # Utils: Logger — anonimização LGPD + bug setFileName (ID-151)
 add_test_exec(tests_logger test_logger.cpp)
 
+# Backend: resolvedor de chave-mestra — migração QSettings→keystore (ID-169)
+add_test_exec(tests_armazenamento_seguro test_armazenamento_seguro.cpp)
+
 # Backend: GerenciadorModelos e ModelChecksum
 add_test_exec(tests_backend test_backend.cpp)
 
