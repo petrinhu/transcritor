@@ -75,7 +75,7 @@
 | **37** | MIDDLEWARE | AnonimizadorLGPD: CPF/RG/nomes/e-mails/telefones | Alta | Média | ❌ | 🟢 | N/A | |
 | **38** | MIDDLEWARE | ProcessadorComandos: regex de voz (pontuação, seções médicas) | Alta | Média | ❌ | 🟢 | N/A | |
 | **39** | MIDDLEWARE | GerenciadorDicionario: CRUD termos médicos (JSON criptografado) | Alta | Média | ❌ | 🟢 | N/A | |
-| **40** | MIDDLEWARE | InjetorTexto: DBus `org.kde.KWin.FakeInput` Wayland | Alta | Alta | ❌ | 🟢 | N/A | ⚠️ Loop de injeção `for (const QChar&c : texto)` está **vazio** em produção — `enviarTecla()` nunca é chamado; funcionalidade completamente não-operacional |
+| **40** | MIDDLEWARE | InjetorTexto: DBus `org.kde.KWin.FakeInput` Wayland | Alta | Alta | ✅ | 🟢 | tests_injetor_texto | Injeção via clipboard + Ctrl+V sintético (FakeInput keycodes evdev); `authenticate()` na conexão DBus; LGPD: hint `x-kde-passwordManagerHint=secret` (klipper não arquiva) + restauro do clipboard pós-paste. Falta: wiring no pipeline (auto-type opcional do texto transcrito) |
 | **41** | MIDDLEWARE | DetectorGPU: Vulkan enumeration + getNomeBackend + temSuporteGpu | Alta | Média | ✅ | 🟡 | N/A | Expandir getVRAMTotal (ID-04 depende) |
 | **42** | MIDDLEWARE | GerenciadorPrompts: especialidades médicas p/ contextualizar STT | Alta | Média | ❌ | 🟢 | 🌍 | Útil só p/ engines que suportam prompt (Whisper, Qwen3) |
 | **43** | AUDIO | NormalizadorAudio: auto-gain, fator configurável | Alta | Média | ❌ | 🟢 | N/A | |
