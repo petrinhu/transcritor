@@ -1,10 +1,10 @@
-#ifndef GERENCIADOR_MODELOS_HPP
-#define GERENCIADOR_MODELOS_HPP
+#pragma once
 
+#include "foundation/IGerenciadorModelos.hpp"
+#include "foundation/IDownloadModelos.hpp"
 #include <QString>
 #include <vector>
 #include <memory>
-#include <QObject>
 
 /**
  * @class GerenciadorModelos
@@ -23,7 +23,9 @@
  * Modelos suportados (multilinguagem, melhores para PT-BR):
  *  tiny, base, small, medium, large-v3, ecapa-tdnn (diarização)
  */
-class GerenciadorModelos : public QObject {
+// ID-155: herda de IDownloadModelos (QObject abstrato) em vez de QObject direto —
+// Qt proíbe 2x QObject. Os sinais de download vêm da porta; o Frontend depende dela.
+class GerenciadorModelos : public IDownloadModelos, public IGerenciadorModelos {
     Q_OBJECT
 
 public:
@@ -34,9 +36,9 @@ public:
     [[nodiscard]] static std::vector<QString> listarModelosDisponiveis();
     [[nodiscard]] std::vector<QString> listarModelosBaixados() const;
 
-    // ===== Estado do modelo =====
-    [[nodiscard]] bool modeloDisponivel(const QString& nomeModelo) const;
-    [[nodiscard]] QString caminhoModelo(const QString& nomeModelo) const;
+    // ===== Estado do modelo (IGerenciadorModelos) =====
+    [[nodiscard]] bool modeloDisponivel(const QString& nomeModelo) const override;
+    [[nodiscard]] QString caminhoModelo(const QString& nomeModelo) const override;
 
     // ===== Download =====
     /**
@@ -50,7 +52,7 @@ public:
      *  - Se não existe → download completo com retry automático (10 tentativas)
      *  - Bandwidth limitado se configurado via setBandwidthLimit()
      */
-    [[nodiscard]] bool baixarModelo(const QString& nomeModelo);
+    [[nodiscard]] bool baixarModelo(const QString& nomeModelo) override;
 
     /**
      * @brief Inicia download de um modelo a partir de URL customizada
@@ -61,7 +63,7 @@ public:
      * Sem validação de hash (não há referência para URLs customizadas).
      * Emite downloadConcluido ao terminar (sem validação pós-download).
      */
-    [[nodiscard]] bool baixarModeloDeUrl(const QString& nomeDestino, const QString& urlCustomizada);
+    [[nodiscard]] bool baixarModeloDeUrl(const QString& nomeDestino, const QString& urlCustomizada) override;
 
     /** @brief Cancela o download em progresso */
     void cancelarDownload();
@@ -81,14 +83,7 @@ public:
     [[nodiscard]] QString getDiretorioModelos() const;
 
 signals:
-    /** @brief Progresso do download (0.0 a 1.0) */
-    void downloadProgresso(const QString& nomeModelo, float percentual);
-
-    /** @brief Download finalizado com sucesso */
-    void downloadConcluido(const QString& nomeModelo);
-
-    /** @brief Download falhou após todas as tentativas */
-    void downloadErro(const QString& nomeModelo, const QString& erro);
+    // ID-155: downloadProgresso/Concluido/Erro herdados de IDownloadModelos.
 
     /** @brief Validação SHA-256 iniciada (após download) */
     void validacaoIniciada(const QString& nomeModelo);
@@ -101,5 +96,3 @@ private:
     struct Impl;
     std::unique_ptr<Impl> pimpl_;
 };
-
-#endif // GERENCIADOR_MODELOS_HPP

@@ -1,6 +1,6 @@
-#ifndef SETUP_WIZARD_HPP
-#define SETUP_WIZARD_HPP
+#pragma once
 
+#include "foundation/IDownloadModelos.hpp"
 #include <QWizard>
 #include <memory>
 
@@ -12,6 +12,7 @@ class QProgressBar;
 class QPushButton;
 class QLineEdit;
 class QFrame;
+class QVBoxLayout;
 class GerenciadorModelos;
 
 /**
@@ -63,38 +64,68 @@ private:
     QComboBox* comboDispositivos_ = nullptr;
 };
 
-class ModelPage : public QWizardPage {
+/**
+ * @class ModelDownloadPage
+ * @brief Página base de download de modelo — concentra a estrutura comum às páginas
+ *        do wizard que baixam um modelo (Whisper, ECAPA-TDNN).
+ *
+ * ID-155: elimina a duplicação entre ModelPage e EcapaPage e inverte a dependência —
+ * consome a porta IDownloadModelos (injetada, NÃO-owning) em vez de instanciar o
+ * GerenciadorModelos concreto.
+ *
+ * Template Method: o construtor monta os widgets comuns (botão, progresso, status,
+ * URL customizada) e conecta os sinais da porta; as subclasses customizam apenas os
+ * pontos de variação via virtuais protegidos.
+ */
+class ModelDownloadPage : public QWizardPage {
     Q_OBJECT
 public:
-    explicit ModelPage(QWidget* parent = nullptr);
+    /**
+     * @param download Porta de download injetada (não-owning; vive no SetupWizard).
+     *                 Pode ser nullptr em testes que apenas inspecionam os widgets —
+     *                 nesse caso os sinais de download não são conectados.
+     */
+    explicit ModelDownloadPage(IDownloadModelos* download = nullptr, QWidget* parent = nullptr);
+
     bool isComplete() const override;
     bool validatePage() override;
 
-private slots:
-    void iniciarDownload();
-    void atualizarProgresso(const QString& nome, float percentual);
-    void downloadConcluido(const QString& nome);
-    void downloadErro(const QString& nome, const QString& erro);
-    void aoMarcarUrlCustomizada(bool marcado);
+protected:
+    /** Monta o conteúdo específico da subclasse no topo do layout (lista/tabela, badge). */
+    virtual void montarConteudoEspecifico(QVBoxLayout* layout) = 0;
 
-private:
-    QListWidget* listaModelos_ = nullptr;
-    QPushButton* btnDownload_  = nullptr;
+    /** Texto exibido no botão de download. */
+    [[nodiscard]] virtual QString textoBotaoDownload() const = 0;
+
+    /** Nome do modelo a baixar (fixo, ou derivado da seleção da subclasse). */
+    [[nodiscard]] virtual QString modeloAlvo() const = 0;
+
+    /** True se o evento de download (concluido/erro) com esse nome interessa a esta página. */
+    [[nodiscard]] virtual bool interessaNoDownload(const QString& /*nome*/) const { return true; }
+
+    /** Persistência + status final específico ao concluir o download com sucesso. */
+    virtual void aoConcluir(const QString& nome) = 0;
+
+    /** Hook para a subclasse desabilitar widgets próprios ao iniciar o download. */
+    virtual void aoIniciarDownload() {}
+
+    /** Hook para a subclasse reabilitar widgets próprios ao falhar o download. */
+    virtual void aoFalharDownload() {}
+
+    /** Constrói o final do layout (botão, progresso, status, URL custom) e conecta sinais. */
+    void montarWidgetsComuns(QVBoxLayout* layout);
+
+    void definirStatus(const QString& texto);
+    void marcarBaixado();
+
+    IDownloadModelos* download_ = nullptr;  // não-owning (injetado)
+    QPushButton* btnDownload_   = nullptr;
     QProgressBar* barraProgresso_ = nullptr;
-    QLabel* labelStatus_ = nullptr;
+    QLabel* labelStatus_        = nullptr;
     QCheckBox* checkUrlCustom_  = nullptr;
     QFrame* frameUrlCustom_     = nullptr;
     QLineEdit* editUrlCustom_   = nullptr;
-    std::unique_ptr<GerenciadorModelos> gerenciador_;
     bool baixado_ = false;
-};
-
-class EcapaPage : public QWizardPage {
-    Q_OBJECT
-public:
-    explicit EcapaPage(QWidget* parent = nullptr);
-    bool isComplete() const override;
-    bool validatePage() override;
 
 private slots:
     void iniciarDownload();
@@ -102,16 +133,37 @@ private slots:
     void downloadConcluido(const QString& nome);
     void downloadErro(const QString& nome, const QString& erro);
     void aoMarcarUrlCustomizada(bool marcado);
+};
+
+class ModelPage : public ModelDownloadPage {
+    Q_OBJECT
+public:
+    explicit ModelPage(IDownloadModelos* download = nullptr, QWidget* parent = nullptr);
+
+protected:
+    void montarConteudoEspecifico(QVBoxLayout* layout) override;
+    [[nodiscard]] QString textoBotaoDownload() const override;
+    [[nodiscard]] QString modeloAlvo() const override;
+    void aoConcluir(const QString& nome) override;
+    void aoIniciarDownload() override;
+    void aoFalharDownload() override;
 
 private:
-    QPushButton* btnDownload_      = nullptr;
-    QProgressBar* barraProgresso_  = nullptr;
-    QLabel* labelStatus_           = nullptr;
-    QCheckBox* checkUrlCustom_     = nullptr;
-    QFrame* frameUrlCustom_        = nullptr;
-    QLineEdit* editUrlCustom_      = nullptr;
-    std::unique_ptr<GerenciadorModelos> gerenciador_;
-    bool baixado_ = false;
+    QListWidget* listaModelos_ = nullptr;
+};
+
+class EcapaPage : public ModelDownloadPage {
+    Q_OBJECT
+public:
+    explicit EcapaPage(IDownloadModelos* download = nullptr, QWidget* parent = nullptr);
+
+protected:
+    void montarConteudoEspecifico(QVBoxLayout* layout) override;
+    [[nodiscard]] QString textoBotaoDownload() const override;
+    [[nodiscard]] QString modeloAlvo() const override;
+    [[nodiscard]] bool interessaNoDownload(const QString& nome) const override;
+    void aoConcluir(const QString& nome) override;
+    void aoFalharDownload() override;
 };
 
 class FinishPage : public QWizardPage {
@@ -121,5 +173,3 @@ public:
     // Nota: NÃO salva settings no construtor. A preferência é salva pelo
     // SetupWizard ao receber o sinal accepted().
 };
-
-#endif // SETUP_WIZARD_HPP

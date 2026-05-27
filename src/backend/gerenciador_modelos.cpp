@@ -181,7 +181,7 @@ struct GerenciadorModelos::Impl {
 // ============================================================
 
 GerenciadorModelos::GerenciadorModelos(QObject* parent)
-    : QObject(parent)
+    : IDownloadModelos(parent)   // ID-155: base QObject agora via a porta
     , pimpl_(std::make_unique<Impl>())
 {
 }

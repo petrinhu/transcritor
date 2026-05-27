@@ -151,6 +151,7 @@ include_directories(
 set(SOURCES
     src/main.cpp
     src/foundation/foundation.cpp
+    src/foundation/IDownloadModelos.cpp
 
     # Backend
     src/backend/capturador_audio.cpp
@@ -213,6 +214,8 @@ set(HEADERS
     include/foundation/IWhisperPool.hpp
     include/foundation/IAliasMapCache.hpp
     include/foundation/IRepositorioAliasMap.hpp
+    include/foundation/IGerenciadorDicionario.hpp
+    include/foundation/IDownloadModelos.hpp
     include/middleware/alias_map_lru_cache.hpp
 
     include/backend/capturador_audio.hpp

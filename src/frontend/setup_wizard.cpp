@@ -1,4 +1,5 @@
 #include "frontend/setup_wizard.hpp"
+#include "utils/settings_keys.hpp"
 #include "backend/capturador_audio.hpp"
 #include "backend/gerenciador_modelos.hpp"
 #include "middleware/detector_gpu.hpp"
@@ -22,23 +23,31 @@
  * @brief Implementação do SetupWizard — ID 20.
  *
  * Lógica "mostrar ao iniciar":
- *   - Chave: "geral/exibir_wizard_ao_iniciar" (padrão: true)
+ *   - Chave: SK::kGeralExibirWizard (padrão: true)
  *   - Checkbox na WelcomePage, marcado por padrão
  *   - Preferência salva SOMENTE ao aceitar (Finish), nunca ao cancelar
  */
 
 // ── SetupWizard ───────────────────────────────────────────────────────────────
 
-struct SetupWizard::Impl {};
+// Composition root do fluxo: o wizard é dono do único GerenciadorModelos concreto e
+// injeta seu ponteiro (como IDownloadModelos*) nas páginas de download. As páginas
+// dependem apenas da porta — nunca instanciam o concreto.
+struct SetupWizard::Impl {
+    std::unique_ptr<GerenciadorModelos> gerenciador;
+};
 
 SetupWizard::SetupWizard(QWidget* parent)
     : QWizard(parent)
     , pimpl_(std::make_unique<Impl>())
 {
+    pimpl_->gerenciador = std::make_unique<GerenciadorModelos>(this);
+    auto* download = static_cast<IDownloadModelos*>(pimpl_->gerenciador.get());
+
     setPage(0, new WelcomePage(this));
     setPage(1, new AudioPage(this));
-    setPage(2, new ModelPage(this));
-    setPage(3, new EcapaPage(this));
+    setPage(2, new ModelPage(download, this));
+    setPage(3, new EcapaPage(download, this));
     setPage(4, new FinishPage(this));
 
     setWindowTitle("Assistente de Configuração");
@@ -53,7 +62,7 @@ SetupWizard::~SetupWizard() = default;
 
 bool SetupWizard::deveExibir() {
     QSettings settings;
-    return settings.value("geral/exibir_wizard_ao_iniciar", true).toBool();
+    return settings.value(SK::kGeralExibirWizard, true).toBool();
 }
 
 void SetupWizard::salvarPreferencia() {
@@ -62,7 +71,7 @@ void SetupWizard::salvarPreferencia() {
     bool mostrar = (welcome != nullptr) ? welcome->mostrarSempre() : true;
 
     QSettings settings;
-    settings.setValue("geral/exibir_wizard_ao_iniciar", mostrar);
+    settings.setValue(SK::kGeralExibirWizard, mostrar);
     qDebug() << "SetupWizard: preferência salva — exibir_ao_iniciar =" << mostrar;
 }
 
@@ -118,8 +127,136 @@ AudioPage::AudioPage(QWidget* parent)
 
 bool AudioPage::validatePage() {
     QSettings settings;
-    settings.setValue("audio/dispositivo_padrao", comboDispositivos_->currentText());
+    settings.setValue(SK::kAudioDispositivoPadrao, comboDispositivos_->currentText());
     return true;
+}
+
+// ── ModelDownloadPage (base) ────────────────────────────────────────────────────
+
+ModelDownloadPage::ModelDownloadPage(IDownloadModelos* download, QWidget* parent)
+    : QWizardPage(parent)
+    , download_(download)
+{
+}
+
+void ModelDownloadPage::montarWidgetsComuns(QVBoxLayout* layout) {
+    btnDownload_ = new QPushButton(textoBotaoDownload(), this);
+    layout->addWidget(btnDownload_);
+
+    barraProgresso_ = new QProgressBar(this);
+    barraProgresso_->setRange(0, 100);
+    barraProgresso_->setValue(0);
+    barraProgresso_->hide();
+    layout->addWidget(barraProgresso_);
+
+    labelStatus_ = new QLabel("", this);
+    layout->addWidget(labelStatus_);
+
+    // URL customizada
+    checkUrlCustom_ = new QCheckBox("Usar URL/FTP customizada", this);
+    layout->addWidget(checkUrlCustom_);
+
+    frameUrlCustom_ = new QFrame(this);
+    frameUrlCustom_->setVisible(false);
+    auto* layoutCustom = new QVBoxLayout(frameUrlCustom_);
+
+    auto* labelDisclaimer = new QLabel(
+        "⚠️ <b>Aviso de Responsabilidade:</b><br>"
+        "Modelos de fontes externas não são verificados pelo sistema. "
+        "Ao usar uma URL customizada, você assume total responsabilidade pela integridade "
+        "e segurança do arquivo baixado.",
+        this);
+    labelDisclaimer->setStyleSheet("color: #d9534f; font-size: 11px;");
+    labelDisclaimer->setWordWrap(true);
+    layoutCustom->addWidget(labelDisclaimer);
+
+    editUrlCustom_ = new QLineEdit(this);
+    editUrlCustom_->setPlaceholderText("https://... ou ftp://...");
+    layoutCustom->addWidget(editUrlCustom_);
+    frameUrlCustom_->setLayout(layoutCustom);
+    layout->addWidget(frameUrlCustom_);
+
+    layout->addStretch();
+
+    connect(btnDownload_, &QPushButton::clicked, this, &ModelDownloadPage::iniciarDownload);
+    connect(checkUrlCustom_, &QCheckBox::toggled, this, &ModelDownloadPage::aoMarcarUrlCustomizada);
+
+    // Sinais de download — consumidos da porta IDownloadModelos (DIP).
+    // download_ pode ser nullptr em testes que só inspecionam widgets.
+    if (download_ != nullptr) {
+        connect(download_, &IDownloadModelos::downloadProgresso, this, &ModelDownloadPage::atualizarProgresso);
+        connect(download_, &IDownloadModelos::downloadConcluido, this, &ModelDownloadPage::downloadConcluido);
+        connect(download_, &IDownloadModelos::downloadErro, this, &ModelDownloadPage::downloadErro);
+    }
+}
+
+bool ModelDownloadPage::isComplete() const {
+    return baixado_;
+}
+
+bool ModelDownloadPage::validatePage() {
+    return baixado_;
+}
+
+void ModelDownloadPage::definirStatus(const QString& texto) {
+    labelStatus_->setText(texto);
+}
+
+void ModelDownloadPage::marcarBaixado() {
+    baixado_ = true;
+    emit completeChanged();
+}
+
+void ModelDownloadPage::aoMarcarUrlCustomizada(bool marcado) {
+    frameUrlCustom_->setVisible(marcado);
+}
+
+void ModelDownloadPage::iniciarDownload() {
+    if (download_ == nullptr) return;
+
+    const QString modelo = modeloAlvo();
+    if (modelo.isEmpty()) return;
+
+    bool sucesso = false;
+    if (checkUrlCustom_->isChecked()) {
+        QString url = editUrlCustom_->text().trimmed();
+        if (url.isEmpty()) {
+            labelStatus_->setText("Erro: URL vazia");
+            return;
+        }
+        sucesso = download_->baixarModeloDeUrl(modelo, url);
+    } else {
+        sucesso = download_->baixarModelo(modelo);
+    }
+
+    if (sucesso) {
+        btnDownload_->setEnabled(false);
+        checkUrlCustom_->setEnabled(false);
+        editUrlCustom_->setEnabled(false);
+        aoIniciarDownload();
+        barraProgresso_->show();
+        labelStatus_->setText("Iniciando download...");
+    }
+}
+
+void ModelDownloadPage::atualizarProgresso(const QString& nome, float percentual) {
+    if (!interessaNoDownload(nome)) return;
+    barraProgresso_->setValue(static_cast<int>(percentual * 100));
+    labelStatus_->setText(QString("Baixando: %1%").arg(static_cast<int>(percentual * 100)));
+}
+
+void ModelDownloadPage::downloadConcluido(const QString& nome) {
+    if (!interessaNoDownload(nome)) return;
+    barraProgresso_->setValue(100);
+    aoConcluir(nome);
+    marcarBaixado();
+}
+
+void ModelDownloadPage::downloadErro(const QString& nome, const QString& erro) {
+    if (!interessaNoDownload(nome)) return;
+    btnDownload_->setEnabled(true);
+    aoFalharDownload();
+    labelStatus_->setText(QString("Erro ao baixar %1: %2").arg(nome, erro));
 }
 
 // ── ModelPage ─────────────────────────────────────────────────────────────────
@@ -133,15 +270,18 @@ static const QMap<QString, qint64> VRAM_WHISPER_MB = {
     {"large-v3",  6144}   // ~2.9 GB
 };
 
-ModelPage::ModelPage(QWidget* parent)
-    : QWizardPage(parent)
-    , gerenciador_(std::make_unique<GerenciadorModelos>(this))
+ModelPage::ModelPage(IDownloadModelos* download, QWidget* parent)
+    : ModelDownloadPage(download, parent)
 {
     setTitle("Modelos de Inteligência Artificial");
     setSubTitle("O sistema precisa de um modelo Whisper para converter voz em texto.");
 
     auto* layout = new QVBoxLayout(this);
+    montarConteudoEspecifico(layout);
+    montarWidgetsComuns(layout);
+}
 
+void ModelPage::montarConteudoEspecifico(QVBoxLayout* layout) {
     // Detecta VRAM/RAM disponível para recomendações dinâmicas
     DetectorGPU gpu;
     qint64 vramMb = gpu.getVramDisponivel();
@@ -183,7 +323,6 @@ ModelPage::ModelPage(QWidget* parent)
 
         // Encontra modelo compatível de melhor qualidade
         if (compativel) {
-            const int qualities[] = {0, 1, 2, 3, 4}; // tiny, base, small, medium, large-v3
             int qIdx = (modelo == "tiny") ? 0 : (modelo == "base") ? 1 : (modelo == "small") ? 2 : (modelo == "medium") ? 3 : 4;
             if (qIdx > maiorQualidadeCompativel) {
                 maiorQualidadeCompativel = qIdx;
@@ -204,130 +343,54 @@ ModelPage::ModelPage(QWidget* parent)
     }
 
     layout->addWidget(listaModelos_);
-
-    btnDownload_ = new QPushButton("Baixar Modelo Selecionado", this);
-    layout->addWidget(btnDownload_);
-
-    barraProgresso_ = new QProgressBar(this);
-    barraProgresso_->setRange(0, 100);
-    barraProgresso_->setValue(0);
-    barraProgresso_->hide();
-    layout->addWidget(barraProgresso_);
-
-    labelStatus_ = new QLabel("", this);
-    layout->addWidget(labelStatus_);
-
-    // URL customizada
-    checkUrlCustom_ = new QCheckBox("Usar URL/FTP customizada", this);
-    layout->addWidget(checkUrlCustom_);
-
-    frameUrlCustom_ = new QFrame(this);
-    frameUrlCustom_->setVisible(false);
-    auto* layoutCustom = new QVBoxLayout(frameUrlCustom_);
-
-    auto* labelDisclaimer = new QLabel(
-        "⚠️ <b>Aviso de Responsabilidade:</b><br>"
-        "Modelos de fontes externas não são verificados pelo sistema. "
-        "Ao usar uma URL customizada, você assume total responsabilidade pela integridade "
-        "e segurança do arquivo baixado.",
-        this);
-    labelDisclaimer->setStyleSheet("color: #d9534f; font-size: 11px;");
-    labelDisclaimer->setWordWrap(true);
-    layoutCustom->addWidget(labelDisclaimer);
-
-    editUrlCustom_ = new QLineEdit(this);
-    editUrlCustom_->setPlaceholderText("https://... ou ftp://...");
-    layoutCustom->addWidget(editUrlCustom_);
-    frameUrlCustom_->setLayout(layoutCustom);
-    layout->addWidget(frameUrlCustom_);
-
-    layout->addStretch();
-
-    // Sinais
-    connect(btnDownload_, &QPushButton::clicked, this, &ModelPage::iniciarDownload);
-    connect(checkUrlCustom_, &QCheckBox::toggled, this, &ModelPage::aoMarcarUrlCustomizada);
-    connect(gerenciador_.get(), &GerenciadorModelos::downloadProgresso, this, &ModelPage::atualizarProgresso);
-    connect(gerenciador_.get(), &GerenciadorModelos::downloadConcluido, this, &ModelPage::downloadConcluido);
-    connect(gerenciador_.get(), &GerenciadorModelos::downloadErro, this, &ModelPage::downloadErro);
 }
 
-bool ModelPage::isComplete() const {
-    return baixado_;
+QString ModelPage::textoBotaoDownload() const {
+    return "Baixar Modelo Selecionado";
 }
 
-void ModelPage::aoMarcarUrlCustomizada(bool marcado) {
-    frameUrlCustom_->setVisible(marcado);
-}
-
-void ModelPage::iniciarDownload() {
-    QString itemTexto = listaModelos_->currentItem()->text();
+QString ModelPage::modeloAlvo() const {
+    auto* item = listaModelos_->currentItem();
+    if (item == nullptr) return {};
 
     // Extrai nome do modelo (remove tags, recomendação, etc.)
+    QString itemTexto = item->text();
     QString modelo = itemTexto.split(" ").first();
     if (modelo == "★") {
         modelo = itemTexto.split(" ")[2];  // "★ Recomendado — tiny [GPU ✅]"
     }
-
-    bool sucesso = false;
-    if (checkUrlCustom_->isChecked()) {
-        QString url = editUrlCustom_->text().trimmed();
-        if (url.isEmpty()) {
-            labelStatus_->setText("Erro: URL vazia");
-            return;
-        }
-        sucesso = gerenciador_->baixarModeloDeUrl(modelo, url);
-    } else {
-        sucesso = gerenciador_->baixarModelo(modelo);
-    }
-
-    if (sucesso) {
-        btnDownload_->setEnabled(false);
-        listaModelos_->setEnabled(false);
-        checkUrlCustom_->setEnabled(false);
-        editUrlCustom_->setEnabled(false);
-        barraProgresso_->show();
-        labelStatus_->setText("Iniciando download...");
-    }
+    return modelo;
 }
 
-void ModelPage::atualizarProgresso(const QString& nome, float percentual) {
-    Q_UNUSED(nome);
-    barraProgresso_->setValue(static_cast<int>(percentual * 100));
-    labelStatus_->setText(QString("Baixando: %1%").arg(static_cast<int>(percentual * 100)));
+void ModelPage::aoIniciarDownload() {
+    listaModelos_->setEnabled(false);
 }
 
-void ModelPage::downloadConcluido(const QString& nome) {
-    baixado_ = true;
+void ModelPage::aoFalharDownload() {
+    listaModelos_->setEnabled(true);
+}
+
+void ModelPage::aoConcluir(const QString& nome) {
     labelStatus_->setText(QString("Modelo %1 pronto! ✅").arg(nome));
-    barraProgresso_->setValue(100);
 
     QSettings settings;
-    settings.setValue("ai/modelo_padrao", nome);
-
-    emit completeChanged();
-}
-
-void ModelPage::downloadErro(const QString& nome, const QString& erro) {
-    btnDownload_->setEnabled(true);
-    listaModelos_->setEnabled(true);
-    labelStatus_->setText(QString("Erro ao baixar %1: %2").arg(nome, erro));
-}
-
-bool ModelPage::validatePage() {
-    return baixado_;
+    settings.setValue(SK::kAiModeloPadrao, nome);
 }
 
 // ── EcapaPage ─────────────────────────────────────────────────────────────────
 
-EcapaPage::EcapaPage(QWidget* parent)
-    : QWizardPage(parent)
-    , gerenciador_(std::make_unique<GerenciadorModelos>(this))
+EcapaPage::EcapaPage(IDownloadModelos* download, QWidget* parent)
+    : ModelDownloadPage(download, parent)
 {
     setTitle("Identificação de Falantes (Diarização)");
     setSubTitle("Modelo ECAPA-TDNN para distinguir quem está falando em cada momento.");
 
     auto* layout = new QVBoxLayout(this);
+    montarConteudoEspecifico(layout);
+    montarWidgetsComuns(layout);
+}
 
+void EcapaPage::montarConteudoEspecifico(QVBoxLayout* layout) {
     // Informação
     auto* infoLabel = new QLabel(
         "Este modelo identifica diferentes falantes numa consulta, permitindo "
@@ -349,116 +412,30 @@ EcapaPage::EcapaPage(QWidget* parent)
         compatLabel->setStyleSheet("color: #f0ad4e; font-weight: bold;");
     }
     layout->addWidget(compatLabel);
-
-    // Download button
-    btnDownload_ = new QPushButton("Baixar Modelo de Voz", this);
-    layout->addWidget(btnDownload_);
-
-    // Progress bar
-    barraProgresso_ = new QProgressBar(this);
-    barraProgresso_->setRange(0, 100);
-    barraProgresso_->setValue(0);
-    barraProgresso_->hide();
-    layout->addWidget(barraProgresso_);
-
-    // Status label
-    labelStatus_ = new QLabel("", this);
-    layout->addWidget(labelStatus_);
-
-    // URL customizada
-    checkUrlCustom_ = new QCheckBox("Usar URL/FTP customizada", this);
-    layout->addWidget(checkUrlCustom_);
-
-    frameUrlCustom_ = new QFrame(this);
-    frameUrlCustom_->setVisible(false);
-    auto* layoutCustom = new QVBoxLayout(frameUrlCustom_);
-
-    auto* labelDisclaimer = new QLabel(
-        "⚠️ <b>Aviso de Responsabilidade:</b><br>"
-        "Modelos de fontes externas não são verificados pelo sistema. "
-        "Ao usar uma URL customizada, você assume total responsabilidade pela integridade "
-        "e segurança do arquivo baixado.",
-        this);
-    labelDisclaimer->setStyleSheet("color: #d9534f; font-size: 11px;");
-    labelDisclaimer->setWordWrap(true);
-    layoutCustom->addWidget(labelDisclaimer);
-
-    editUrlCustom_ = new QLineEdit(this);
-    editUrlCustom_->setPlaceholderText("https://... ou ftp://...");
-    layoutCustom->addWidget(editUrlCustom_);
-    frameUrlCustom_->setLayout(layoutCustom);
-    layout->addWidget(frameUrlCustom_);
-
-    layout->addStretch();
-
-    // Sinais
-    connect(btnDownload_, &QPushButton::clicked, this, &EcapaPage::iniciarDownload);
-    connect(checkUrlCustom_, &QCheckBox::toggled, this, &EcapaPage::aoMarcarUrlCustomizada);
-    connect(gerenciador_.get(), &GerenciadorModelos::downloadProgresso, this, &EcapaPage::atualizarProgresso);
-    connect(gerenciador_.get(), &GerenciadorModelos::downloadConcluido, this, &EcapaPage::downloadConcluido);
-    connect(gerenciador_.get(), &GerenciadorModelos::downloadErro, this, &EcapaPage::downloadErro);
 }
 
-bool EcapaPage::isComplete() const {
-    return baixado_;
+QString EcapaPage::textoBotaoDownload() const {
+    return "Baixar Modelo de Voz";
 }
 
-void EcapaPage::aoMarcarUrlCustomizada(bool marcado) {
-    frameUrlCustom_->setVisible(marcado);
+QString EcapaPage::modeloAlvo() const {
+    return "ecapa-tdnn";
 }
 
-void EcapaPage::iniciarDownload() {
-    bool sucesso = false;
-    if (checkUrlCustom_->isChecked()) {
-        QString url = editUrlCustom_->text().trimmed();
-        if (url.isEmpty()) {
-            labelStatus_->setText("Erro: URL vazia");
-            return;
-        }
-        sucesso = gerenciador_->baixarModeloDeUrl("ecapa-tdnn", url);
-    } else {
-        sucesso = gerenciador_->baixarModelo("ecapa-tdnn");
-    }
-
-    if (sucesso) {
-        btnDownload_->setEnabled(false);
-        checkUrlCustom_->setEnabled(false);
-        editUrlCustom_->setEnabled(false);
-        barraProgresso_->show();
-        labelStatus_->setText("Iniciando download...");
-    }
+bool EcapaPage::interessaNoDownload(const QString& nome) const {
+    return nome == "ecapa-tdnn";
 }
 
-void EcapaPage::atualizarProgresso(const QString& nome, float percentual) {
-    Q_UNUSED(nome);
-    barraProgresso_->setValue(static_cast<int>(percentual * 100));
-    labelStatus_->setText(QString("Baixando: %1%").arg(static_cast<int>(percentual * 100)));
-}
-
-void EcapaPage::downloadConcluido(const QString& nome) {
-    if (nome != "ecapa-tdnn") return;  // Não é nosso download
-
-    baixado_ = true;
-    labelStatus_->setText("Modelo pronto! ✅");
-    barraProgresso_->setValue(100);
-
-    QSettings settings;
-    settings.setValue("ai/modelo_ecapa", "ecapa-tdnn");
-
-    emit completeChanged();
-}
-
-void EcapaPage::downloadErro(const QString& nome, const QString& erro) {
-    if (nome != "ecapa-tdnn") return;
-
-    btnDownload_->setEnabled(true);
+void EcapaPage::aoFalharDownload() {
     checkUrlCustom_->setEnabled(true);
     editUrlCustom_->setEnabled(true);
-    labelStatus_->setText(QString("Erro: %1").arg(erro));
 }
 
-bool EcapaPage::validatePage() {
-    return baixado_;
+void EcapaPage::aoConcluir(const QString& /*nome*/) {
+    labelStatus_->setText("Modelo pronto! ✅");
+
+    QSettings settings;
+    settings.setValue(SK::kAiModeloEcapa, "ecapa-tdnn");
 }
 
 // ── FinishPage ────────────────────────────────────────────────────────────────
