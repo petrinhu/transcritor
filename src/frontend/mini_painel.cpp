@@ -9,11 +9,11 @@
 
 MiniPainel::MiniPainel(QWidget* parent) : QWidget(parent) {
     // Configurações críticas para Always-on-top em Wayland/KDE
-    setWindowFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::X11BypassWindowManagerHint);
+    setWindowFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
     setAttribute(Qt::WA_TranslucentBackground);
     
     setupUI();
-    setFixedSize(220, 80);
+    setMinimumSize(220, 80);
 }
 
 MiniPainel::~MiniPainel() = default;

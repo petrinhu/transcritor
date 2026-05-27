@@ -953,13 +953,13 @@ void JanelaPrincipal::exportarTranscricao() {
     }
 
     QSettings settings;
-    QString tipo = settings.value("ui/tipo_pasta_saida", "padrao").toString();
+    QString tipo = settings.value(SK::kUiTipoPastaSaida, "padrao").toString();
     QString pasta;
 
     if (tipo == "desktop") {
         pasta = QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
     } else if (tipo == "custom") {
-        pasta = settings.value("ui/pasta_saida", QDir::homePath()).toString();
+        pasta = settings.value(SK::kUiPastaSaida, QDir::homePath()).toString();
     } else {
         pasta = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     }

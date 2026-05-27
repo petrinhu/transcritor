@@ -268,19 +268,20 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
                             }, Qt::QueuedConnection);
                         }
 
-                        emit novaTranscricao(seg);
-
-                        // ID-150: persistir segmento criptografado na sessão ativa
-                        if (pimpl_->repositorioSegmentos_ && pimpl_->sessaoAtualId_ > 0) {
-                            bool ok = pimpl_->repositorioSegmentos_->salvarSegmento(
-                                pimpl_->sessaoAtualId_,
-                                seg.ts_ms,
-                                seg.falante_id,
-                                seg.texto);
-                            if (!ok)
-                                qWarning() << "Foundation: falha ao persistir segmento (sessao"
-                                           << pimpl_->sessaoAtualId_ << ")";
-                        }
+                        // ID-161: emit + salvarSegmento na main thread (QSqlDatabase não é thread-safe)
+                        QMetaObject::invokeMethod(this, [this, seg]() {
+                            emit novaTranscricao(seg);
+                            if (pimpl_->repositorioSegmentos_ && pimpl_->sessaoAtualId_ > 0) {
+                                bool ok = pimpl_->repositorioSegmentos_->salvarSegmento(
+                                    pimpl_->sessaoAtualId_,
+                                    seg.ts_ms,
+                                    seg.falante_id,
+                                    seg.texto);
+                                if (!ok)
+                                    qWarning() << "Foundation: falha ao persistir segmento (sessao"
+                                               << pimpl_->sessaoAtualId_ << ")";
+                            }
+                        }, Qt::QueuedConnection);
                     }
                 }
             }));

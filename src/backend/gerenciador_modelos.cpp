@@ -484,6 +484,10 @@ void GerenciadorModelos::validarEmThread(const QString& nomeModelo, const QStrin
         }
     });
 
+    // ID-159: sem deleteLater, QThread* fica sem dono se validarDownload() chamado 2x
+    connect(impl.threadValidacao, &QThread::finished,
+            impl.threadValidacao, &QObject::deleteLater);
+
     emit validacaoIniciada(nomeModelo);
     impl.threadValidacao->start();
 }
