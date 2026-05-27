@@ -102,6 +102,22 @@ Todos automatizados. Veja `~/.claude/CLAUDE.md` seção 7 para lista completa de
 - **Padrão de uso:** `[[nodiscard]] std::expected<void, QString> abrirBanco(...)`. O chamador usa `.has_value()` ou `if (auto r = abrirBanco(); !r) { trataErro(r.error()); }`.
 - **Migration path:** IDs afetados: 07 (`GerenciadorBanco`), 05 (`ICriptografia`), 09 (`GerenciadorModelos`). Adicionado como ID-118 no TODO.md.
 
+### ID-161 — Emit cross-thread + persistência de QtConcurrent (2026-05-26)
+- **`emit` de worker QtConcurrent é race:** o slot pode rodar na thread do worker se conectado `DirectConnection`. Padrão correto: `QMetaObject::invokeMethod(this, [this, seg]() { emit ...; }, Qt::QueuedConnection)` força execução na thread do objeto receptor.
+- **`QSqlDatabase` não é thread-safe entre threads:** cada conexão nomeada só pode ser usada na thread que a criou. Por isso `salvarSegmento()` foi movido para DENTRO do mesmo `invokeMethod` (main thread), não chamado direto no worker — senão SQLite abriria/usaria conexão na thread errada.
+- **Consequência de design:** toda persistência disparada pelo pipeline de transcrição (que roda em `QtConcurrent::run`) deve ser empacotada para a main thread junto com o `emit`.
+
+### ID-40 — InjetorTexto via FakeInput + clipboard (2026-05-26)
+- **char→keycode evdev é inviável p/ Unicode arbitrário:** keycodes mapeiam teclas físicas, dependem do layout ativo e dead-keys. Texto médico PT-BR ("diagnóstico", "coração") sairia destruído. Via robusta no Wayland = **clipboard + Ctrl+V sintético** via `org.kde.KWin.FakeInput` (`keyboardKeyPress/Release` com keycodes evdev: `KEY_LEFTCTRL=29`, `KEY_V=47`).
+- **`authenticate()` obrigatório:** FakeInput exige `authenticate(app, reason)` na conexão DBus antes de aceitar eventos; chamar 1× no construtor sobre `sessionBus()` persistente.
+- **LGPD via klipper hint:** `QMimeData` marcado com `x-kde-passwordManagerHint = "secret"` faz o klipper (gerenciador de clipboard do KDE) NÃO arquivar a PII no histórico. Sem isso, todo texto injetado vazaria pro histórico persistente do clipboard. Restaurar o clipboard ~400ms após o paste (QTimer) remove a PII da área de transferência; rajadas reiniciam o timer e preservam o backup original.
+- **Teste com efeito colateral de sistema:** a sessão de dev/KDE tem FakeInput VIVO no session bus — testes ingênuos de injeção digitam Ctrl+V real na janela ativa e poluem o clipboard. Regra: detectar `disponivel()` e `QSKIP` quando o backend está vivo. Nunca fixar valor de `disponivel()` (depende do ambiente: true sob KWin, false em CI headless).
+
+### ID-162 — Rename seguro de slots QtTest (2026-05-26)
+- **Slots privados QtTest são invocados por moc/metaobject, nunca por call site C++:** renomear não quebra chamadas. Único acoplamento por nome = convenção data-driven `xxx_data()` ↔ `xxx()`. Confirmar `0` pares `_data()` antes de bulk rename elimina o único risco real.
+- **Ancorar regex em `void`:** `perl -pe 's/(\bvoid\s+)teste([A-Za-z0-9_]*\s*\(\s*\))/${1}tdd_$2/g'` evita colateral na palavra portuguesa "teste" em comentários/strings.
+- **Convenção do projeto:** `tdd_*` = unitário; `atdd_*` = critério de aceitação (mantém marcador "Critério de aceitação" no comentário acima). Verificação pós-rename: contar slots executados (`grep -c "^PASS.*tdd_"`) confirma que o moc não perdeu nenhum.
+
 ## 📚 Referências
 
 - **Contrato Global**: `~/.claude/CLAUDE.md` — Persona, stack, tools globais
