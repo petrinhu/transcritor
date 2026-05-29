@@ -190,6 +190,28 @@ private slots:
         QVERIFY2(!raw.contains("texto secreto unico"),
                  "Texto plaintext encontrado no arquivo SQLite -- DEK nao funcionou");
     }
+
+    // ID-216: titulo da sessao pode conter nome do paciente → deve ser cifrado no .db,
+    // mas voltar em claro via listarSessoes (round-trip pela KEK).
+    void tdd_tituloSessaoNaoEhPlaintext() {
+        QTemporaryDir dir;
+        QString dbPath = dir.filePath("test.db");
+        const QString marcador = "PACIENTE_JOAO_DA_SILVA_XYZ";
+        {
+            GerenciadorBanco banco;
+            QVERIFY(banco.abrirBanco(dbPath, "senha"));
+            QVERIFY(banco.salvarSessao(marcador));
+            // round-trip: listarSessoes decifra o titulo_enc com a KEK
+            const QStringList sessoes = banco.listarSessoes();
+            QVERIFY2(sessoes.size() == 1 && sessoes.first().contains(marcador),
+                     "listarSessoes nao recuperou o titulo decifrado (round-trip KEK falhou)");
+        }
+        QFile f(dbPath);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QByteArray raw = f.readAll();
+        QVERIFY2(!raw.contains(marcador.toUtf8()),
+                 "Titulo plaintext encontrado no .db -- titulo_enc nao cifrou (ID-216)");
+    }
 };
 
 QTEST_GUILESS_MAIN(TestBanco)

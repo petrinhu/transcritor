@@ -13,9 +13,14 @@ namespace ChaveMestra {
 
 namespace {
 // Gera chave-mestra nova: 32 bytes aleatórios → base64. Zera o buffer cru.
+// ID-236: entropia falha → chave-mestra previsível protegendo TODA a base.
+// Fail-secure: retorna QString() vazio; o chamador trata como falha (não grava chave fraca).
 QString gerarChaveNova() {
     unsigned char raw[32];
-    RAND_bytes(raw, sizeof(raw));
+    if (RAND_bytes(raw, sizeof(raw)) != 1) {
+        OPENSSL_cleanse(raw, sizeof(raw));
+        return QString();
+    }
     QByteArray b(reinterpret_cast<const char*>(raw), sizeof(raw));
     QString b64 = QString::fromLatin1(b.toBase64());
     OPENSSL_cleanse(raw, sizeof(raw));
@@ -74,6 +79,8 @@ resolver(IArmazenamentoSeguro& store, QSettings& settings, const QString& chaveL
 
     // Instalação nova: gerar e gravar APENAS no keystore (nunca no QSettings).
     const QString nova = gerarChaveNova();
+    if (nova.isEmpty())  // ID-236: RAND_bytes falhou → não gravar chave fraca
+        return std::unexpected(ErroArmazenamento::FalhaBackend);
     if (auto w = store.armazenar(kEntradaKeystore, nova); !w)
         return std::unexpected(w.error());
     return nova;

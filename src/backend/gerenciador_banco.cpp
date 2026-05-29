@@ -48,6 +48,16 @@ GerenciadorBanco::~GerenciadorBanco() {
 
 // ── Helpers privados ──────────────────────────────────────────────────────────
 
+// ID-216: checa se uma coluna existe (p/ migração additive idempotente via ALTER).
+static bool colunaExiste(QSqlDatabase& db, const QString& tabela, const QString& coluna) {
+    QSqlQuery q(db);
+    q.prepare(QString("PRAGMA table_info(%1)").arg(tabela));
+    q.exec();
+    while (q.next())
+        if (q.value(1).toString() == coluna) return true;
+    return false;
+}
+
 void GerenciadorBanco::criarTabelas() {
     QSqlDatabase db = QSqlDatabase::database(connectionName_);
     QSqlQuery q(db);
@@ -58,15 +68,23 @@ void GerenciadorBanco::criarTabelas() {
     q.prepare(sql1);
     q.exec();
 
-    // Sessoes table — com nome_medico_enc (ID-26)
+    // Sessoes table — com nome_medico_enc (ID-26) e titulo_enc (ID-216)
     QString sql2 = "CREATE TABLE IF NOT EXISTS sessoes ("
                    "id              INTEGER PRIMARY KEY AUTOINCREMENT,"
                    "data            TEXT NOT NULL,"
                    "titulo          TEXT NOT NULL,"
+                   "titulo_enc      BLOB,"
                    "dek_enc         BLOB NOT NULL,"
                    "nome_medico_enc BLOB)";
     q.prepare(sql2);
     q.exec();
+
+    // ID-216: migração additive p/ bancos criados antes do titulo cifrado.
+    // ALTER ADD COLUMN é no-op idempotente guardado por table_info.
+    if (!colunaExiste(db, "sessoes", "titulo_enc")) {
+        QSqlQuery alt(db);
+        alt.exec("ALTER TABLE sessoes ADD COLUMN titulo_enc BLOB");
+    }
 
     // Segmentos table — com audio_ref_enc (ID-26)
     QString sql3 = "CREATE TABLE IF NOT EXISTS segmentos ("
@@ -147,7 +165,12 @@ bool GerenciadorBanco::abrirBanco(const QString& caminho, const QString& senha) 
     } else {
         // Banco novo: gerar salt e gravar com nome canônico
         salt.resize(16);
-        RAND_bytes(reinterpret_cast<unsigned char*>(salt.data()), 16);
+        // ID-236: entropia falha → salt previsível → KEK previsível. Fail-secure.
+        if (RAND_bytes(reinterpret_cast<unsigned char*>(salt.data()), 16) != 1) {
+            qCritical() << "Banco: RAND_bytes falhou ao gerar salt KDF — abortando (fail-secure)";
+            db.close();
+            return false;
+        }
         inserirConfig(db, "kdf_salt", QString::fromLatin1(salt.toBase64()));
     }
 
@@ -188,33 +211,64 @@ bool GerenciadorBanco::abrirBanco(const QString& caminho, const QString& senha) 
 
 bool GerenciadorBanco::salvarSessao(const QString& nomeSessao, const QString& nomeMedico) {
     QByteArray dek(32, 0);
-    RAND_bytes(reinterpret_cast<unsigned char*>(dek.data()), 32);
+    auto limparDek = [&]() { OPENSSL_cleanse(dek.data(), static_cast<size_t>(dek.size())); };
+
+    // ID-236: entropia falha → DEK previsível protegendo os segmentos. Fail-secure.
+    if (RAND_bytes(reinterpret_cast<unsigned char*>(dek.data()), 32) != 1) {
+        qCritical() << "Banco: RAND_bytes falhou ao gerar DEK — abortando (fail-secure)";
+        limparDek();
+        return false;
+    }
     QString dekB64 = QString::fromLatin1(dek.toBase64());
 
+    // ID-237: cifra fail-secure retorna vazio; gravar DEK/titulo/nome vazios seria
+    // perda total de acesso (DEK) ou de PII. Abortar em qualquer falha de cifra.
     QByteArray dekEnc = criptoKek_->criptografarTexto(dekB64);
+    if (dekEnc.isEmpty()) {
+        qCritical() << "Banco: falha ao cifrar DEK — abortando";
+        limparDek();
+        return false;
+    }
+
+    // ID-216: título pode conter nome/identificação do paciente (dado de saúde) → cifrar com KEK.
+    QByteArray tituloEnc = criptoKek_->criptografarTexto(nomeSessao);
+    if (tituloEnc.isEmpty()) {
+        qCritical() << "Banco: falha ao cifrar titulo — abortando";
+        limparDek();
+        return false;
+    }
 
     // Criptografar nome médico (se fornecido)
     QByteArray nomeMedicoEnc;
     if (!nomeMedico.isEmpty()) {
         nomeMedicoEnc = criptoKek_->criptografarTexto(nomeMedico);
+        if (nomeMedicoEnc.isEmpty()) {
+            qCritical() << "Banco: falha ao cifrar nome do medico — abortando";
+            limparDek();
+            return false;
+        }
     }
 
     QSqlDatabase db = QSqlDatabase::database(connectionName_);
     QSqlQuery q(db);
-    q.prepare("INSERT INTO sessoes (data, titulo, dek_enc, nome_medico_enc) VALUES (?, ?, ?, ?)");
+    // titulo (plaintext, NOT NULL legado) gravado vazio; conteúdo real cifrado em titulo_enc.
+    q.prepare("INSERT INTO sessoes (data, titulo, titulo_enc, dek_enc, nome_medico_enc)"
+              " VALUES (?, ?, ?, ?, ?)");
     q.addBindValue(QDateTime::currentDateTime().toString(Qt::ISODate));
-    q.addBindValue(nomeSessao);
+    q.addBindValue(QString::fromLatin1(""));  // titulo plaintext vazio NÃO-nulo (satisfaz NOT NULL legado)
+    q.addBindValue(tituloEnc);
     q.addBindValue(dekEnc);
     q.addBindValue(nomeMedicoEnc.isEmpty() ? QVariant() : nomeMedicoEnc);
 
     if (!q.exec()) {
         qWarning() << "Banco: falha ao salvar sessao:" << q.lastError().text();
+        limparDek();
         return false;
     }
 
     currentSessaoId_ = q.lastInsertId().toInt();
     criptoDek_->setChaveMestre(dekB64);
-    OPENSSL_cleanse(dek.data(), static_cast<size_t>(dek.size()));
+    limparDek();
     return true;
 }
 
@@ -237,12 +291,17 @@ bool GerenciadorBanco::carregarSessao(int id) {
 QStringList GerenciadorBanco::listarSessoes() const {
     QStringList lista;
     QSqlQuery q(QSqlDatabase::database(connectionName_));
-    q.prepare("SELECT id, data, titulo FROM sessoes ORDER BY data DESC");
+    q.prepare("SELECT id, data, titulo, titulo_enc FROM sessoes ORDER BY data DESC");
     q.exec();
     while (q.next()) {
+        // ID-216: titulo_enc cifrado com KEK; fallback p/ titulo plaintext (linhas legadas).
+        QByteArray tituloEnc = q.value(3).toByteArray();
+        QString titulo = tituloEnc.isEmpty()
+            ? q.value(2).toString()
+            : criptoKek_->descriptografarTexto(tituloEnc);
         lista << QString("%1: %2 (%3)")
                  .arg(q.value(0).toInt())
-                 .arg(q.value(2).toString())
+                 .arg(titulo)
                  .arg(q.value(1).toString());
     }
     return lista;
@@ -271,6 +330,12 @@ bool GerenciadorBanco::salvarSegmento(int sessaoId, int64_t ts_ms,
     if (sessaoId <= 0) return false;
 
     QByteArray textoEnc = criptoDek_->criptografarTexto(texto);
+    // ID-237: cifra fail-secure retorna vazio (texto vazio legítimo → IV+TAG, não vazio).
+    // Gravar BLOB vazio seria perda silenciosa de PII disfarçada de sucesso.
+    if (textoEnc.isEmpty()) {
+        qWarning() << "Banco: falha ao cifrar segmento — descartado (sessao" << sessaoId << ")";
+        return false;
+    }
     QByteArray audioRefEncBytes = audioRefEnc.isEmpty() ? QByteArray() : audioRefEnc.toLatin1();
 
     QSqlDatabase db = QSqlDatabase::database(connectionName_);

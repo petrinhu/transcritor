@@ -294,7 +294,12 @@ bool Foundation::iniciarSessao() {
     // ID-05: gera seed criptográfico de 256 bits para esta sessão
     if (pimpl_->cripto) {
         unsigned char rawKey[32];
-        RAND_bytes(rawKey, 32);
+        // ID-236: entropia falha → seed previsível cifraria a sessão. Fail-secure.
+        if (RAND_bytes(rawKey, 32) != 1) {
+            OPENSSL_cleanse(rawKey, 32);
+            qCritical() << "Foundation: RAND_bytes falhou ao gerar seed de sessao — abortando";
+            return false;
+        }
         QString sessionSeed = QByteArray(reinterpret_cast<const char*>(rawKey), 32).toBase64();
         pimpl_->cripto->setChaveMestre(sessionSeed);
         OPENSSL_cleanse(rawKey, 32);
