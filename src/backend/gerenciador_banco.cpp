@@ -399,6 +399,11 @@ bool GerenciadorBanco::salvarAlias(int sessaoId, const QString& falanteId,
     if (!db.isOpen()) return false;
 
     QByteArray enc = criptoDek_->criptografarTexto(displayName);
+    // ID-237: cifra fail-secure → vazio; nunca gravar alias vazio (PII do falante perdida).
+    if (enc.isEmpty()) {
+        qWarning() << "Banco: falha ao cifrar alias — descartado (sessao" << sessaoId << ")";
+        return false;
+    }
     QSqlQuery q(db);
     q.prepare("INSERT OR REPLACE INTO alias_map (sessao_id, falante_id, display_name_enc)"
               " VALUES (?, ?, ?)");
@@ -414,6 +419,10 @@ bool GerenciadorBanco::atualizarAlias(int sessaoId, const QString& falanteId,
     if (!db.isOpen()) return false;
 
     QByteArray enc = criptoDek_->criptografarTexto(novoNome);
+    if (enc.isEmpty()) {  // ID-237
+        qWarning() << "Banco: falha ao cifrar alias (update) — descartado (sessao" << sessaoId << ")";
+        return false;
+    }
     QSqlQuery q(db);
     q.prepare("INSERT OR REPLACE INTO alias_map (sessao_id, falante_id, display_name_enc)"
               " VALUES (?, ?, ?)");
