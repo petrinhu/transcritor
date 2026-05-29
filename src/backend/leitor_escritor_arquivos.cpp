@@ -211,6 +211,12 @@ bool LeitorEscritorArquivos::salvarAudioCriptografado(
     //    → seed único por arquivo mesmo com a mesma chave de sessão
     QString base64Wav = QString::fromLatin1(wavBytes.toBase64());
     QByteArray encrypted = cripto.criptografarTexto(base64Wav);
+    // ID-237: cifra fail-secure → vazio; gravar arquivo de 0 bytes e retornar true
+    // seria perda silenciosa do áudio (dado de saúde) disfarçada de sucesso.
+    if (encrypted.isEmpty()) {
+        qWarning() << "LeitorEscritorArquivos: cifra de áudio falhou — não gravado:" << caminho;
+        return false;
+    }
 
     // 3. Gravar somente os bytes cifrados no destino
     QFile f(caminho);

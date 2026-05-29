@@ -135,8 +135,14 @@ void DoctorLock::finalizar() {
         Criptografia c;
         c.setChaveMestre(chave);
         QByteArray encBytes = c.criptografarTexto(nome);
-        s.setValue(SK::kDoctorNomeMedicoEnc, QString::fromLatin1(encBytes.toBase64()));
-        s.remove(SK::kDoctorNomeMedico);  // apaga plaintext legado ao calibrar
+        // ID-237: só persistir cifrado E apagar o plaintext legado APÓS confirmar que a
+        // cifra deu certo; senão grava nome vazio e remove o legado = perde o nome.
+        if (!encBytes.isEmpty()) {
+            s.setValue(SK::kDoctorNomeMedicoEnc, QString::fromLatin1(encBytes.toBase64()));
+            s.remove(SK::kDoctorNomeMedico);  // apaga plaintext legado ao calibrar
+        } else {
+            qWarning() << "DoctorLock: cifra do nome do médico falhou — mantendo estado anterior";
+        }
     } else {
         s.setValue(SK::kDoctorNomeMedico, nome);  // edge: keyring indisponível
     }

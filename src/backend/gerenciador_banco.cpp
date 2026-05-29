@@ -202,6 +202,15 @@ bool GerenciadorBanco::abrirBanco(const QString& caminho, const QString& senha) 
         }
     } else {
         QByteArray kekCheck = criptoKek_->criptografarTexto("TRANSCRITOR_OK");
+        // ID-237: cifra fail-secure → vazio; gravar kek_check vazio faria toda abertura
+        // futura pular a validação de senha (lerConfig vazio → recai neste else).
+        if (kekCheck.isEmpty()) {
+            OPENSSL_cleanse(kek_.data(), static_cast<size_t>(kek_.size()));
+            kek_.clear();
+            db.close();
+            qCritical() << "Banco: falha ao gerar kek_check — abortando (fail-secure)";
+            return false;
+        }
         inserirConfig(db, "kek_check", QString::fromLatin1(kekCheck.toBase64()));
     }
 

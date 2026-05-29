@@ -79,7 +79,12 @@ QByteArray Criptografia::gerarChaveDerivada(const QString& raw) {
 QByteArray Criptografia::criptografarTexto(const QString& texto) {
     QByteArray plaintext = texto.toUtf8();
     QByteArray iv(IV_SIZE, 0);
-    RAND_bytes(reinterpret_cast<unsigned char*>(iv.data()), IV_SIZE);
+    // ID-170: IV/nonce do GCM — entropia falha → IV zero → nonce-reuse catastrófico
+    // (mesma chave+IV vaza XOR de plaintexts e quebra a autenticação). Fail-secure.
+    if (RAND_bytes(reinterpret_cast<unsigned char*>(iv.data()), IV_SIZE) != 1) {
+        qCritical() << "Criptografia: RAND_bytes(IV) falhou — cifra abortada (fail-secure)";
+        return {};
+    }
 
     QByteArray ciphertext(plaintext.size(), 0);
     int len = 0;

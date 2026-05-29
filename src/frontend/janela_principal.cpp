@@ -678,11 +678,21 @@ void JanelaPrincipal::alternarModoMini() {
 void JanelaPrincipal::mostrarDialogoSessaoInicial() {
     // ID-25: verificar se há sessão salva anterior
     QSettings s;
-    if (!s.contains(SK::kSessaoUltimaDescricao)) {
-        return;  // sem sessão anterior
-    }
+    s.remove(SK::kSessaoUltimaDescricao);  // ID-216: expurga título em claro legado do QSettings
 
-    QStringList sessoes = { s.value(SK::kSessaoUltimaDescricao).toString() };
+    int ultimaId = s.value(SK::kSessaoUltimaId, -1).toInt();
+    if (ultimaId <= 0 || !pimpl_->banco_) return;  // sem sessão anterior
+
+    // ID-216: descrição derivada do banco (titulo cifrado, decifrado pela KEK em memória),
+    // não de uma cópia em claro no QSettings.
+    QString descricao;
+    const QString prefixo = QString::number(ultimaId) + ": ";
+    for (const QString& linha : pimpl_->banco_->listarSessoes()) {
+        if (linha.startsWith(prefixo)) { descricao = linha; break; }
+    }
+    if (descricao.isEmpty()) return;  // sessão não existe mais no banco
+
+    QStringList sessoes = { descricao };
     DialogoSessao dlg(sessoes, this);
 
     if (dlg.exec() == QDialog::Accepted) {
@@ -746,9 +756,10 @@ void JanelaPrincipal::iniciarGravacao() {
             int id = pimpl_->banco_->sessaoAtualId();
             pimpl_->foundation->definirSessaoAtual(id);
             pimpl_->sessaoAtualId_ = id;
-            // Persistir para possível retomada (verificarSessaoPerdida)
+            // Persistir só o ID p/ retomada. ID-216: NÃO gravar a descrição em claro
+            // no QSettings (pode conter PII); ela é derivada do banco (titulo cifrado).
             s.setValue(SK::kSessaoUltimaId, id);
-            s.setValue(SK::kSessaoUltimaDescricao, descricao);
+            s.remove(SK::kSessaoUltimaDescricao);  // expurga título em claro legado
         } else {
             qWarning() << "JanelaPrincipal: falha ao criar sessão no banco — segmentos não persistidos";
         }
