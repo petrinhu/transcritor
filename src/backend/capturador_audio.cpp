@@ -1,6 +1,7 @@
 #include "backend/capturador_audio.hpp"
 #include <QAudioDevice>
 #include <QDebug>
+#include <QPointer>
 #include <QThread>
 #include <algorithm>
 #include <limits>
@@ -171,12 +172,13 @@ void CapturadorAudio::processarTimeout() {
         
         if (fonteAudio_->error() == QAudio::FatalError) {
             emit dispositivoDesconectado();
-            // Tenta reconectar após 1 segundo
-            QTimer::singleShot(1000, this, [this]() {
-                if (capturando_) {
-                    auto nome = dispositivoAtual_.description();
-                    parar();
-                    iniciar(nome);
+            // ID-195: QPointer garante no-op se o objeto for destruído antes do timer.
+            QTimer::singleShot(1000, [guard = QPointer<CapturadorAudio>(this)]() {
+                if (!guard) return;
+                if (guard->estaCapturando()) {
+                    const QString nome = guard->dispositivoAtual();
+                    guard->parar();
+                    guard->iniciar(nome);
                 }
             });
         }
