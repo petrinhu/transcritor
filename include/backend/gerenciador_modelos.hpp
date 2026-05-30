@@ -40,6 +40,34 @@ public:
     [[nodiscard]] bool modeloDisponivel(const QString& nomeModelo) const override;
     [[nodiscard]] QString caminhoModelo(const QString& nomeModelo) const override;
 
+    /**
+     * @brief Resultado da verificação de integridade pré-carga de um modelo.
+     * @see verificarIntegridadePreCarga (ID-178).
+     */
+    enum class IntegridadeModelo {
+        Verificada,        ///< Hash pinado/local confere com o arquivo no disco.
+        SemReferencia,     ///< Não há hash pinado nem local (ex.: ecapa-tdnn ou customizado). Avisa, não trava.
+        HashDivergente,    ///< Existe hash de referência mas o arquivo NÃO bate (corrupção/adulteração).
+        ArquivoAusente     ///< O arquivo do modelo não existe no disco.
+    };
+
+    /**
+     * @brief Verifica a integridade de um modelo ANTES de entregá-lo a um engine
+     *        (MotorWhisper/MotorFasterWhisper) para carga (ID-178 — CWE-494/CWE-345).
+     *
+     * NÃO bloqueia por si só: retorna o veredito para o composition root decidir.
+     * Política recomendada (ver gerenciador_modelos.cpp):
+     *   - Verificada     → carregar normalmente.
+     *   - SemReferencia  → AVISAR (qWarning) e permitir (modelo customizado/sem pin).
+     *   - HashDivergente → AVISAR forte; integridade comprometida (não é só desatualização).
+     *   - ArquivoAusente → erro (baixar antes).
+     *
+     * Distinto de ModelChecksum::validar(), que é fail-secure puro (sem hash = recusa):
+     * aqui a ausência de pin oficial é um aviso, não um gate, pois o usuário pode ter
+     * baixado uma versão diferente via URL — o sistema avisa, não trava.
+     */
+    [[nodiscard]] IntegridadeModelo verificarIntegridadePreCarga(const QString& nomeModelo) const;
+
     // ===== Download =====
     /**
      * @brief Inicia download de um modelo

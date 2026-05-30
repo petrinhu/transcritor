@@ -244,24 +244,53 @@ QString GerenciadorModelos::caminhoModelo(const QString& nomeModelo) const {
     return pimpl_->caminhoFinal(nomeModelo);
 }
 
-bool GerenciadorModelos::modeloDisponivel(const QString& nomeModelo) const {
-    QString caminho = pimpl_->caminhoFinal(nomeModelo);
+GerenciadorModelos::IntegridadeModelo
+GerenciadorModelos::verificarIntegridadePreCarga(const QString& nomeModelo) const {
+    const QString caminho = pimpl_->caminhoFinal(nomeModelo);
     if (caminho.isEmpty() || !QFile::exists(caminho)) {
-        return false;
+        return IntegridadeModelo::ArquivoAusente;
     }
 
-    // Tenta hash esperado primeiro; se vazio, usa hash local
+    // Hash de referência: pin oficial pinado em ModelChecksum primeiro; se não há
+    // (ex.: ecapa-tdnn, ou modelo customizado via URL), cai pro pin LOCAL gravado
+    // no primeiro download (.hashes) — que ao menos detecta adulteração pós-download.
     QString hashEsperado = ModelChecksum::getHashEsperado(nomeModelo);
     if (hashEsperado.isEmpty()) {
         hashEsperado = pimpl_->hashLocal(nomeModelo);
     }
     if (hashEsperado.isEmpty()) {
-        qDebug() << "GerenciadorModelos: Sem hash de referência para" << nomeModelo
-                 << "— aceitando arquivo existente";
-        return true; // Sem referência — aceitar o que existe
+        // ID-178 / MUDANÇA 3: sem QUALQUER referência (nem oficial, nem local).
+        // Não trava — o usuário pode ter trazido um modelo próprio. Apenas sinaliza.
+        return IntegridadeModelo::SemReferencia;
     }
 
-    return ModelChecksum::validar(caminho, hashEsperado);
+    // Há referência: validar() é fail-secure, mas aqui hashEsperado != "" então o
+    // resultado reflete o cotejo real do conteúdo (true = bate, false = divergiu).
+    return ModelChecksum::validar(caminho, hashEsperado)
+        ? IntegridadeModelo::Verificada
+        : IntegridadeModelo::HashDivergente;
+}
+
+bool GerenciadorModelos::modeloDisponivel(const QString& nomeModelo) const {
+    // Política da MUDANÇA 3 (ID-178): "disponível" = existe e NÃO está com a
+    // integridade comprometida. Verificada e SemReferencia contam como disponível
+    // (sem pin oficial → avisar, não travar); apenas hash DIVERGENTE (corrupção/
+    // adulteração contra um hash conhecido) ou arquivo ausente desqualificam.
+    switch (verificarIntegridadePreCarga(nomeModelo)) {
+        case IntegridadeModelo::Verificada:
+            return true;
+        case IntegridadeModelo::SemReferencia:
+            qWarning() << "GerenciadorModelos: Sem hash de referência para" << nomeModelo
+                       << "— aceitando arquivo existente (ID-178: avisar, não travar)";
+            return true; // sem pin → permite, mas registra o aviso (não silencioso)
+        case IntegridadeModelo::HashDivergente:
+            qCritical() << "GerenciadorModelos: Hash DIVERGENTE para" << nomeModelo
+                        << "— integridade comprometida; modelo indisponível (ID-178)";
+            return false;
+        case IntegridadeModelo::ArquivoAusente:
+            return false;
+    }
+    return false; // fail-secure: enum inesperado → indisponível
 }
 
 std::expected<void, ErroModelo> GerenciadorModelos::baixarModelo(const QString& nomeModelo) {

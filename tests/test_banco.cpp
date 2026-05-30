@@ -14,11 +14,13 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFileDevice>
+#include <QSettings>
 #include <QtSql/QSqlDatabase>
 #include <QtSql/QSqlQuery>
 #include "backend/gerenciador_banco.hpp"
 #include "foundation/IRepositorioSessao.hpp"
 #include "foundation/erros_db.hpp"
+#include "utils/settings_keys.hpp"
 
 class TestBanco : public QObject {
     Q_OBJECT
@@ -28,6 +30,14 @@ private slots:
     void initTestCase() {
         QCoreApplication::setOrganizationName("VoiceMedicalTest");
         QCoreApplication::setApplicationName("TranscritorTest");
+    }
+
+    // ID-47: abrirBanco() lê SK::kRetencaoDias e dispara expurgo automático.
+    // Zerar antes de CADA teste evita contaminação: um teste que configura a
+    // retenção (ou um resíduo do ambiente) não pode alterar o comportamento de
+    // abrirBanco nos demais (mesmo padrão de isolamento do ID-17).
+    void init() {
+        QSettings().remove(SK::kRetencaoDias);
     }
 
     // --- ATDD: KDF Argon2id --------------------------------------------------
@@ -368,6 +378,154 @@ private slots:
         auto r = banco.listarSessoes();
         QVERIFY2(r.has_value(), "listarSessoes em banco vazio deve ser sucesso (lista vazia), não erro");
         QVERIFY(r->isEmpty());
+    }
+
+    // ─── ID-47: expurgo de retenção LGPD (data retention) ─────────────────────────
+
+    // Banco vazio → nada elegível → Ok(0). Vazio NÃO é erro (mesma doutrina do ID-118).
+    void tdd_expurgoSessoesAntigas_semSessoes() {
+        QTemporaryDir dir;
+        GerenciadorBanco banco;
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        auto r = banco.expurgarSessoesAntigas(30);
+        QVERIFY2(r.has_value(), "expurgo em banco vazio deve ser Ok(0), não erro");
+        QCOMPARE(*r, 0);
+    }
+
+    // diasRetencao=0 → retenção desligada (default). NÃO apaga nada (0 != "tudo").
+    void tdd_expurgoSessoesAntigas_retencaoZero() {
+        QTemporaryDir dir;
+        GerenciadorBanco banco;
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        QVERIFY(banco.salvarSessao("Consulta a preservar").has_value());
+
+        auto r = banco.expurgarSessoesAntigas(0);
+        QVERIFY2(r.has_value(), "retencao=0 deve ser no-op Ok(0)");
+        QCOMPARE(*r, 0);
+
+        // diasRetencao negativo também é no-op (guarda de contrato).
+        auto rNeg = banco.expurgarSessoesAntigas(-1);
+        QVERIFY(rNeg.has_value());
+        QCOMPARE(*rNeg, 0);
+
+        // A sessão recém-criada permanece após ambos os no-ops.
+        auto lista = banco.listarSessoes();
+        QVERIFY(lista.has_value());
+        QCOMPARE(lista->size(), 1);
+    }
+
+    // Sessão recém-criada está DENTRO do prazo → expurgo com 1 dia NÃO a deleta.
+    void tdd_expurgoSessoesAntigas_sessaoRecente() {
+        QTemporaryDir dir;
+        GerenciadorBanco banco;
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        QVERIFY(banco.salvarSessao("Consulta de hoje").has_value());
+
+        // data == agora (local) → não é "> 1 dia"; nada deve ser expurgado.
+        auto r = banco.expurgarSessoesAntigas(1);
+        QVERIFY2(r.has_value(), "expurgo de sessão recente deve ser sucesso");
+        QVERIFY2(*r == 0, "sessão dentro do prazo de retenção não pode ser deletada");
+
+        auto lista = banco.listarSessoes();
+        QVERIFY(lista.has_value());
+        QCOMPARE(lista->size(), 1);
+    }
+
+    // Sessão ANTIGA (data forçada via SQL para 10 dias atrás) → expurgo com 7 dias
+    // a deleta de fato; uma segunda sessão recente é preservada. Prova o caminho
+    // positivo do expurgo (deletadas > 0) sem esperar dias reais.
+    void tdd_expurgoSessoesAntigas_sessaoAntigaEhDeletada() {
+        QTemporaryDir dir;
+        const QString dbPath = dir.filePath("test.db");
+        GerenciadorBanco banco;
+        QVERIFY(banco.abrirBanco(dbPath, "senha").has_value());
+
+        QVERIFY(banco.salvarSessao("Consulta antiga").has_value());
+        const int idAntiga = banco.sessaoAtualId();
+        QVERIFY(banco.salvarSegmento(idAntiga, 0, "MEDICO", "PII a expurgar por retencao").has_value());
+
+        QVERIFY(banco.salvarSessao("Consulta recente").has_value());
+
+        // Envelhece a sessão antiga para 10 dias atrás (hora local, ISODate — mesmo
+        // formato gravado pelo salvarSessao), via conexão SQLite direta ao arquivo.
+        const QString antiga = QDateTime::currentDateTime().addDays(-10).toString(Qt::ISODate);
+        {
+            const QString connName = "envelhece_" + QString::number(QDateTime::currentMSecsSinceEpoch());
+            {
+                QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", connName);
+                db.setDatabaseName(dbPath);
+                QVERIFY(db.open());
+                QSqlQuery up(db);
+                up.prepare("UPDATE sessoes SET data = ? WHERE id = ?");
+                up.addBindValue(antiga);
+                up.addBindValue(idAntiga);
+                QVERIFY2(up.exec(), "UPDATE de envelhecimento falhou");
+                db.close();
+            }
+            QSqlDatabase::removeDatabase(connName);
+        }
+
+        // Retenção de 7 dias: a antiga (10d) sai, a recente (hoje) fica.
+        auto r = banco.expurgarSessoesAntigas(7);
+        QVERIFY(r.has_value());
+        QVERIFY2(*r == 1, "exatamente a sessão antiga deve ser expurgada");
+
+        auto lista = banco.listarSessoes();
+        QVERIFY(lista.has_value());
+        QCOMPARE(lista->size(), 1);
+        QVERIFY2(lista->first().contains("Consulta recente"),
+                 "a sessão recente deveria ter sobrevivido ao expurgo");
+
+        // CASCADE + secure_delete removeu também os segmentos da sessão antiga.
+        auto segs = banco.carregarSegmentos(idAntiga);
+        QVERIFY(segs.has_value());
+        QVERIFY(segs->isEmpty());
+    }
+
+    // abrirBanco() com SK::kRetencaoDias > 0 dispara o expurgo automaticamente
+    // (retroativo, configurável pelo usuário). Sessão antiga gravada antes da
+    // reabertura é expurgada já na próxima abertura, sem chamada manual.
+    void tdd_expurgoAutomaticoAoAbrirBanco() {
+        QTemporaryDir dir;
+        const QString dbPath = dir.filePath("test.db");
+
+        // 1ª abertura SEM retenção (init() já zerou a chave): cria e envelhece a sessão.
+        int idAntiga = -1;
+        {
+            GerenciadorBanco banco;
+            QVERIFY(banco.abrirBanco(dbPath, "senha").has_value());
+            QVERIFY(banco.salvarSessao("Sessao antiga p/ expurgo automatico").has_value());
+            idAntiga = banco.sessaoAtualId();
+        }
+        const QString antiga = QDateTime::currentDateTime().addDays(-40).toString(Qt::ISODate);
+        {
+            const QString connName = "envelhece_auto_" + QString::number(QDateTime::currentMSecsSinceEpoch());
+            {
+                QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", connName);
+                db.setDatabaseName(dbPath);
+                QVERIFY(db.open());
+                QSqlQuery up(db);
+                up.prepare("UPDATE sessoes SET data = ? WHERE id = ?");
+                up.addBindValue(antiga);
+                up.addBindValue(idAntiga);
+                QVERIFY(up.exec());
+                db.close();
+            }
+            QSqlDatabase::removeDatabase(connName);
+        }
+
+        // Configura retenção de 30 dias e REABRE: o expurgo automático deve agir.
+        QSettings().setValue(SK::kRetencaoDias, 30);
+        {
+            GerenciadorBanco banco;
+            QVERIFY(banco.abrirBanco(dbPath, "senha").has_value());
+            auto lista = banco.listarSessoes();
+            QVERIFY(lista.has_value());
+            QVERIFY2(lista->isEmpty(),
+                     "sessão de 40 dias deveria ter sido expurgada na abertura (retenção 30d)");
+        }
+        // init() do próximo teste limpa kRetencaoDias; limpamos aqui também por higiene.
+        QSettings().remove(SK::kRetencaoDias);
     }
 };
 

@@ -2,6 +2,7 @@
 // ID-157: headers concretos (e o OpenSSL transitivo) confinados ao .cpp.
 #include "backend/derivador_argon2id.hpp"
 #include "utils/criptografia.hpp"
+#include "utils/settings_keys.hpp"  // ID-47: SK::kRetencaoDias
 #include <QtSql/QSqlDatabase>
 #include <QtSql/QSqlQuery>
 #include <QtSql/QSqlError>
@@ -9,6 +10,8 @@
 #include <QDebug>
 #include <QFile>
 #include <QFileDevice>
+#include <QSettings>   // ID-47: política de retenção (expurgo automático no abrir)
+#include <QVariant>
 #include <openssl/rand.h>
 #include <openssl/crypto.h>
 
@@ -244,6 +247,20 @@ std::expected<void, ErroDb> GerenciadorBanco::abrirBanco(const QString& caminho,
     }
 
     qDebug() << "Banco: aberto em" << caminho << "(WAL, Argon2id KEK ativo)";
+
+    // ── ID-47: expurgo de retenção LGPD ao abrir (retroativo, configurável) ───
+    // Só roda se o usuário configurou kRetencaoDias > 0 (default 0 = desligado).
+    // O banco já está plenamente operacional aqui (KEK validada); o expurgo é o
+    // último passo. Falha de expurgo NÃO derruba a abertura — o banco abriu com
+    // sucesso; o erro de retenção é logado e a próxima abertura tenta de novo.
+    const int diasRetencao = QSettings().value(SK::kRetencaoDias, 0).toInt();
+    if (diasRetencao > 0) {
+        if (auto exp = expurgarSessoesAntigas(diasRetencao); !exp) {
+            qWarning() << "Banco: expurgo de retenção LGPD falhou na abertura "
+                          "(banco segue aberto); retenção:" << diasRetencao << "dias";
+        }
+    }
+
     return {};  // sucesso (std::expected<void> com valor presente)
 }
 
@@ -383,6 +400,60 @@ std::expected<void, ErroDb> GerenciadorBanco::deletarSessao(int id) {
     QSqlQuery wcp(db);
     wcp.exec("PRAGMA wal_checkpoint(TRUNCATE)");
     return {};
+}
+
+// ── Retenção de dados / expurgo administrativo (ID-47) ──────────────────────
+
+std::expected<int, ErroDb> GerenciadorBanco::expurgarSessoesAntigas(int diasRetencao) {
+    // diasRetencao <= 0 → retenção automática desligada (default do produto). No-op
+    // explícito ANTES de qualquer I/O: 0 dias não significa "apagar tudo".
+    if (diasRetencao <= 0) return 0;
+
+    QSqlDatabase db = QSqlDatabase::database(connectionName_);
+
+    // Seleciona apenas os ids elegíveis; a deleção real (com secure_delete+VACUUM)
+    // é delegada a deletarSessao() por id — não há DELETE em massa aqui, pois o
+    // VACUUM/checkpoint de cada deletarSessao garante o wipe criptográfico por sessão.
+    //
+    // Comparação de datas robusta a formato (ID-47): a coluna `data` é gravada com
+    // Qt::ISODate (separador 'T', hora LOCAL, sem timezone). datetime('now', ...)
+    // do SQLite usa espaço como separador e UTC por padrão. Para comparar maçãs com
+    // maçãs: datetime(data) normaliza a coluna (parseia 'T' e espaço) e
+    // datetime('now','localtime', ?) traz o corte para a MESMA hora local. O
+    // modificador '-N days' vem via bind value (N é int validado > 0) — zero
+    // concatenação de valor no SQL (parameterized query mesmo no argumento de datetime).
+    QSqlQuery sel(db);
+    sel.prepare("SELECT id FROM sessoes "
+                "WHERE datetime(data) < datetime('now','localtime', ?)");
+    sel.addBindValue(QString("-%1 days").arg(diasRetencao));
+
+    // Falha da varredura → nada foi expurgado: unexpected (distinto de Ok(0) = "nada elegível").
+    if (!sel.exec()) {
+        qWarning() << "Banco: expurgo LGPD — varredura de sessões antigas falhou:"
+                   << sel.lastError().text();
+        return std::unexpected(ErroDb::IoFalhou);
+    }
+
+    QList<int> ids;
+    while (sel.next()) ids.append(sel.value(0).toInt());
+
+    // Tolerância a falha parcial: acumula erro de uma sessão e segue nas demais.
+    // O expurgo é best-effort por sessão — uma sessão presa não deve impedir o
+    // expurgo das outras (minimização de dados não pode ficar refém de 1 registro).
+    int deletadas = 0;
+    for (int id : ids) {
+        if (auto r = deletarSessao(id); r) {
+            ++deletadas;
+        } else {
+            qWarning() << "Banco: expurgo LGPD — falha ao deletar sessão" << id
+                       << "(continuando com as demais)";
+        }
+    }
+
+    // PII de paciente NÃO entra no log: apenas a contagem e a política (dias).
+    qInfo().noquote() << QString("expurgo LGPD: %1 sessões deletadas (retenção: %2 dias)")
+                             .arg(deletadas).arg(diasRetencao);
+    return deletadas;
 }
 
 // ── IRepositorioSegmentos (ID-26) ──────────────────────────────────────────

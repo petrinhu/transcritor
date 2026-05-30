@@ -82,6 +82,26 @@ public:
     QString               journalMode() const;
     bool                  secureDeleteAtivo() const;  // ID-152: expurgo seguro de PII
 
+    // ── Retenção de dados / expurgo administrativo (ID-47) ─────────────────────
+    /**
+     * @brief Expurga sessões mais antigas que @p diasRetencao (minimização LGPD).
+     *
+     * Operação ADMINISTRATIVA — fora da porta IRepositorioSessao (não é parte do
+     * ciclo de vida normal de uma sessão; é política de retenção disparável pela UI
+     * e automaticamente em abrirBanco). Cada sessão elegível é removida via
+     * deletarSessao(), herdando secure_delete + VACUUM + wal_checkpoint (wipe
+     * criptográfico real, ID-152/173) e o CASCADE para segmentos/alias_map.
+     *
+     * @param diasRetencao  Idade-limite em dias. <= 0 → no-op (retorna Ok(0)):
+     *                       retenção automática desligada (default do produto).
+     * @return Nº de sessões efetivamente deletadas; ou ErroDb na falha de leitura.
+     *
+     * Tolerância a falha parcial: se a deleção de uma sessão específica falhar, o
+     * erro é registrado mas o expurgo continua nas demais. Só retorna unexpected se
+     * a própria varredura (SELECT dos ids elegíveis) falhar — aí nada foi expurgado.
+     */
+    [[nodiscard]] std::expected<int, ErroDb> expurgarSessoesAntigas(int diasRetencao);
+
     // ── AliasMap (ID-16): falante_id → display_name criptografado ── ID-118 ────
     std::expected<void, ErroDb>
         salvarAlias(int sessaoId, const QString& falanteId,

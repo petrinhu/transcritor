@@ -2,7 +2,7 @@
 
 > Schema canônico `/tab_pendencias` (9 col + Notas). Linhas em **ordem de execução** (topo = primeiro). Coluna **Onda** = passos paralelizáveis de igual valor. Ordenado por topological(deps)+WSJF(prio/dif), política de ondas consolidada por Cosmo/COO (arch+PM) em 2026-05-28.
 
-**Total:** 269 IDs — 187 abertos, 82 concluídos.
+**Total:** 269 IDs — 184 abertos, 85 concluídos.
 
 **Status:** ✅ Concluído · 🔄 Em andamento · 🟡 Parcial · ⏳ Pendente · 💡 Decisão · 🎨 Design · 🔍 Verificação. **Estado Auditado:** — não auditado · ✓ aprovado · ⚠ ressalvas.
 
@@ -10,7 +10,7 @@
 
 - **W1** (11 itens) — Estabilidade crítica + fundação cripto-de-disco (crash/race + KDF/auth one-way-door)
 - **W2** (5 itens) — ADRs de contrato + portas Foundation (assinaturas one-way-door)
-- **W3** (30 itens, **18 abertos**) — Cripto restante + LGPD proteção técnica do dado (PII/biometria) [231 rebaixado→W5]
+- **W3** (30 itens, **15 abertos**) — Cripto restante + LGPD proteção técnica do dado (PII/biometria) [231 rebaixado→W5]
 - **W4** (25 itens) — Testes de regressão de W1-W3 (trava o investido)
 - **W5** (12 itens) — Arquitetura que destrava o resto (consumidores dos ADRs)
 - **W6** (34 itens) — Pipeline e motor core (multi-engine STT, diarização C++)
@@ -52,8 +52,8 @@
 | **224** | W3 | LGPD | **`AnonimizadorLGPD` é pseudonimizador (nome enganoso)** — `anonimizador_lgpd.cpp:30-40` faz masking por regex (reversível), não anonimização irreversível (art.5 III); nome induz falsa conformidade e saída ainda é dado pessoal | ALTA | ID-171 | Fácil | ⏳ Pendente | — | Renomear → `Pseudonimizador`/`MascaradorPII`; documentar que saída segue sob LGPD. ref ID-171 |
 | **171** | — | LGPD | **Export deixa texto livre em claro** — `janela_principal.cpp:~997` grava `.txt/.md/.json/.pdf` fora do banco cifrado; `AnonimizadorLGPD` só remove PII estruturada (CPF/RG/tel), nome de paciente/diagnóstico/queixa permanecem | CRÍTICA | ID-145 | Média | ✅ Concluído | ✓ | Confirmação explícita LGPD antes do export (QDialog + SK::kExportAvisoLgpd + "não mostrar"). Batch1 W3 |
 | **45** | — | SEGURANÇA | Auto-save incremental criptografado (30s, mín 10s) | Alta | — | Média | ✅ Concluído | ✓ | SK::kAutoSaveIntervalMs + clamp 10s; pipeline já persiste por-segmento cifrado; timerBackup configurável. Batch2 W3 |
-| **46** | W3 | SEGURANÇA | Backup emergência + dirty session flag + N sessões recuperação | Alta | — | Média | ⏳ Pendente | — |  |
-| **47** | W3 | LGPD | Expurgo de dados + data retention + wipe criptográfico | Alta | — | Média | ⏳ Pendente | — |  |
+| **46** | — | SEGURANÇA | Backup emergência + dirty session flag + N sessões recuperação | Alta | — | Média | ✅ Concluído | ✓ | sessaoSuja_ flag + rotação N slots + OPENSSL_cleanse em pararGravacao. Batch3 W3 |
+| **47** | — | LGPD | Expurgo de dados + data retention + wipe criptográfico | Alta | — | Média | ✅ Concluído | ✓ | expurgarSessoesAntigas() + SK::kRetencaoDias + disparo automático em abrirBanco(). Batch3 W3 |
 | **48** | W3 | LGPD | Logs anonimizados antes de persistência | Alta | — | Média | ⏳ Pendente | — |  |
 | **69** | W3 | SEGURANÇA | Modo Stealth (Ctrl+P): QGraphicsBlurEffect Wayland | Média | — | Fácil | ⏳ Pendente | — |  |
 | **76** | W3 | SEGURANÇA | Crash recovery dialog + retomada/descarte criptografado | Alta | — | Média | ⏳ Pendente | — |  |
@@ -66,7 +66,7 @@
 | **214** | W3 | LGPD | **`qDebug` loga nome de medicamento** — `gerenciador_dicionario.cpp:91`: nome do medicamento (vinculável a paciente/prescrição) não é coberto pelas regras de anonimização → vaza p/ arquivo/journald | BAIXA | ID-182 | Trivial | ⏳ Pendente | — | Logar só evento/contagem, não o valor. ref ID-182 |
 | **225** | W3 | LGPD | **Regra de nome só captura após cabeçalho** — `anonimizador_lgpd.cpp:22-24`: nome do paciente citado solto no corpo clínico (comum em fala) escapa do masking → vaza em export/log que confiam neste componente | ALTA | ID-171 | Média | ⏳ Pendente | — | Documentar limite de cobertura; tratar export como dado de saúde (cifrar/confirmar), não confiar no regex. ref ID-171 |
 | **226** | W3 | LGPD | **Embedding biométrico sem retenção/revogação** — `gerenciador_embeddings.cpp:28-67`/`motor_diarizacao.cpp`: template biométrico de voz (art.11/art.5 II) persistido cifrado sem prazo de expiração nem mecanismo de revogação/exclusão declarado (faceta processual, distinta do zeroing do ID-175) | ALTA | ID-175 | Média | ⏳ Pendente | — | Declarar retenção + função de revogação/exclusão do template acionável pelo titular. ref ID-175 |
-| **178** | W3 | SEGURANÇA | **Modelos sem pin de hash** — `gerenciador_modelos.cpp:206-216` + `model_checksum.cpp:52-65`: hashes esperados vazios, política "sem hash → aceita"; arquivo adulterado (MITM/CDN) é carregado e executado pelo ONNX runtime; checksum inválido pós-download não rejeita | MÉDIA | — | Média | ⏳ Pendente | — | Embutir SHA-256 oficiais; recusar carregamento sem hash verificado (fail-secure) |
+| **178** | — | SEGURANÇA | **Modelos sem pin de hash** — `gerenciador_modelos.cpp:206-216` + `model_checksum.cpp:52-65`: hashes esperados vazios, política "sem hash → aceita"; arquivo adulterado (MITM/CDN) é carregado e executado pelo ONNX runtime; checksum inválido pós-download não rejeita | MÉDIA | — | Média | ✅ Concluído | ✓ | fail-secure (hash vazio→false); SHA-256 pinados p/ tiny/base/small/medium/large-v3; IntegridadeModelo enum; ecapa-tdnn=HASH_TODO (sem artefato oficial ONNX). Batch3 W3 |
 | **227** | W3 | LGPD | **Dicionário JSON em claro** — `gerenciador_dicionario.cpp:14-36`: `medicamentos.json`/`siglas.json` em `AppDataLocation` sem cifra; ID-39 previa JSON criptografado, não implementado | MÉDIA | ID-39 | Média | ⏳ Pendente | — | Cifrar JSON com KEK ou marcar explicitamente que não podem conter PII. ref ID-39 |
 | **231** | W5 | ARCH | **`ICriptografia` trafega segredo como `QString` copiável** — `ICriptografia.hpp:17`: `setChaveMestre(const QString&)` + `descriptografarTexto→QString`; QString é COW e não-zerável → o contrato impede `OPENSSL_cleanse` e força resíduo de segredo/PII em heap | MÉDIA | ID-182 | Média | ⏳ Pendente | — | Rebaixado W3→W5 (decisão 2026-05-30): one-way-door arquitetural; não bloqueia LGPD/compliance; vai junto dos refactors 229/232/233/235. ADR necessário antes de implementar. ref ID-182 |
 | **213** | W3 | SEG | **Chave-mestra legada não zerada no resolvedor** — `resolvedor_chave_mestra.cpp:42,59,88`: no fail-secure por keyring indisponível, lê a chave do QSettings p/ `QString legado` e retorna sem `OPENSSL_cleanse` (só o caminho de migração faz `fill`) | BAIXA | ID-182 | Fácil | ⏳ Pendente | — | Tratar material de chave em `QByteArray` + cleanse em TODOS os caminhos de saída. ref ID-182 |

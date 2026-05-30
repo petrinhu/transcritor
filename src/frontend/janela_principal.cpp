@@ -142,6 +142,7 @@ struct JanelaPrincipal::Impl {
     QCheckBox* checkSalvarAudio;
     
     bool gravando;
+    bool sessaoSuja_ = false;  // ID-46: dirty flag — true = novos segmentos desde o último backup
     std::map<int, std::unique_ptr<IFormatador>> formatadores;
 
     QTimer* timerBackup;
@@ -548,6 +549,10 @@ void JanelaPrincipal::setupConexoes() {
     connect(pimpl_->foundation.get(), &Foundation::falanteAtivoAlterado, pimpl_->listaFalantes, &ListaFalantes::setFalanteAtivo);
     
     connect(pimpl_->foundation.get(), &Foundation::novaTranscricao, this, [this](const SegmentoTranscricao& seg) {
+        // ID-46: novo segmento chegou → marca a sessão como suja. O timer de backup
+        // (realizarBackupEmergencia) só grava se este flag estiver true, evitando
+        // I/O cifrado redundante quando nada mudou desde o último backup.
+        pimpl_->sessaoSuja_ = true;
         // Adicionar ao data model — verificar se falante já tem cor
         if (pimpl_->listaFalantes->corDoFalante(seg.falante_id) == QColor(Qt::gray)) {
             QColor cor = kPaletaFalantes[pimpl_->paletteIdx_ % kPaletaFalantes.size()];
@@ -811,6 +816,39 @@ void JanelaPrincipal::pararGravacao() {
     pimpl_->foundation->pararSessao();
     pimpl_->timerBackup->stop();
     pimpl_->gravando = false;
+    // ID-46: sessão salva com sucesso no banco cifrado → não há mais o que recuperar.
+    // Desarmar o dirty flag antes de apagar os backups evita uma gravação tardia
+    // que recriaria um arquivo de recuperação órfão.
+    pimpl_->sessaoSuja_ = false;
+
+    // ID-46: expurga os N arquivos de backup de emergência. OPENSSL_cleanse do
+    // conteúdo cifrado ANTES de remover — embora seja ciphertext (não PII em claro),
+    // sobrescrever as páginas reduz o resíduo recuperável em disco (defense in depth).
+    const QString dir  = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    const QString base = dir + "/" + pimpl_->arquivoBackup;
+    const int n = std::max(1, QSettings().value(SK::kNumBackupSessoes,
+                                                 SK::kNumBackupSessoesDefault).toInt());
+    QStringList backups;
+    for (int i = 0; i < n; ++i) backups << base + "_" + QString::number(i);
+    backups << base;  // legado sem sufixo
+    for (const QString& path : backups) {
+        if (!QFile::exists(path)) continue;
+        QFile f(path);
+        // Sobrescreve com zeros (tamanho exato) e força ao disco, depois remove.
+        if (f.open(QIODevice::ReadWrite)) {
+            const qint64 tam = f.size();
+            if (tam > 0) {
+                QByteArray zeros(static_cast<int>(tam), '\0');
+                OPENSSL_cleanse(zeros.data(), zeros.size());  // garante padrão zerado
+                f.seek(0);
+                f.write(zeros);
+                f.flush();
+            }
+            f.close();
+        }
+        QFile::remove(path);
+    }
+
     // LGPD: zero in-memory patient data
     zeroarMapPII(pimpl_->aliasesAtuais_);
     for (auto& s : pimpl_->segmentosExibidos_) { s.texto.fill(QChar(0)); s.falante_id.fill(QChar(0)); }
@@ -911,29 +949,91 @@ void JanelaPrincipal::onHistoricoItemClicado(QListWidgetItem* item) {
 
 void JanelaPrincipal::realizarBackupEmergencia() {
     if (!pimpl_->gravando || pimpl_->editorTranscricao->toPlainText().isEmpty()) return;
+    // ID-46: dirty flag — não gravar se nada mudou desde o último backup.
+    // Evita I/O cifrado redundante a cada tick do timer quando a sessão está parada.
+    if (!pimpl_->sessaoSuja_) return;
+
     // ID-144: cifrar em memória — sem passar pelo disco em claro
     // ID-118: falha de cifra → não grava (evita backup vazio disfarçado de sucesso).
     auto cifragem = pimpl_->criptoBkp_.criptografarTexto(pimpl_->editorTranscricao->toPlainText());
     if (!cifragem) return;
-    QString destino = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/" + pimpl_->arquivoBackup;
-    QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
-    QFile f(destino);
-    if (f.open(QIODevice::WriteOnly)) f.write(*cifragem);
+
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QDir().mkpath(dir);
+    const QString base = dir + "/" + pimpl_->arquivoBackup;
+
+    // ID-46: profundidade histórica de recuperação. Mantém N backups cifrados em
+    // rotação: slot _0 = mais recente, _N-1 = mais antigo. N clampado a >= 1
+    // (fail-safe: valor 0/negativo desativaria a recuperação silenciosamente).
+    const int n = std::max(1, QSettings().value(SK::kNumBackupSessoes,
+                                                 SK::kNumBackupSessoesDefault).toInt());
+    const auto slot = [&base](int i) { return base + "_" + QString::number(i); };
+
+    // Shift do mais antigo para o mais novo: _N-2 -> _N-1, ..., _0 -> _1.
+    // Iterar de cima para baixo evita sobrescrever um slot antes de movê-lo.
+    // O conteúdo de _N-1 (mais antigo) é descartado por rename() sobre o destino.
+    for (int i = n - 2; i >= 0; --i) {
+        const QString origem  = slot(i);
+        const QString destino = slot(i + 1);
+        if (QFile::exists(origem)) {
+            QFile::remove(destino);            // rename() não sobrescreve no Qt/POSIX
+            QFile::rename(origem, destino);
+        }
+    }
+
+    // Grava o backup mais recente no slot _0.
+    QFile f(slot(0));
+    bool gravou = false;
+    if (f.open(QIODevice::WriteOnly)) {
+        gravou = (f.write(*cifragem) == cifragem->size());
+        f.close();
+    }
+    // ID-46: só desarma o dirty flag se a gravação foi integral — uma falha de I/O
+    // mantém a sessão suja para nova tentativa no próximo tick (fail-secure).
+    if (gravou) pimpl_->sessaoSuja_ = false;
 }
 
 void JanelaPrincipal::verificarSessaoPerdida() {
-    QString path = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/" + pimpl_->arquivoBackup;
-    if (QFile::exists(path)) {
-        if (QMessageBox::question(this, "Recuperação", "Deseja recuperar a última sessão?") == QMessageBox::Yes) {
-            QFile f(path);
-            if (f.open(QIODevice::ReadOnly)) {
-                // ID-118: backup ilegível (corrupção/chave) → não restaura.
-                auto texto = pimpl_->criptoBkp_.descriptografarTexto(f.readAll());
-                if (texto && !texto->isEmpty()) pimpl_->editorTranscricao->setPlainText(*texto);
+    const QString dir  = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    const QString base = dir + "/" + pimpl_->arquivoBackup;
+    const int n = std::max(1, QSettings().value(SK::kNumBackupSessoes,
+                                                 SK::kNumBackupSessoesDefault).toInt());
+
+    // ID-46: monta a lista de candidatos do mais recente ao mais antigo:
+    // _0, _1, ..., _N-1, e por fim o arquivo legado sem sufixo (versões < ID-46).
+    QStringList candidatos;
+    for (int i = 0; i < n; ++i) candidatos << base + "_" + QString::number(i);
+    candidatos << base;  // legado
+
+    // Descobre se há algo a recuperar antes de perguntar ao usuário.
+    bool existeBackup = false;
+    for (const QString& c : candidatos) {
+        if (QFile::exists(c)) { existeBackup = true; break; }
+    }
+
+    if (existeBackup &&
+        QMessageBox::question(this, "Recuperação", "Deseja recuperar a última sessão?")
+            == QMessageBox::Yes) {
+        // Tenta cada slot em ordem; o primeiro backup decifrável e não-vazio vence.
+        // ID-118: backup ilegível (corrupção/chave errada) → pula para o próximo.
+        for (const QString& c : candidatos) {
+            if (!QFile::exists(c)) continue;
+            QFile f(c);
+            if (!f.open(QIODevice::ReadOnly)) continue;
+            QByteArray cifrado = f.readAll();
+            f.close();
+            auto texto = pimpl_->criptoBkp_.descriptografarTexto(cifrado);
+            // LGPD: zera o buffer cifrado lido (não é PII em claro, mas é higiene).
+            if (!cifrado.isEmpty()) OPENSSL_cleanse(cifrado.data(), cifrado.size());
+            if (texto && !texto->isEmpty()) {
+                pimpl_->editorTranscricao->setPlainText(*texto);
+                break;  // recuperou — não tentar slots mais antigos
             }
         }
-        QFile::remove(path);
     }
+
+    // Remove todos os backups (recuperados ou recusados) — a recuperação é única.
+    for (const QString& c : candidatos) QFile::remove(c);
 }
 
 void JanelaPrincipal::alternarTema() { 

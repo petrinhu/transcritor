@@ -425,14 +425,32 @@ private slots:
             "0000000000000000000000000000000000000000000000000000000000000000"));
     }
 
-    void tdd_ValidarHashVazioAceita() {
+    void tdd_validarHashVazioFail() {
+        // ID-178 — fail-secure: hash vazio (não pinado) → RECUSA.
+        // Antes (fail-open) retornava true para qualquer arquivo sem hash de
+        // referência, anulando a verificação de integridade do modelo.
         QTemporaryFile tmp;
         QVERIFY(tmp.open());
         tmp.write("qualquer dado");
         tmp.flush();
 
-        // Hash vazio = sem validação → aceita qualquer arquivo
-        QVERIFY(ModelChecksum::validar(tmp.fileName(), ""));
+        // Hash vazio = sem hash oficial pinado → não carrega (fail-secure).
+        QVERIFY(!ModelChecksum::validar(tmp.fileName(), ""));
+        // Independe do arquivo: mesmo um caminho qualquer com hash vazio recusa.
+        QVERIFY(!ModelChecksum::validar("qualquer", ""));
+    }
+
+    void tdd_validarHashCorretoPassa() {
+        // ID-178 — com o hash SHA-256 real do conteúdo, validar() passa.
+        // Garante que a mudança fail-secure não quebrou o caminho legítimo.
+        QTemporaryFile tmp;
+        QVERIFY(tmp.open());
+        tmp.write("conteudo de modelo para pin de hash ID-178");
+        tmp.flush();
+
+        const QString hashReal = ModelChecksum::calcularSHA256(tmp.fileName());
+        QCOMPARE(hashReal.length(), 64);
+        QVERIFY(ModelChecksum::validar(tmp.fileName(), hashReal));
     }
 
     void tdd_ValidarArquivoInexistente() {
@@ -441,13 +459,20 @@ private slots:
     }
 
     void tdd_GetHashEsperadoModelosConhecidos() {
-        // Modelos conhecidos devem retornar string (vazia ou preenchida)
+        // ID-178 — os modelos Whisper do catálogo oficial DEVEM ter um hash
+        // SHA-256 pinado e bem-formado (64 hex). Guarda anti-regressão: impede
+        // colar um hash truncado/SHA-1 (40 hex) ou vazio, que com o fail-secure
+        // de validar() causaria false-negative garantido (modelo legítimo sempre
+        // recusado). ecapa-tdnn é intencionalmente sem pin oficial (HASH_TODO) e
+        // não entra nesta exigência.
+        static const QRegularExpression sha256Hex("^[0-9a-fA-F]{64}$");
         const QStringList modelos = {"tiny", "base", "small", "medium", "large-v3"};
         for (const QString& m : modelos) {
-            // Não deve retornar null string — apenas vazia ou hash real
             QString h = ModelChecksum::getHashEsperado(m);
-            QVERIFY2(h.isNull() == false || h.isEmpty(),
-                     qPrintable("Hash para " + m + " retornou null inesperado"));
+            QVERIFY2(!h.isEmpty(),
+                     qPrintable("Modelo do catálogo '" + m + "' sem hash pinado (ID-178)"));
+            QVERIFY2(sha256Hex.match(h).hasMatch(),
+                     qPrintable("Hash de '" + m + "' não é SHA-256 válido (64 hex): " + h));
         }
     }
 

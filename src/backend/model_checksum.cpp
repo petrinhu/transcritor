@@ -25,9 +25,13 @@ QString ModelChecksum::calcularSHA256(const QString& caminhoArquivo) {
 }
 
 bool ModelChecksum::validar(const QString& caminhoArquivo, const QString& hashEsperado) {
+    // fail-secure: sem hash oficial pinado → não carrega modelo (ID-178).
+    // Antes retornava `true` (fail-open): qualquer arquivo era aceito quando
+    // não havia hash de referência, anulando a verificação de integridade /
+    // proteção de supply-chain do modelo (CWE-494/CWE-345). Recusa explícita.
     if (hashEsperado.isEmpty()) {
-        qDebug() << "ModelChecksum: Sem hash de referência — aceitando arquivo sem validação para" << caminhoArquivo;
-        return true;
+        qWarning() << "ModelChecksum: Sem hash de referência pinado — recusando (fail-secure) para" << caminhoArquivo;
+        return false; // hash não pinado = recusa (ID-178)
     }
     QString hashCalculado = calcularSHA256(caminhoArquivo);
     if (hashCalculado.isEmpty()) {
@@ -43,22 +47,35 @@ bool ModelChecksum::validar(const QString& caminhoArquivo, const QString& hashEs
 }
 
 QString ModelChecksum::getHashEsperado(const QString& nomeModelo) {
-    // Hashes dos modelos multilinguagem oficiais do whisper.cpp (HuggingFace).
-    // Ref: https://huggingface.co/ggerganov/whisper.cpp
+    // Hashes SHA-256 OFICIAIS dos modelos multilinguagem do whisper.cpp.
+    // Ref: https://huggingface.co/ggerganov/whisper.cpp (branch main).
+    // FONTE AUTORITATIVA: cada hash é o `oid sha256:` do ponteiro Git LFS do
+    // arquivo correspondente, obtido em 2026-05-30 e confirmado em dupla leitura:
+    //   curl -sL https://huggingface.co/ggerganov/whisper.cpp/raw/main/ggml-<m>.bin
+    //   (a resposta `raw` de um arquivo LFS é o ponteiro: "oid sha256:<hash>").
     // IMPORTANTE: usa-se os modelos SEM sufixo ".en" — são multilinguagem,
     // essenciais para reconhecer PT-BR e outros idiomas.
-    // Hash vazio = aceita qualquer arquivo (usado quando o hash ainda não foi
-    // verificado — o sistema calcula e armazena localmente após o primeiro download).
+    //
+    // Com a mudança fail-secure de validar() (ID-178), hash vazio aqui = o modelo
+    // É RECUSADO. Logo, só deixar vazio quando NÃO existe artefato oficial estável
+    // para pinar (vide ecapa-tdnn abaixo). Nunca preencher com hash não-verificado:
+    // hash errado dá false-negative garantido (modelo legítimo sempre rejeitado),
+    // pior que fail-open. Para customizados via URL, o pin local em .hashes cobre.
     static const QMap<QString, QString> hashes = {
-        // Modelos multilinguagem (ggml-*.bin — sem .en)
-        // Os hashes abaixo sao placeholders. Apos o primeiro download,
-        // o hash real e calculado e armazenado em ~/.config/voice-medical-transcriber/models/.hashes
-        // Para obter o hash real: sha256sum ~/.config/voice-medical-transcriber/models/ggml-*.bin
-        {"tiny",      ""},
-        {"base",      ""},
-        {"small",     ""},
-        {"medium",    ""},
-        {"large-v3",  ""},
+        // Modelos multilinguagem Whisper (ggml-*.bin — sem .en) — VERIFICADOS via LFS.
+        {"tiny",      "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21"},
+        {"base",      "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe"},
+        {"small",     "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b"},
+        {"medium",    "6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208"},
+        {"large-v3",  "64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2"},
+
+        // HASH_TODO(ecapa-tdnn): o repo speechbrain/spkrec-ecapa-voxceleb NÃO
+        // publica um .onnx oficial (só checkpoints .ckpt PyTorch). O .onnx é
+        // gerado por conversão local, cujo hash NÃO é determinístico/estável
+        // entre máquinas — não há artefato oficial para pinar. Deixado "" de
+        // propósito (fail-secure recusa por validar(), mas o pin local em
+        // .hashes via salvarHashLocal cobre o arquivo realmente baixado/gerado).
+        // Quando houver um .onnx oficial publicado, obter via sha256sum e pinar.
         {"ecapa-tdnn", ""},
     };
 

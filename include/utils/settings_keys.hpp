@@ -33,8 +33,22 @@ inline constexpr const char* kUiPastaSaida             = "ui/pasta_saida";
 // Valor "nao_mostrar" suprime o diálogo; ausente/qualquer outro => exibir aviso (fail-secure).
 inline constexpr const char* kExportAvisoLgpd          = "lgpd/export_aviso";
 
+// LGPD — retenção automática de dados (ID-47): expurgo de sessões antigas.
+// Semântica: 0 (default) = SEM retenção automática; N > 0 = apagar sessões com
+// data > N dias na abertura do banco. Minimização de dados (LGPD art. 16): dado
+// médico não deve persistir além do necessário. O expurgo reusa deletarSessao
+// (secure_delete + VACUUM + wal_checkpoint) — wipe criptográfico real, não DELETE lógico.
+inline constexpr const char* kRetencaoDias             = "lgpd/retencao_dias";
+
 // Backup emergência (ID-144)
 inline constexpr const char* kBackupChave              = "backup/chave_enc";
+
+// Backup emergência — profundidade de recuperação (ID-46): nº de arquivos de
+// backup cifrados mantidos em rotação (slots _0.._N-1; _0 = mais recente).
+// Default 3. Clampado a >= 1 em realizarBackupEmergencia() (fail-safe contra
+// valor 0/negativo que desativaria a recuperação silenciosamente).
+inline constexpr int         kNumBackupSessoesDefault   = 3;
+inline constexpr const char* kNumBackupSessoes         = "autosave/num_backups";
 
 // Auto-save incremental (ID-45): intervalo do timer de auto-save em ms.
 // Default 30000 (30s). Mínimo efetivo 10000 (10s) — clampado em iniciarGravacao().
