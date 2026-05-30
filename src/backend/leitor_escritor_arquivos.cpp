@@ -58,10 +58,20 @@ std::vector<float> LeitorEscritorArquivos::carregarAudio(const QString& caminho)
     }
 
     AVCodecParameters* codecpar = fmt_ctx->streams[audio_stream_idx]->codecpar;
+    // ID-188: codec desconhecido → nullptr; passar ao alloc/parameters/open = UB/crash
     const AVCodec* codec = avcodec_find_decoder(codecpar->codec_id);
+    if (!codec) {
+        qWarning() << "LeitorEscritorArquivos: codec não suportado (id" << codecpar->codec_id << ")";
+        avformat_close_input(&fmt_ctx);
+        return {};
+    }
     AVCodecContext* codec_ctx = avcodec_alloc_context3(codec);
+    if (!codec_ctx) {
+        avformat_close_input(&fmt_ctx);
+        return {};
+    }
     avcodec_parameters_to_context(codec_ctx, codecpar);
-    
+
     if (avcodec_open2(codec_ctx, codec, nullptr) < 0) {
         avcodec_free_context(&codec_ctx);
         avformat_close_input(&fmt_ctx);
@@ -78,7 +88,14 @@ std::vector<float> LeitorEscritorArquivos::carregarAudio(const QString& caminho)
     av_opt_set_chlayout(swr_ctx, "out_chlayout", &out_ch_layout, 0);
     av_opt_set_int(swr_ctx, "out_sample_rate", 16000, 0);
     av_opt_set_sample_fmt(swr_ctx, "out_sample_fmt", AV_SAMPLE_FMT_FLT, 0);
-    swr_init(swr_ctx);
+    // ID-191: swr_init pode falhar; contextos não liberados em falha → leak.
+    if (swr_init(swr_ctx) < 0) {
+        qWarning() << "LeitorEscritorArquivos: swr_init falhou";
+        swr_free(&swr_ctx);
+        avcodec_free_context(&codec_ctx);
+        avformat_close_input(&fmt_ctx);
+        return {};
+    }
 
     AVPacket* pkt = av_packet_alloc();
     AVFrame* frame = av_frame_alloc();

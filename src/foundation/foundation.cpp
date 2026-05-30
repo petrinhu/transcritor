@@ -61,7 +61,7 @@ struct Foundation::Impl {
     int sessaoAtualId_ = -1;
 
     DetectorGPU detector;
-    bool ativa = false;
+    std::atomic<bool> ativa{false};  // ID-190: lido de worker QtConcurrent + escrito de pararSessao → UB sem atomic
     IEngineFactory* engineFactory_ = nullptr;  // raw non-owning; ownership em JanelaPrincipal
     SecureBuffer<float> bufferAcumulado;
     QString ultimoFalante;
