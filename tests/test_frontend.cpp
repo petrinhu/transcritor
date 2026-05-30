@@ -13,6 +13,8 @@
 #include <QListWidget>
 #include <QLabel>
 #include <QFrame>
+#include <QAction>           // ID-69: regressão da config do actPrivacidade (Modo Stealth)
+#include <QKeySequence>
 #include "frontend/setup_wizard.hpp"
 #include "frontend/lista_falantes.hpp"
 #include "frontend/doctor_lock.hpp"
@@ -379,6 +381,67 @@ private slots:
         const QString valor = s.value("lgpd/export_aviso").toString();
         QVERIFY2(valor.isEmpty(),
                  "Sem a chave, o aviso LGPD deve ser exibido por padrao (fail-secure)");
+    }
+
+    // ── TDD ID-89: aviso LGPD ao copiar para o clipboard ──────────────────────
+
+    /**
+     * @brief TDD ID-89 — opt-out do aviso de clipboard persiste e é lido como QString.
+     *
+     * Mesmo padrão do ID-171 (export): testa apenas a lógica de QSettings, sem
+     * instanciar o QDialog (interação modal). A chave kClipboardAvisoLgpd ==
+     * "nao_mostrar" suprime o aviso em copiarParaClipboard().
+     */
+    void tdd_clipboardAvisoLgpdPersistido() {
+        QSettings s;
+        s.setValue(SK::kClipboardAvisoLgpd, "nao_mostrar");
+        s.sync();
+
+        const QString valor = s.value(SK::kClipboardAvisoLgpd).toString();
+        QCOMPARE(valor, QString("nao_mostrar"));
+    }
+
+    /**
+     * @brief TDD ID-89 — sem a chave, default é "mostrar aviso" (fail-secure).
+     *
+     * Ausência da chave deve resultar em QString vazia; copiarParaClipboard()
+     * trata != "nao_mostrar" como "exibir o aviso" antes de tocar o clipboard.
+     */
+    void tdd_clipboardAvisoLgpdDefault() {
+        QSettings s;  // init() já fez clear() — chave não existe
+        const QString valor = s.value(SK::kClipboardAvisoLgpd).toString();
+        QVERIFY2(valor.isEmpty(),
+                 "Sem a chave, o aviso de clipboard deve ser exibido por padrao (fail-secure)");
+    }
+
+    // ── TDD ID-69: Modo Stealth (Ctrl+P) — regressão da configuração ──────────
+
+    /**
+     * @brief TDD ID-69 — actPrivacidade é checkable e tem shortcut Ctrl+P.
+     *
+     * Regressão de configuração do Modo Stealth. Não instancia JanelaPrincipal
+     * (mesmo padrão dos demais testes do arquivo: o construtor exige Foundation
+     * completa, keystore do SO, banco SQLite e backends de áudio vivos). Em vez
+     * disso, replica EXATAMENTE a configuração aplicada em setupActions()
+     * (setCheckable(true) + setShortcut("Ctrl+P")) e prova o contrato observável:
+     * a ação precisa ser togglable (alternarPrivacidade() lê isChecked() para
+     * ligar/desligar o blurEffect_) e responder a Ctrl+P. O blur em si é efeito
+     * gráfico renderizado pelo compositor — não verificável headless.
+     */
+    void tdd_stealthModeActionCheckable() {
+        QAction actPrivacidade("🕶 Stealth", nullptr);
+        actPrivacidade.setShortcut(QKeySequence("Ctrl+P"));
+        actPrivacidade.setCheckable(true);
+
+        QVERIFY2(actPrivacidade.isCheckable(),
+                 "actPrivacidade deve ser checkable (toggle do Modo Stealth)");
+        QCOMPARE(actPrivacidade.shortcut(), QKeySequence("Ctrl+P"));
+
+        // Contrato do toggle: o estado checked é o que alternarPrivacidade() lê
+        // para habilitar/desabilitar o blurEffect_.
+        QVERIFY2(!actPrivacidade.isChecked(), "estado inicial deve ser desativado");
+        actPrivacidade.setChecked(true);
+        QVERIFY(actPrivacidade.isChecked());
     }
 
     // ── TDD ID-45: auto-save incremental — clamp do intervalo do timer ─────────

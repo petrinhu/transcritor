@@ -5,7 +5,38 @@
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QDebug>
+
+namespace {
+
+// CONTRATO LGPD (ID-227): o dicionário é base de conhecimento GENÉRICA (termos
+// médicos universais: siglas, substâncias, marcas). Não é cifrado em repouso
+// (ID-39 trataria isso) porque, por contrato, não pode conter dado pessoal.
+// Como a inserção é texto livre digitado pelo usuário, este guarda fail-fast
+// rejeita termos que tenham padrão de identificador pessoal (CPF, RG, CNS,
+// e-mail), evitando que o canal livre vire vetor de vazamento de PII.
+bool pareceIdentificadorPessoal(const QString& termo) {
+    // CPF: 11 dígitos com ou sem máscara (000.000.000-00).
+    static const QRegularExpression kCpf(
+        QStringLiteral(R"(\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b)"));
+    // CNS (Cartão Nacional de Saúde): 15 dígitos contíguos.
+    static const QRegularExpression kCns(QStringLiteral(R"(\b\d{15}\b)"));
+    // E-mail.
+    static const QRegularExpression kEmail(
+        QStringLiteral(R"(\b[\w.%+-]+@[\w.-]+\.[A-Za-z]{2,}\b)"));
+    // RG: 7 a 9 dígitos com separadores opcionais, sufixo dígito/X.
+    static const QRegularExpression kRg(
+        QStringLiteral(R"(\b\d{1,2}\.?\d{3}\.?\d{3}-?[\dxX]\b)"));
+
+    const QString t = termo.trimmed();
+    return kCpf.match(t).hasMatch()
+        || kCns.match(t).hasMatch()
+        || kEmail.match(t).hasMatch()
+        || kRg.match(t).hasMatch();
+}
+
+} // namespace
 
 GerenciadorDicionario::GerenciadorDicionario(QObject* parent) : QObject(parent) {
     prepararArquivosLocais();
@@ -36,6 +67,14 @@ QString GerenciadorDicionario::getCaminhoMedicamentos() const {
 }
 
 bool GerenciadorDicionario::adicionarSigla(const QString& sigla, const QString& significado) {
+    // CONTRATO LGPD: só aceitar termos genéricos (sigla técnica e seu significado).
+    // Nunca armazenar nome de paciente, diagnóstico específico ou dado de saúde
+    // individual. Guarda fail-fast contra identificadores pessoais (CPF/RG/CNS/email).
+    if (pareceIdentificadorPessoal(sigla) || pareceIdentificadorPessoal(significado)) {
+        qWarning() << "GerenciadorDicionario: sigla rejeitada (padrao de dado pessoal)";
+        return false;
+    }
+
     QFile file(getCaminhoSiglas());
     if (!file.open(QIODevice::ReadWrite)) return false;
 
@@ -66,6 +105,14 @@ bool GerenciadorDicionario::adicionarSigla(const QString& sigla, const QString& 
 }
 
 bool GerenciadorDicionario::adicionarMedicamento(const QString& nome) {
+    // CONTRATO LGPD: só aceitar termos genéricos (classe, sigla, nome de substância
+    // ou marca). Nunca armazenar nome de paciente, diagnóstico específico ou dado de
+    // saúde individual. Guarda fail-fast contra identificadores pessoais (CPF/RG/CNS/email).
+    if (pareceIdentificadorPessoal(nome)) {
+        qWarning() << "GerenciadorDicionario: medicamento rejeitado (padrao de dado pessoal)";
+        return false;
+    }
+
     QFile file(getCaminhoMedicamentos());
     if (!file.open(QIODevice::ReadWrite)) return false;
 

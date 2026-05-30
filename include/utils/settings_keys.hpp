@@ -33,6 +33,12 @@ inline constexpr const char* kUiPastaSaida             = "ui/pasta_saida";
 // Valor "nao_mostrar" suprime o diálogo; ausente/qualquer outro => exibir aviso (fail-secure).
 inline constexpr const char* kExportAvisoLgpd          = "lgpd/export_aviso";
 
+// LGPD — aviso ao copiar para o clipboard (ID-89): o texto da sessão pode conter dados
+// médicos confidenciais e o clipboard é um canal de vazamento (histórico do gerenciador,
+// colagem em sistemas externos). Mesma semântica do export: valor "nao_mostrar" suprime o
+// diálogo; ausente/qualquer outro => exibir aviso (fail-secure, só suprime com opt-out consciente).
+inline constexpr const char* kClipboardAvisoLgpd       = "lgpd/clipboard_aviso";
+
 // LGPD — retenção automática de dados (ID-47): expurgo de sessões antigas.
 // Semântica: 0 (default) = SEM retenção automática; N > 0 = apagar sessões com
 // data > N dias na abertura do banco. Minimização de dados (LGPD art. 16): dado

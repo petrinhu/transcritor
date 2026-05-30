@@ -8,14 +8,33 @@
  */
 
 #include <QtTest>
+#include <QStandardPaths>
+#include <QFile>
 #include "middleware/sanitizador_medico.hpp"
 #include "middleware/processador_comandos.hpp"
 #include "middleware/anonimizador_lgpd.hpp"
+#include "middleware/gerenciador_dicionario.hpp"
 
 class TestMiddleware : public QObject {
     Q_OBJECT
 
 private slots:
+
+    // Isola a escrita do GerenciadorDicionario (AppDataLocation) num diretório
+    // temporário de teste — não toca nos dados reais do usuário e garante
+    // reprodutibilidade entre execuções.
+    void initTestCase() {
+        QStandardPaths::setTestModeEnabled(true);
+    }
+
+    // Cada teste de dicionário recomeça de um estado limpo: remove os JSON
+    // copiados em AppDataLocation para que o construtor os recrie do recurso.
+    void init() {
+        const QString base =
+            QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+        QFile::remove(base + "/siglas.json");
+        QFile::remove(base + "/medicamentos.json");
+    }
 
     // ═══════════════════════════════════════════════════════════════════════
     // SanitizadorMedico
@@ -306,6 +325,30 @@ private slots:
         QString texto = "12345678901234";
         QString result = anon.anonimizar(texto);
         QVERIFY(!result.contains("[CNS_OCULTO]"));
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // GerenciadorDicionario — contrato LGPD (ID-227)
+    // O dicionário é base de conhecimento genérica e não é cifrado em repouso;
+    // a guarda fail-fast rejeita termos com padrão de dado pessoal.
+    // ═══════════════════════════════════════════════════════════════════════
+
+    void tdd_dicionariNaoAceitaCpf() {
+        GerenciadorDicionario dic;
+        // CPF como "medicamento" → deve ser rejeitado.
+        QVERIFY(!dic.adicionarMedicamento("123.456.789-00"));
+        // CPF sem máscara também.
+        QVERIFY(!dic.adicionarMedicamento("12345678900"));
+        // CPF infiltrado no significado de uma sigla → também rejeitado.
+        QVERIFY(!dic.adicionarSigla("XYZ", "123.456.789-00"));
+    }
+
+    void tdd_dicionariTermoGenericoAceito() {
+        GerenciadorDicionario dic;
+        // Termo médico genérico → aceito.
+        QVERIFY(dic.adicionarMedicamento("amoxicilina"));
+        // Sigla genérica → aceita.
+        QVERIFY(dic.adicionarSigla("FA", "Fibrilação Atrial"));
     }
 };
 

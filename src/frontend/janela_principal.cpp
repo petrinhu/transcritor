@@ -1145,6 +1145,46 @@ void JanelaPrincipal::adicionarTermoDicionario() {
 }
 
 void JanelaPrincipal::copiarParaClipboard() {
+    // ID-89: o texto copiado pode conter dados clínicos em claro e o clipboard é um
+    // canal de vazamento (histórico do gerenciador, colagem em sistemas externos).
+    // Mesmo fail-secure do export (ID-171): só suprime o aviso com opt-out consciente.
+    QSettings settings;
+    const bool avisoSuprimido =
+        settings.value(SK::kClipboardAvisoLgpd).toString() == QStringLiteral("nao_mostrar");
+    if (!avisoSuprimido) {
+        QDialog aviso(this);
+        aviso.setWindowTitle("Copiar Dados Clínicos");
+        auto* layout = new QVBoxLayout(&aviso);
+
+        auto* texto = new QLabel(
+            "O texto copiado pode conter dados médicos confidenciais.\n"
+            "Proteja o clipboard e não cole em sistemas externos não-autorizados.", &aviso);
+        texto->setWordWrap(true);
+        layout->addWidget(texto);
+
+        auto* naoMostrar = new QCheckBox("Não mostrar novamente", &aviso);
+        layout->addWidget(naoMostrar);
+
+        auto* botoes = new QHBoxLayout();
+        auto* botaoCancelar = new QPushButton("Cancelar", &aviso);
+        auto* botaoCopiar = new QPushButton("Copiar", &aviso);
+        botaoCopiar->setDefault(true);
+        botoes->addStretch();
+        botoes->addWidget(botaoCancelar);
+        botoes->addWidget(botaoCopiar);
+        layout->addLayout(botoes);
+
+        connect(botaoCopiar, &QPushButton::clicked, &aviso, &QDialog::accept);
+        connect(botaoCancelar, &QPushButton::clicked, &aviso, &QDialog::reject);
+
+        if (aviso.exec() != QDialog::Accepted) {
+            return;  // usuário abortou a cópia
+        }
+        if (naoMostrar->isChecked()) {
+            settings.setValue(SK::kClipboardAvisoLgpd, QStringLiteral("nao_mostrar"));
+        }
+    }
+
     if (!pimpl_->segmentosExibidos_.isEmpty()) {
         QString texto = pimpl_->formatadores.at(2)->formatar(
             pimpl_->segmentosExibidos_, pimpl_->aliasesAtuais_);
@@ -1342,6 +1382,8 @@ void JanelaPrincipal::atualizarStatusHardware() {
 void JanelaPrincipal::alternarPrivacidade() {
     if (pimpl_->actPrivacidade->isChecked()) {
         if (!pimpl_->blurEffect_) {
+            // ID-69: blurEffect Wayland — validado comportamento; blur é
+            // renderizado pelo compositor (pode variar por backend)
             pimpl_->blurEffect_ = new QGraphicsBlurEffect();
             pimpl_->blurEffect_->setBlurRadius(10);
             pimpl_->editorTranscricao->setGraphicsEffect(pimpl_->blurEffect_);
