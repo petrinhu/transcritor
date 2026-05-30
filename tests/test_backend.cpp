@@ -8,6 +8,7 @@
  */
 
 #include <QtTest>
+#include <QElapsedTimer>
 #include <QTemporaryFile>
 #include <QCoreApplication>
 #include <cmath>
@@ -79,6 +80,20 @@ private slots:
         GerenciadorModelos gm;
         gm.setBandwidthLimit(99999);
         QCOMPARE(gm.getBandwidthLimit(), 99999);
+    }
+
+    // ID-196: msleep na main thread congela a UI. Invariante: setBandwidthLimit +
+    // get retornam imediatamente (< 50ms), sem bloquear. Se o throttle estivesse
+    // inline no setter isso o detectaria.
+    void tdd_BandwidthLimitNaoBloqueiaMainThread() {
+        GerenciadorModelos gm;
+        QElapsedTimer t;
+        t.start();
+        gm.setBandwidthLimit(1);   // 1 KB/s — valor que causaria msleep longo se mal usado
+        [[maybe_unused]] auto bw = gm.getBandwidthLimit();
+        gm.setBandwidthLimit(0);
+        QVERIFY2(t.elapsed() < 50,
+                 "setBandwidthLimit bloqueou a main thread (msleep?)");
     }
 
     void tdd_ModelosBaixadosInicio() {
