@@ -52,7 +52,7 @@ public:
      *  - Se não existe → download completo com retry automático (10 tentativas)
      *  - Bandwidth limitado se configurado via setBandwidthLimit()
      */
-    [[nodiscard]] bool baixarModelo(const QString& nomeModelo) override;
+    [[nodiscard]] std::expected<void, ErroModelo> baixarModelo(const QString& nomeModelo) override;
 
     /**
      * @brief Inicia download de um modelo a partir de URL customizada
@@ -63,7 +63,7 @@ public:
      * Sem validação de hash (não há referência para URLs customizadas).
      * Emite downloadConcluido ao terminar (sem validação pós-download).
      */
-    [[nodiscard]] bool baixarModeloDeUrl(const QString& nomeDestino, const QString& urlCustomizada) override;
+    [[nodiscard]] std::expected<void, ErroModelo> baixarModeloDeUrl(const QString& nomeDestino, const QString& urlCustomizada) override;
 
     /** @brief Cancela o download em progresso */
     void cancelarDownload();

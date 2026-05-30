@@ -14,6 +14,7 @@
 #include <cmath>
 #include "backend/gerenciador_modelos.hpp"
 #include "backend/model_checksum.hpp"
+#include "foundation/erros_modelo.hpp"
 #include "backend/leitor_escritor_arquivos.hpp"
 #include "utils/criptografia.hpp"
 #include "foundation/ICriptografia.hpp"
@@ -163,8 +164,11 @@ private slots:
         GerenciadorModelos gm;
         QSignalSpy spy(&gm, &GerenciadorModelos::downloadErro);
 
-        bool ok = gm.baixarModelo("modelo-invalido-atdd-id09");
-        QVERIFY(!ok);
+        // ID-118c: baixarModelo retorna std::expected<void, ErroModelo>.
+        // Nome desconhecido → unexpected(ModeloDesconhecido) + sinal downloadErro.
+        auto r = gm.baixarModelo("modelo-invalido-atdd-id09");
+        QVERIFY(!r.has_value());
+        QCOMPARE(r.error(), ErroModelo::ModeloDesconhecido);
         QCOMPARE(spy.count(), 1);
 
         QList<QVariant> args = spy.takeFirst();

@@ -217,18 +217,32 @@ void ModelDownloadPage::iniciarDownload() {
     const QString modelo = modeloAlvo();
     if (modelo.isEmpty()) return;
 
-    bool sucesso = false;
+    // ID-118c: baixarModelo* retorna std::expected<void, ErroModelo>.
+    std::expected<void, ErroModelo> r;
     if (checkUrlCustom_->isChecked()) {
         QString url = editUrlCustom_->text().trimmed();
         if (url.isEmpty()) {
             labelStatus_->setText("Erro: URL vazia");
             return;
         }
-        sucesso = download_->baixarModeloDeUrl(modelo, url);
+        r = download_->baixarModeloDeUrl(modelo, url);
     } else {
-        sucesso = download_->baixarModelo(modelo);
+        r = download_->baixarModelo(modelo);
     }
 
+    if (!r) {
+        // Mensagem clara por causa de falha de início (downloadErro também é emitido).
+        QString motivo;
+        switch (r.error()) {
+            case ErroModelo::ModeloDesconhecido: motivo = "modelo desconhecido"; break;
+            case ErroModelo::UrlInvalida:        motivo = "URL inválida"; break;
+            case ErroModelo::JaEmAndamento:      motivo = "download já em andamento"; break;
+            case ErroModelo::IoFalhou:           motivo = "falha de I/O"; break;
+        }
+        labelStatus_->setText("Erro ao iniciar download: " + motivo);
+    }
+
+    const bool sucesso = r.has_value();
     if (sucesso) {
         btnDownload_->setEnabled(false);
         checkUrlCustom_->setEnabled(false);

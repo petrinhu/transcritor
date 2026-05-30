@@ -216,7 +216,7 @@ bool GerenciadorModelos::modeloDisponivel(const QString& nomeModelo) const {
     return ModelChecksum::validar(caminho, hashEsperado);
 }
 
-bool GerenciadorModelos::baixarModelo(const QString& nomeModelo) {
+std::expected<void, ErroModelo> GerenciadorModelos::baixarModelo(const QString& nomeModelo) {
     using namespace std;
 
     auto& impl = *pimpl_;
@@ -227,20 +227,20 @@ bool GerenciadorModelos::baixarModelo(const QString& nomeModelo) {
              nomeModelo) == impl.modelosDisponiveis.end()) {
         qWarning() << "GerenciadorModelos: Modelo inválido" << nomeModelo;
         emit downloadErro(nomeModelo, QString("Modelo desconhecido: %1").arg(nomeModelo));
-        return false;
+        return std::unexpected(ErroModelo::ModeloDesconhecido);
     }
 
     if (impl.downloadEmProgresso) {
         qWarning() << "GerenciadorModelos: Download já em progresso — aguarde";
         emit downloadErro(nomeModelo, "Já existe um download em progresso");
-        return false;
+        return std::unexpected(ErroModelo::JaEmAndamento);
     }
 
     // Se já existe e é válido, notifica e sai
     if (modeloDisponivel(nomeModelo)) {
         qDebug() << "GerenciadorModelos: Modelo já baixado e íntegro:" << nomeModelo;
         emit downloadConcluido(nomeModelo);
-        return true;
+        return {};
     }
 
     // Setup — limpa.resumo anterior se existir
@@ -266,7 +266,7 @@ bool GerenciadorModelos::baixarModelo(const QString& nomeModelo) {
 
     impl.downloadEmProgresso = true;
     iniciarRequest();
-    return true;
+    return {};
 }
 
 void GerenciadorModelos::iniciarRequest() {
@@ -501,20 +501,20 @@ bool GerenciadorModelos::removerModelo(const QString& nomeModelo) {
     return ok;
 }
 
-bool GerenciadorModelos::baixarModeloDeUrl(const QString& nomeDestino, const QString& urlCustomizada) {
+std::expected<void, ErroModelo> GerenciadorModelos::baixarModeloDeUrl(const QString& nomeDestino, const QString& urlCustomizada) {
     auto& impl = *pimpl_;
 
     // Valida URL
     if (urlCustomizada.trimmed().isEmpty()) {
         qWarning() << "GerenciadorModelos::baixarModeloDeUrl: URL vazia";
         emit downloadErro(nomeDestino, "URL não pode estar vazia");
-        return false;
+        return std::unexpected(ErroModelo::UrlInvalida);
     }
 
     if (impl.downloadEmProgresso) {
         qWarning() << "GerenciadorModelos::baixarModeloDeUrl: Download já em progresso";
         emit downloadErro(nomeDestino, "Já existe um download em progresso");
-        return false;
+        return std::unexpected(ErroModelo::JaEmAndamento);
     }
 
     // Setup — não valida contra modelosDisponiveis (URL customizada)
@@ -540,7 +540,7 @@ bool GerenciadorModelos::baixarModeloDeUrl(const QString& nomeDestino, const QSt
 
     impl.downloadEmProgresso = true;
     iniciarRequest();
-    return true;
+    return {};
 }
 
 void GerenciadorModelos::cancelarDownload() {

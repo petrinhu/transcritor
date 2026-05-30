@@ -251,6 +251,8 @@ set(HEADERS
     include/foundation/IDownloadModelos.hpp
     include/foundation/IFoundation.hpp
     include/foundation/IArmazenamentoSeguro.hpp
+    include/foundation/erros_db.hpp
+    include/foundation/erros_modelo.hpp
     include/backend/resolvedor_chave_mestra.hpp
     include/backend/armazenamento_seguro_keychain.hpp
     include/middleware/alias_map_lru_cache.hpp

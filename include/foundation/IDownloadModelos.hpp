@@ -2,6 +2,8 @@
 
 #include <QObject>
 #include <QString>
+#include <expected>
+#include "foundation/erros_modelo.hpp"
 
 /**
  * @brief Port: download de modelos com feedback de progresso (ID-155).
@@ -21,12 +23,15 @@ public:
     // ancora o moc desta porta QObject (senão link falha com header-only).
     ~IDownloadModelos() override;
 
-    /// Baixa um modelo conhecido pelo nome. @return true se iniciou (ou já existe).
-    [[nodiscard]] virtual bool baixarModelo(const QString& nomeModelo) = 0;
+    /// Inicia o download de um modelo conhecido. ID-118c: expected — distingue a
+    /// causa de falha de INÍCIO (ModeloDesconhecido/JaEmAndamento). Falhas durante
+    /// o download seguem via sinal downloadErro.
+    [[nodiscard]] virtual std::expected<void, ErroModelo>
+        baixarModelo(const QString& nomeModelo) = 0;
 
-    /// Baixa de uma URL customizada para o arquivo destino. @return true se iniciou.
-    [[nodiscard]] virtual bool baixarModeloDeUrl(const QString& nomeDestino,
-                                                 const QString& urlCustomizada) = 0;
+    /// Inicia download de URL customizada. ID-118c: expected (UrlInvalida/JaEmAndamento).
+    [[nodiscard]] virtual std::expected<void, ErroModelo>
+        baixarModeloDeUrl(const QString& nomeDestino, const QString& urlCustomizada) = 0;
 
 signals:
     /// Progresso do download (percentual 0.0 a 1.0).
