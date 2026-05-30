@@ -114,6 +114,27 @@ private slots:
         QVERIFY(!banco2.abrirBanco(dbPath, "senha-errada"));
     }
 
+    // ID-172: banco novo aceitava qualquer senha (gravava kek_check com ela).
+    // Senha vazia deve ser rejeitada imediatamente.
+    void tdd_senhaVaziaRejeitada() {
+        QTemporaryDir dir;
+        GerenciadorBanco banco;
+        QVERIFY2(!banco.abrirBanco(dir.filePath("test.db"), ""),
+                 "Senha vazia não deve abrir banco (ID-172)");
+    }
+
+    // ID-172: banco existente com kek_check não pode ser aberto com senha errada
+    // — já coberto por atdd_abrirBancoSenhaErradaRetornaFalse.
+    // Caso adicional: banco recém-criado com senha A não pode ser reaberto com senha B.
+    void tdd_bancoNovoNaoAbreComSenhaDiferente() {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("test.db");
+        { GerenciadorBanco b; QVERIFY(b.abrirBanco(path, "senha-original")); }
+        GerenciadorBanco b2;
+        QVERIFY2(!b2.abrirBanco(path, "senha-invasora"),
+                 "Banco inicializado com senha-A deve rejeitar senha-B");
+    }
+
     // --- TDD ID-07: WAL mode e DIP -------------------------------------------
 
     void tdd_walModeAtivado() {
