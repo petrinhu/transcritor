@@ -131,6 +131,12 @@ static QString lerConfig(QSqlDatabase& db, const QString& chave) {
 // ── IRepositorioSessao ────────────────────────────────────────────────────────
 
 bool GerenciadorBanco::abrirBanco(const QString& caminho, const QString& senha) {
+    // ID-172: senha vazia derivaria KEK determinística fraca; rejeitar antes de qualquer I/O.
+    if (senha.trimmed().isEmpty()) {
+        qCritical() << "Banco: senha vazia não permitida (fail-secure)";
+        return false;
+    }
+
     QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", connectionName_);
     db.setDatabaseName(caminho);
 
