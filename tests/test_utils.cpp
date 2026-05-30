@@ -222,6 +222,25 @@ private slots:
         QVERIFY(!c2.descriptografarTexto(enc).isEmpty());
     }
 
+    // ID-170: EVP_KDF_derive não verificado. Se falhar, a chave derivada fica
+    // zerada (buffer inicial). setChaveMestre com IKM não-vazio deve produzir
+    // encriptação distinta de setChaveMestre("") — prova que a derivação executou.
+    // Com chave zerada (KDF falho), ambas as instâncias decifrariam cross, o que
+    // esta assertiva detecta via falha de autenticação GCM.
+    void tdd_HKDFDerivacaoNaoRetornaChaveZerada() {
+        Criptografia c_material, c_vazia;
+        c_material.setChaveMestre(QString(64, 'A'));  // IKM não-vazio
+        // c_vazia usa IKM vazio (construtor)
+
+        QByteArray enc = c_material.criptografarTexto("texto medico");
+        QVERIFY(!enc.isEmpty());
+
+        // Se KDF tiver falhado silenciosamente em c_material → chave = buffer zero
+        // = mesma chave que c_vazia → decifra cross. Deve falhar autenticação GCM.
+        QString cross = c_vazia.descriptografarTexto(enc);
+        QVERIFY2(cross.isEmpty(), "KDF silenciosamente retornou chave zerada (EVP_KDF_derive ignorado)");
+    }
+
     /**
      * @brief TDD ID-05 — Base64 de 32 bytes aleatórios funciona como chave de sessão.
      */
