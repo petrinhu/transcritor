@@ -511,6 +511,18 @@ std::expected<void, ErroModelo> GerenciadorModelos::baixarModeloDeUrl(const QStr
         return std::unexpected(ErroModelo::UrlInvalida);
     }
 
+    // ID-179 (CWE-319 cleartext / supply-chain): o modelo baixado vira binário
+    // executável (whisper .bin / onnxruntime .onnx). Exigir HTTPS com host
+    // válido impede MITM/downgrade e protocolos arbitrários (ftp://, file://,
+    // http://). Fail-secure: rejeita ANTES de qualquer I/O de rede.
+    QUrl url(urlCustomizada.trimmed());
+    if (url.scheme().toLower() != "https" || url.host().isEmpty()) {
+        qWarning() << "GerenciadorModelos::baixarModeloDeUrl: URL inválida (apenas HTTPS):"
+                   << url.scheme();
+        emit downloadErro(nomeDestino, "URL inválida: apenas HTTPS com host válido é permitido");
+        return std::unexpected(ErroModelo::UrlInvalida);
+    }
+
     if (impl.downloadEmProgresso) {
         qWarning() << "GerenciadorModelos::baixarModeloDeUrl: Download já em progresso";
         emit downloadErro(nomeDestino, "Já existe um download em progresso");

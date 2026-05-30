@@ -114,6 +114,42 @@ private slots:
     }
 
     // ═══════════════════════════════════════════════════════════════════════
+    // ID-179 — baixarModeloDeUrl: validação de scheme (SSRF/cleartext hardening)
+    //
+    // CWE-319 (cleartext transmission): http:// permite MITM/downgrade do modelo.
+    // O download de modelo é código que vira binário executável (.bin/.onnx
+    // carregado por whisper/onnxruntime) — entregar isso por canal não-cifrado
+    // ou protocolo arbitrário (ftp://, file://) é vetor de supply-chain.
+    // Fail-secure: só https:// com host válido é aceito; o resto é rejeitado
+    // ANTES de qualquer I/O de rede, retornando ErroModelo::UrlInvalida.
+    // ═══════════════════════════════════════════════════════════════════════
+
+    void tdd_baixarModeloDeUrlHttpRejeitado() {
+        GerenciadorModelos gm;
+        auto r = gm.baixarModeloDeUrl("modelo-http", "http://exemplo.com/model.bin");
+        QVERIFY2(!r.has_value(), "http:// deve ser rejeitado (cleartext)");
+        QCOMPARE(r.error(), ErroModelo::UrlInvalida);
+    }
+
+    void tdd_baixarModeloDeUrlFtpRejeitado() {
+        GerenciadorModelos gm;
+        auto r = gm.baixarModeloDeUrl("modelo-ftp", "ftp://exemplo.com/model.bin");
+        QVERIFY2(!r.has_value(), "ftp:// deve ser rejeitado (scheme não-HTTPS)");
+        QCOMPARE(r.error(), ErroModelo::UrlInvalida);
+    }
+
+    void tdd_baixarModeloDeUrlHttpsAceito() {
+        GerenciadorModelos gm;
+        auto r = gm.baixarModeloDeUrl("modelo-https", "https://exemplo.com/model.bin");
+        QVERIFY2(r.has_value(),
+                 "https:// com host válido deve iniciar o download (falha de rede"
+                 " posterior é assíncrona e não afeta este retorno)");
+        // Limpa o estado: cancela o request assíncrono recém-disparado para não
+        // deixar QNetworkReply pendente nem contaminar testes seguintes.
+        gm.cancelarDownload();
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
     // ATDD + TDD ID-09 — GerenciadorModelos: download assíncrono + SHA-256
     // ═══════════════════════════════════════════════════════════════════════
 

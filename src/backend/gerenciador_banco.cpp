@@ -371,8 +371,17 @@ std::expected<void, ErroDb> GerenciadorBanco::deletarSessao(int id) {
     if (!q.exec()) return std::unexpected(ErroDb::IoFalhou);
     // ID-152: VACUUM reconstrói o arquivo, eliminando free-list/WAL remanescentes
     // que poderiam reter PII cifrada após o expurgo.
+    // (deletarSessao NÃO abre transação explícita — VACUUM e wal_checkpoint exigem
+    //  estar fora de transação ativa; o autocommit do DELETE acima já fechou.)
     QSqlQuery vac(db);
     vac.exec("VACUUM");
+    // ID-173: em journal_mode=WAL, o DELETE+VACUUM escreve as páginas no arquivo -wal,
+    // não no .db. secure_delete zera as páginas DENTRO do .db, mas o -wal retém a
+    // imagem anterior (PII cifrada) até um checkpoint — que pode nunca ocorrer com
+    // pouco volume. wal_checkpoint(TRUNCATE) aplica o WAL ao .db e trunca o -wal a 0,
+    // fechando o vazamento de PII residual no journal.
+    QSqlQuery wcp(db);
+    wcp.exec("PRAGMA wal_checkpoint(TRUNCATE)");
     return {};
 }
 

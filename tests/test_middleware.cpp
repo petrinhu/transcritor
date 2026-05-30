@@ -290,6 +290,23 @@ private slots:
         // Dados vitais não são PII → devem ser preservados
         QVERIFY(result.contains("120") || result.contains("PA"));
     }
+
+    // ID-181 — Cartão Nacional de Saúde (CNS): 15 dígitos
+    void tdd_AnonimizarCNS15Digitos() {
+        AnonimizadorLGPD anon;
+        QString texto = "CNS 280179483490002";
+        QString result = anon.anonimizar(texto);
+        QVERIFY(!result.contains("280179483490002"));
+        QVERIFY(result.contains("[CNS_OCULTO]"));
+    }
+
+    void tdd_AnonimizarCNSNaoMascara14Digitos() {
+        AnonimizadorLGPD anon;
+        // 14 dígitos não constituem CNS → não devem virar [CNS_OCULTO]
+        QString texto = "12345678901234";
+        QString result = anon.anonimizar(texto);
+        QVERIFY(!result.contains("[CNS_OCULTO]"));
+    }
 };
 
 QTEST_MAIN(TestMiddleware)

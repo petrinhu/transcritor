@@ -25,6 +25,11 @@ void AnonimizadorLGPD::inicializarRegras() {
 
     // 6. E-mails
     m_regras.append({QRegularExpression("\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b", QRegularExpression::CaseInsensitiveOption), "[EMAIL_OCULTO]"});
+
+    // 7. Cartão Nacional de Saúde (CNS) — 15 dígitos (ID-181)
+    //    \b...\b garante token exato de 15 dígitos; não colide com o CPF (\d{11})
+    //    porque um mesmo token nunca tem 11 e 15 dígitos simultaneamente.
+    m_regras.append({QRegularExpression(R"(\b\d{15}\b)"), "[CNS_OCULTO]"});
 }
 
 QString AnonimizadorLGPD::anonimizar(const QString& texto) {

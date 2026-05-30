@@ -198,6 +198,50 @@ private slots:
         QVERIFY(segs->isEmpty());
     }
 
+    // ID-173: em journal_mode=WAL, o DELETE+VACUUM de deletarSessao() escreve as
+    // páginas (com PII cifrada da free-list) no arquivo -wal, não no .db. Sem um
+    // checkpoint, essas páginas residem no -wal até o próximo checkpoint automático
+    // (que pode nunca ocorrer com pouco volume). secure_delete zera o conteúdo nas
+    // páginas do .db, mas o -wal retém a imagem ANTERIOR delas. Fix: wal_checkpoint
+    // (TRUNCATE) após o VACUUM, que aplica o WAL ao .db e trunca o -wal a 0 bytes.
+    //
+    // Verificação COMPORTAMENTAL (não tautológica): provar que o -wal está truncado
+    // após deletarSessao. Sem o fix, mediu-se ~41KB residentes; com o fix, 0 bytes.
+    // É determinístico — teste single-thread, sem leitor concorrente segurando snapshot.
+    void tdd_deletarSessaoCheckpointWAL() {
+        QTemporaryDir dir;
+        const QString dbPath = dir.filePath("test.db");
+        GerenciadorBanco banco;
+        QVERIFY(banco.abrirBanco(dbPath, "senha").has_value());
+        QCOMPARE(banco.journalMode(), QString("wal"));  // pré-condição: o fix só importa em WAL
+
+        QVERIFY(banco.salvarSessao("Sessao com PII a expurgar").has_value());
+        const int id = banco.sessaoAtualId();
+        // Vários segmentos forçam escrita real de páginas no -wal (PII cifrada).
+        for (int i = 0; i < 8; ++i) {
+            QVERIFY(banco.salvarSegmento(id, i * 1000, "MEDICO",
+                        QString("Paciente refere dor cronica e ansiedade #%1").arg(i)).has_value());
+        }
+
+        const QString walPath = dbPath + "-wal";
+        // Pré-condição do RED: antes de deletar, o -wal deve conter as páginas escritas.
+        // (Se o ambiente fizer checkpoint automático aqui, o teste de "está truncado"
+        //  abaixo perde força — por isso afirmamos que há conteúdo a expurgar primeiro.)
+        QVERIFY2(QFile::exists(walPath) && QFileInfo(walPath).size() > 0,
+                 "Pré-condição: -wal deveria conter páginas com PII antes do expurgo");
+
+        QVERIFY(banco.deletarSessao(id).has_value());
+
+        // Invariante de segurança (ID-173): após o expurgo, o -wal não pode reter as
+        // páginas antigas. wal_checkpoint(TRUNCATE) leva o -wal a 0 bytes. Toleramos
+        // um teto pequeno (< 4096 = 1 página SQLite) por robustez, embora TRUNCATE
+        // deva zerar de fato. Sem o fix, este valor era ~41000 — RED inequívoco.
+        const qint64 walSize = QFile::exists(walPath) ? QFileInfo(walPath).size() : 0;
+        QVERIFY2(walSize < 4096,
+                 qPrintable(QString("-wal nao truncado apos deletarSessao: %1 bytes "
+                                    "(PII cifrada residual no WAL -- ID-173)").arg(walSize)));
+    }
+
     // ID-152: secure_delete=ON zera páginas liberadas → PII não recuperável.
     void tdd_secureDeleteAtivoAposAbrir() {
         QTemporaryDir dir;
