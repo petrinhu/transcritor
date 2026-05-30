@@ -81,6 +81,14 @@ void DoctorLock::iniciarCalibracao() {
     contagemFrames_ = 0;
     progresso_->setValue(0);
 
+    // ID-189: verificar conflito de hardware ANTES de tentar iniciar.
+    // Sem isso, a mensagem seria "Erro ao acessar microfone" — enganosa para o médico.
+    if (capturador_ && capturador_->estaCapturando()) {
+        labelInstrucoes_->setText("Sessão em andamento — pare a gravação antes de calibrar.");
+        btnIniciar_->setEnabled(true);
+        return;
+    }
+
     if (capturador_ && capturador_->iniciar()) {
         labelInstrucoes_->setText("Gravando... Por favor, continue falando.");
         QTimer::singleShot(5000, this, &DoctorLock::finalizar);
