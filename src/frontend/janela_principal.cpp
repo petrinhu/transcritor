@@ -1067,16 +1067,19 @@ void JanelaPrincipal::atualizarStatusHardware() {
     const long long li  = pimpl_->cpuLastIdle;
 
     auto* watcher = new QFutureWatcher<HardwareStatus>(this);
+    // ID-193: lambda capturava `this` raw; se a janela for destruída antes de
+    // `finished` disparar → acesso a pimpl_ destruído (UAF). QPointer garante no-op.
     connect(watcher, &QFutureWatcher<HardwareStatus>::finished,
-            this, [this, watcher]() {
+            this, [guard = QPointer<JanelaPrincipal>(this), watcher]() {
+        if (!guard) { watcher->deleteLater(); return; }
         const HardwareStatus s = watcher->result();
-        pimpl_->cpuLastUser    = s.user;
-        pimpl_->cpuLastUserLow = s.userLow;
-        pimpl_->cpuLastSys     = s.sys;
-        pimpl_->cpuLastIdle    = s.idle;
+        guard->pimpl_->cpuLastUser    = s.user;
+        guard->pimpl_->cpuLastUserLow = s.userLow;
+        guard->pimpl_->cpuLastSys     = s.sys;
+        guard->pimpl_->cpuLastIdle    = s.idle;
 
-        QString gpu = pimpl_->foundation->infoHardware();
-        pimpl_->labelHardwareStatus->setText(
+        QString gpu = guard->pimpl_->foundation->infoHardware();
+        guard->pimpl_->labelHardwareStatus->setText(
             QString("💻 CPU: %1% | 🚀 GPU: %2  ")
                 .arg(static_cast<int>(s.cpuPercent))
                 .arg(gpu));
