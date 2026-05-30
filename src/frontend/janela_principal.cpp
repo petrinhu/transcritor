@@ -133,7 +133,7 @@ struct JanelaPrincipal::Impl {
     std::unique_ptr<Foundation>      foundation;
     std::unique_ptr<EngineRegistry>  engineRegistry_;   // owned; raw ptr passado p/ Foundation (não-owning)
     ThemeManager* themeMgr;
-    MiniPainel* miniPainel = nullptr;
+    std::unique_ptr<MiniPainel> miniPainel;  // ID-192: owned; raw sem dono vazava no destrutor do Impl
     DoctorLock* doctorLock_ = nullptr;  // ID-18+19: DoctorLock para calibração de médico
     QButtonGroup* grupoFormatos;
     QPushButton* botaoExportar;
@@ -658,14 +658,14 @@ void JanelaPrincipal::keyPressEvent(QKeyEvent* event) {
 
 void JanelaPrincipal::alternarModoMini() {
     if (!pimpl_->miniPainel) {
-        pimpl_->miniPainel = new MiniPainel();
+        pimpl_->miniPainel = std::make_unique<MiniPainel>();
         if (auto* adapter = dynamic_cast<IQObjectAdapter*>(pimpl_->foundation->capturador())) {
             connect(adapter->asQObject(), SIGNAL(nivelVolume(float)),
-                    pimpl_->miniPainel, SLOT(atualizarVolume(float)));
+                    pimpl_->miniPainel.get(), SLOT(atualizarVolume(float)));
         }
-        connect(pimpl_->miniPainel, &MiniPainel::solicitarGravacao, this, &JanelaPrincipal::iniciarGravacao);
-        connect(pimpl_->miniPainel, &MiniPainel::solicitarParada, this, &JanelaPrincipal::pararGravacao);
-        connect(pimpl_->miniPainel, &MiniPainel::solicitarRestaurar, this, [this]() {
+        connect(pimpl_->miniPainel.get(), &MiniPainel::solicitarGravacao, this, &JanelaPrincipal::iniciarGravacao);
+        connect(pimpl_->miniPainel.get(), &MiniPainel::solicitarParada, this, &JanelaPrincipal::pararGravacao);
+        connect(pimpl_->miniPainel.get(), &MiniPainel::solicitarRestaurar, this, [this]() {
             pimpl_->miniPainel->hide();
             this->show();
         });
