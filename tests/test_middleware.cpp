@@ -327,6 +327,54 @@ private slots:
         QVERIFY(!result.contains("[CNS_OCULTO]"));
     }
 
+    // ─────────────────────────────────────────────────────────────────────
+    // ID-210 — Testes BOUNDARY: CPF sem pontuação, telefone sem hífen / com
+    // DDD, e não-masking parcial de CNS como CPF.
+    // (Convenção de placeholder mantida em *_OCULTO, consistente com o resto
+    //  da suite — ver relatório do fix ID-210.)
+    // ─────────────────────────────────────────────────────────────────────
+
+    // CPF de 11 dígitos contíguos (sem pontuação) deve ser mascarado.
+    void tdd_mascaradorCpfSemPontuacao() {
+        MascaradorPII anon;
+        QString texto = "CPF 12345678900 do paciente";
+        QString result = anon.anonimizar(texto);
+        QVERIFY(!result.contains("12345678900"));
+        QVERIFY(result.contains("[CPF_OCULTO]"));
+    }
+
+    // Celular sem hífen, com DDD e 9º dígito (11 díg) deve ser mascarado como
+    // telefone — desambiguado do CPF pelo '9' após o DDD.
+    void tdd_mascaradorTelefoneSemHifen() {
+        MascaradorPII anon;
+        QString texto = "ligue 11999887766";
+        QString result = anon.anonimizar(texto);
+        QVERIFY(!result.contains("11999887766"));
+        QVERIFY(result.contains("[TEL_OCULTO]"));
+    }
+
+    // Telefone com DDD entre parênteses e hífen.
+    void tdd_mascaradorTelefoneComDDD() {
+        MascaradorPII anon;
+        QString texto = "(11) 99988-7766";
+        QString result = anon.anonimizar(texto);
+        // O dígito-PII é integralmente removido; o '(' solto é cosmético.
+        QVERIFY(!result.contains("99988-7766"));
+        QVERIFY(!result.contains("11"));
+        QVERIFY(result.contains("[TEL_OCULTO]"));
+    }
+
+    // Um CNS de 15 dígitos NÃO pode ter os primeiros 11 mascarados como CPF
+    // parcial: deve virar [CNS_OCULTO] inteiro, nunca [CPF_OCULTO].
+    void tdd_mascaradorCpfNaoMascaraParcial() {
+        MascaradorPII anon;
+        QString texto = "CNS 123456789001234";
+        QString result = anon.anonimizar(texto);
+        QVERIFY(result.contains("[CNS_OCULTO]"));
+        QVERIFY(!result.contains("[CPF_OCULTO]"));
+        QVERIFY(!result.contains("123456789001234"));
+    }
+
     // ═══════════════════════════════════════════════════════════════════════
     // GerenciadorDicionario — contrato LGPD (ID-227)
     // O dicionário é base de conhecimento genérica e não é cifrado em repouso;

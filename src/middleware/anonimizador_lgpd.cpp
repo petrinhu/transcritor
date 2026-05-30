@@ -6,30 +6,64 @@ MascaradorPII::MascaradorPII() {
 }
 
 void MascaradorPII::inicializarRegras() {
-    // 1. CPF (formatado e não formatado)
-    m_regras.append({QRegularExpression("\\b\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}\\b"), "[CPF_OCULTO]"});
-    m_regras.append({QRegularExpression("\\b\\d{11}\\b"), "[CPF_OCULTO]"});
+    // ───────────────────────────────────────────────────────────────────────
+    // ORDEM = fail-secure. As regras rodam em sequência (replace acumulativo).
+    // Regra: token MAIOR / mais ESPECÍFICO primeiro, para não mascarar uma
+    // subparte antes do padrão completo (defense-in-depth contra masking
+    // parcial). Ref ID-210.
+    //
+    // Ordem dos numéricos contíguos:
+    //   CNS (15 díg) → Celular-strict (11 díg, 9 após DDD) → CPF formatado →
+    //   CPF (11 díg) → Telefone genérico.
+    // Justificativa de cada precedência abaixo, em cada bloco.
+    // ───────────────────────────────────────────────────────────────────────
 
-    // 2. RG (padrão comum brasileiro)
-    m_regras.append({QRegularExpression("\\b\\d{1,2}\\.\\d{3}\\.\\d{3}-[\\dX]\\b", QRegularExpression::CaseInsensitiveOption), "[RG_OCULTO]"});
+    // 1. Cartão Nacional de Saúde (CNS) — 15 dígitos (ID-181).
+    //    Vem PRIMEIRO entre os numéricos: \b\d{15}\b é o token de dígitos mais
+    //    longo. Embora \b\d{11}\b não case no meio de 15 dígitos (não há word
+    //    boundary entre dígitos), pôr o CNS antes é defense-in-depth e deixa a
+    //    intenção explícita: nunca rotular subparte de um CNS como CPF.
+    m_regras.append({QRegularExpression(R"(\b\d{15}\b)"), "[CNS_OCULTO]"});
 
-    // 3. Telefone/Celular (Brasil)
-    m_regras.append({QRegularExpression("(?:\\(?\\d{2}\\)?\\s?)?9?\\d{4}-\\d{4}"), "[TEL_OCULTO]"});
+    // 2. Celular brasileiro SEM hífen, com DDD e 9º dígito (11 díg, 3º = 9).
+    //    DESAMBIGUAÇÃO crítica (ID-210): um celular '11999887766' tem 11 dígitos,
+    //    exatamente como um CPF '12345678900'. Sem este padrão, o CPF-11 (\d{11})
+    //    abaixo capturaria o celular e o rotularia como [CPF_OCULTO].
+    //    Exigir o '9' logo após o DDD distingue o celular (3º dígito = 9) de um
+    //    CPF real (cujo 3º dígito raramente é 9 — e quando for, ainda é PII
+    //    mascarada, só o rótulo difere; fail-secure preservado).
+    //    Roda ANTES do CPF-11 justamente para vencer a colisão.
+    m_regras.append({QRegularExpression(R"(\b\(?\d{2}\)?\s?9\d{8}\b)"), "[TEL_OCULTO]"});
 
-    // 4. Datas de Nascimento (ex: "nascido em 01/01/2000")
-    m_regras.append({QRegularExpression("\\b\\d{2}/\\d{2}/\\d{4}\\b"), "[DATA_OCULTA]"});
+    // 3. CPF formatado (com pontuação) — antes do CPF sem pontuação.
+    m_regras.append({QRegularExpression(R"(\b\d{3}\.\d{3}\.\d{3}-\d{2}\b)"), "[CPF_OCULTO]"});
 
-    // 5. Nomes após cabeçalhos comuns (Heurística de contexto médico)
+    // 4. CPF sem pontuação — 11 dígitos contíguos isolados por \b nas duas pontas
+    //    (não adjacente a outros dígitos). Cobre "12345678900".
+    m_regras.append({QRegularExpression(R"(\b\d{11}\b)"), "[CPF_OCULTO]"});
+
+    // 5. RG (padrão comum brasileiro).
+    m_regras.append({QRegularExpression(R"(\b\d{1,2}\.\d{3}\.\d{3}-[\dX]\b)", QRegularExpression::CaseInsensitiveOption), "[RG_OCULTO]"});
+
+    // 6. Telefone/Celular genérico (Brasil) — POR ÚLTIMO entre os numéricos.
+    //    a) Com hífen: DDD opcional + 4-5 díg + hífen + 4 díg. Cobre
+    //       "(11) 99988-7766", "99988-7766", "3322-4455".
+    //    b) Sem hífen, com DDD: 8-9 dígitos após o DDD. Cobre telefone FIXO sem
+    //       hífen "1133224455" (10 díg). NÃO recaptura celular-11 (já virou
+    //       [TEL_OCULTO] no passo 2) nem CPF-11 (já virou [CPF_OCULTO] no passo 4).
+    //    \b ancora ambas as pontas em todos os padrões.
+    m_regras.append({QRegularExpression(R"(\b\(?\d{2}\)?\s?\d{4,5}-\d{4}\b)"), "[TEL_OCULTO]"});
+    m_regras.append({QRegularExpression(R"(\b\(?\d{2}\)?\s?\d{8,9}\b)"), "[TEL_OCULTO]"});
+
+    // 7. Datas de Nascimento (ex: "nascido em 01/01/2000").
+    m_regras.append({QRegularExpression(R"(\b\d{2}/\d{2}/\d{4}\b)"), "[DATA_OCULTA]"});
+
+    // 8. Nomes após cabeçalhos comuns (Heurística de contexto médico).
     m_regras.append({QRegularExpression("(?:paciente|paciente:)\\s+([A-Z][a-z]+\\s*){2,}", QRegularExpression::CaseInsensitiveOption), "Paciente: [NOME_OCULTO]"});
     m_regras.append({QRegularExpression("(?:médico|doutor|doutora|médico:)\\s+([A-Z][a-z]+\\s*){2,}", QRegularExpression::CaseInsensitiveOption), "Médico: [NOME_OCULTO]"});
 
-    // 6. E-mails
+    // 9. E-mails.
     m_regras.append({QRegularExpression("\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b", QRegularExpression::CaseInsensitiveOption), "[EMAIL_OCULTO]"});
-
-    // 7. Cartão Nacional de Saúde (CNS) — 15 dígitos (ID-181)
-    //    \b...\b garante token exato de 15 dígitos; não colide com o CPF (\d{11})
-    //    porque um mesmo token nunca tem 11 e 15 dígitos simultaneamente.
-    m_regras.append({QRegularExpression(R"(\b\d{15}\b)"), "[CNS_OCULTO]"});
 }
 
 QString MascaradorPII::anonimizar(const QString& texto) {

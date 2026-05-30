@@ -2,7 +2,7 @@
 
 > Schema canônico `/tab_pendencias` (9 col + Notas). Linhas em **ordem de execução** (topo = primeiro). Coluna **Onda** = passos paralelizáveis de igual valor. Ordenado por topological(deps)+WSJF(prio/dif), política de ondas consolidada por Cosmo/COO (arch+PM) em 2026-05-28.
 
-**Total:** 272 IDs — 180 abertos, 92 concluídos.
+**Total:** 272 IDs — 179 abertos, 93 concluídos.
 
 **Status:** ✅ Concluído · 🔄 Em andamento · 🟡 Parcial · ⏳ Pendente · 💡 Decisão · 🎨 Design · 🔍 Verificação. **Estado Auditado:** — não auditado · ✓ aprovado · ⚠ ressalvas.
 
@@ -10,7 +10,7 @@
 
 - **W1** (11 itens) — Estabilidade crítica + fundação cripto-de-disco (crash/race + KDF/auth one-way-door)
 - **W2** (5 itens) — ADRs de contrato + portas Foundation (assinaturas one-way-door)
-- **W3** (30 itens, **8 abertos**) — Cripto restante + LGPD proteção técnica do dado (PII/biometria) [231 rebaixado→W5]
+- **W3** (30 itens, **7 abertos**) — Cripto restante + LGPD proteção técnica do dado (PII/biometria) [231 rebaixado→W5]
 - **W4** (25 itens) — Testes de regressão de W1-W3 (trava o investido)
 - **W5** (12 itens) — Arquitetura que destrava o resto (consumidores dos ADRs)
 - **W6** (34 itens) — Pipeline e motor core (multi-engine STT, diarização C++)
@@ -62,7 +62,7 @@
 | **177** | — | SEGURANÇA | **SecureBuffer move não zera origem** — `secure_buffer.hpp:31-38`: move-ctor/assign usam `std::move` do vector sem zerar a origem; bytes sensíveis podem persistir na memória liberada | MÉDIA | — | Fácil | ✅ Concluído | ✓ | Zeroing explícito da origem pós-move. Commit 5dee9c5 |
 | **179** | — | SEGURANÇA | **`baixarModeloDeUrl` aceita URL arbitrária** — `gerenciador_modelos.cpp:506-546`: aceita `ftp://`/host qualquer, grava como modelo executado; só disclaimer textual | MÉDIA | — | Fácil | ✅ Concluído | ✓ | Restrição a `https://` + TDD. Commit 9b4382d |
 | **180** | — | SEGURANÇA | **Cifragem de arquivo via QString corrompe binário** — `leitor_escritor_arquivos.cpp:163-189`: `criptografar/descriptografarArquivo` passam binário por `QString::fromUtf8/toUtf8`, corrompendo bytes não-UTF8 | MÉDIA | — | Fácil | ✅ Concluído | ✓ | Núcleo GCM extraído para cifrarBytes/decifrarBytes (QByteArray puro); wrappers texto preservados. Bug estava em criptografia.cpp. Batch1 W3 |
-| **210** | W3 | LGPD | **Regras CPF/telefone sem âncora/cobertura** — `anonimizador_lgpd.cpp:11,17`: telefone sem `\b` e sem variante sem-hífen; CPF só 11 dígitos contíguos; ordem das regras pode mascarar parcial | MÉDIA | ID-181 | Fácil | ⏳ Pendente | — | Ancorar, cobrir variantes, revisar ordem/ganância + testes de boundary. ref ID-181 |
+| **210** | — | LGPD | **Regras CPF/telefone sem âncora/cobertura** — `anonimizador_lgpd.cpp:11,17`: telefone sem `\b` e sem variante sem-hífen; CPF só 11 dígitos contíguos; ordem das regras pode mascarar parcial | MÉDIA | ID-181 | Fácil | ✅ Concluído | ✓ | \b em todos; CPF s/ pontuação + 3 padrões tel; CNS→celular→CPF→tel (fail-secure order); 4 testes boundary. Nota: celular-strict antes de CPF por design. |
 | **214** | W3 | LGPD | **`qDebug` loga nome de medicamento** — `gerenciador_dicionario.cpp:91`: nome do medicamento (vinculável a paciente/prescrição) não é coberto pelas regras de anonimização → vaza p/ arquivo/journald | BAIXA | ID-182 | Trivial | ⏳ Pendente | — | Logar só evento/contagem, não o valor. ref ID-182 |
 | **225** | W3 | LGPD | **Regra de nome só captura após cabeçalho** — `anonimizador_lgpd.cpp:22-24`: nome do paciente citado solto no corpo clínico (comum em fala) escapa do masking → vaza em export/log que confiam neste componente | ALTA | ID-171 | Média | ⏳ Pendente | — | Documentar limite de cobertura; tratar export como dado de saúde (cifrar/confirmar), não confiar no regex. ref ID-171 |
 | **226** | — | LGPD | **Embedding biométrico sem retenção/revogação** — `gerenciador_embeddings.cpp:28-67`/`motor_diarizacao.cpp`: template biométrico de voz (art.11/art.5 II) persistido cifrado sem prazo de expiração nem mecanismo de revogação/exclusão declarado (faceta processual, distinta do zeroing do ID-175) | ALTA | ID-175 | Média | ✅ Concluído | ✓ | embeddingExpirado()+revogarEmbeddingMedico()+kEmbeddingRetencaoDias+kEmbeddingDataCriacao. ATENÇÃO: sem caller na UI (→ID-270). Batch4 W3 |
