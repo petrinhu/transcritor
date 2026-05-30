@@ -13,18 +13,10 @@ CapturadorAudio::CapturadorAudio(QObject* parent)
     timer_.setInterval(100);
     connect(&timer_, &QTimer::timeout, this, &CapturadorAudio::processarTimeout);
 
-    // Hotplug real: detecta remoção física do dispositivo via QMediaDevices
-    mediaDevices_ = new QMediaDevices(this);
-    connect(mediaDevices_, &QMediaDevices::audioInputsChanged, this, [this]() {
-        if (!capturando_ || dispositivoAtual_.isNull()) return;
-        const auto inputs = QMediaDevices::audioInputs();
-        const bool found = std::any_of(inputs.begin(), inputs.end(),
-            [this](const QAudioDevice& d) {
-                return d.description() == dispositivoAtual_.description();
-            });
-        if (!found) emit dispositivoDesconectado();
-    });
-
+    // ID-252: NÃO conectar QMediaDevices::audioInputsChanged aqui. O connectNotify
+    // do QMediaDevices dispara audioDevices() — enumeração bloqueante (pipewire) que
+    // pode travar o construtor. O hotplug só importa durante captura, então o connect
+    // é feito em iniciar() e desfeito em parar() (lazy). mediaDevices_ é criado lazy lá.
     qDebug() << "CapturadorAudio: Criado";
 }
 
@@ -68,10 +60,24 @@ bool CapturadorAudio::iniciar(const QString& dispositivo) {
     capturando_ = true;
     pausado_ = false;
     parado_ = false;
-    
+
+    // ID-252: registrar hotplug agora (lazy) — só durante captura, que é quando
+    // a detecção de desconexão importa. A enumeração bloqueante de QMediaDevices
+    // fica fora do construtor.
+    if (!mediaDevices_) mediaDevices_ = new QMediaDevices(this);
+    hotplugConn_ = connect(mediaDevices_, &QMediaDevices::audioInputsChanged, this, [this]() {
+        if (!capturando_ || dispositivoAtual_.isNull()) return;
+        const auto inputs = QMediaDevices::audioInputs();
+        const bool found = std::any_of(inputs.begin(), inputs.end(),
+            [this](const QAudioDevice& d) {
+                return d.description() == dispositivoAtual_.description();
+            });
+        if (!found) emit dispositivoDesconectado();
+    });
+
     qDebug() << "CapturadorAudio: Captura iniciada com sucesso";
     emit capturaIniciada();
-    
+
     return true;
 }
 
@@ -98,7 +104,10 @@ void CapturadorAudio::parar() {
     capturando_ = false;
     pausado_ = false;
     parado_ = true;
-    
+
+    // ID-252: desfaz o hotplug ao parar — não monitorar áudio fora de captura.
+    QObject::disconnect(hotplugConn_);
+
     emit capturaParada();
     qDebug() << "CapturadorAudio: Captura parada";
 }

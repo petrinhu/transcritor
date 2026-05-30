@@ -22,6 +22,11 @@ function(add_test_exec target_name source_file)
     add_executable(${target_name} ${source_file})
     target_link_libraries(${target_name} PRIVATE transcritor_core Qt6::Test)
     add_test(NAME ${target_name} COMMAND ${target_name})
+    # ID-252: força plataforma offscreen em TODOS os testes — evita que QtTest
+    # abra janelas/dispare backend de áudio real (pipewire) durante o ctest, o que
+    # podia travar o construtor de CapturadorAudio e estourar o WatchDog (SIGABRT).
+    set_tests_properties(${target_name} PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endfunction()
 
 # ─── Suite de Testes ─────────────────────────────────────────────────────────

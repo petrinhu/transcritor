@@ -1,8 +1,8 @@
-#ifndef CAPTURADOR_AUDIO_HPP
-#define CAPTURADOR_AUDIO_HPP
+#pragma once
 
 #include "backend/audio_raii.hpp"
 #include "foundation/IAudioCaptura.hpp"
+#include "foundation/IQObjectAdapter.hpp"
 #include <QObject>
 #include <QAudioDevice>
 #include <QMediaDevices>
@@ -22,10 +22,10 @@
  * Responsabilidade: Capturar áudio do microfone em 16kHz mono Int16
  * Depende de: IAudioCaptura (port definido em Foundation)
  *
- * Herança múltipla: QObject (sinais Qt) + IAudioCaptura (port).
+ * Herança múltipla: QObject (sinais Qt) + IAudioCaptura (port) + IQObjectAdapter (mixin Qt).
  * asQObject() retorna this para permitir connect() via ponteiro de interface.
  */
-class CapturadorAudio : public QObject, public IAudioCaptura {
+class CapturadorAudio : public QObject, public IAudioCaptura, public IQObjectAdapter {
     Q_OBJECT
 
 public:
@@ -44,6 +44,8 @@ public:
     [[nodiscard]] bool estaCapturando() const override;
     void pausar() override;
     void retomar() override;
+
+    // IQObjectAdapter
     QObject* asQObject() override { return this; }
 
     void limpar();
@@ -80,6 +82,5 @@ private:
     bool fimStream_ = false;
     QAudioDevice dispositivoAtual_;
     QMediaDevices* mediaDevices_ = nullptr; // hotplug: audioInputsChanged
+    QMetaObject::Connection hotplugConn_;   // ID-252: connect lazy (só durante captura)
 };
-
-#endif // CAPTURADOR_AUDIO_HPP
