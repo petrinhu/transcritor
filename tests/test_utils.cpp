@@ -222,6 +222,28 @@ private slots:
         QVERIFY(!c2.descriptografarTexto(enc).isEmpty());
     }
 
+    // ID-238: descriptografarTexto retorna QString() tanto para falha GCM quanto
+    // para plaintext vazio legítimo. Consumidores usam isEmpty() como sinal de falha.
+    // Prova do problema: cifrar "" e decifrar retorna "" — indistinguível de tamper.
+    // Nota: fix completo requer std::optional/std::expected (ID-187, W2).
+    // Por ora: documentar o invariante via teste e garantir que nenhum consumidor
+    // cifra strings vazias (o que criaria a ambiguidade).
+    void tdd_descriptografarVazioLegitimo_RetornaVazioIndistinguivel() {
+        Criptografia cripto;
+        cripto.setChaveMestre("chave-med-A");
+
+        // Cifrar string vazia é um caso que o domínio médico não usa
+        // (nenhuma DEK/texto/alias/título é vazio), mas o contrato permite.
+        QByteArray enc = cripto.criptografarTexto("");
+        QVERIFY(!enc.isEmpty());  // cifra não é vazia (tem IV+TAG mesmo com plaintext vazio)
+
+        QString dec = cripto.descriptografarTexto(enc);
+        // Retorna "" — indistinguível de tamper sem contexto adicional.
+        // Esta assertiva documenta o comportamento atual; ID-238+187 resolverão
+        // com std::optional<QString> que distingue Ok("") de Err(GCMFail).
+        QCOMPARE(dec, QString(""));
+    }
+
     // ID-170: EVP_KDF_derive não verificado. Se falhar, a chave derivada fica
     // zerada (buffer inicial). setChaveMestre com IKM não-vazio deve produzir
     // encriptação distinta de setChaveMestre("") — prova que a derivação executou.
