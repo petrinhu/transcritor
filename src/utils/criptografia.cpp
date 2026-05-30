@@ -67,10 +67,16 @@ QByteArray Criptografia::gerarChaveDerivada(const QString& raw) {
         OSSL_PARAM_construct_end()
     };
 
-    EVP_KDF_derive(ctx,
-        reinterpret_cast<unsigned char*>(output.data()),
-        static_cast<size_t>(AES_KEY_SIZE),
-        params);
+    // ID-170: checar retorno — falha silenciosa deixaria output zerado (chave fraca).
+    if (EVP_KDF_derive(ctx,
+            reinterpret_cast<unsigned char*>(output.data()),
+            static_cast<size_t>(AES_KEY_SIZE),
+            params) != 1) {
+        EVP_KDF_CTX_free(ctx);
+        qCritical() << "Criptografia: EVP_KDF_derive(HKDF) falhou — chave zerada, abortando";
+        output.fill(0);
+        return output;  // fail-secure: retorna buffer zerado; chamador não deve usar
+    }
     EVP_KDF_CTX_free(ctx);
 
     return output;
