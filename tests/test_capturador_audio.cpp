@@ -7,6 +7,7 @@
  */
 
 #include <QtTest>
+#include <QElapsedTimer>
 #include "backend/capturador_audio.hpp"
 #include "foundation/IAudioCaptura.hpp"
 
@@ -17,6 +18,21 @@ private slots:
     void initTestCase() {
         QCoreApplication::setOrganizationName("VoiceMedicalTest");
         QCoreApplication::setApplicationName("TranscritorTest");
+    }
+
+    // ID-252: o construtor NÃO deve fazer I/O bloqueante (enumerar áudio).
+    // O connect a QMediaDevices::audioInputsChanged disparava connectNotify→
+    // audioDevices() bloqueante (pipewire) no ctor → WatchDog do QtTest matava.
+    // Invariante: construir N capturadores é rápido (< 2s p/ 10) e não bloqueia.
+    void tdd_construtorNaoBloqueiaEnumerarAudio() {
+        QElapsedTimer t;
+        t.start();
+        for (int i = 0; i < 10; ++i) {
+            CapturadorAudio cap;
+            Q_UNUSED(cap);
+        }
+        QVERIFY2(t.elapsed() < 2000,
+                 "construtor de CapturadorAudio bloqueou (I/O de áudio no ctor? ID-252)");
     }
 
     // ─── ATDD ID-11 ──────────────────────────────────────────────────────────
@@ -108,7 +124,7 @@ private slots:
             // QPointer vira nullptr quando o objeto é deletado → lambda não-op.
             QPointer<CapturadorAudio> guard(cap);
             QTimer::singleShot(400, [guard]() {
-                if (guard) guard->estaCapturando();
+                if (guard) { [[maybe_unused]] auto c = guard->estaCapturando(); }
             });
             delete cap;  // destrói antes do timer → guard vira nullptr
         }
