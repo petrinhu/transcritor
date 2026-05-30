@@ -99,10 +99,10 @@ private slots:
         QVERIFY2(perms & QFileDevice::WriteOwner, "dono perdeu escrita do log (ID-211)");
     }
 
-    // Integração com o AnonimizadorLGPD real (mesmo wiring do main.cpp).
-    void tdd_integracaoAnonimizadorLGPD_mascaraCPF() {
+    // Integração com o MascaradorPII real (mesmo wiring do main.cpp).
+    void tdd_integracaoMascaradorPII_mascaraCPF() {
         Logger::instancia().definirAnonimizador([](const QString& s) {
-            static AnonimizadorLGPD anon;
+            static MascaradorPII anon;
             return anon.anonimizar(s);
         });
         Logger::instancia().info(QStringLiteral("paciente CPF 123.456.789-09"));

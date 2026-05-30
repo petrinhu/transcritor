@@ -1,11 +1,11 @@
 #include "middleware/anonimizador_lgpd.hpp"
 #include <QDebug>
 
-AnonimizadorLGPD::AnonimizadorLGPD() {
+MascaradorPII::MascaradorPII() {
     inicializarRegras();
 }
 
-void AnonimizadorLGPD::inicializarRegras() {
+void MascaradorPII::inicializarRegras() {
     // 1. CPF (formatado e não formatado)
     m_regras.append({QRegularExpression("\\b\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}\\b"), "[CPF_OCULTO]"});
     m_regras.append({QRegularExpression("\\b\\d{11}\\b"), "[CPF_OCULTO]"});
@@ -32,7 +32,7 @@ void AnonimizadorLGPD::inicializarRegras() {
     m_regras.append({QRegularExpression(R"(\b\d{15}\b)"), "[CNS_OCULTO]"});
 }
 
-QString AnonimizadorLGPD::anonimizar(const QString& texto) {
+QString MascaradorPII::anonimizar(const QString& texto) {
     if (texto.isEmpty()) return texto;
 
     QString resultado = texto;

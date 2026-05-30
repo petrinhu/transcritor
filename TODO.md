@@ -2,7 +2,7 @@
 
 > Schema canônico `/tab_pendencias` (9 col + Notas). Linhas em **ordem de execução** (topo = primeiro). Coluna **Onda** = passos paralelizáveis de igual valor. Ordenado por topological(deps)+WSJF(prio/dif), política de ondas consolidada por Cosmo/COO (arch+PM) em 2026-05-28.
 
-**Total:** 272 IDs — 181 abertos, 91 concluídos.
+**Total:** 272 IDs — 180 abertos, 92 concluídos.
 
 **Status:** ✅ Concluído · 🔄 Em andamento · 🟡 Parcial · ⏳ Pendente · 💡 Decisão · 🎨 Design · 🔍 Verificação. **Estado Auditado:** — não auditado · ✓ aprovado · ⚠ ressalvas.
 
@@ -10,7 +10,7 @@
 
 - **W1** (11 itens) — Estabilidade crítica + fundação cripto-de-disco (crash/race + KDF/auth one-way-door)
 - **W2** (5 itens) — ADRs de contrato + portas Foundation (assinaturas one-way-door)
-- **W3** (30 itens, **9 abertos**) — Cripto restante + LGPD proteção técnica do dado (PII/biometria) [231 rebaixado→W5]
+- **W3** (30 itens, **8 abertos**) — Cripto restante + LGPD proteção técnica do dado (PII/biometria) [231 rebaixado→W5]
 - **W4** (25 itens) — Testes de regressão de W1-W3 (trava o investido)
 - **W5** (12 itens) — Arquitetura que destrava o resto (consumidores dos ADRs)
 - **W6** (34 itens) — Pipeline e motor core (multi-engine STT, diarização C++)
@@ -49,7 +49,7 @@
 | **176** | — | LGPD | **Áudio PCM do worker não zerado** — `foundation.cpp:232-249`: `audioParaProcessar` (PCM da consulta) copiado por valor pro lambda QtConcurrent e nunca zerado ao fim | ALTA | — | Fácil | ✅ Concluído | ✓ | `OPENSSL_cleanse` da cópia ao final do worker. Commit 5dee9c5 |
 | **181** | — | LGPD | **CNS/Cartão Nacional de Saúde não anonimizado** — `anonimizador_lgpd.cpp`: sem regra para CNS (15 dígitos); identificador de saúde escapa da anonimização | ALTA | — | Fácil | ✅ Concluído | ✓ | Regex CNS `\b\d{15}\b` + TDD. Commit 9b4382d |
 | **212** | — | SEG | **Path traversal em `baixarModeloDeUrl`** — `gerenciador_modelos.cpp:527` concatena `nomeDestino` cru no caminho; `../` grava `.part` fora do dir de modelos (faceta do NOME, distinta da URL do ID-179) | ALTA | ID-179 | Fácil | ✅ Concluído | ✓ | Allowlist 3 camadas + canonicalização + ErroModelo::NomeDestinoInvalido (ADR-0003). Batch1 W3 |
-| **224** | W3 | LGPD | **`AnonimizadorLGPD` é pseudonimizador (nome enganoso)** — `anonimizador_lgpd.cpp:30-40` faz masking por regex (reversível), não anonimização irreversível (art.5 III); nome induz falsa conformidade e saída ainda é dado pessoal | ALTA | ID-171 | Fácil | ⏳ Pendente | — | Renomear → `Pseudonimizador`/`MascaradorPII`; documentar que saída segue sob LGPD. ref ID-171 |
+| **224** | — | LGPD | **`AnonimizadorLGPD` é pseudonimizador (nome enganoso)** — `anonimizador_lgpd.cpp:30-40` faz masking por regex (reversível), não anonimização irreversível (art.5 III); nome induz falsa conformidade e saída ainda é dado pessoal | ALTA | ID-171 | Fácil | ✅ Concluído | ✓ | Renomeado → `MascaradorPII` (24 subs, 7 arquivos); @note LGPD art.5 I vs III; arquivos mantidos. Batch6 W3 |
 | **171** | — | LGPD | **Export deixa texto livre em claro** — `janela_principal.cpp:~997` grava `.txt/.md/.json/.pdf` fora do banco cifrado; `AnonimizadorLGPD` só remove PII estruturada (CPF/RG/tel), nome de paciente/diagnóstico/queixa permanecem | CRÍTICA | ID-145 | Média | ✅ Concluído | ✓ | Confirmação explícita LGPD antes do export (QDialog + SK::kExportAvisoLgpd + "não mostrar"). Batch1 W3 |
 | **45** | — | SEGURANÇA | Auto-save incremental criptografado (30s, mín 10s) | Alta | — | Média | ✅ Concluído | ✓ | SK::kAutoSaveIntervalMs + clamp 10s; pipeline já persiste por-segmento cifrado; timerBackup configurável. Batch2 W3 |
 | **46** | — | SEGURANÇA | Backup emergência + dirty session flag + N sessões recuperação | Alta | — | Média | ✅ Concluído | ✓ | sessaoSuja_ flag + rotação N slots + OPENSSL_cleanse em pararGravacao. Batch3 W3 |

@@ -13,7 +13,7 @@
  *
  * LGPD (ID-151): toda mensagem passa por um anonimizador opcional antes de ir
  * para stderr/arquivo. O anonimizador é injetado de fora (DIP) — Utils não
- * conhece o AnonimizadorLGPD (Middleware). Default = identidade.
+ * conhece o MascaradorPII (Middleware). Default = identidade.
  */
 class Logger {
 public:

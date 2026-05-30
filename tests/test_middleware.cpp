@@ -1,10 +1,10 @@
 /**
  * @file test_middleware.cpp
  * @brief Testes unitários do Middleware: SanitizadorMedico, ProcessadorComandos,
- *        AnonimizadorLGPD.
+ *        MascaradorPII.
  *
  * Cobertura: siglas médicas, comandos de voz (pontuação, seções, listas, ações),
- *            sinais Qt, anonimização LGPD (CPF, email, datas).
+ *            sinais Qt, masking de PII (CPF, email, datas).
  */
 
 #include <QtTest>
@@ -258,11 +258,11 @@ private slots:
     }
 
     // ═══════════════════════════════════════════════════════════════════════
-    // AnonimizadorLGPD
+    // MascaradorPII
     // ═══════════════════════════════════════════════════════════════════════
 
     void tdd_AnonimizarCPFFormatado() {
-        AnonimizadorLGPD anon;
+        MascaradorPII anon;
         QString texto = "CPF do paciente: 123.456.789-00.";
         QString result = anon.anonimizar(texto);
         QVERIFY(result.contains("[CPF_OCULTO]"));
@@ -270,7 +270,7 @@ private slots:
     }
 
     void tdd_AnonimizarCPFSemFormato() {
-        AnonimizadorLGPD anon;
+        MascaradorPII anon;
         QString texto = "CPF 12345678900 registrado.";
         QString result = anon.anonimizar(texto);
         // CPF sem formatação também deve ser mascarado
@@ -278,7 +278,7 @@ private slots:
     }
 
     void tdd_AnonimizarTextoSemPII() {
-        AnonimizadorLGPD anon;
+        MascaradorPII anon;
         // Texto médico sem PII, sem iniciar com "Paciente" para não ativar a heurística
         // de detecção de nomes (regex LGPD: "paciente\s+([A-Z][a-z]+\s*){2,}")
         QString texto = "Apresenta cefaleia intensa há dois dias.";
@@ -288,13 +288,13 @@ private slots:
     }
 
     void tdd_AnonimizarTextoVazio() {
-        AnonimizadorLGPD anon;
+        MascaradorPII anon;
         QString result = anon.anonimizar("");
         QVERIFY(result.isEmpty());
     }
 
     void tdd_AnonimizarEmail() {
-        AnonimizadorLGPD anon;
+        MascaradorPII anon;
         QString texto = "Contato: paciente@email.com para retorno.";
         QString result = anon.anonimizar(texto);
         // Email deve ser mascarado
@@ -303,7 +303,7 @@ private slots:
     }
 
     void tdd_AnonimizarNaoAlteraTextoMedico() {
-        AnonimizadorLGPD anon;
+        MascaradorPII anon;
         QString texto = "PA 120x80 mmHg, FC 72 bpm, SaO2 98%.";
         QString result = anon.anonimizar(texto);
         // Dados vitais não são PII → devem ser preservados
@@ -312,7 +312,7 @@ private slots:
 
     // ID-181 — Cartão Nacional de Saúde (CNS): 15 dígitos
     void tdd_AnonimizarCNS15Digitos() {
-        AnonimizadorLGPD anon;
+        MascaradorPII anon;
         QString texto = "CNS 280179483490002";
         QString result = anon.anonimizar(texto);
         QVERIFY(!result.contains("280179483490002"));
@@ -320,7 +320,7 @@ private slots:
     }
 
     void tdd_AnonimizarCNSNaoMascara14Digitos() {
-        AnonimizadorLGPD anon;
+        MascaradorPII anon;
         // 14 dígitos não constituem CNS → não devem virar [CNS_OCULTO]
         QString texto = "12345678901234";
         QString result = anon.anonimizar(texto);

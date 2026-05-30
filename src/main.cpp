@@ -34,7 +34,7 @@ int main(int argc, char *argv[]) {
     // LGPD (ID-151): injeta anonimizador no Logger e captura todas as mensagens Qt
     // ANTES de qualquer log, para que nada vaze em claro para o journald.
     Logger::instancia().definirAnonimizador([](const QString& s) {
-        static AnonimizadorLGPD anon;  // regras imutáveis pós-construção (thread-safe p/ leitura)
+        static MascaradorPII anon;  // regras imutáveis pós-construção (thread-safe p/ leitura)
         return anon.anonimizar(s);
     });
     qInstallMessageHandler(handlerMensagensQt);

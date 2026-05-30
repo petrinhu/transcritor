@@ -1290,7 +1290,7 @@ void JanelaPrincipal::exportarTranscricao() {
     }
 
     // ID-145: anonimizar PII estruturado (CPF, tel, datas) antes de gravar em disco
-    AnonimizadorLGPD anon;
+    MascaradorPII anon;
     QString conteudoExport = anon.anonimizar(conteudo);
 
     QFile file(filePath);

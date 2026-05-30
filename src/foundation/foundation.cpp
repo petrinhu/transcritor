@@ -50,7 +50,7 @@ struct Foundation::Impl {
     std::unique_ptr<SupressorRuido>     supressor;
     std::unique_ptr<ProcessadorComandos> comandos;
     std::unique_ptr<SanitizadorMedico>  sanitizador;
-    std::unique_ptr<AnonimizadorLGPD>   lgpd;
+    std::unique_ptr<MascaradorPII>      lgpd;
     std::unique_ptr<GerenciadorModelos> gerenciadorModelos;
 
     // Raw non-owning ports para carregar sessão (ownership na JanelaPrincipal)
@@ -167,7 +167,7 @@ bool Foundation::inicializar() {
 
         pimpl_->comandos = std::make_unique<ProcessadorComandos>(this);
         pimpl_->sanitizador = std::make_unique<SanitizadorMedico>();
-        pimpl_->lgpd = std::make_unique<AnonimizadorLGPD>();
+        pimpl_->lgpd = std::make_unique<MascaradorPII>();
         pimpl_->gerenciadorModelos = std::make_unique<GerenciadorModelos>(this);
 
         connect(pimpl_->comandos.get(), &IProcessadorComandos::ajudaSolicitada,
