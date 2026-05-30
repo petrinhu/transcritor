@@ -6,6 +6,31 @@
 #include "frontend/doctor_lock.hpp"
 #include "foundation/foundation.hpp"
 #include "foundation/IMotorDiarizacao.hpp"
+#include "foundation/IAudioCaptura.hpp"
+#include "foundation/IQObjectAdapter.hpp"
+
+// Fake de IAudioCaptura com estado configurável para testes de DoctorLock.
+class FakeCapturador : public QObject, public IAudioCaptura, public IQObjectAdapter {
+    Q_OBJECT
+public:
+    bool capturando = false;
+    int  iniciarChamadas = 0;  // conta TODAS as chamadas a iniciar(), independente do resultado
+
+    bool iniciar(const QString&) override {
+        ++iniciarChamadas;
+        if (capturando) return false;  // simula conflito de hardware
+        capturando = true;
+        return true;
+    }
+    void parar() override { capturando = false; }
+    bool estaCapturando() const override { return capturando; }
+    void pausar() override {}
+    void retomar() override {}
+    QObject* asQObject() override { return this; }
+
+signals:
+    void amostrasProntas(const std::vector<int16_t>&);
+};
 
 /**
  * ID-18 + ID-19: DoctorLock Wiring Completo
@@ -186,6 +211,31 @@ private slots:
     void tdd_falanteAtivoAlteradoEmitido() {
         QSKIP("Duplica tdd_foundationEmiteFalanteAtivoAlterado — mesmo bloqueador. "
               "Adiado para ID-115 (Pipeline Integration) com MockCapturador.");
+    }
+
+    // ID-189: DoctorLock não verifica estaCapturando() antes de tentar calibrar.
+    // Resultado: mensagem de erro enganosa ("Erro ao acessar microfone") quando o
+    // real motivo é sessão ativa. Com o fix, exibe aviso claro antes de tentar iniciar.
+    // Invariante: com capturador em uso, o DoctorLock não deve chamar iniciar()
+    // (deve detectar o conflito via estaCapturando() e abortar antes).
+    void tdd_calibracaoNaoChama_iniciar_SeCapturadorEmUso() {
+        auto* cap = new FakeCapturador();
+        cap->capturando = true;  // simula sessão ativa
+
+        DoctorLock lock(nullptr, cap, nullptr);
+
+        // Antes do fix: iniciarCalibracao() chama capturador_->iniciar() (que retorna false).
+        // Depois do fix: verifica estaCapturando() antes, aborta sem chamar iniciar().
+        // FakeCapturador.iniciarChamado só fica true se iniciar() foi chamado.
+        // Com capturando=true e o fix: iniciarChamado deve ficar false.
+        // Nota: iniciarCalibracao é privado/slot — acionado pelo sinal btnIniciar_::clicked.
+        // Emitir via QMetaObject para não depender de GUI:
+        QMetaObject::invokeMethod(&lock,
+                                  "iniciarCalibracao",
+                                  Qt::DirectConnection);
+
+        QVERIFY2(cap->iniciarChamadas == 0,
+                 "com o fix, DoctorLock não deve chamar iniciar() quando estaCapturando() (ID-189)");
     }
 };
 
