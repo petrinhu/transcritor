@@ -210,23 +210,31 @@ bool Foundation::inicializar() {
 void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     if (!pimpl_->ativa) return;
 
-    std::vector<float> samplesFloat(amostras.size());
+    // ID-176: samplesFloat é PCM de voz (dado biométrico/LGPD). Sob SecureBuffer
+    // para que OPENSSL_cleanse zere o bloco ao sair de processarAudio — inclusive
+    // em exceção (RAII). O supressor e o append operam sobre o vector interno.
+    SecureBuffer<float> samplesFloat(amostras.size());
     for (size_t i = 0; i < amostras.size(); ++i) {
-        samplesFloat[i] = static_cast<float>(amostras[i]) / 32768.0f;
+        samplesFloat.vector()[i] = static_cast<float>(amostras[i]) / 32768.0f;
     }
 
-    pimpl_->supressor->processar(samplesFloat);
+    pimpl_->supressor->processar(samplesFloat.vector());
 
     pimpl_->bufferAcumulado.vector().insert(
         pimpl_->bufferAcumulado.vector().end(),
-        samplesFloat.begin(), samplesFloat.end());
+        samplesFloat.vector().begin(), samplesFloat.vector().end());
 
     if (pimpl_->bufferAcumulado.tamanho() < static_cast<size_t>(16000 * 3)) {
         return;
     }
 
-    std::vector<float> audioParaProcessar = std::move(pimpl_->bufferAcumulado.vector());
-    pimpl_->bufferAcumulado.vector().clear();
+    // ID-176: move o PCM acumulado do bufferAcumulado para um SecureBuffer local
+    // (zero cópia — o std::move transfere o ponteiro de heap). O lambda do worker
+    // captura este SecureBuffer POR MOVE; seu destrutor faz OPENSSL_cleanse quando
+    // o worker termina, no caminho normal E em exceção. Substitui o std::vector cru
+    // que era capturado por cópia e NUNCA era zerado. O move esvazia o
+    // bufferAcumulado (size/capacity 0) — não resta PCM residual nele.
+    SecureBuffer<float> audioParaProcessar(std::move(pimpl_->bufferAcumulado.vector()));
 
     {
         std::lock_guard<std::mutex> lock(pimpl_->mutexFuturos);
@@ -238,11 +246,12 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
             pimpl_->transcricoesEmProcesso.end());
 
         pimpl_->transcricoesEmProcesso.append(
-            QtConcurrent::run([this, audioParaProcessar]() {
-                if (pimpl_->vad->detectarVoz(audioParaProcessar)) {
-                    auto res = pimpl_->motor->transcrever(audioParaProcessar);
+            QtConcurrent::run(
+                [this, audioParaProcessar = std::move(audioParaProcessar)]() mutable {
+                if (pimpl_->vad->detectarVoz(audioParaProcessar.vector())) {
+                    auto res = pimpl_->motor->transcrever(audioParaProcessar.vector());
                     if (res.has_value() && !res->texto.isEmpty()) {
-                        auto embedding = pimpl_->diarizacao->extrairEmbedding(audioParaProcessar);
+                        auto embedding = pimpl_->diarizacao->extrairEmbedding(audioParaProcessar.vector());
                         SegmentoTranscricao seg;
                         seg.ts_ms      = QDateTime::currentMSecsSinceEpoch();
                         seg.falante_id = pimpl_->diarizacao->identificarFalante(embedding);

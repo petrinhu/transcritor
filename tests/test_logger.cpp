@@ -11,6 +11,8 @@
 #include <QtTest>
 #include <QTemporaryDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QFileDevice>
 #include <QTextStream>
 
 #include "utils/logger.hpp"
@@ -80,6 +82,21 @@ private slots:
     void tdd_semAnonimizadorEscreveLiteral() {
         Logger::instancia().info(QStringLiteral("texto literal XYZ"));
         QVERIFY(lerLog().contains(QStringLiteral("texto literal XYZ")));
+    }
+
+    // ID-211: o log contém PII anonimizada + metadados clínicos; deve ser 0600
+    // (somente o dono lê/escreve). Em multiusuário, 0644 vazaria conteúdo para
+    // qualquer conta local. setPermissions é reaplicado a cada open() do arquivo.
+    void tdd_logFilePermissoesRestritas() {
+        Logger::instancia().info(QStringLiteral("linha qualquer para criar o arquivo"));
+        const QFile::Permissions perms = QFileInfo(logPath_).permissions();
+        QVERIFY2(!(perms & QFileDevice::ReadGroup),  "log legível pelo grupo (ID-211)");
+        QVERIFY2(!(perms & QFileDevice::WriteGroup), "log gravável pelo grupo (ID-211)");
+        QVERIFY2(!(perms & QFileDevice::ReadOther),  "log legível por outros (ID-211)");
+        QVERIFY2(!(perms & QFileDevice::WriteOther), "log gravável por outros (ID-211)");
+        // E mantém o acesso do dono (não pode ter zerado as permissões).
+        QVERIFY2(perms & QFileDevice::ReadOwner,  "dono perdeu leitura do log (ID-211)");
+        QVERIFY2(perms & QFileDevice::WriteOwner, "dono perdeu escrita do log (ID-211)");
     }
 
     // Integração com o AnonimizadorLGPD real (mesmo wiring do main.cpp).

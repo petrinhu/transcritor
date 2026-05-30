@@ -1,5 +1,4 @@
-#ifndef SECURE_BUFFER_HPP
-#define SECURE_BUFFER_HPP
+#pragma once
 
 #include <vector>
 #include <algorithm>
@@ -19,7 +18,18 @@ class SecureBuffer {
 public:
     SecureBuffer() = default;
     explicit SecureBuffer(size_t size) : data_(size) {}
-    
+
+    /**
+     * @brief Adota um vector existente por move, colocando-o sob proteção RAII.
+     *
+     * ID-176: permite mover dados sensíveis já materializados (ex.: PCM de voz
+     * acumulado) para dentro do SecureBuffer SEM cópia intermediária. O bloco de
+     * heap adotado será zerado por OPENSSL_cleanse no destrutor — inclusive quando
+     * o escopo for desfeito por exceção. O std::move transfere o ponteiro de heap
+     * (não copia), então a origem não retém o bloco após a construção.
+     */
+    explicit SecureBuffer(std::vector<T>&& origem) noexcept : data_(std::move(origem)) {}
+
     ~SecureBuffer() {
         limpar();
     }
@@ -28,12 +38,19 @@ public:
     SecureBuffer(const SecureBuffer&) = delete;
     SecureBuffer& operator=(const SecureBuffer&) = delete;
 
-    // Permitir move
-    SecureBuffer(SecureBuffer&& other) noexcept : data_(std::move(other.data_)) {}
+    // Permitir move (swap-then-clear: garante zeroização do buffer antigo do
+    // destino via RAII antes da liberação — LGPD/PII).
+    SecureBuffer(SecureBuffer&& other) noexcept {
+        // `data_` começa vazio; swap equivale ao move e deixa `other` vazia.
+        data_.swap(other.data_);
+    }
     SecureBuffer& operator=(SecureBuffer&& other) noexcept {
         if (this != &other) {
-            limpar();
-            data_ = std::move(other.data_);
+            // Troca: o buffer antigo do destino passa para `other`...
+            data_.swap(other.data_);
+            // ...e é zerado fisicamente (OPENSSL_cleanse) e liberado, deixando
+            // a origem com tamanho 0 (semântica de move simétrica ao ctor).
+            other.zerarELiberar();
         }
         return *this;
     }
@@ -51,13 +68,22 @@ public:
 
     void limpar() {
         if (!data_.empty()) {
-            // OPENSSL_cleanse impede dead-store elimination pelo compilador
+            // OPENSSL_cleanse impede dead-store elimination pelo compilador.
+            // Preserva o tamanho/capacidade do buffer (apenas zera o conteúdo).
             OPENSSL_cleanse(data_.data(), data_.size() * sizeof(T));
         }
     }
 
 private:
+    // Zera fisicamente o conteúdo e libera a memória, deixando o buffer vazio
+    // (tamanho 0). Distinto de limpar() (que preserva o tamanho). Usado no
+    // move-assign sobre a origem para esvaziá-la após a zeroização — garante
+    // que dados sensíveis nunca sobrevivem em RAM nem como bytes nem como slot.
+    void zerarELiberar() noexcept {
+        limpar();
+        std::vector<T>().swap(data_);  // troca por vazio: libera e zera o size
+    }
+
     std::vector<T> data_;
 };
 
-#endif // SECURE_BUFFER_HPP

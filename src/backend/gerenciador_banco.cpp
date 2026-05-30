@@ -7,6 +7,8 @@
 #include <QtSql/QSqlError>
 #include <QDateTime>
 #include <QDebug>
+#include <QFile>
+#include <QFileDevice>
 #include <openssl/rand.h>
 #include <openssl/crypto.h>
 
@@ -146,6 +148,12 @@ std::expected<void, ErroDb> GerenciadorBanco::abrirBanco(const QString& caminho,
         return std::unexpected(ErroDb::IoFalhou);
     }
 
+    // ID-211: o .db guarda PII cifrada + metadados de sessão. Restringir a 0600
+    // (defense-in-depth: mesmo cifrado, não deve ser legível por outras contas
+    // locais). Aplicado já no open() — antes do WAL existir; o -wal/-shm é tratado
+    // após criarTabelas(), quando o modo WAL já materializou esses arquivos.
+    QFile::setPermissions(caminho, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+
     QSqlQuery q(db);
     q.prepare("PRAGMA journal_mode=WAL");
     q.exec();
@@ -155,6 +163,15 @@ std::expected<void, ErroDb> GerenciadorBanco::abrirBanco(const QString& caminho,
     q.prepare("PRAGMA secure_delete=ON");
     q.exec();
     criarTabelas();
+
+    // ID-211: o WAL (-wal) e o shared-memory index (-shm) materializam ao ativar o
+    // journal_mode=WAL e gravar as tabelas. Eles retêm PII cifrada antes do
+    // checkpoint, então herdam a mesma restrição 0600 do arquivo principal.
+    for (const QString& sufixo : {QStringLiteral("-wal"), QStringLiteral("-shm")}) {
+        const QString p = caminho + sufixo;
+        if (QFile::exists(p))
+            QFile::setPermissions(p, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    }
 
     // ── Salt: recuperar ou gerar (migração additive ID-90: "pbkdf2_salt" → "kdf_salt") ──
     QByteArray salt;

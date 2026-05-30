@@ -11,6 +11,9 @@
 
 #include <QtTest>
 #include <QTemporaryDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QFileDevice>
 #include <QtSql/QSqlDatabase>
 #include <QtSql/QSqlQuery>
 #include "backend/gerenciador_banco.hpp"
@@ -217,6 +220,44 @@ private slots:
         QByteArray raw = f.readAll();
         QVERIFY2(!raw.contains("texto secreto unico"),
                  "Texto plaintext encontrado no arquivo SQLite -- DEK nao funcionou");
+    }
+
+    // ID-211: o .db (e o -wal) contém PII cifrada + metadados de sessão; o arquivo
+    // deve ser 0600 (defense-in-depth contra leitura por outras contas locais,
+    // mesmo o conteúdo já estando cifrado). Aplicado após open() bem-sucedido.
+    void tdd_dbFilePermissoesRestritas() {
+        QTemporaryDir dir;
+        const QString dbPath = dir.filePath("test.db");
+        {
+            GerenciadorBanco banco;
+            QVERIFY(banco.abrirBanco(dbPath, "senha").has_value());
+            // salvarSessao força flush/escrita real no arquivo principal.
+            QVERIFY(banco.salvarSessao("Sessao permissao").has_value());
+        }
+        const QFile::Permissions perms = QFile::permissions(dbPath);
+        // Critério de segurança = negar grupo/outros (0600). Não comparar o bitmask
+        // exato: no Linux o Qt espelha o acesso do dono nas faixas Owner E User
+        // (0x6600 = rw-------), então um QCOMPARE com ReadOwner|WriteOwner seria
+        // frágil/incorreto. O que importa é que group/other não têm acesso.
+        QVERIFY2(!(perms & QFileDevice::ReadGroup),  ".db legível pelo grupo (ID-211)");
+        QVERIFY2(!(perms & QFileDevice::WriteGroup), ".db gravável pelo grupo (ID-211)");
+        QVERIFY2(!(perms & QFileDevice::ReadOther),  ".db legível por outros (ID-211)");
+        QVERIFY2(!(perms & QFileDevice::WriteOther), ".db gravável por outros (ID-211)");
+        QVERIFY2(!(perms & QFileDevice::ExeGroup),   ".db executável pelo grupo (ID-211)");
+        QVERIFY2(!(perms & QFileDevice::ExeOther),   ".db executável por outros (ID-211)");
+        // E o dono mantém leitura/escrita (não pode ter zerado o acesso).
+        QVERIFY2(perms & QFileDevice::ReadOwner,  "dono perdeu leitura do .db (ID-211)");
+        QVERIFY2(perms & QFileDevice::WriteOwner, "dono perdeu escrita do .db (ID-211)");
+
+        // O write-ahead log (-wal) também guarda PII cifrada antes do checkpoint.
+        const QString walPath = dbPath + "-wal";
+        if (QFile::exists(walPath)) {
+            const QFile::Permissions permsWal = QFile::permissions(walPath);
+            QVERIFY2(!(permsWal & QFileDevice::ReadGroup),  "-wal legível pelo grupo (ID-211)");
+            QVERIFY2(!(permsWal & QFileDevice::ReadOther),  "-wal legível por outros (ID-211)");
+            QVERIFY2(!(permsWal & QFileDevice::WriteGroup), "-wal gravável pelo grupo (ID-211)");
+            QVERIFY2(!(permsWal & QFileDevice::WriteOther), "-wal gravável por outros (ID-211)");
+        }
     }
 
     // ID-216: titulo da sessao pode conter nome do paciente → deve ser cifrado no .db,

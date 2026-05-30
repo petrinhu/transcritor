@@ -74,6 +74,11 @@ void Logger::log(const QString& nivel, const QString& mensagem) {
 
     if (pimpl_->logParaArquivo) {
         if (pimpl_->arquivo.open(QIODevice::WriteOnly | QIODevice::Append)) {
+            // ID-211: log contém PII anonimizada + metadados clínicos. Restringir a
+            // 0600 (somente dono lê/escreve) — em multiusuário, o default 0644 vazaria
+            // o conteúdo para qualquer conta local. Reaplicado a cada open() para
+            // corrigir também arquivos criados por versões anteriores com 0644.
+            pimpl_->arquivo.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
             QTextStream(&pimpl_->arquivo) << linha << "\n";
             pimpl_->arquivo.close();
         }

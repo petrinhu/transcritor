@@ -4,6 +4,9 @@
 #include "foundation/IAliasMapCache.hpp"
 #include "foundation/IProcessadorComandos.hpp"  // ID-183: porta só-sinais
 #include "foundation/IAudioCaptura.hpp"          // ID-230: porta QObject
+#include "foundation/IMotorTranscricao.hpp"      // ID-176: fakes de pipeline
+#include "foundation/IMotorDiarizacao.hpp"
+#include "foundation/ICriptografia.hpp"
 #include "foundation/segmento_transcricao.hpp"
 #include <QSignalSpy>
 #include <QVector>
@@ -11,6 +14,7 @@
 #include <type_traits>
 #include <vector>
 #include <cstdint>
+#include <cmath>
 
 class FakeRepositorioSegmentos : public IRepositorioSegmentos {
 public:
@@ -42,6 +46,56 @@ public:
     }
     void escreverAlias(int, const QString&, const QString&) override {}
     void invalidarSessao(int) override {}
+};
+
+// ── ID-176: fakes de pipeline para tdd_processarAudio_PipelineNaoRegrediu ──────
+// Sempre retornam texto/embedding válidos para que o caminho áudio→STT→diarização
+// →emit complete-se sem hardware nem modelo carregado.
+
+class FakeMotorTranscricao : public IMotorTranscricao {
+public:
+    bool carregarModelo(const QString&) override { return true; }
+    bool modeloCarregado() const override { return true; }
+    std::optional<ResultadoTranscricao>
+    transcrever(const std::vector<float>&, const QString&) override {
+        return ResultadoTranscricao{"transcricao teste", 0.9f};
+    }
+    void definirPromptInicial(const QString&) override {}
+    QString backendAtivo() const override { return "Fake"; }
+};
+
+class FakeMotorDiarizacao : public IMotorDiarizacao {
+public:
+    bool inicializar() override { return true; }
+    std::vector<float> extrairEmbedding(const std::vector<float>&) override {
+        return {1.0f, 0.0f, 0.0f};
+    }
+    float compararEmbeddings(const std::vector<float>&, const std::vector<float>&) override {
+        return 1.0f;
+    }
+    void registrarMedico(const std::vector<float>&) override {}
+    QString identificarFalante(const std::vector<float>&) override { return "MEDICO"; }
+};
+
+// ID-230: porta QObject — herda só de IAudioCaptura; amostrasProntas é herdado.
+class FakeAudioCaptura : public IAudioCaptura {
+    Q_OBJECT
+public:
+    explicit FakeAudioCaptura(QObject* parent = nullptr) : IAudioCaptura(parent) {}
+    bool iniciar(const QString&) override { return true; }
+    void parar() override {}
+    bool estaCapturando() const override { return false; }
+    void pausar() override {}
+    void retomar() override {}
+};
+
+class FakeCriptografia : public ICriptografia {
+public:
+    void setChaveMestre(const QString&) override {}
+    std::expected<QByteArray, ErroCripto> criptografarTexto(const QString&) override { return QByteArray{}; }
+    std::expected<QString, ErroCripto> descriptografarTexto(const QByteArray&) override { return QString{}; }
+    std::expected<void, ErroCripto> criptografarArquivo(const QString&, const QString&) override { return {}; }
+    std::expected<QByteArray, ErroCripto> descriptografarArquivo(const QString&) override { return QByteArray{}; }
 };
 
 class TestFoundationCarregarSessao : public QObject {
@@ -173,6 +227,60 @@ private slots:
                                    &f, [](const QString&) {});
         bool c6 = QObject::connect(cap, &IAudioCaptura::dispositivoDesconectado, &f, [] {});
         QVERIFY(c1 && c2 && c3 && c4 && c5 && c6);
+    }
+
+    // ── ID-176: wipe de PCM biométrico no worker QtConcurrent ───────────────────
+
+    // O fix de ID-176 troca o std::vector<float> cru — capturado por cópia pelo
+    // lambda do worker QtConcurrent e NUNCA zerado — por um SecureBuffer<float>
+    // movido para dentro do lambda. O destrutor do SecureBuffer faz OPENSSL_cleanse,
+    // zerando o PCM de voz (dado biométrico/LGPD) no caminho normal E em exceção.
+    //
+    // Limites de testabilidade (honestidade > teatro):
+    //  1. O wipe em si NÃO é unit-testável sem UB — a memória só é zerada quando o
+    //     SecureBuffer local sai de escopo e seu heap é liberado; inspecioná-lo
+    //     depois é leitura de heap liberada. O zeroing é provado por
+    //     tdd_SecureBufferLimparZeraConteudo + tdd_SecureBufferConstruidoDeVectorAdotaConteudo
+    //     (test_utils.cpp).
+    //  2. O caminho ponta-a-ponta (que dispara o worker) depende de SupressorRuido
+    //     (RNNoise, denoiser NEURAL treinado em voz) e ProcessadorVAD concretos e
+    //     NÃO injetáveis. Verificado empiricamente: sinais sintéticos (seno,
+    //     harmônicos, ruído branco) saem do RNNoise com RMS < limiar do VAD (0.06),
+    //     então nenhum dispara o worker de forma determinística. Um teste que
+    //     dependesse disso seria flaky. Exercitar o worker com áudio sintético exige
+    //     tornar VAD/Supressor injetáveis — decisão de arquitetura fora do escopo
+    //     deste fix de segurança.
+    //
+    // O que ESTE teste garante de forma determinística: processarAudio é seguro e
+    // sem regressão no caminho de acúmulo (abaixo do limiar de 3s o worker não
+    // dispara — sem emissão espúria, sem crash) e o contrato de sessão se mantém.
+    void tdd_processarAudio_AbaixoDoLimiarNaoEmiteNemCrasha() {
+        Foundation f(
+            std::make_unique<FakeMotorTranscricao>(),
+            std::make_unique<FakeMotorDiarizacao>(),
+            std::make_unique<FakeAudioCaptura>(),
+            std::make_unique<FakeCriptografia>());
+        QVERIFY(f.inicializar());
+        QVERIFY(f.iniciarSessao());  // arma pimpl_->ativa; sem isso processarAudio retorna cedo
+
+        QSignalSpy spy(&f, &Foundation::novaTranscricao);
+
+        // 1s @ 16kHz = 16000 amostras < limiar de 3s (48000) → acumula, não dispara
+        // o worker QtConcurrent. Exercita a conversão int16→float, o supressor e o
+        // append ao bufferAcumulado (o caminho do fix antes do std::move ao worker).
+        std::vector<int16_t> pcm(16000);
+        for (int i = 0; i < 16000; ++i) {
+            double t = static_cast<double>(i) / 16000.0;
+            pcm[i] = static_cast<int16_t>(8000.0 * std::sin(2.0 * M_PI * 220.0 * t));
+        }
+        emit f.capturador()->amostrasProntas(pcm);
+
+        // Sem trabalho assíncrono pendente: nenhuma emissão e nenhum crash.
+        QVERIFY(!spy.wait(300));
+        QCOMPARE(spy.count(), 0);
+
+        f.pararSessao();          // zera bufferAcumulado (SecureBuffer::limpar) sem crash
+        QVERIFY(!f.estaAtiva());
     }
 };
 

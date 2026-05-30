@@ -346,6 +346,64 @@ private slots:
         QCOMPARE(b.tamanho(), size_t(4));
         QCOMPARE(a.tamanho(), size_t(0));
     }
+
+    /**
+     * @brief TDD ID-177 — move-assign preserva conteúdo no destino e esvazia a origem.
+     *
+     * Antes do fix, o buffer antigo do destino era descartado pelo operator=
+     * de move do std::vector sem zeroização acoplada via RAII. O padrão
+     * swap-then-clear move o buffer antigo do dst para `other` e chama
+     * `other.limpar()`, garantindo OPENSSL_cleanse antes da liberação.
+     *
+     * Nota: a zeroização física do buffer antigo do dst é garantida pelo
+     * swap→limpar (RAII), não verificável em nível de teste sem UB (acesso a
+     * memória já liberada). Aqui validamos a semântica observável: conteúdo
+     * correto no destino e origem com tamanho 0.
+     */
+    void tdd_SecureBufferMoveAssignPreservaConteudoEZeraOrigem() {
+        SecureBuffer<float> dst(4);
+        dst.vector() = {9.0f, 9.0f, 9.0f, 9.0f};
+        SecureBuffer<float> src(4);
+        src.vector() = {1.0f, 2.0f, 3.0f, 4.0f};
+
+        dst = std::move(src);
+
+        QCOMPARE(dst.tamanho(), size_t(4));
+        QCOMPARE(dst.vector()[0], 1.0f);
+        QCOMPARE(dst.vector()[1], 2.0f);
+        QCOMPARE(dst.vector()[2], 3.0f);
+        QCOMPARE(dst.vector()[3], 4.0f);
+        QCOMPARE(src.tamanho(), size_t(0));
+    }
+
+    /**
+     * @brief TDD ID-176 — construtor SecureBuffer(std::vector<T>&&) adota o buffer
+     * por move (zero cópia) e o coloca sob a proteção RAII de zeroização.
+     *
+     * Motivação: Foundation::processarAudio movia o PCM de voz (dado biométrico)
+     * do bufferAcumulado para um std::vector<float> cru capturado pelo worker
+     * QtConcurrent — esse vector nunca era zerado. Este construtor permite mover o
+     * PCM direto para um SecureBuffer (sem cópia intermediária), de modo que o
+     * destrutor faça OPENSSL_cleanse no fim do worker, inclusive em exceção.
+     *
+     * Verificável aqui: o conteúdo é adotado (não copiado nem perdido) e a origem
+     * fica vazia (move real). A zeroização física pós-destruição é coberta por
+     * tdd_SecureBufferLimparZeraConteudo (acesso a heap liberado seria UB).
+     */
+    void tdd_SecureBufferConstruidoDeVectorAdotaConteudo() {
+        std::vector<float> origem = {1.5f, 2.5f, 3.5f, 4.5f};
+        const float* dadosOriginais = origem.data();
+
+        SecureBuffer<float> buf(std::move(origem));
+
+        QCOMPARE(buf.tamanho(), size_t(4));
+        QCOMPARE(buf.vector()[0], 1.5f);
+        QCOMPARE(buf.vector()[3], 4.5f);
+        // Move real (sem cópia): o SecureBuffer adotou o mesmo bloco de heap.
+        QCOMPARE(buf.data(), dadosOriginais);
+        // A origem foi esvaziada pelo move.
+        QVERIFY(origem.empty());
+    }
 };
 
 QTEST_GUILESS_MAIN(TestUtils)
