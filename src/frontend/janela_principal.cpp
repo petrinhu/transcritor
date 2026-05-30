@@ -34,7 +34,8 @@
 #include <QInputDialog>
 #include <QGraphicsEffect>
 
-#include "foundation/IQObjectAdapter.hpp"
+#include "foundation/IAudioCaptura.hpp"        // ID-230: porta QObject (connect tipado)
+#include "foundation/IProcessadorComandos.hpp"  // ID-183: porta só-sinais
 #include "frontend/lista_falantes.hpp"
 // capturador_audio.hpp removido — JanelaPrincipal acessa IAudioCaptura via Foundation (DIP)
 // motor_*.hpp aqui: composition root — factories usadas no EngineRegistry
@@ -508,36 +509,32 @@ void JanelaPrincipal::setupMenu() {
 }
 
 void JanelaPrincipal::setupConexoes() {
-    // Conexões de captura via IQObjectAdapter (IAudioCaptura não expõe sinais diretamente)
-    {
-        auto* adapter = dynamic_cast<IQObjectAdapter*>(pimpl_->foundation->capturador());
-        QObject* cap = adapter ? adapter->asQObject() : nullptr;
-        if (cap) {
-            connect(cap, SIGNAL(capturaIniciada()),         this, SLOT(onCapturaIniciada()));
-            connect(cap, SIGNAL(capturaParada()),           this, SLOT(onCapturaParada()));
-            connect(cap, SIGNAL(erro(QString)),             this, SLOT(onCapturaErro(QString)));
-            connect(cap, SIGNAL(dispositivoDesconectado()), this, SLOT(onDispositivoDesconectado()));
-            connect(cap, SIGNAL(amostrasProntas(std::vector<int16_t>)),
-                    this, SLOT(onAmostrasProntas(std::vector<int16_t>)));
-        }
+    // ID-230: IAudioCaptura é porta QObject — connect tipado via ponteiro-de-membro
+    // (sem IQObjectAdapter/dynamic_cast).
+    if (IAudioCaptura* cap = pimpl_->foundation->capturador()) {
+        connect(cap, &IAudioCaptura::capturaIniciada,         this, &JanelaPrincipal::onCapturaIniciada);
+        connect(cap, &IAudioCaptura::capturaParada,           this, &JanelaPrincipal::onCapturaParada);
+        connect(cap, &IAudioCaptura::erro,                    this, &JanelaPrincipal::onCapturaErro);
+        connect(cap, &IAudioCaptura::dispositivoDesconectado, this, &JanelaPrincipal::onDispositivoDesconectado);
+        connect(cap, &IAudioCaptura::amostrasProntas,         this, &JanelaPrincipal::onAmostrasProntas);
     }
 
-    // Conexões de comandos
-    connect(pimpl_->foundation->comandos(), &ProcessadorComandos::pausarSolicitado, this, [this]() {
+    // Conexões de comandos (ID-183: sinais vêm da porta IProcessadorComandos)
+    connect(pimpl_->foundation->comandos(), &IProcessadorComandos::pausarSolicitado, this, [this]() {
         if (pimpl_->gravando && !pimpl_->labelStatus->text().contains("Pausado")) {
             pimpl_->foundation->capturador()->pausar();
             pimpl_->labelStatus->setText("⏸ Pausado (Comando de Voz)");
         }
     });
 
-    connect(pimpl_->foundation->comandos(), &ProcessadorComandos::continuarSolicitado, this, [this]() {
+    connect(pimpl_->foundation->comandos(), &IProcessadorComandos::continuarSolicitado, this, [this]() {
         if (pimpl_->gravando && pimpl_->labelStatus->text().contains("Pausado")) {
             pimpl_->foundation->capturador()->retomar();
             pimpl_->labelStatus->setText("🎤 Gravando...");
         }
     });
 
-    connect(pimpl_->foundation->comandos(), &ProcessadorComandos::apagarUltimaSolicitado, this, [this]() {
+    connect(pimpl_->foundation->comandos(), &IProcessadorComandos::apagarUltimaSolicitado, this, [this]() {
         QString texto = pimpl_->editorTranscricao->toPlainText();
         qsizetype lastPonto = texto.lastIndexOf(".");
         if (lastPonto != -1) {
@@ -661,9 +658,10 @@ void JanelaPrincipal::keyPressEvent(QKeyEvent* event) {
 void JanelaPrincipal::alternarModoMini() {
     if (!pimpl_->miniPainel) {
         pimpl_->miniPainel = std::make_unique<MiniPainel>();
-        if (auto* adapter = dynamic_cast<IQObjectAdapter*>(pimpl_->foundation->capturador())) {
-            connect(adapter->asQObject(), SIGNAL(nivelVolume(float)),
-                    pimpl_->miniPainel.get(), SLOT(atualizarVolume(float)));
+        // ID-230: connect tipado via porta IAudioCaptura (sem IQObjectAdapter).
+        if (IAudioCaptura* cap = pimpl_->foundation->capturador()) {
+            connect(cap, &IAudioCaptura::nivelVolume,
+                    pimpl_->miniPainel.get(), &MiniPainel::atualizarVolume);
         }
         connect(pimpl_->miniPainel.get(), &MiniPainel::solicitarGravacao, this, &JanelaPrincipal::iniciarGravacao);
         connect(pimpl_->miniPainel.get(), &MiniPainel::solicitarParada, this, &JanelaPrincipal::pararGravacao);

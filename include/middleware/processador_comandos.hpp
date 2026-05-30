@@ -1,18 +1,21 @@
-#ifndef PROCESSADOR_COMANDOS_HPP
-#define PROCESSADOR_COMANDOS_HPP
+#pragma once
 
 #include <QString>
-#include <QObject>
 #include <QMap>
+#include "foundation/IProcessadorComandos.hpp"
 
 /**
  * @class ProcessadorComandos
  * @brief Identifica e executa comandos de voz estruturais no texto transcrito.
- * 
+ *
  * Camada: Middleware
  * Responsabilidade: Traduzir termos falados em caracteres de controle ou ações de UI.
+ *
+ * ID-183: herda da porta IProcessadorComandos (QObject abstrato só-sinais, ADR-0001)
+ * em vez de QObject direto — os 7 sinais vêm da porta. `processar()` permanece no
+ * concreto (não faz parte do contrato exposto à UI).
  */
-class ProcessadorComandos : public QObject {
+class ProcessadorComandos : public IProcessadorComandos {
     Q_OBJECT
 public:
     explicit ProcessadorComandos(QObject* parent = nullptr);
@@ -25,15 +28,6 @@ public:
      */
     QString processar(const QString& texto);
 
-signals:
-    void comandoLimparSolicitado();
-    void comandoCopiarSolicitado();
-    void comandoSalvarSolicitado();
-    void pausarSolicitado();
-    void continuarSolicitado();
-    void apagarUltimaSolicitado();
-    void ajudaSolicitada();
-
 private:
     void inicializarDicionario();
     QString processarSecoes(const QString& texto);
@@ -43,4 +37,3 @@ private:
     bool m_emLista;
 };
 
-#endif // PROCESSADOR_COMANDOS_HPP

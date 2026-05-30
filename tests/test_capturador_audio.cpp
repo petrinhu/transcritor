@@ -8,6 +8,9 @@
 
 #include <QtTest>
 #include <QElapsedTimer>
+#include <type_traits>
+#include <vector>
+#include <cstdint>
 #include "backend/capturador_audio.hpp"
 #include "foundation/IAudioCaptura.hpp"
 
@@ -107,11 +110,20 @@ private slots:
         QVERIFY(true);
     }
 
-    // TDD: asQObject() retorna this (para connect() via ponteiro de interface)
-    void tdd_asQObjectRetornaThis() {
+    // ID-230: IAudioCaptura agora É uma porta QObject — connect direto via ponteiro
+    // de interface, sem o antigo asQObject()/IQObjectAdapter. O concreto e a porta
+    // são conversíveis para QObject* diretamente.
+    void tdd_capturadorEhQObjectViaPorta() {
+        static_assert(std::is_base_of_v<QObject, IAudioCaptura>,
+                      "IAudioCaptura deve ser QObject (porta com sinais, ADR-0001)");
         CapturadorAudio cap;
-        QVERIFY(cap.asQObject() != nullptr);
-        QCOMPARE(cap.asQObject(), static_cast<QObject*>(&cap));
+        IAudioCaptura* porta = &cap;                 // upcast para a porta
+        QVERIFY(qobject_cast<QObject*>(porta) != nullptr);
+        QCOMPARE(static_cast<QObject*>(porta), static_cast<QObject*>(&cap));
+        // O sinal da porta é conectável via ponteiro-de-membro tipado.
+        bool ok = QObject::connect(porta, &IAudioCaptura::amostrasProntas,
+                                   &cap, [](const std::vector<int16_t>&) {});
+        QVERIFY(ok);
     }
 
     // ID-195: singleShot com `this` raw causa UAF se o objeto for destruído

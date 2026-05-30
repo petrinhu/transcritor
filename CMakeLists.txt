@@ -183,6 +183,8 @@ set(SOURCES
     src/foundation/foundation.cpp
     src/foundation/IDownloadModelos.cpp
     src/foundation/IFoundation.cpp
+    src/foundation/IProcessadorComandos.cpp
+    src/foundation/IAudioCaptura.cpp
 
     # Backend
     src/backend/capturador_audio.cpp
@@ -250,6 +252,7 @@ set(HEADERS
     include/foundation/IGerenciadorDicionario.hpp
     include/foundation/IDownloadModelos.hpp
     include/foundation/IFoundation.hpp
+    include/foundation/IProcessadorComandos.hpp
     include/foundation/IArmazenamentoSeguro.hpp
     include/foundation/erros_db.hpp
     include/foundation/erros_modelo.hpp

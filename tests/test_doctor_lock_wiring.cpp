@@ -7,10 +7,10 @@
 #include "foundation/foundation.hpp"
 #include "foundation/IMotorDiarizacao.hpp"
 #include "foundation/IAudioCaptura.hpp"
-#include "foundation/IQObjectAdapter.hpp"
 
-// Fake de IAudioCaptura com estado configurável para testes de DoctorLock.
-class FakeCapturador : public QObject, public IAudioCaptura, public IQObjectAdapter {
+// ID-230: IAudioCaptura é porta QObject — o fake herda só dela (sem IQObjectAdapter).
+// O sinal amostrasProntas é herdado da porta.
+class FakeCapturador : public IAudioCaptura {
     Q_OBJECT
 public:
     bool capturando = false;
@@ -26,10 +26,6 @@ public:
     bool estaCapturando() const override { return capturando; }
     void pausar() override {}
     void retomar() override {}
-    QObject* asQObject() override { return this; }
-
-signals:
-    void amostrasProntas(const std::vector<int16_t>&);
 };
 
 /**

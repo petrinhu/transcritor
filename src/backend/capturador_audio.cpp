@@ -7,7 +7,7 @@
 #include <limits>
 
 CapturadorAudio::CapturadorAudio(QObject* parent)
-    : QObject(parent)
+    : IAudioCaptura(parent)   // ID-230: a porta é o QObject base
     , timer_(this)
 {
     timer_.setInterval(100);

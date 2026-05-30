@@ -1,16 +1,13 @@
-#ifndef DOCTOR_LOCK_HPP
-#define DOCTOR_LOCK_HPP
+#pragma once
 
 #include <QDialog>
-#include <memory>
 #include <vector>
 
 class QPushButton;
 class QProgressBar;
 class QLabel;
 class QLineEdit;
-class CapturadorAudio;
-class ProcessadorVAD;
+class IAudioCaptura;
 class IMotorDiarizacao;
 
 /**
@@ -25,7 +22,9 @@ class DoctorLock : public QDialog {
     Q_OBJECT
 
 public:
-    explicit DoctorLock(IMotorDiarizacao* motorDiarizacao, QWidget* parent = nullptr);
+    explicit DoctorLock(IMotorDiarizacao* motorDiarizacao,
+                        IAudioCaptura*    capturador   = nullptr,
+                        QWidget*          parent       = nullptr);
     ~DoctorLock() override;
 
 signals:
@@ -49,12 +48,10 @@ private:
     QLabel* labelInstrucoes_ = nullptr;
     QLineEdit* nomeInput_ = nullptr;
 
-    std::unique_ptr<CapturadorAudio> capturador_;
+    IAudioCaptura*    capturador_      = nullptr;
     IMotorDiarizacao* motorDiarizacao_ = nullptr;
     std::vector<float> bufferAudio_;
     int segundosRestantes_ = 5;
     float somaRMS_ = 0;
     int contagemFrames_ = 0;
 };
-
-#endif // DOCTOR_LOCK_HPP

@@ -12,7 +12,6 @@
 #include "foundation/IMotorTranscricao.hpp"
 #include "foundation/IMotorDiarizacao.hpp"
 #include "foundation/IAudioCaptura.hpp"
-#include "foundation/IQObjectAdapter.hpp"
 #include "foundation/ICriptografia.hpp"
 
 // ── Mocks ────────────────────────────────────────────────────────────────────
@@ -43,23 +42,18 @@ public:
     bool chamadoTranscrever = false;
 };
 
-class MockAudioCaptura : public QObject, public IAudioCaptura, public IQObjectAdapter {
+// ID-230: IAudioCaptura é porta QObject — o mock herda só dela (sem IQObjectAdapter).
+// O sinal amostrasProntas é herdado da porta.
+class MockAudioCaptura : public IAudioCaptura {
     Q_OBJECT
 public:
-    explicit MockAudioCaptura(QObject* parent = nullptr) : QObject(parent) {}
+    explicit MockAudioCaptura(QObject* parent = nullptr) : IAudioCaptura(parent) {}
 
     bool iniciar(const QString&) override { return true; }
     void parar() override {}
     bool estaCapturando() const override { return false; }
     void pausar() override {}
     void retomar() override {}
-
-    // IQObjectAdapter
-    QObject* asQObject() override { return this; }
-
-signals:
-    // Sinal necessário para o pipeline da Foundation
-    void amostrasProntas(const std::vector<int16_t>& dados);
 };
 
 class MockMotorDiarizacao : public IMotorDiarizacao {

@@ -2,9 +2,9 @@
 #include <QRegularExpression>
 #include <QDebug>
 
-ProcessadorComandos::ProcessadorComandos(QObject* parent) 
-    : QObject(parent)
-    , m_emLista(false) 
+ProcessadorComandos::ProcessadorComandos(QObject* parent)
+    : IProcessadorComandos(parent)
+    , m_emLista(false)
 {
     inicializarDicionario();
 }

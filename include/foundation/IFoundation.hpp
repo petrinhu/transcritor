@@ -11,7 +11,7 @@
 class IMotorDiarizacao;
 class IAudioCaptura;
 class IGerenciadorModelos;
-class ProcessadorComandos;   // ainda sem interface — ID futuro
+class IProcessadorComandos;  // ID-183: porta só-sinais (ADR-0001)
 
 /**
  * @brief Porta de runtime da Foundation (ID-158).
@@ -45,10 +45,10 @@ public:
     [[nodiscard]] virtual QString infoHardware() const = 0;
 
     // --- Acessores de subsistema (ponteiros de interface, DIP) ---
-    [[nodiscard]] virtual IMotorDiarizacao*    diarizacao()         const = 0;
-    [[nodiscard]] virtual IAudioCaptura*       capturador()         const = 0;
-    [[nodiscard]] virtual IGerenciadorModelos* gerenciadorModelos() const = 0;
-    [[nodiscard]] virtual ProcessadorComandos* comandos()           const = 0;
+    [[nodiscard]] virtual IMotorDiarizacao*     diarizacao()         const = 0;
+    [[nodiscard]] virtual IAudioCaptura*        capturador()         const = 0;
+    [[nodiscard]] virtual IGerenciadorModelos*  gerenciadorModelos() const = 0;
+    [[nodiscard]] virtual IProcessadorComandos* comandos()           const = 0;
 
 public slots:
     // DoctorLock → Foundation (connect com QOverload no concreto)

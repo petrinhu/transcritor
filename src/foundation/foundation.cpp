@@ -1,5 +1,5 @@
 #include "foundation/foundation.hpp"
-#include "foundation/IQObjectAdapter.hpp"
+#include "foundation/IProcessadorComandos.hpp"  // ID-183: tipo de retorno de comandos()
 #include "utils/settings_keys.hpp"
 #include "foundation/segmento_transcricao.hpp"
 #include "foundation/IRepositorioSegmentos.hpp"
@@ -104,15 +104,11 @@ Foundation::Foundation(
     pimpl_->capturador = std::move(capturador);
     if (cripto) pimpl_->cripto = std::move(cripto);
 
-    // Conectar sinal do capturador injetado (se fornecido)
+    // ID-230: IAudioCaptura é porta QObject — connect tipado via ponteiro-de-membro
+    // (sem IQObjectAdapter/dynamic_cast).
     if (pimpl_->capturador) {
-        if (auto* adapter = dynamic_cast<IQObjectAdapter*>(pimpl_->capturador.get())) {
-            QObject::connect(
-                adapter->asQObject(),
-                SIGNAL(amostrasProntas(std::vector<int16_t>)),
-                this,
-                SLOT(processarAudio(std::vector<int16_t>)));
-        }
+        connect(pimpl_->capturador.get(), &IAudioCaptura::amostrasProntas,
+                this, &Foundation::processarAudio);
     }
 }
 
@@ -133,8 +129,8 @@ bool Foundation::inicializar() {
         // Criar adapters concretos apenas se não foram injetados (path de produção)
         if (!pimpl_->capturador) {
             auto cap = std::make_unique<CapturadorAudio>(this);
-            // Conectar antes de mover para interface — type seguro
-            connect(cap.get(), &CapturadorAudio::amostrasProntas,
+            // ID-230: connect tipado via porta (sinal herdado de IAudioCaptura).
+            connect(cap.get(), &IAudioCaptura::amostrasProntas,
                     this, &Foundation::processarAudio);
             pimpl_->capturador = std::move(cap);
         }
@@ -174,7 +170,7 @@ bool Foundation::inicializar() {
         pimpl_->lgpd = std::make_unique<AnonimizadorLGPD>();
         pimpl_->gerenciadorModelos = std::make_unique<GerenciadorModelos>(this);
 
-        connect(pimpl_->comandos.get(), &ProcessadorComandos::ajudaSolicitada,
+        connect(pimpl_->comandos.get(), &IProcessadorComandos::ajudaSolicitada,
                 this, &Foundation::ajudaSolicitada);
 
         // Carregar modelo padrão do QSettings
@@ -356,7 +352,9 @@ void Foundation::setEngineFactory(IEngineFactory* factory) {
     pimpl_->engineFactory_ = factory;
 }
 
-ProcessadorComandos* Foundation::comandos() const {
+IProcessadorComandos* Foundation::comandos() const {
+    // Upcast do membro concreto para a porta só-sinais (ID-183). O uso interno de
+    // processar() na Foundation continua via o membro concreto pimpl_->comandos.
     return pimpl_->comandos.get();
 }
 

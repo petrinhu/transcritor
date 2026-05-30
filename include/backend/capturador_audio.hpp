@@ -2,8 +2,6 @@
 
 #include "backend/audio_raii.hpp"
 #include "foundation/IAudioCaptura.hpp"
-#include "foundation/IQObjectAdapter.hpp"
-#include <QObject>
 #include <QAudioDevice>
 #include <QMediaDevices>
 #include <QAudioSource>
@@ -22,10 +20,11 @@
  * Responsabilidade: Capturar áudio do microfone em 16kHz mono Int16
  * Depende de: IAudioCaptura (port definido em Foundation)
  *
- * Herança múltipla: QObject (sinais Qt) + IAudioCaptura (port) + IQObjectAdapter (mixin Qt).
- * asQObject() retorna this para permitir connect() via ponteiro de interface.
+ * ID-230: herda da porta IAudioCaptura (QObject abstrato com sinais, ADR-0001) em
+ * vez de QObject direto — os sinais vêm da porta. Eliminado o antigo IQObjectAdapter:
+ * consumidores conectam via ponteiro-de-membro tipado da porta.
  */
-class CapturadorAudio : public QObject, public IAudioCaptura, public IQObjectAdapter {
+class CapturadorAudio : public IAudioCaptura {
     Q_OBJECT
 
 public:
@@ -45,21 +44,13 @@ public:
     void pausar() override;
     void retomar() override;
 
-    // IQObjectAdapter
-    QObject* asQObject() override { return this; }
-
     void limpar();
     [[nodiscard]] static QStringList listaDispositivos();
     [[nodiscard]] QString dispositivoAtual() const;
     static constexpr int taxaAmostragem() { return 16000; }
 
-signals:
-    void amostrasProntas(const CapturadorAudio::audio_data_t& dados);
-    void nivelVolume(float nivel); // Nível entre 0.0 e 1.0
-    void capturaIniciada();
-    void capturaParada();
-    void erro(const QString& mensagem);
-    void dispositivoDesconectado();
+    // Sinais (amostrasProntas/nivelVolume/capturaIniciada/capturaParada/erro/
+    // dispositivoDesconectado) são herdados da porta IAudioCaptura (ID-230).
 
 private slots:
     void processarTimeout();

@@ -18,7 +18,7 @@
 #include <vector>
 #include <QString>
 
-class ProcessadorComandos; // ainda sem interface em ID 00
+class IProcessadorComandos; // ID-183: porta só-sinais (ADR-0001)
 
 /**
  * @class Foundation
@@ -59,7 +59,7 @@ public:
     IMotorDiarizacao*    diarizacao()         const override;
     IAudioCaptura*       capturador()         const override;
     IGerenciadorModelos* gerenciadorModelos() const override;
-    ProcessadorComandos* comandos()           const override; // sem interface ainda — ID futuro
+    IProcessadorComandos* comandos()          const override; // ID-183: porta só-sinais
 
     // Setters de ports — wiring de composição (fora da IFoundation; só composition root)
     void setEngineFactory(IEngineFactory* factory);

@@ -3,7 +3,6 @@
 #include "backend/resolvedor_chave_mestra.hpp"
 #include "utils/settings_keys.hpp"
 #include "utils/criptografia.hpp"
-#include "foundation/IQObjectAdapter.hpp"
 #include "foundation/IMotorDiarizacao.hpp"
 #include <QVBoxLayout>
 #include <QPushButton>
@@ -18,11 +17,10 @@
 DoctorLock::DoctorLock(IMotorDiarizacao* motorDiarizacao, IAudioCaptura* capturador, QWidget* parent)
     : QDialog(parent), capturador_(capturador), motorDiarizacao_(motorDiarizacao) {
     setupUi();
+    // ID-230: IAudioCaptura é porta QObject — connect tipado direto (sem IQObjectAdapter).
     if (capturador_) {
-        if (auto* adapter = dynamic_cast<IQObjectAdapter*>(capturador_)) {
-            connect(adapter->asQObject(), SIGNAL(amostrasProntas(std::vector<int16_t>)),
-                    this, SLOT(processarAudio(std::vector<int16_t>)));
-        }
+        connect(capturador_, &IAudioCaptura::amostrasProntas,
+                this, &DoctorLock::processarAudio);
     }
 }
 
