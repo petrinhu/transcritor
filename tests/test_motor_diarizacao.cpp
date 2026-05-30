@@ -12,8 +12,38 @@
 
 #include <QtTest>
 #include <QSettings>
+#include <QStandardPaths>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
 #include "backend/motor_diarizacao.hpp"
+#include "middleware/gerenciador_embeddings.hpp"
+#include "utils/settings_keys.hpp"
+#include "foundation/ICriptografia.hpp"
 #include <cmath>
+
+// ─── ID-226: cripto fake reversível para o round-trip de salvar/carregar embedding ──
+//
+// Cifra IDENTIDADE: criptografarTexto devolve os bytes UTF-8 do texto; descriptografar
+// reconstrói o QString. É suficiente para exercitar salvarEmbeddingMedico/
+// carregarEmbeddingMedico (que só precisam que cifra∘decifra == identidade) sem o custo
+// e o keystore do AES-256-GCM real. NÃO é seguro — uso EXCLUSIVO de teste.
+class CriptoFakeIdentidade : public ICriptografia {
+public:
+    void setChaveMestre(const QString&) override {}
+    std::expected<QByteArray, ErroCripto> criptografarTexto(const QString& texto) override {
+        return texto.toUtf8();
+    }
+    std::expected<QString, ErroCripto> descriptografarTexto(const QByteArray& dados) override {
+        return QString::fromUtf8(dados);
+    }
+    std::expected<void, ErroCripto> criptografarArquivo(const QString&, const QString&) override {
+        return {};
+    }
+    std::expected<QByteArray, ErroCripto> descriptografarArquivo(const QString&) override {
+        return QByteArray{};
+    }
+};
 
 class TestMotorDiarizacao : public QObject {
     Q_OBJECT
@@ -23,11 +53,17 @@ private slots:
     void initTestCase() {
         QCoreApplication::setOrganizationName("VoiceMedicalTest");
         QCoreApplication::setApplicationName("TranscritorTest");
+        // ID-226: redireciona QSettings E QStandardPaths para diretórios temporários
+        // de teste — o I/O de revogarEmbeddingMedico() nunca toca ~/.config real.
+        QStandardPaths::setTestModeEnabled(true);
     }
 
     void init() {
         QSettings s;
         s.remove("doctor/nome_medico");
+        // ID-226: isola as chaves de retenção do template biométrico entre testes.
+        s.remove(SK::kEmbeddingDataCriacao);
+        s.remove(SK::kEmbeddingRetencaoDias);
         s.sync();
     }
 
@@ -340,6 +376,142 @@ private slots:
         // O médico deve ainda ser reconhecido após reset de pacientes → ID opaco "MEDICO"
         QString falante = motor.identificarFalante(embMedico);
         QCOMPARE(falante, QString("MEDICO"));
+    }
+
+    // ─── ID-226: retenção + revogação do template biométrico (LGPD art. 11/16/18) ──
+
+    /**
+     * @brief ID-226 — Retenção 0 (default seguro) ⇒ template NUNCA expira.
+     *
+     * Mesmo com data de criação no passado, retenção 0 significa "manter enquanto
+     * instalado": embeddingExpirado() deve ser false. Garante que o default não apaga
+     * silenciosamente o perfil vocal do médico.
+     */
+    void tdd_embeddingExpiradoRetencaoZero() {
+        QSettings s;
+        // Data bem no passado para descartar qualquer ambiguidade temporal.
+        s.setValue(SK::kEmbeddingDataCriacao,
+                   QDateTime::currentDateTime().addDays(-3650).toString(Qt::ISODate));
+        s.setValue(SK::kEmbeddingRetencaoDias, 0); // retenção ilimitada (default)
+        s.sync();
+
+        GerenciadorEmbeddings ge;
+        QVERIFY(!ge.embeddingExpirado());
+    }
+
+    /**
+     * @brief ID-226 — Sem data de criação registrada ⇒ não-expirado (fail-secure).
+     *
+     * Sem SK::kEmbeddingDataCriacao não há relógio de retenção; não se declara
+     * expirado um template de origem desconhecida — mesmo com retenção curta definida.
+     */
+    void tdd_embeddingExpiradoSemData() {
+        QSettings s;
+        // init() já removeu kEmbeddingDataCriacao; define uma retenção curta para provar
+        // que a AUSÊNCIA da data — e não a retenção — é o que mantém não-expirado.
+        s.setValue(SK::kEmbeddingRetencaoDias, 30);
+        s.sync();
+
+        GerenciadorEmbeddings ge;
+        QVERIFY(!ge.embeddingExpirado());
+    }
+
+    /**
+     * @brief ID-226 — Retenção N>0 com data antiga ⇒ template EXPIRADO.
+     *
+     * Complementa os dois acima: prova o caminho positivo da política (data antiga +
+     * retenção finita ⇒ true), senão "sempre false" passaria trivialmente.
+     */
+    void tdd_embeddingExpiradoRetencaoVencida() {
+        QSettings s;
+        s.setValue(SK::kEmbeddingDataCriacao,
+                   QDateTime::currentDateTime().addDays(-40).toString(Qt::ISODate));
+        s.setValue(SK::kEmbeddingRetencaoDias, 30); // venceu há ~10 dias
+        s.sync();
+
+        GerenciadorEmbeddings ge;
+        QVERIFY(ge.embeddingExpirado());
+    }
+
+    /**
+     * @brief ID-226 — Revogação: após salvar o template, revogar zera o embedding em
+     * RAM, remove o arquivo cifrado e apaga a âncora de retenção (LGPD art. 18, VI).
+     *
+     * Round-trip real: escreve o template no path canônico via salvar→carregar (cripto
+     * fake reversível), o que também grava kEmbeddingDataCriacao. Após revogar:
+     *  (a) kEmbeddingDataCriacao some do QSettings;
+     *  (b) o arquivo cifrado é removido do disco;
+     *  (c) embeddingMedico_ fica vazio — comprovado SEM expor o membro: um novo
+     *      salvarEmbeddingMedico() faz early-return em embeddingMedico_.empty() e
+     *      portanto NÃO recria o arquivo (se o vetor não estivesse vazio, recriaria).
+     */
+    void tdd_revogarEmbedding() {
+        CriptoFakeIdentidade cripto;
+
+        // Path canônico (mesmo derivado internamente por revogar): AppConfigLocation.
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+        QDir().mkpath(dir);
+        const QString caminho = dir + "/embedding_medico.enc";
+        QFile::remove(caminho); // estado limpo
+
+        // Popula embeddingMedico_ por round-trip honesto: precisamos de um arquivo
+        // cifrado para carregar. Geramos um a partir de um vetor conhecido usando a
+        // MESMA serialização do componente (floats → bytes → base64 → cifra).
+        {
+            std::vector<float> emb = {0.1f, 0.2f, 0.3f, 0.4f};
+            QByteArray rawBytes(reinterpret_cast<const char*>(emb.data()),
+                                static_cast<int>(emb.size() * sizeof(float)));
+            auto enc = cripto.criptografarTexto(QString::fromLatin1(rawBytes.toBase64()));
+            QVERIFY(enc.has_value());
+            QFile f(caminho);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(*enc);
+            f.close();
+        }
+
+        GerenciadorEmbeddings ge;
+        QVERIFY(ge.carregarEmbeddingMedico(caminho, &cripto)); // embeddingMedico_ != vazio
+
+        // Carrega não grava data — simulamos o salvar que ancora a retenção.
+        {
+            QSettings s;
+            s.setValue(SK::kEmbeddingDataCriacao,
+                       QDateTime::currentDateTime().toString(Qt::ISODate));
+            s.sync();
+        }
+        QVERIFY(QFile::exists(caminho));
+
+        // ── Ato sob teste ──
+        auto r = ge.revogarEmbeddingMedico();
+        QVERIFY(r.has_value()); // revogação bem-sucedida
+
+        // (a) âncora de retenção removida
+        {
+            QSettings s;
+            QVERIFY(!s.contains(SK::kEmbeddingDataCriacao));
+        }
+        // (b) arquivo cifrado removido
+        QVERIFY(!QFile::exists(caminho));
+
+        // (c) embeddingMedico_ vazio: salvar no path canônico NÃO recria o arquivo.
+        ge.salvarEmbeddingMedico(caminho, &cripto);
+        QVERIFY(!QFile::exists(caminho));
+    }
+
+    /**
+     * @brief ID-226 — Revogação é idempotente/fail-secure: revogar sem nada salvo
+     * (sem arquivo, sem embedding em RAM) ainda SUCEDE — o invariante é "template não
+     * sobrevive", e a ausência já o satisfaz.
+     */
+    void tdd_revogarEmbeddingIdempotente() {
+        const QString caminho = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)
+                                + "/embedding_medico.enc";
+        QFile::remove(caminho); // garante ausência
+
+        GerenciadorEmbeddings ge; // embeddingMedico_ vazio, nada em disco
+        auto r = ge.revogarEmbeddingMedico();
+        QVERIFY(r.has_value());
+        QVERIFY(!QFile::exists(caminho));
     }
 };
 

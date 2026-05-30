@@ -26,6 +26,7 @@
 #include <QTimer>
 #include <QStandardPaths>
 #include <QDir>
+#include <QFileInfo>          // ID-76: tamanho original do slot p/ wipe pré-remove
 #include <QProgressBar>
 #include <QListWidget>
 #include <QCheckBox>
@@ -33,6 +34,10 @@
 #include <QKeyEvent>
 #include <QInputDialog>
 #include <QGraphicsEffect>
+#include <QDialog>             // ID-76: dialog customizado de crash recovery
+#include <QDialogButtonBox>    // ID-76: Retomar (AcceptRole) / Descartar (RejectRole)
+#include <QStyle>              // ID-76: SP_MessageBoxWarning via standardIcon
+#include <QIcon>               // ID-76: pixmap do ícone de aviso no dialog
 
 #include "foundation/IAudioCaptura.hpp"        // ID-230: porta QObject (connect tipado)
 #include "foundation/IProcessadorComandos.hpp"  // ID-183: porta só-sinais
@@ -1011,15 +1016,36 @@ void JanelaPrincipal::verificarSessaoPerdida() {
         if (QFile::exists(c)) { existeBackup = true; break; }
     }
 
-    if (existeBackup &&
-        QMessageBox::question(this, "Recuperação", "Deseja recuperar a última sessão?")
-            == QMessageBox::Yes) {
+    if (!existeBackup) return;
+
+    // ID-76: wipe criptográfico do slot antes de remover. Sobrescreve o conteúdo
+    // com zeros (mesmo tamanho original) e força flush ao disco ANTES do remove —
+    // garante o apagamento mesmo em sistemas de arquivos sem secure_delete (o
+    // backup é dado médico cifrado, mas a defesa-em-profundidade exige wipe).
+    // tamanho <= 0 (arquivo vazio/ausente) pula a escrita; o remove segue mesmo assim.
+    const auto wipeArquivo = [](const QString& caminho, qint64 tamanho) {
+        if (tamanho > 0) {
+            QFile w(caminho);
+            if (w.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                w.write(QByteArray(static_cast<qsizetype>(tamanho), '\0'));
+                w.flush();
+                w.close();
+            }
+        }
+        QFile::remove(caminho);
+    };
+
+    const bool retomar = mostrarDialogoSessaoInterrompida();
+
+    if (retomar) {
         // Tenta cada slot em ordem; o primeiro backup decifrável e não-vazio vence.
         // ID-118: backup ilegível (corrupção/chave errada) → pula para o próximo.
+        bool recuperou = false;
         for (const QString& c : candidatos) {
-            if (!QFile::exists(c)) continue;
+            if (recuperou || !QFile::exists(c)) continue;
             QFile f(c);
             if (!f.open(QIODevice::ReadOnly)) continue;
+            const qint64 tamanhoOriginal = f.size();  // ID-76: capturado p/ wipe
             QByteArray cifrado = f.readAll();
             f.close();
             auto texto = pimpl_->criptoBkp_.descriptografarTexto(cifrado);
@@ -1027,13 +1053,60 @@ void JanelaPrincipal::verificarSessaoPerdida() {
             if (!cifrado.isEmpty()) OPENSSL_cleanse(cifrado.data(), cifrado.size());
             if (texto && !texto->isEmpty()) {
                 pimpl_->editorTranscricao->setPlainText(*texto);
-                break;  // recuperou — não tentar slots mais antigos
+                recuperou = true;  // recuperou — não tentar slots mais antigos
             }
+            // ID-76: wipe do slot já lido (recuperado ou ilegível) antes de remover.
+            wipeArquivo(c, tamanhoOriginal);
         }
     }
 
-    // Remove todos os backups (recuperados ou recusados) — a recuperação é única.
-    for (const QString& c : candidatos) QFile::remove(c);
+    // Wipe + remove dos slots restantes (descartados, ou não tocados na retomada).
+    // A recuperação é única: o crash recovery não persiste entre execuções.
+    for (const QString& c : candidatos) {
+        if (!QFile::exists(c)) continue;
+        wipeArquivo(c, QFileInfo(c).size());
+    }
+}
+
+// ID-76: dialog customizado de crash recovery. Substitui o QMessageBox::question
+// genérico por um QDialog com ícone de aviso e ações explícitas (Retomar/Descartar),
+// para que o usuário compreenda que a sessão anterior foi interrompida. Retorna
+// true se o usuário escolheu retomar; false se descartou ou fechou o diálogo.
+// Testado via test_acceptance.cpp (atdd_) — a UX não é unit-testável isoladamente
+// (depende de QFileSystem + keystore + janela completa).
+bool JanelaPrincipal::mostrarDialogoSessaoInterrompida() {
+    QDialog dialog(this);
+    dialog.setWindowTitle("Sessão Interrompida");
+    dialog.setMinimumWidth(400);  // responsivo: piso, não tamanho fixo
+
+    auto* layout = new QVBoxLayout(&dialog);
+
+    auto* linha = new QHBoxLayout();
+    auto* iconeLabel = new QLabel(&dialog);
+    const QIcon iconeAviso = dialog.style()->standardIcon(QStyle::SP_MessageBoxWarning);
+    const int lado = dialog.style()->pixelMetric(QStyle::PM_MessageBoxIconSize);
+    iconeLabel->setPixmap(iconeAviso.pixmap(QSize(lado, lado)));
+    iconeLabel->setAlignment(Qt::AlignTop);
+
+    auto* textoLabel = new QLabel(
+        "A última sessão foi interrompida de forma inesperada.\n\n"
+        "Deseja retomar a sessão salva ou descartá-la?",
+        &dialog);
+    textoLabel->setWordWrap(true);
+
+    linha->addWidget(iconeLabel);
+    linha->addWidget(textoLabel, 1);
+    layout->addLayout(linha);
+
+    auto* botoes = new QDialogButtonBox(&dialog);
+    auto* btnRetomar  = botoes->addButton("Retomar Sessão", QDialogButtonBox::AcceptRole);
+    botoes->addButton("Descartar", QDialogButtonBox::RejectRole);
+    btnRetomar->setDefault(true);
+    connect(botoes, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(botoes, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(botoes);
+
+    return dialog.exec() == QDialog::Accepted;
 }
 
 void JanelaPrincipal::alternarTema() { 

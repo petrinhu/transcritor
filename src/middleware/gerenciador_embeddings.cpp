@@ -1,10 +1,28 @@
 #include "middleware/gerenciador_embeddings.hpp"
+#include "utils/settings_keys.hpp"
 #include <QFile>
+#include <QDir>
 #include <QDataStream>
+#include <QDateTime>
+#include <QSettings>
+#include <QStandardPaths>
 #include <QDebug>
 #include <openssl/crypto.h>  // ID-175: OPENSSL_cleanse de embeddings biométricos em RAM
 
 namespace {
+
+/**
+ * @brief ID-226: caminho canônico do template biométrico cifrado do médico.
+ *
+ * Espelha a convenção de path do projeto (motor_diarizacao.cpp e gerenciador_modelos.cpp
+ * usam AppConfigLocation). Centraliza o local para que salvar/revogar concordem e para
+ * que o teste possa isolar o I/O via QStandardPaths::setTestModeEnabled(true).
+ */
+QString caminhoEmbeddingMedico() {
+    return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)
+           + "/embedding_medico.enc";
+}
+
 /**
  * @brief ID-175: zera fisicamente um vetor de floats biométricos (LGPD art. 11).
  *
@@ -90,10 +108,18 @@ void GerenciadorEmbeddings::salvarEmbeddingMedico(const QString& caminho, ICript
     }
 
     QFile arquivo(caminho);
-    if (!arquivo.open(QIODevice::WriteOnly))
+    if (!arquivo.open(QIODevice::WriteOnly)) {
         qWarning() << "GerenciadorEmbeddings: falha ao salvar embedding médico";
-    else
+    } else {
         arquivo.write(*enc);
+        arquivo.close();
+        // ID-226: carimba a data de criação do template biométrico — âncora do prazo
+        // de retenção (LGPD art. 16, I). Só gravamos APÓS persistir o template com
+        // sucesso, para não criar uma data órfã sem dado correspondente.
+        QSettings settings;
+        settings.setValue(SK::kEmbeddingDataCriacao,
+                          QDateTime::currentDateTime().toString(Qt::ISODate));
+    }
 
     cleanseByteArray(rawBytes);
 }
@@ -142,4 +168,58 @@ void GerenciadorEmbeddings::limparFalantes() {
         zeroarVetorFloat(s.embedding);
     }
     falantes_.clear();
+}
+
+bool GerenciadorEmbeddings::embeddingExpirado() const {
+    // ID-226: política de retenção do template biométrico (LGPD art. 16, I).
+    QSettings settings;
+
+    const QString dataStr = settings.value(SK::kEmbeddingDataCriacao).toString();
+    if (dataStr.isEmpty()) {
+        // Sem data de criação registrada → não há relógio de retenção para avaliar.
+        // Fail-secure: não declaramos expirado o que não tem origem conhecida.
+        return false;
+    }
+
+    // 0 (ou negativo) = retenção ilimitada (default seguro): nunca expira.
+    const int retencaoDias = settings.value(SK::kEmbeddingRetencaoDias, 0).toInt();
+    if (retencaoDias <= 0) {
+        return false;
+    }
+
+    const QDateTime dataCriacao = QDateTime::fromString(dataStr, Qt::ISODate);
+    if (!dataCriacao.isValid()) {
+        // Carimbo corrompido/ilegível → trata como sem data (fail-secure: não expira).
+        return false;
+    }
+
+    const qint64 diasDecorridos = dataCriacao.daysTo(QDateTime::currentDateTime());
+    return diasDecorridos > retencaoDias;
+}
+
+std::expected<void, QString> GerenciadorEmbeddings::revogarEmbeddingMedico() {
+    // ID-226: revogação acionável pelo titular do dado biométrico (LGPD art. 18, VI).
+
+    // 1. Zera o template em RAM (ID-175) — sem rastro do voice fingerprint em heap/swap.
+    zeroarVetorFloat(embeddingMedico_);
+
+    // 2. Remove o arquivo cifrado do template, se existir. Idempotente e fail-secure:
+    //    a ausência do arquivo é sucesso (o invariante é "template não sobrevive");
+    //    falha em remover um arquivo EXISTENTE é erro, pois o dado persistiria em disco.
+    const QString caminho = caminhoEmbeddingMedico();
+    if (QFile::exists(caminho)) {
+        if (!QFile::remove(caminho)) {
+            qCritical() << "GerenciadorEmbeddings: falha ao remover arquivo do embedding médico";
+            return std::unexpected(QStringLiteral("falha de I/O ao remover template biométrico"));
+        }
+    }
+
+    // 3. Remove a âncora de retenção do QSettings (sem data órfã sem dado).
+    QSettings settings;
+    settings.remove(SK::kEmbeddingDataCriacao);
+    settings.sync();
+
+    // ID-226: log sem PII (apenas a referência legal; nenhum nome/embedding).
+    qInfo() << "GerenciadorEmbeddings: embedding médico revogado (LGPD art.18)";
+    return {};
 }

@@ -74,6 +74,14 @@ void GerenciadorBanco::criarTabelas() {
     q.exec();
 
     // Sessoes table — com nome_medico_enc (ID-26) e titulo_enc (ID-216)
+    //
+    // ID-228 — coluna `data` (timestamp ISO8601) em claro, por decisão técnica:
+    //   -- data: timestamp ISO8601 em claro. Metadado técnico: permite expurgo automático
+    //   -- por retenção (ID-47). Não contém PII direta. Documentado como aceito no RIPD.
+    //   -- Risco residual: correlação temporal de consultas. Mitigação: expurgo por ID-47.
+    // Cifrar quebraria o expurgo: a query usa datetime(data) sobre a coluna no SQL
+    // (ver expurgarSessoesAntigas); um BLOB cifrado vira NULL em datetime() e nenhuma
+    // sessão seria elegível — degradação silenciosa de garantia LGPD. Ver docs/RIPD_NOTAS.md.
     QString sql2 = "CREATE TABLE IF NOT EXISTS sessoes ("
                    "id              INTEGER PRIMARY KEY AUTOINCREMENT,"
                    "data            TEXT NOT NULL,"

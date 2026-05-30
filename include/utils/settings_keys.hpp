@@ -61,4 +61,24 @@ inline constexpr const char* kAutoSaveIntervalMs       = "autosave/intervalo_ms"
 // Doctor — nome cifrado (ID-148); fallback plaintext: kDoctorNomeMedico
 inline constexpr const char* kDoctorNomeMedicoEnc      = "doctor/nome_medico_enc";
 
+// LGPD — dado biométrico (voice fingerprint do médico): retenção + revogação (ID-226).
+//
+// O embedding ECAPA-TDNN do médico é dado biométrico (LGPD art. 5º, II — categoria
+// sensível, art. 11). Exige base legal, MINIMIZAÇÃO e prazo de retenção DECLARADO
+// (art. 5º, II; art. 16, I), além de exclusão acionável pelo titular (art. 18, VI).
+//
+// kEmbeddingRetencaoDias — prazo de retenção do template biométrico, em dias.
+//   Semântica: 0 (default seguro) = SEM expiração automática (mantém enquanto o app
+//   estiver instalado e o médico cadastrado); N > 0 = template considerado EXPIRADO
+//   quando (agora - data_criacao) > N dias. Default 0 evita apagar silenciosamente o
+//   perfil vocal — a expiração é uma escolha explícita do titular, não um efeito surpresa.
+inline constexpr const char* kEmbeddingRetencaoDias    = "lgpd/embedding_retencao_dias";
+
+// kEmbeddingDataCriacao — carimbo ISO-8601 (Qt::ISODate) de quando o template foi
+//   gravado. É o relógio de referência da retenção. Ausente/vazio => sem data
+//   registrada => embeddingExpirado() devolve false (fail-secure: não expira o que não
+//   tem origem conhecida). Gravado em salvarEmbeddingMedico(); removido em revogar.
+//   NÃO é PII por si só (apenas um timestamp), por isso pode ficar em QSettings.
+inline constexpr const char* kEmbeddingDataCriacao     = "lgpd/embedding_data_criacao";
+
 } // namespace SK

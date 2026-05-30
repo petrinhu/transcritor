@@ -62,6 +62,7 @@ private:
     void setupConexoes();
     void verificarHardware();
     void mostrarDialogoSessaoInicial();     // ID-25: escolher Nova ou Continuar sessão
+    bool mostrarDialogoSessaoInterrompida(); // ID-76: crash recovery (Retomar/Descartar)
     void verificarModelosDisponibilidade();  // ID-3-A: auto-detect modelos, abrir Wizard se faltam
     void _renderizarEditor();               // ID-27: re-render completo do editor com rich-text
 

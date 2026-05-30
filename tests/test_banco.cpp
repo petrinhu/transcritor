@@ -336,6 +336,40 @@ private slots:
                  "Titulo plaintext encontrado no .db -- titulo_enc nao cifrou (ID-216)");
     }
 
+    // ID-228: a coluna `data` (timestamp ISO8601) é metadado técnico mantido EM CLARO
+    // por decisão documentada (docs/RIPD_NOTAS.md): o expurgo de retenção (ID-47) aplica
+    // datetime(data) sobre a coluna no SQL; cifrar viraria NULL e quebraria o expurgo.
+    // Este teste fixa a invariante de schema: a coluna 'data' DEVE existir em sessoes —
+    // se alguém tentar removê-la/renomeá-la (ex.: para cifrar), o teste falha e força
+    // revisitar a decisão do RIPD. Consulta via pragma_table_info com bind (sem concat).
+    void tdd_schemaSessoesColunaDataExiste() {
+        QTemporaryDir dir;
+        QString dbPath = dir.filePath("test.db");
+        {
+            GerenciadorBanco banco;
+            QVERIFY(banco.abrirBanco(dbPath, "senha").has_value());
+        }
+
+        QString connName = "audit_data_" + QString::number(QDateTime::currentMSecsSinceEpoch());
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", connName);
+            db.setDatabaseName(dbPath);
+            QVERIFY(db.open());
+
+            QSqlQuery q(db);
+            q.prepare("SELECT name FROM pragma_table_info('sessoes') WHERE name = ?");
+            q.addBindValue("data");
+            QVERIFY2(q.exec(), "pragma_table_info('sessoes') falhou");
+            QVERIFY2(q.next(),
+                     "Coluna 'data' ausente em sessoes -- ID-228: e metadado tecnico "
+                     "EM CLARO exigido pelo expurgo ID-47 (ver docs/RIPD_NOTAS.md)");
+            QCOMPARE(q.value(0).toString(), QString("data"));
+
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(connName);
+    }
+
     // ─── ID-118: ramos de erro TIPADOS (std::expected<…, ErroDb>) ─────────────────
 
     // ID-172/118: senha vazia → erro DISTINGUÍVEL SenhaVazia (não bool false opaco).
