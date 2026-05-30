@@ -11,22 +11,22 @@ struct FakeRepositorioAlias : public IRepositorioAliasMap {
     int salvarCount    = 0;
     int atualizarCount = 0;
 
-    QMap<QString,QString> carregarAliasMap(int sessaoId) override {
+    std::expected<QMap<QString,QString>, ErroDb> carregarAliasMap(int sessaoId) override {
         ++carregarCount;
         auto it = dados.find(sessaoId);
         return (it != dados.end()) ? it->second : QMap<QString,QString>{};
     }
-    bool salvarAlias(int sessaoId, const QString& falanteId,
+    std::expected<void, ErroDb> salvarAlias(int sessaoId, const QString& falanteId,
                      const QString& nome) override {
         ++salvarCount;
         dados[sessaoId][falanteId] = nome;
-        return true;
+        return {};
     }
-    bool atualizarAlias(int sessaoId, const QString& falanteId,
+    std::expected<void, ErroDb> atualizarAlias(int sessaoId, const QString& falanteId,
                         const QString& nome) override {
         ++atualizarCount;
         dados[sessaoId][falanteId] = nome;
-        return true;
+        return {};
     }
 };
 

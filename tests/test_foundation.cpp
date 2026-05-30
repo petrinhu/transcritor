@@ -9,10 +9,11 @@
 
 class FakeRepositorioSegmentos : public IRepositorioSegmentos {
 public:
-    bool salvarSegmento(int, int64_t, const QString&, const QString&, const QString&) override {
-        return true;
+    std::expected<void, ErroDb>
+    salvarSegmento(int, int64_t, const QString&, const QString&, const QString&) override {
+        return {};
     }
-    QVector<SegmentoTranscricao> carregarSegmentos(int) override {
+    std::expected<QVector<SegmentoTranscricao>, ErroDb> carregarSegmentos(int) override {
         QVector<SegmentoTranscricao> segs;
         SegmentoTranscricao s1;
         s1.ts_ms      = 1000;
@@ -78,10 +79,12 @@ private slots:
 
     void tdd_carregarSessaoRepositorioVazio() {
         struct FakeVazio : public IRepositorioSegmentos {
-            bool salvarSegmento(int, int64_t, const QString&, const QString&, const QString&) override {
-                return true;
+            std::expected<void, ErroDb>
+            salvarSegmento(int, int64_t, const QString&, const QString&, const QString&) override {
+                return {};
             }
-            QVector<SegmentoTranscricao> carregarSegmentos(int) override { return {}; }
+            std::expected<QVector<SegmentoTranscricao>, ErroDb>
+            carregarSegmentos(int) override { return QVector<SegmentoTranscricao>{}; }
         } fakeVazio;
 
         Foundation f;

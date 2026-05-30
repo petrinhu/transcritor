@@ -272,14 +272,17 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
                         QMetaObject::invokeMethod(this, [this, seg]() {
                             emit novaTranscricao(seg);
                             if (pimpl_->repositorioSegmentos_ && pimpl_->sessaoAtualId_ > 0) {
-                                bool ok = pimpl_->repositorioSegmentos_->salvarSegmento(
+                                // ID-118: expected<void, ErroDb> — só precisamos de
+                                // sucesso/falha aqui; a causa tipada vai pro log.
+                                auto r = pimpl_->repositorioSegmentos_->salvarSegmento(
                                     pimpl_->sessaoAtualId_,
                                     seg.ts_ms,
                                     seg.falante_id,
                                     seg.texto);
-                                if (!ok)
+                                if (!r)
                                     qWarning() << "Foundation: falha ao persistir segmento (sessao"
-                                               << pimpl_->sessaoAtualId_ << ")";
+                                               << pimpl_->sessaoAtualId_
+                                               << ", erro" << static_cast<int>(r.error()) << ")";
                             }
                         }, Qt::QueuedConnection);
                     }
@@ -384,14 +387,26 @@ void Foundation::carregarSessao(int sessaoId) {
     QMap<QString, QString> aliases;
 
     // Notifica IRepositorioSessao (para ativar DEK, se disponível)
-    if (pimpl_->repositorio)
-        pimpl_->repositorio->carregarSessao(sessaoId);
+    // ID-118: carregarSessao é [[nodiscard]] — consumir o resultado e logar a causa
+    // tipada se a ativação da DEK falhar (segmentos virão ilegíveis nesse caso).
+    if (pimpl_->repositorio) {
+        if (auto r = pimpl_->repositorio->carregarSessao(sessaoId); !r)
+            qWarning() << "Foundation::carregarSessao: falha ao ativar sessao" << sessaoId
+                       << "(erro" << static_cast<int>(r.error()) << ")";
+    }
 
     // Carrega segmentos via port segregado
-    if (pimpl_->repositorioSegmentos_)
-        segs = pimpl_->repositorioSegmentos_->carregarSegmentos(sessaoId);
-    else
+    // ID-118: leitura falhou → segs fica vazio (degradação graciosa: UI mostra sessão
+    // sem segmentos e loga), em vez de derrubar o carregamento.
+    if (pimpl_->repositorioSegmentos_) {
+        if (auto r = pimpl_->repositorioSegmentos_->carregarSegmentos(sessaoId))
+            segs = std::move(*r);
+        else
+            qWarning() << "Foundation::carregarSessao: falha ao carregar segmentos da sessao"
+                       << sessaoId << "(erro" << static_cast<int>(r.error()) << ")";
+    } else {
         qWarning() << "Foundation::carregarSessao: repositorioSegmentos_ não configurado";
+    }
 
     // Carrega aliases (sem logging do conteúdo — LGPD)
     if (pimpl_->aliasCache_)

@@ -169,7 +169,7 @@ void TestKdf::atdd_bancoAbreComDerivadorInjetado() {
     QCOMPARE(fake.numChamadas, 0);
 
     GerenciadorBanco banco(&fake);
-    const bool abriu = banco.abrirBanco(dir.filePath("injetado.db"), "senha_medica");
+    const bool abriu = banco.abrirBanco(dir.filePath("injetado.db"), "senha_medica").has_value();
 
     QVERIFY(abriu);
     QVERIFY2(fake.numChamadas > 0,
@@ -182,7 +182,7 @@ void TestKdf::atdd_bancoAbreSemInjecao_UsaDerivadorPadrao() {
 
     // Construtor padrão (sem args) — deve usar DerivadorArgon2id internamente
     GerenciadorBanco banco;
-    QVERIFY2(banco.abrirBanco(dir.filePath("padrao.db"), "senha_padrao"),
+    QVERIFY2(banco.abrirBanco(dir.filePath("padrao.db"), "senha_padrao").has_value(),
              "GerenciadorBanco() sem injeção deve funcionar com DerivadorArgon2id padrão");
 }
 
@@ -196,14 +196,14 @@ void TestKdf::atdd_derivacaoConsistente_reaberturaBancoFunciona() {
     {
         DerivadorFake fake;
         GerenciadorBanco banco(&fake);
-        QVERIFY(banco.abrirBanco(dbPath, senha));
+        QVERIFY(banco.abrirBanco(dbPath, senha).has_value());
     }
 
     // Segunda abertura: lê salt, deriva KEK, verifica kek_check
     {
         DerivadorFake fake;
         GerenciadorBanco banco(&fake);
-        QVERIFY2(banco.abrirBanco(dbPath, senha),
+        QVERIFY2(banco.abrirBanco(dbPath, senha).has_value(),
                  "Segunda abertura com mesma senha deve funcionar (derivação determinística)");
     }
 }
@@ -216,7 +216,7 @@ void TestKdf::atdd_novoBancoUsaKdfSaltNaoColunaLegada() {
     {
         DerivadorFake fake;
         GerenciadorBanco banco(&fake);
-        QVERIFY(banco.abrirBanco(dbPath, "senha"));
+        QVERIFY(banco.abrirBanco(dbPath, "senha").has_value());
     }
 
     // Verificar diretamente na tabela config
@@ -239,7 +239,7 @@ void TestKdf::atdd_bancoLegadoComPbkdf2SaltAindaAbre() {
     {
         DerivadorFake fake;
         GerenciadorBanco banco(&fake);
-        QVERIFY(banco.abrirBanco(dbPath, senha));
+        QVERIFY(banco.abrirBanco(dbPath, senha).has_value());
     }
 
     // Passo 2: simular banco legado — renomear "kdf_salt" → "pbkdf2_salt"
@@ -258,7 +258,7 @@ void TestKdf::atdd_bancoLegadoComPbkdf2SaltAindaAbre() {
     {
         DerivadorFake fake;
         GerenciadorBanco banco(&fake);
-        QVERIFY2(banco.abrirBanco(dbPath, senha),
+        QVERIFY2(banco.abrirBanco(dbPath, senha).has_value(),
                  "Banco legado com 'pbkdf2_salt' deve ainda abrir (migração additive)");
     }
 }
@@ -314,7 +314,9 @@ void TestKdf::tdd_mockInjetadoEChamado() {
 
     DerivadorFake fake;
     GerenciadorBanco banco(&fake);
-    banco.abrirBanco(dir.filePath("mock_test.db"), "qualquer_senha");
+    // [[nodiscard]]: o teste só verifica que o derivador foi chamado, mas consumimos
+    // o resultado para não vazar warning (e documentar que o sucesso é irrelevante aqui).
+    [[maybe_unused]] auto r = banco.abrirBanco(dir.filePath("mock_test.db"), "qualquer_senha");
 
     QVERIFY2(fake.numChamadas > 0,
              "Mock injetado via construtor deve ser chamado em abrirBanco() — "
@@ -330,14 +332,14 @@ void TestKdf::tdd_senhaErradaComDerivadorInjetadoFalha() {
     {
         DerivadorFake fake;
         GerenciadorBanco banco(&fake);
-        QVERIFY(banco.abrirBanco(dbPath, "senha_correta"));
+        QVERIFY(banco.abrirBanco(dbPath, "senha_correta").has_value());
     }
 
     // Tentar abrir com "senha_errada" → deve falhar
     {
         DerivadorFake fake;
         GerenciadorBanco banco(&fake);
-        const bool abriu = banco.abrirBanco(dbPath, "senha_errada");
+        const bool abriu = banco.abrirBanco(dbPath, "senha_errada").has_value();
         QVERIFY2(!abriu,
                  "Senha incorreta com derivador injetado deve retornar false em abrirBanco()");
     }

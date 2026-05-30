@@ -8,11 +8,13 @@
 #include <QVector>
 #include <cstdint>
 #include <memory>
+#include <expected>
 #include "foundation/IRepositorioSessao.hpp"
 #include "foundation/IRepositorioSegmentos.hpp"
 #include "foundation/IDerivadorChave.hpp"
 #include "foundation/ICriptografia.hpp"
 #include "foundation/IRepositorioAliasMap.hpp"
+#include "foundation/erros_db.hpp"
 
 // ID-157: membros guardados por INTERFACE (ICriptografia / IDerivadorChave) para
 // que este header público NÃO arraste OpenSSL transitivamente. As implementações
@@ -54,32 +56,41 @@ public:
     explicit GerenciadorBanco(IDerivadorChave* derivador = nullptr, QObject* parent = nullptr);
     ~GerenciadorBanco() override;
 
-    // ── IRepositorioSessao (DIP) ──────────────────────────────────────────────
-    bool        abrirBanco(const QString& caminho, const QString& senha) override;
-    bool        salvarSessao(const QString& nomeSessao,
-                             const QString& nomeMedico = {}) override;
-    bool        carregarSessao(int id) override;
-    QStringList listarSessoes() const override;
-    bool        deletarSessao(int id) override;
+    // ── IRepositorioSessao (DIP) ── ID-118: std::expected<…, ErroDb> ──────────
+    std::expected<void, ErroDb>
+        abrirBanco(const QString& caminho, const QString& senha) override;
+    std::expected<void, ErroDb>
+        salvarSessao(const QString& nomeSessao, const QString& nomeMedico = {}) override;
+    std::expected<void, ErroDb>
+        carregarSessao(int id) override;
+    std::expected<QStringList, ErroDb>
+        listarSessoes() const override;
+    std::expected<void, ErroDb>
+        deletarSessao(int id) override;
 
-    // ── IRepositorioSegmentos (DIP) ────────────────────────────────────────────
-    bool                          salvarSegmento(int sessaoId, int64_t ts_ms,
-                                                 const QString& falanteId,
-                                                 const QString& texto,
-                                                 const QString& audioRefEnc = {}) override;
-    QVector<SegmentoTranscricao>  carregarSegmentos(int sessaoId) override;
+    // ── IRepositorioSegmentos (DIP) ── ID-118 ─────────────────────────────────
+    std::expected<void, ErroDb>
+        salvarSegmento(int sessaoId, int64_t ts_ms,
+                       const QString& falanteId,
+                       const QString& texto,
+                       const QString& audioRefEnc = {}) override;
+    std::expected<QVector<SegmentoTranscricao>, ErroDb>
+        carregarSegmentos(int sessaoId) override;
 
-    // ── API estendida ──────────────────────────────────────────────────────────
+    // ── API estendida (não falível por contrato — permanece como está) ─────────
     int                   sessaoAtualId() const;
     QString               journalMode() const;
     bool                  secureDeleteAtivo() const;  // ID-152: expurgo seguro de PII
 
-    // ── AliasMap (ID-16): falante_id → display_name criptografado ─────────────
-    bool                    salvarAlias(int sessaoId, const QString& falanteId,
-                                        const QString& displayName) override;
-    bool                    atualizarAlias(int sessaoId, const QString& falanteId,
-                                           const QString& novoNome) override;
-    QMap<QString, QString>  carregarAliasMap(int sessaoId) override;
+    // ── AliasMap (ID-16): falante_id → display_name criptografado ── ID-118 ────
+    std::expected<void, ErroDb>
+        salvarAlias(int sessaoId, const QString& falanteId,
+                    const QString& displayName) override;
+    std::expected<void, ErroDb>
+        atualizarAlias(int sessaoId, const QString& falanteId,
+                       const QString& novoNome) override;
+    std::expected<QMap<QString, QString>, ErroDb>
+        carregarAliasMap(int sessaoId) override;
 
 private:
     void criarTabelas();

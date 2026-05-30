@@ -13,6 +13,7 @@
 #include <QTemporaryDir>
 #include <QMap>
 #include "backend/gerenciador_banco.hpp"
+#include "foundation/erros_db.hpp"
 
 class TestAliasMap : public QObject {
     Q_OBJECT
@@ -35,15 +36,16 @@ private slots:
     void atdd_salvarERecuperarAlias() {
         QTemporaryDir dir;
         GerenciadorBanco banco;
-        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha"));
-        QVERIFY(banco.salvarSessao("Sessão Teste"));
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        QVERIFY(banco.salvarSessao("Sessão Teste").has_value());
         int sessaoId = banco.sessaoAtualId();
 
-        QVERIFY(banco.salvarAlias(sessaoId, "PACIENTE 1", "Dr. João"));
+        QVERIFY(banco.salvarAlias(sessaoId, "PACIENTE 1", "Dr. João").has_value());
 
-        QMap<QString, QString> mapa = banco.carregarAliasMap(sessaoId);
-        QCOMPARE(mapa.size(), 1);
-        QCOMPARE(mapa["PACIENTE 1"], QString("Dr. João"));
+        auto mapaR = banco.carregarAliasMap(sessaoId);
+        QVERIFY(mapaR.has_value());
+        QCOMPARE(mapaR->size(), 1);
+        QCOMPARE((*mapaR)["PACIENTE 1"], QString("Dr. João"));
     }
 
     /**
@@ -57,10 +59,10 @@ private slots:
         QString dbPath = dir.filePath("test.db");
         {
             GerenciadorBanco banco;
-            QVERIFY(banco.abrirBanco(dbPath, "senha"));
-            QVERIFY(banco.salvarSessao("Sessão Segura"));
+            QVERIFY(banco.abrirBanco(dbPath, "senha").has_value());
+            QVERIFY(banco.salvarSessao("Sessão Segura").has_value());
             int id = banco.sessaoAtualId();
-            QVERIFY(banco.salvarAlias(id, "PACIENTE 1", "Maria Souza"));
+            QVERIFY(banco.salvarAlias(id, "PACIENTE 1", "Maria Souza").has_value());
         }
 
         // Ler bytes do arquivo e verificar que "Maria Souza" não aparece literalmente
@@ -79,15 +81,16 @@ private slots:
     void atdd_atualizarAliasRefletidoNaRecuperacao() {
         QTemporaryDir dir;
         GerenciadorBanco banco;
-        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha"));
-        QVERIFY(banco.salvarSessao("Sessão Rename"));
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        QVERIFY(banco.salvarSessao("Sessão Rename").has_value());
         int sessaoId = banco.sessaoAtualId();
 
-        QVERIFY(banco.salvarAlias(sessaoId, "PACIENTE 1", "Paciente Original"));
-        QVERIFY(banco.atualizarAlias(sessaoId, "PACIENTE 1", "Dra. Ana"));
+        QVERIFY(banco.salvarAlias(sessaoId, "PACIENTE 1", "Paciente Original").has_value());
+        QVERIFY(banco.atualizarAlias(sessaoId, "PACIENTE 1", "Dra. Ana").has_value());
 
-        QMap<QString, QString> mapa = banco.carregarAliasMap(sessaoId);
-        QCOMPARE(mapa["PACIENTE 1"], QString("Dra. Ana"));
+        auto mapaR = banco.carregarAliasMap(sessaoId);
+        QVERIFY(mapaR.has_value());
+        QCOMPARE((*mapaR)["PACIENTE 1"], QString("Dra. Ana"));
     }
 
     /**
@@ -99,17 +102,18 @@ private slots:
     void atdd_isolamentoEntreSessoes() {
         QTemporaryDir dir;
         GerenciadorBanco banco;
-        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha"));
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
 
-        QVERIFY(banco.salvarSessao("Sessão A"));
+        QVERIFY(banco.salvarSessao("Sessão A").has_value());
         int sessaoA = banco.sessaoAtualId();
-        QVERIFY(banco.salvarAlias(sessaoA, "PACIENTE 1", "Paciente de A"));
+        QVERIFY(banco.salvarAlias(sessaoA, "PACIENTE 1", "Paciente de A").has_value());
 
-        QVERIFY(banco.salvarSessao("Sessão B"));
+        QVERIFY(banco.salvarSessao("Sessão B").has_value());
         int sessaoB = banco.sessaoAtualId();
 
-        QMap<QString, QString> mapaB = banco.carregarAliasMap(sessaoB);
-        QVERIFY(mapaB.isEmpty());
+        auto mapaBR = banco.carregarAliasMap(sessaoB);
+        QVERIFY(mapaBR.has_value());  // sessão sem aliases é Ok({}), não erro
+        QVERIFY(mapaBR->isEmpty());
     }
 
     // ─── TDD ID-16: comportamentos unitários ─────────────────────────────────
@@ -119,7 +123,10 @@ private slots:
      */
     void tdd_salvarAliasSemBancoRetornaFalse() {
         GerenciadorBanco banco; // sem abrirBanco
-        QVERIFY(!banco.salvarAlias(1, "PACIENTE 1", "Nome"));
+        // ID-118: banco fechado → BancoNaoAberto (distinto de I/O ou cifra falha).
+        auto r = banco.salvarAlias(1, "PACIENTE 1", "Nome");
+        QVERIFY(!r.has_value());
+        QCOMPARE(r.error(), ErroDb::BancoNaoAberto);
     }
 
     /**
@@ -128,10 +135,12 @@ private slots:
     void tdd_carregarMapaSessaoInexistenteRetornaVazio() {
         QTemporaryDir dir;
         GerenciadorBanco banco;
-        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha"));
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
 
-        QMap<QString, QString> mapa = banco.carregarAliasMap(9999);
-        QVERIFY(mapa.isEmpty());
+        // ID-118: sessão sem aliases é Ok({}) (leitura bem-sucedida, mapa vazio), não erro.
+        auto mapaR = banco.carregarAliasMap(9999);
+        QVERIFY(mapaR.has_value());
+        QVERIFY(mapaR->isEmpty());
     }
 
     /**
@@ -140,15 +149,17 @@ private slots:
     void tdd_multiplosFalantesSalvos() {
         QTemporaryDir dir;
         GerenciadorBanco banco;
-        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha"));
-        QVERIFY(banco.salvarSessao("Sessão Multi"));
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        QVERIFY(banco.salvarSessao("Sessão Multi").has_value());
         int sessaoId = banco.sessaoAtualId();
 
-        QVERIFY(banco.salvarAlias(sessaoId, "MÉDICO",    "Dr. Carlos"));
-        QVERIFY(banco.salvarAlias(sessaoId, "PACIENTE 1", "Ana"));
-        QVERIFY(banco.salvarAlias(sessaoId, "PACIENTE 2", "Bruno"));
+        QVERIFY(banco.salvarAlias(sessaoId, "MÉDICO",    "Dr. Carlos").has_value());
+        QVERIFY(banco.salvarAlias(sessaoId, "PACIENTE 1", "Ana").has_value());
+        QVERIFY(banco.salvarAlias(sessaoId, "PACIENTE 2", "Bruno").has_value());
 
-        QMap<QString, QString> mapa = banco.carregarAliasMap(sessaoId);
+        auto mapaR = banco.carregarAliasMap(sessaoId);
+        QVERIFY(mapaR.has_value());
+        const auto& mapa = *mapaR;
         QCOMPARE(mapa.size(), 3);
         QCOMPARE(mapa["MÉDICO"],     QString("Dr. Carlos"));
         QCOMPARE(mapa["PACIENTE 1"], QString("Ana"));
@@ -161,15 +172,16 @@ private slots:
     void tdd_atualizarAliasCriaSeNaoExiste() {
         QTemporaryDir dir;
         GerenciadorBanco banco;
-        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha"));
-        QVERIFY(banco.salvarSessao("Sessão Upsert"));
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        QVERIFY(banco.salvarSessao("Sessão Upsert").has_value());
         int sessaoId = banco.sessaoAtualId();
 
         // atualizarAlias sem salvarAlias prévio → deve criar
-        QVERIFY(banco.atualizarAlias(sessaoId, "PACIENTE 1", "Novo Nome"));
+        QVERIFY(banco.atualizarAlias(sessaoId, "PACIENTE 1", "Novo Nome").has_value());
 
-        QMap<QString, QString> mapa = banco.carregarAliasMap(sessaoId);
-        QCOMPARE(mapa["PACIENTE 1"], QString("Novo Nome"));
+        auto mapaR = banco.carregarAliasMap(sessaoId);
+        QVERIFY(mapaR.has_value());
+        QCOMPARE((*mapaR)["PACIENTE 1"], QString("Novo Nome"));
     }
 
     /**
@@ -178,20 +190,24 @@ private slots:
     void tdd_deletarSessaoRemoveAliases() {
         QTemporaryDir dir;
         GerenciadorBanco banco;
-        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha"));
-        QVERIFY(banco.salvarSessao("Sessão Deletável"));
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        QVERIFY(banco.salvarSessao("Sessão Deletável").has_value());
         int sessaoId = banco.sessaoAtualId();
 
-        QVERIFY(banco.salvarAlias(sessaoId, "PACIENTE 1", "Paciente Temporário"));
+        QVERIFY(banco.salvarAlias(sessaoId, "PACIENTE 1", "Paciente Temporário").has_value());
 
         // Confirma que existia
-        QCOMPARE(banco.carregarAliasMap(sessaoId).size(), 1);
+        auto antes = banco.carregarAliasMap(sessaoId);
+        QVERIFY(antes.has_value());
+        QCOMPARE(antes->size(), 1);
 
         // Deleta a sessão (CASCADE deve limpar alias_map)
-        QVERIFY(banco.deletarSessao(sessaoId));
+        QVERIFY(banco.deletarSessao(sessaoId).has_value());
 
         // Alias deve ter sido removido por CASCADE
-        QVERIFY(banco.carregarAliasMap(sessaoId).isEmpty());
+        auto depois = banco.carregarAliasMap(sessaoId);
+        QVERIFY(depois.has_value());
+        QVERIFY(depois->isEmpty());
     }
 
     /**
@@ -204,19 +220,20 @@ private slots:
 
         {
             GerenciadorBanco banco;
-            QVERIFY(banco.abrirBanco(dbPath, "senha-persistencia"));
-            QVERIFY(banco.salvarSessao("Sessão Durável"));
+            QVERIFY(banco.abrirBanco(dbPath, "senha-persistencia").has_value());
+            QVERIFY(banco.salvarSessao("Sessão Durável").has_value());
             sessaoId = banco.sessaoAtualId();
-            QVERIFY(banco.salvarAlias(sessaoId, "PACIENTE 1", "João Persistente"));
+            QVERIFY(banco.salvarAlias(sessaoId, "PACIENTE 1", "João Persistente").has_value());
         } // destrutor fecha banco
 
         // Reabre e verifica que alias ainda está lá
         GerenciadorBanco banco2;
-        QVERIFY(banco2.abrirBanco(dbPath, "senha-persistencia"));
-        QVERIFY(banco2.carregarSessao(sessaoId));
+        QVERIFY(banco2.abrirBanco(dbPath, "senha-persistencia").has_value());
+        QVERIFY(banco2.carregarSessao(sessaoId).has_value());
 
-        QMap<QString, QString> mapa = banco2.carregarAliasMap(sessaoId);
-        QCOMPARE(mapa["PACIENTE 1"], QString("João Persistente"));
+        auto mapaR = banco2.carregarAliasMap(sessaoId);
+        QVERIFY(mapaR.has_value());
+        QCOMPARE((*mapaR)["PACIENTE 1"], QString("João Persistente"));
     }
 };
 

@@ -22,9 +22,12 @@ QMap<QString, QString> AliasMapLRUCache::buscarMapa(int sessaoId) {
         ordem_.push_front(sessaoId);
         return it->second;
     }
-    // Miss: carrega do repositorio e insere no cache
-    QMap<QString,QString> mapa = repo_->carregarAliasMap(sessaoId);
-    _inserir(sessaoId, std::move(mapa));
+    // Miss: carrega do repositorio e insere no cache.
+    // ID-118: leitura falhou (banco fechado/corrompido) → NÃO cachear; devolve mapa
+    // vazio efêmero (sem poluir o cache com dado inválido). Próxima busca tenta de novo.
+    auto r = repo_->carregarAliasMap(sessaoId);
+    if (!r) return {};
+    _inserir(sessaoId, std::move(*r));
     return cache_.at(sessaoId);
 }
 
@@ -35,10 +38,11 @@ void AliasMapLRUCache::escreverAlias(int sessaoId,
     // Decide salvar vs atualizar baseado na presenca no cache
     bool existeNoCache = cache_.count(sessaoId) &&
                          cache_.at(sessaoId).contains(falanteId);
-    bool ok = existeNoCache
+    // ID-118: write-through safety — só cacheia se o repositorio confirmou persistência.
+    auto r = existeNoCache
         ? repo_->atualizarAlias(sessaoId, falanteId, nome)
         : repo_->salvarAlias(sessaoId, falanteId, nome);
-    if (!ok) return;  // erro de DB: nao cacheia dado nao persistido
+    if (!r) return;  // erro de DB: nao cacheia dado nao persistido
 
     if (cache_.count(sessaoId)) {
         // Sessao ja no cache: atualiza entrada e move para frente

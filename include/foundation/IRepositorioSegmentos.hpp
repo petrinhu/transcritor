@@ -1,10 +1,11 @@
-#ifndef IREPOSITORIO_SEGMENTOS_HPP
-#define IREPOSITORIO_SEGMENTOS_HPP
+#pragma once
 
 #include <QString>
 #include <QVector>
 #include <cstdint>
+#include <expected>
 #include "foundation/segmento_transcricao.hpp"
+#include "foundation/erros_db.hpp"
 
 /**
  * @class IRepositorioSegmentos
@@ -33,7 +34,8 @@ public:
      * @param texto Texto do segmento — criptografado com AES-256-GCM (DEK)
      * @param audioRefEnc Referência de áudio criptografada (opcional, padrão vazio para ID-26)
      *
-     * @return true se salvou com sucesso; false se erro (banco não aberto, sessão inválida, etc)
+     * @return std::expected<void, ErroDb> (ID-118): sucesso vazio, ou erro tipado —
+     *         SessaoInvalida (sessaoId <= 0), CifraFalhou (DEK não cifrou), IoFalhou (INSERT falhou).
      *
      * Precondições:
      * - abrirBanco(caminho, senha) foi bem-sucedido
@@ -45,23 +47,27 @@ public:
      * - Segmento persistido em SQLite (modo WAL, crash-safe)
      * - Isolamento por sessão (segmentos de outra sessão não acessíveis)
      */
-    virtual bool salvarSegmento(int sessaoId, int64_t ts_ms,
-                                const QString& falanteId,
-                                const QString& texto,
-                                const QString& audioRefEnc = {}) = 0;
+    [[nodiscard]] virtual std::expected<void, ErroDb>
+        salvarSegmento(int sessaoId, int64_t ts_ms,
+                       const QString& falanteId,
+                       const QString& texto,
+                       const QString& audioRefEnc = {}) = 0;
 
     /**
      * @brief Carrega todos os segmentos de uma sessão, em ordem crescente de ts_ms.
      *
      * @param sessaoId ID da sessão a consultar
-     * @return QVector<SegmentoTranscricao> com segmentos descriptografados; vazio se não há dados.
+     * @return std::expected<QVector<SegmentoTranscricao>, ErroDb> (ID-118): no sucesso,
+     *         os segmentos decifrados (vazio LEGÍTIMO = sessão sem segmentos = Ok({}),
+     *         distinto de falha de leitura). Segmentos individualmente ilegíveis
+     *         (DEK/BLOB corrompido) são pulados — não derrubam a carga inteira.
      *
      * Precondições:
      * - abrirBanco(caminho, senha) foi bem-sucedido
      * - carregarSessao(sessaoId) foi chamado antes (DEK ativa)
      */
-    virtual QVector<SegmentoTranscricao> carregarSegmentos(int sessaoId) = 0;
+    [[nodiscard]] virtual std::expected<QVector<SegmentoTranscricao>, ErroDb>
+        carregarSegmentos(int sessaoId) = 0;
 
 };
 
-#endif // IREPOSITORIO_SEGMENTOS_HPP

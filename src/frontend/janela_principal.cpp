@@ -241,8 +241,10 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
         QString dbPath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
                          + "/transcricoes.db";
         QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
-        if (!pimpl_->banco_->abrirBanco(dbPath, bkpChave)) {
-            qCritical() << "JanelaPrincipal: falha ao abrir banco em" << dbPath;
+        // ID-118: abrirBanco retorna std::expected<void, ErroDb>; loga a causa tipada.
+        if (auto r = pimpl_->banco_->abrirBanco(dbPath, bkpChave); !r) {
+            qCritical() << "JanelaPrincipal: falha ao abrir banco em" << dbPath
+                        << "(erro" << static_cast<int>(r.error()) << ")";
         } else {
             // AliasMapLRUCache: camada de cache em memória sobre IRepositorioAliasMap (GerenciadorBanco)
             pimpl_->aliasLRU_ = std::make_unique<AliasMapLRUCache>(pimpl_->banco_.get());
@@ -685,9 +687,13 @@ void JanelaPrincipal::mostrarDialogoSessaoInicial() {
 
     // ID-216: descrição derivada do banco (titulo cifrado, decifrado pela KEK em memória),
     // não de uma cópia em claro no QSettings.
+    // ID-118: listarSessoes retorna std::expected<QStringList, ErroDb>; falha de leitura
+    // → não há como recuperar a descrição, aborta silenciosamente (não derruba a janela).
     QString descricao;
     const QString prefixo = QString::number(ultimaId) + ": ";
-    for (const QString& linha : pimpl_->banco_->listarSessoes()) {
+    auto sessoesR = pimpl_->banco_->listarSessoes();
+    if (!sessoesR) return;
+    for (const QString& linha : *sessoesR) {
         if (linha.startsWith(prefixo)) { descricao = linha; break; }
     }
     if (descricao.isEmpty()) return;  // sessão não existe mais no banco
@@ -701,7 +707,12 @@ void JanelaPrincipal::mostrarDialogoSessaoInicial() {
             if (sessaoId > 0) {
                 pimpl_->sessaoAtualId_ = sessaoId;
                 // ID-150: ativar DEK do banco para que carregarSegmentos decifre corretamente
-                if (pimpl_->banco_) pimpl_->banco_->carregarSessao(sessaoId);
+                // ID-118: carregarSessao é [[nodiscard]]; loga causa tipada se falhar.
+                if (pimpl_->banco_) {
+                    if (auto r = pimpl_->banco_->carregarSessao(sessaoId); !r)
+                        qWarning() << "JanelaPrincipal: falha ao ativar sessao" << sessaoId
+                                   << "(erro" << static_cast<int>(r.error()) << ")";
+                }
                 pimpl_->foundation->carregarSessao(sessaoId);
             }
         }
@@ -754,7 +765,8 @@ void JanelaPrincipal::iniciarGravacao() {
             nomeMedico = s.value(SK::kDoctorNomeMedico, "MÉDICO").toString();
 
         QString descricao = "Sessão " + QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm");
-        if (pimpl_->banco_->salvarSessao(descricao, nomeMedico)) {
+        // ID-118: salvarSessao retorna std::expected<void, ErroDb>.
+        if (auto r = pimpl_->banco_->salvarSessao(descricao, nomeMedico); r) {
             int id = pimpl_->banco_->sessaoAtualId();
             pimpl_->foundation->definirSessaoAtual(id);
             pimpl_->sessaoAtualId_ = id;
@@ -763,7 +775,8 @@ void JanelaPrincipal::iniciarGravacao() {
             s.setValue(SK::kSessaoUltimaId, id);
             s.remove(SK::kSessaoUltimaDescricao);  // expurga título em claro legado
         } else {
-            qWarning() << "JanelaPrincipal: falha ao criar sessão no banco — segmentos não persistidos";
+            qWarning() << "JanelaPrincipal: falha ao criar sessão no banco (erro"
+                       << static_cast<int>(r.error()) << ") — segmentos não persistidos";
         }
     }
 
@@ -873,7 +886,12 @@ void JanelaPrincipal::onHistoricoItemClicado(QListWidgetItem* item) {
         if (resposta == QMessageBox::No) return;
     }
     pimpl_->sessaoAtualId_ = sessaoId;
-    if (pimpl_->banco_) pimpl_->banco_->carregarSessao(sessaoId);  // ID-150: ativar DEK
+    // ID-150: ativar DEK. ID-118: carregarSessao é [[nodiscard]]; loga causa se falhar.
+    if (pimpl_->banco_) {
+        if (auto r = pimpl_->banco_->carregarSessao(sessaoId); !r)
+            qWarning() << "JanelaPrincipal: falha ao ativar sessao" << sessaoId
+                       << "(erro" << static_cast<int>(r.error()) << ")";
+    }
     pimpl_->foundation->carregarSessao(sessaoId);
 }
 

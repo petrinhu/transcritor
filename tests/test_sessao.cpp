@@ -17,6 +17,7 @@
 #include <QtSql/QSqlQuery>
 #include "backend/gerenciador_banco.hpp"
 #include "foundation/IRepositorioSegmentos.hpp"
+#include "foundation/erros_db.hpp"
 
 class TestSessao : public QObject {
     Q_OBJECT
@@ -42,20 +43,22 @@ private slots:
         QString dbPath = dir.filePath("test.db");
         {
             GerenciadorBanco banco;
-            QVERIFY(banco.abrirBanco(dbPath, "senha-medica"));
-            QVERIFY(banco.salvarSessao("Consulta Cardiologia", "Dr. Silva"));
+            QVERIFY(banco.abrirBanco(dbPath, "senha-medica").has_value());
+            QVERIFY(banco.salvarSessao("Consulta Cardiologia", "Dr. Silva").has_value());
             int sessaoId = banco.sessaoAtualId();
 
             // Salvar 2 segmentos
-            QVERIFY(banco.salvarSegmento(sessaoId, 1000, "MEDICO", "Qual é o problema?"));
-            QVERIFY(banco.salvarSegmento(sessaoId, 2000, "PACIENTE_1", "Dor no peito"));
+            QVERIFY(banco.salvarSegmento(sessaoId, 1000, "MEDICO", "Qual é o problema?").has_value());
+            QVERIFY(banco.salvarSegmento(sessaoId, 2000, "PACIENTE_1", "Dor no peito").has_value());
         }
 
         // Reabrir banco e verificar dados
         GerenciadorBanco banco2;
-        QVERIFY(banco2.abrirBanco(dbPath, "senha-medica"));
-        QVERIFY(banco2.carregarSessao(1));
-        auto segs = banco2.carregarSegmentos(1);
+        QVERIFY(banco2.abrirBanco(dbPath, "senha-medica").has_value());
+        QVERIFY(banco2.carregarSessao(1).has_value());
+        auto segsR = banco2.carregarSegmentos(1);
+        QVERIFY(segsR.has_value());
+        const auto& segs = *segsR;
 
         QCOMPARE(segs.size(), 2);
         QCOMPARE(segs[0].texto, QString("Qual é o problema?"));
@@ -77,10 +80,10 @@ private slots:
         QString dbPath = dir.filePath("test.db");
         {
             GerenciadorBanco banco;
-            QVERIFY(banco.abrirBanco(dbPath, "senha-medica"));
-            QVERIFY(banco.salvarSessao("Consulta", "Dr. Silva"));
+            QVERIFY(banco.abrirBanco(dbPath, "senha-medica").has_value());
+            QVERIFY(banco.salvarSessao("Consulta", "Dr. Silva").has_value());
             int sessaoId = banco.sessaoAtualId();
-            QVERIFY(banco.salvarSegmento(sessaoId, 1000, "MEDICO", "Pressão 120/80"));
+            QVERIFY(banco.salvarSegmento(sessaoId, 1000, "MEDICO", "Pressão 120/80").has_value());
         }
 
         // Ler bytes crus do arquivo
@@ -103,20 +106,22 @@ private slots:
         QString dbPath = dir.filePath("test.db");
         {
             GerenciadorBanco banco;
-            QVERIFY(banco.abrirBanco(dbPath, "senha-medica"));
-            QVERIFY(banco.salvarSessao("Consulta", "Dr. Joao"));
+            QVERIFY(banco.abrirBanco(dbPath, "senha-medica").has_value());
+            QVERIFY(banco.salvarSessao("Consulta", "Dr. Joao").has_value());
             int sessaoId = banco.sessaoAtualId();
 
             // Salvar alias + segmento
-            QVERIFY(banco.salvarAlias(sessaoId, "PACIENTE_1", "Maria Silva"));
-            QVERIFY(banco.salvarSegmento(sessaoId, 1000, "PACIENTE_1", "Teste"));
+            QVERIFY(banco.salvarAlias(sessaoId, "PACIENTE_1", "Maria Silva").has_value());
+            QVERIFY(banco.salvarSegmento(sessaoId, 1000, "PACIENTE_1", "Teste").has_value());
         }
 
         // Reabrir e verificar alias
         GerenciadorBanco banco2;
-        QVERIFY(banco2.abrirBanco(dbPath, "senha-medica"));
-        QVERIFY(banco2.carregarSessao(1));
-        auto aliasMap = banco2.carregarAliasMap(1);
+        QVERIFY(banco2.abrirBanco(dbPath, "senha-medica").has_value());
+        QVERIFY(banco2.carregarSessao(1).has_value());
+        auto aliasMapR = banco2.carregarAliasMap(1);
+        QVERIFY(aliasMapR.has_value());
+        const auto& aliasMap = *aliasMapR;
 
         QCOMPARE(aliasMap.size(), 1);
         QCOMPARE(aliasMap["PACIENTE_1"], QString("Maria Silva"));
@@ -133,8 +138,8 @@ private slots:
     void tdd_salvarNomeMedicoComSessao() {
         QTemporaryDir dir;
         GerenciadorBanco banco;
-        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha"));
-        QVERIFY(banco.salvarSessao("Consulta", "Dr. Medico"));
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        QVERIFY(banco.salvarSessao("Consulta", "Dr. Medico").has_value());
         QVERIFY(banco.sessaoAtualId() > 0);
     }
 
@@ -147,15 +152,15 @@ private slots:
     void tdd_refAudioSalvaComSegmento() {
         QTemporaryDir dir;
         GerenciadorBanco banco;
-        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha"));
-        QVERIFY(banco.salvarSessao("Teste"));
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        QVERIFY(banco.salvarSessao("Teste").has_value());
         int sessaoId = banco.sessaoAtualId();
 
         // Sem audioRef (padrão vazio)
-        QVERIFY(banco.salvarSegmento(sessaoId, 1000, "MEDICO", "Texto 1"));
+        QVERIFY(banco.salvarSegmento(sessaoId, 1000, "MEDICO", "Texto 1").has_value());
 
         // Com audioRef (será testado futuramente quando audio crypto estiver pronto)
-        QVERIFY(banco.salvarSegmento(sessaoId, 2000, "MEDICO", "Texto 2", "audio_ref_criptografada"));
+        QVERIFY(banco.salvarSegmento(sessaoId, 2000, "MEDICO", "Texto 2", "audio_ref_criptografada").has_value());
     }
 
     /**
@@ -166,9 +171,11 @@ private slots:
      */
     void tdd_salvarSegmentoSemSessaoRetornaFalse() {
         GerenciadorBanco banco;
-        // Não abre banco, não salva sessão
-        bool resultado = banco.salvarSegmento(0, 1000, "MEDICO", "Texto");
-        QVERIFY(!resultado);
+        // Não abre banco, não salva sessão. sessaoId=0 viola a precondição → SessaoInvalida
+        // (ID-118): erro DISTINGUÍVEL de I/O, diz ao chamador que é bug de uso.
+        auto r = banco.salvarSegmento(0, 1000, "MEDICO", "Texto");
+        QVERIFY(!r.has_value());
+        QCOMPARE(r.error(), ErroDb::SessaoInvalida);
     }
 
     /**
@@ -180,16 +187,18 @@ private slots:
     void tdd_sessaoComMultiplosSegmentosOrdemCorreta() {
         QTemporaryDir dir;
         GerenciadorBanco banco;
-        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha"));
-        QVERIFY(banco.salvarSessao("Teste"));
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        QVERIFY(banco.salvarSessao("Teste").has_value());
         int sessaoId = banco.sessaoAtualId();
 
         // Salvar fora de ordem
-        QVERIFY(banco.salvarSegmento(sessaoId, 3000, "MEDICO", "Terceiro"));
-        QVERIFY(banco.salvarSegmento(sessaoId, 1000, "MEDICO", "Primeiro"));
-        QVERIFY(banco.salvarSegmento(sessaoId, 2000, "MEDICO", "Segundo"));
+        QVERIFY(banco.salvarSegmento(sessaoId, 3000, "MEDICO", "Terceiro").has_value());
+        QVERIFY(banco.salvarSegmento(sessaoId, 1000, "MEDICO", "Primeiro").has_value());
+        QVERIFY(banco.salvarSegmento(sessaoId, 2000, "MEDICO", "Segundo").has_value());
 
-        auto segs = banco.carregarSegmentos(sessaoId);
+        auto segsR = banco.carregarSegmentos(sessaoId);
+        QVERIFY(segsR.has_value());
+        const auto& segs = *segsR;
         QCOMPARE(segs.size(), 3);
         QCOMPARE(segs[0].ts_ms, 1000LL);
         QCOMPARE(segs[1].ts_ms, 2000LL);
@@ -205,8 +214,8 @@ private slots:
     void tdd_nomeMedicoVazioPermitido() {
         QTemporaryDir dir;
         GerenciadorBanco banco;
-        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha"));
-        QVERIFY(banco.salvarSessao("Consulta Anônima", ""));
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        QVERIFY(banco.salvarSessao("Consulta Anônima", "").has_value());
         QVERIFY(banco.sessaoAtualId() > 0);
     }
 

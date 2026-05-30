@@ -15,6 +15,7 @@
 #include <QtSql/QSqlQuery>
 #include "backend/gerenciador_banco.hpp"
 #include "foundation/IRepositorioSessao.hpp"
+#include "foundation/erros_db.hpp"
 
 class TestBanco : public QObject {
     Q_OBJECT
@@ -100,7 +101,7 @@ private slots:
     void atdd_abrirBancoSenhaCorreta() {
         QTemporaryDir dir;
         GerenciadorBanco banco;
-        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha-medica-segura"));
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha-medica-segura").has_value());
     }
 
     void atdd_abrirBancoSenhaErradaRetornaFalse() {
@@ -108,10 +109,10 @@ private slots:
         QString dbPath = dir.filePath("test.db");
         {
             GerenciadorBanco banco;
-            QVERIFY(banco.abrirBanco(dbPath, "senha-certa"));
+            QVERIFY(banco.abrirBanco(dbPath, "senha-certa").has_value());
         }
         GerenciadorBanco banco2;
-        QVERIFY(!banco2.abrirBanco(dbPath, "senha-errada"));
+        QVERIFY(!banco2.abrirBanco(dbPath, "senha-errada").has_value());
     }
 
     // ID-172: banco novo aceitava qualquer senha (gravava kek_check com ela).
@@ -119,7 +120,7 @@ private slots:
     void tdd_senhaVaziaRejeitada() {
         QTemporaryDir dir;
         GerenciadorBanco banco;
-        QVERIFY2(!banco.abrirBanco(dir.filePath("test.db"), ""),
+        QVERIFY2(!banco.abrirBanco(dir.filePath("test.db"), "").has_value(),
                  "Senha vazia não deve abrir banco (ID-172)");
     }
 
@@ -129,9 +130,9 @@ private slots:
     void tdd_bancoNovoNaoAbreComSenhaDiferente() {
         QTemporaryDir dir;
         const QString path = dir.filePath("test.db");
-        { GerenciadorBanco b; QVERIFY(b.abrirBanco(path, "senha-original")); }
+        { GerenciadorBanco b; QVERIFY(b.abrirBanco(path, "senha-original").has_value()); }
         GerenciadorBanco b2;
-        QVERIFY2(!b2.abrirBanco(path, "senha-invasora"),
+        QVERIFY2(!b2.abrirBanco(path, "senha-invasora").has_value(),
                  "Banco inicializado com senha-A deve rejeitar senha-B");
     }
 
@@ -140,7 +141,7 @@ private slots:
     void tdd_walModeAtivado() {
         QTemporaryDir dir;
         GerenciadorBanco banco;
-        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha"));
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
         QCOMPARE(banco.journalMode(), QString("wal"));
     }
 
@@ -156,43 +157,49 @@ private slots:
     void tdd_salvarSessaoApareceLista() {
         QTemporaryDir dir;
         GerenciadorBanco banco;
-        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha"));
-        QVERIFY(banco.salvarSessao("Consulta Cardiologia"));
-        QStringList lista = banco.listarSessoes();
-        QVERIFY(!lista.isEmpty());
-        QVERIFY(lista.first().contains("Consulta Cardiologia"));
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        QVERIFY(banco.salvarSessao("Consulta Cardiologia").has_value());
+        auto lista = banco.listarSessoes();
+        QVERIFY(lista.has_value());
+        QVERIFY(!lista->isEmpty());
+        QVERIFY(lista->first().contains("Consulta Cardiologia"));
     }
 
     void tdd_carregarSessaoRecuperaSegmentos() {
         QTemporaryDir dir;
         GerenciadorBanco banco;
-        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha"));
-        QVERIFY(banco.salvarSessao("Teste"));
-        banco.salvarSegmento(banco.sessaoAtualId(), 1000, "MEDICO", "Paciente refere dor");
-        QVERIFY(banco.carregarSessao(banco.sessaoAtualId()));
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        QVERIFY(banco.salvarSessao("Teste").has_value());
+        QVERIFY(banco.salvarSegmento(banco.sessaoAtualId(), 1000, "MEDICO", "Paciente refere dor").has_value());
+        QVERIFY(banco.carregarSessao(banco.sessaoAtualId()).has_value());
         auto segs = banco.carregarSegmentos(banco.sessaoAtualId());
-        QCOMPARE(static_cast<int>(segs.size()), 1);
-        QCOMPARE(segs[0].texto, QString("Paciente refere dor"));
+        QVERIFY(segs.has_value());
+        QCOMPARE(static_cast<int>(segs->size()), 1);
+        QCOMPARE((*segs)[0].texto, QString("Paciente refere dor"));
     }
 
     void tdd_deletarSessaoSomeLista() {
         QTemporaryDir dir;
         GerenciadorBanco banco;
-        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha"));
-        QVERIFY(banco.salvarSessao("Para Deletar"));
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        QVERIFY(banco.salvarSessao("Para Deletar").has_value());
         int id = banco.sessaoAtualId();
         // Segmento garante que o CASCADE + secure_delete tem o que expurgar.
-        banco.salvarSegmento(id, 0, "MEDICO", "texto a expurgar");
-        QVERIFY(banco.deletarSessao(id));
-        QVERIFY(banco.listarSessoes().isEmpty());
-        QVERIFY(banco.carregarSegmentos(id).isEmpty());  // CASCADE removeu segmentos
+        QVERIFY(banco.salvarSegmento(id, 0, "MEDICO", "texto a expurgar").has_value());
+        QVERIFY(banco.deletarSessao(id).has_value());
+        auto lista = banco.listarSessoes();
+        QVERIFY(lista.has_value());
+        QVERIFY(lista->isEmpty());
+        auto segs = banco.carregarSegmentos(id);  // CASCADE removeu segmentos
+        QVERIFY(segs.has_value());
+        QVERIFY(segs->isEmpty());
     }
 
     // ID-152: secure_delete=ON zera páginas liberadas → PII não recuperável.
     void tdd_secureDeleteAtivoAposAbrir() {
         QTemporaryDir dir;
         GerenciadorBanco banco;
-        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha"));
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
         QVERIFY2(banco.secureDeleteAtivo(), "PRAGMA secure_delete não habilitado");
     }
 
@@ -201,9 +208,9 @@ private slots:
         QString dbPath = dir.filePath("test.db");
         {
             GerenciadorBanco banco;
-            QVERIFY(banco.abrirBanco(dbPath, "senha"));
-            QVERIFY(banco.salvarSessao("Teste"));
-            banco.salvarSegmento(banco.sessaoAtualId(), 0, "MEDICO", "texto secreto unico");
+            QVERIFY(banco.abrirBanco(dbPath, "senha").has_value());
+            QVERIFY(banco.salvarSessao("Teste").has_value());
+            QVERIFY(banco.salvarSegmento(banco.sessaoAtualId(), 0, "MEDICO", "texto secreto unico").has_value());
         }
         QFile f(dbPath);
         QVERIFY(f.open(QIODevice::ReadOnly));
@@ -220,11 +227,11 @@ private slots:
         const QString marcador = "PACIENTE_JOAO_DA_SILVA_XYZ";
         {
             GerenciadorBanco banco;
-            QVERIFY(banco.abrirBanco(dbPath, "senha"));
-            QVERIFY(banco.salvarSessao(marcador));
+            QVERIFY(banco.abrirBanco(dbPath, "senha").has_value());
+            QVERIFY(banco.salvarSessao(marcador).has_value());
             // round-trip: listarSessoes decifra o titulo_enc com a KEK
-            const QStringList sessoes = banco.listarSessoes();
-            QVERIFY2(sessoes.size() == 1 && sessoes.first().contains(marcador),
+            const auto sessoes = banco.listarSessoes();
+            QVERIFY2(sessoes.has_value() && sessoes->size() == 1 && sessoes->first().contains(marcador),
                      "listarSessoes nao recuperou o titulo decifrado (round-trip KEK falhou)");
         }
         QFile f(dbPath);
@@ -232,6 +239,50 @@ private slots:
         const QByteArray raw = f.readAll();
         QVERIFY2(!raw.contains(marcador.toUtf8()),
                  "Titulo plaintext encontrado no .db -- titulo_enc nao cifrou (ID-216)");
+    }
+
+    // ─── ID-118: ramos de erro TIPADOS (std::expected<…, ErroDb>) ─────────────────
+
+    // ID-172/118: senha vazia → erro DISTINGUÍVEL SenhaVazia (não bool false opaco).
+    void tdd_senhaVaziaRetornaErroSenhaVazia() {
+        QTemporaryDir dir;
+        GerenciadorBanco banco;
+        auto r = banco.abrirBanco(dir.filePath("test.db"), "");
+        QVERIFY2(!r.has_value(), "Senha vazia deve falhar (ID-172)");
+        QCOMPARE(r.error(), ErroDb::SenhaVazia);
+    }
+
+    // ID-118: senha errada → SenhaIncorreta (kek_check rejeitou), não IoFalhou/SenhaVazia.
+    // O chamador distingue "re-pedir senha" de "banco corrompido" pelo TIPO.
+    void tdd_senhaErradaRetornaErroSenhaIncorreta() {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("test.db");
+        { GerenciadorBanco b; QVERIFY(b.abrirBanco(path, "senha-certa").has_value()); }
+        GerenciadorBanco banco2;
+        auto r = banco2.abrirBanco(path, "senha-errada");
+        QVERIFY2(!r.has_value(), "Senha errada deve falhar");
+        QCOMPARE(r.error(), ErroDb::SenhaIncorreta);
+    }
+
+    // ID-118: salvarSegmento com sessaoId <= 0 → SessaoInvalida (precondição de contrato).
+    void tdd_segmentoSessaoIdInvalidoRetornaErroSessaoInvalida() {
+        QTemporaryDir dir;
+        GerenciadorBanco banco;
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        auto r = banco.salvarSegmento(0, 1000, "MEDICO", "texto");
+        QVERIFY2(!r.has_value(), "sessaoId <= 0 deve falhar");
+        QCOMPARE(r.error(), ErroDb::SessaoInvalida);
+    }
+
+    // ID-118: listarSessoes retorna expected<QStringList> — vazio LEGÍTIMO é Ok({}),
+    // não erro. Banco recém-aberto sem sessões → has_value() true + lista vazia.
+    void tdd_listarSessoesVazioEhOkNaoErro() {
+        QTemporaryDir dir;
+        GerenciadorBanco banco;
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        auto r = banco.listarSessoes();
+        QVERIFY2(r.has_value(), "listarSessoes em banco vazio deve ser sucesso (lista vazia), não erro");
+        QVERIFY(r->isEmpty());
     }
 };
 
