@@ -198,8 +198,10 @@ bool GerenciadorBanco::abrirBanco(const QString& caminho, const QString& senha) 
     QString kekCheckB64 = lerConfig(db, "kek_check");
     if (!kekCheckB64.isEmpty()) {
         QByteArray check = QByteArray::fromBase64(kekCheckB64.toLatin1());
-        QString decrypted = criptoKek_->descriptografarTexto(check);
-        if (decrypted != "TRANSCRITOR_OK") {
+        auto decrypted = criptoKek_->descriptografarTexto(check);
+        // ID-118: senha errada → unexpected(AutenticacaoFalhou); só passa se decifrou
+        // E o conteúdo bate. has_value()==false (tamper/chave errada) cai aqui também.
+        if (!decrypted || *decrypted != "TRANSCRITOR_OK") {
             OPENSSL_cleanse(kek_.data(), static_cast<size_t>(kek_.size()));
             kek_.clear();
             db.close();
@@ -207,17 +209,17 @@ bool GerenciadorBanco::abrirBanco(const QString& caminho, const QString& senha) 
             return false;
         }
     } else {
-        QByteArray kekCheck = criptoKek_->criptografarTexto("TRANSCRITOR_OK");
-        // ID-237: cifra fail-secure → vazio; gravar kek_check vazio faria toda abertura
+        auto kekCheck = criptoKek_->criptografarTexto("TRANSCRITOR_OK");
+        // ID-237/118: cifra falhou → gravar kek_check vazio/ausente faria toda abertura
         // futura pular a validação de senha (lerConfig vazio → recai neste else).
-        if (kekCheck.isEmpty()) {
+        if (!kekCheck) {
             OPENSSL_cleanse(kek_.data(), static_cast<size_t>(kek_.size()));
             kek_.clear();
             db.close();
             qCritical() << "Banco: falha ao gerar kek_check — abortando (fail-secure)";
             return false;
         }
-        inserirConfig(db, "kek_check", QString::fromLatin1(kekCheck.toBase64()));
+        inserirConfig(db, "kek_check", QString::fromLatin1(kekCheck->toBase64()));
     }
 
     qDebug() << "Banco: aberto em" << caminho << "(WAL, Argon2id KEK ativo)";
@@ -236,32 +238,35 @@ bool GerenciadorBanco::salvarSessao(const QString& nomeSessao, const QString& no
     }
     QString dekB64 = QString::fromLatin1(dek.toBase64());
 
-    // ID-237: cifra fail-secure retorna vazio; gravar DEK/titulo/nome vazios seria
-    // perda total de acesso (DEK) ou de PII. Abortar em qualquer falha de cifra.
-    QByteArray dekEnc = criptoKek_->criptografarTexto(dekB64);
-    if (dekEnc.isEmpty()) {
+    // ID-237/118: cifra falhou → gravar DEK/titulo/nome vazios seria perda total de
+    // acesso (DEK) ou de PII. Abortar em qualquer falha de cifra (causa tipada no log).
+    auto dekEncR = criptoKek_->criptografarTexto(dekB64);
+    if (!dekEncR) {
         qCritical() << "Banco: falha ao cifrar DEK — abortando";
         limparDek();
         return false;
     }
+    QByteArray dekEnc = *dekEncR;
 
     // ID-216: título pode conter nome/identificação do paciente (dado de saúde) → cifrar com KEK.
-    QByteArray tituloEnc = criptoKek_->criptografarTexto(nomeSessao);
-    if (tituloEnc.isEmpty()) {
+    auto tituloEncR = criptoKek_->criptografarTexto(nomeSessao);
+    if (!tituloEncR) {
         qCritical() << "Banco: falha ao cifrar titulo — abortando";
         limparDek();
         return false;
     }
+    QByteArray tituloEnc = *tituloEncR;
 
     // Criptografar nome médico (se fornecido)
     QByteArray nomeMedicoEnc;
     if (!nomeMedico.isEmpty()) {
-        nomeMedicoEnc = criptoKek_->criptografarTexto(nomeMedico);
-        if (nomeMedicoEnc.isEmpty()) {
+        auto nomeMedicoEncR = criptoKek_->criptografarTexto(nomeMedico);
+        if (!nomeMedicoEncR) {
             qCritical() << "Banco: falha ao cifrar nome do medico — abortando";
             limparDek();
             return false;
         }
+        nomeMedicoEnc = *nomeMedicoEncR;
     }
 
     QSqlDatabase db = QSqlDatabase::database(connectionName_);
@@ -295,11 +300,13 @@ bool GerenciadorBanco::carregarSessao(int id) {
 
     if (!q.exec() || !q.next()) return false;
 
-    QString dekB64 = criptoKek_->descriptografarTexto(q.value(0).toByteArray());
-    if (dekB64.isEmpty()) return false;
+    // ID-118: DEK ilegível (senha/KEK errada, corrupção) → unexpected. DEK válida nunca
+    // é vazia (32 bytes em base64), então qualquer falha aqui é acesso negado.
+    auto dekB64 = criptoKek_->descriptografarTexto(q.value(0).toByteArray());
+    if (!dekB64) return false;
 
     currentSessaoId_ = id;
-    criptoDek_->setChaveMestre(dekB64);
+    criptoDek_->setChaveMestre(*dekB64);
     return true;
 }
 
@@ -310,10 +317,17 @@ QStringList GerenciadorBanco::listarSessoes() const {
     q.exec();
     while (q.next()) {
         // ID-216: titulo_enc cifrado com KEK; fallback p/ titulo plaintext (linhas legadas).
+        // ID-118: se titulo_enc existe mas não decifra (corrupção/KEK errada), cai no
+        // plaintext legado em vez de exibir lixo — listagem nunca é derrubada.
         QByteArray tituloEnc = q.value(3).toByteArray();
-        QString titulo = tituloEnc.isEmpty()
-            ? q.value(2).toString()
-            : criptoKek_->descriptografarTexto(tituloEnc);
+        QString titulo;
+        if (tituloEnc.isEmpty()) {
+            titulo = q.value(2).toString();
+        } else if (auto dec = criptoKek_->descriptografarTexto(tituloEnc)) {
+            titulo = *dec;
+        } else {
+            titulo = q.value(2).toString();
+        }
         lista << QString("%1: %2 (%3)")
                  .arg(q.value(0).toInt())
                  .arg(titulo)
@@ -344,13 +358,14 @@ bool GerenciadorBanco::salvarSegmento(int sessaoId, int64_t ts_ms,
                                       const QString& audioRefEnc) {
     if (sessaoId <= 0) return false;
 
-    QByteArray textoEnc = criptoDek_->criptografarTexto(texto);
-    // ID-237: cifra fail-secure retorna vazio (texto vazio legítimo → IV+TAG, não vazio).
-    // Gravar BLOB vazio seria perda silenciosa de PII disfarçada de sucesso.
-    if (textoEnc.isEmpty()) {
+    auto textoEncR = criptoDek_->criptografarTexto(texto);
+    // ID-237/118: cifra falhou → gravar BLOB vazio seria perda silenciosa de PII
+    // disfarçada de sucesso. (texto vazio legítimo gera IV+TAG, é sucesso, não cai aqui.)
+    if (!textoEncR) {
         qWarning() << "Banco: falha ao cifrar segmento — descartado (sessao" << sessaoId << ")";
         return false;
     }
+    QByteArray textoEnc = *textoEncR;
     QByteArray audioRefEncBytes = audioRefEnc.isEmpty() ? QByteArray() : audioRefEnc.toLatin1();
 
     QSqlDatabase db = QSqlDatabase::database(connectionName_);
@@ -378,10 +393,18 @@ QVector<SegmentoTranscricao> GerenciadorBanco::carregarSegmentos(int sessaoId) {
 
     if (q.exec()) { // QSqlQuery::exec — not shell exec
         while (q.next()) {
+            // ID-118: decifra falhou (DEK errada / BLOB corrompido) → unexpected.
+            // Pular o segmento ilegível (não inserir "" mascarando corrupção como
+            // texto vazio legítimo). Texto vazio legítimo decifra com sucesso → entra.
+            auto dec = criptoDek_->descriptografarTexto(q.value(2).toByteArray());
+            if (!dec) {
+                qWarning() << "Banco: segmento ilegível ignorado (sessao" << sessaoId << ")";
+                continue;
+            }
             SegmentoTranscricao seg;
             seg.ts_ms      = q.value(0).toLongLong();
             seg.falante_id = q.value(1).toString();
-            seg.texto      = criptoDek_->descriptografarTexto(q.value(2).toByteArray());
+            seg.texto      = *dec;
             lista.append(seg);
         }
     }
@@ -413,12 +436,13 @@ bool GerenciadorBanco::salvarAlias(int sessaoId, const QString& falanteId,
     QSqlDatabase db = QSqlDatabase::database(connectionName_);
     if (!db.isOpen()) return false;
 
-    QByteArray enc = criptoDek_->criptografarTexto(displayName);
-    // ID-237: cifra fail-secure → vazio; nunca gravar alias vazio (PII do falante perdida).
-    if (enc.isEmpty()) {
+    auto encR = criptoDek_->criptografarTexto(displayName);
+    // ID-237/118: cifra falhou → nunca gravar alias vazio (PII do falante perdida).
+    if (!encR) {
         qWarning() << "Banco: falha ao cifrar alias — descartado (sessao" << sessaoId << ")";
         return false;
     }
+    QByteArray enc = *encR;
     QSqlQuery q(db);
     q.prepare("INSERT OR REPLACE INTO alias_map (sessao_id, falante_id, display_name_enc)"
               " VALUES (?, ?, ?)");
@@ -433,11 +457,12 @@ bool GerenciadorBanco::atualizarAlias(int sessaoId, const QString& falanteId,
     QSqlDatabase db = QSqlDatabase::database(connectionName_);
     if (!db.isOpen()) return false;
 
-    QByteArray enc = criptoDek_->criptografarTexto(novoNome);
-    if (enc.isEmpty()) {  // ID-237
+    auto encR = criptoDek_->criptografarTexto(novoNome);
+    if (!encR) {  // ID-237/118
         qWarning() << "Banco: falha ao cifrar alias (update) — descartado (sessao" << sessaoId << ")";
         return false;
     }
+    QByteArray enc = *encR;
     QSqlQuery q(db);
     q.prepare("INSERT OR REPLACE INTO alias_map (sessao_id, falante_id, display_name_enc)"
               " VALUES (?, ?, ?)");
@@ -458,9 +483,15 @@ QMap<QString, QString> GerenciadorBanco::carregarAliasMap(int sessaoId) {
 
     if (q.exec()) {
         while (q.next()) {
-            QString falanteId   = q.value(0).toString();
-            QString displayName = criptoDek_->descriptografarTexto(q.value(1).toByteArray());
-            mapa[falanteId] = displayName;
+            QString falanteId = q.value(0).toString();
+            // ID-118: alias ilegível (DEK errada / BLOB corrompido) → pular (não inserir
+            // "" mascarando corrupção). Alias vazio legítimo decifra OK → entra normalmente.
+            auto displayName = criptoDek_->descriptografarTexto(q.value(1).toByteArray());
+            if (!displayName) {
+                qWarning() << "Banco: alias ilegível ignorado (sessao" << sessaoId << ")";
+                continue;
+            }
+            mapa[falanteId] = *displayName;
         }
     }
     return mapa;

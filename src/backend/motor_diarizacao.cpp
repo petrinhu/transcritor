@@ -146,9 +146,11 @@ QString MotorDiarizacao::identificarFalante(const std::vector<float>& embedding)
             QSettings s;
             QString enc = s.value(SK::kDoctorNomeMedicoEnc).toString();
             if (!enc.isEmpty()) {
-                QString dec = pimpl_->criptoNome_.descriptografarTexto(
+                // ID-118: nome decifrado e não-vazio → usa; falha de decifra ou vazio
+                // cai no fallback plaintext legado abaixo.
+                auto dec = pimpl_->criptoNome_.descriptografarTexto(
                     QByteArray::fromBase64(enc.toLatin1()));
-                if (!dec.isEmpty()) return dec;
+                if (dec && !dec->isEmpty()) return *dec;
             }
             return s.value(SK::kDoctorNomeMedico, "MÉDICO").toString();
         }

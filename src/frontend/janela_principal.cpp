@@ -746,7 +746,9 @@ void JanelaPrincipal::iniciarGravacao() {
         if (!enc.isEmpty()) {
             // ID-156: reusa criptoBkp_ (mesma kBackupChave, já setada no construtor)
             // em vez de instanciar Criptografia concreto local.
-            nomeMedico = pimpl_->criptoBkp_.descriptografarTexto(QByteArray::fromBase64(enc.toLatin1()));
+            // ID-118: falha de decifra mantém nomeMedico vazio → cai no fallback abaixo.
+            auto dec = pimpl_->criptoBkp_.descriptografarTexto(QByteArray::fromBase64(enc.toLatin1()));
+            if (dec) nomeMedico = *dec;
         }
         if (nomeMedico.isEmpty())
             nomeMedico = s.value(SK::kDoctorNomeMedico, "MÉDICO").toString();
@@ -878,12 +880,13 @@ void JanelaPrincipal::onHistoricoItemClicado(QListWidgetItem* item) {
 void JanelaPrincipal::realizarBackupEmergencia() {
     if (!pimpl_->gravando || pimpl_->editorTranscricao->toPlainText().isEmpty()) return;
     // ID-144: cifrar em memória — sem passar pelo disco em claro
-    QByteArray cifragem = pimpl_->criptoBkp_.criptografarTexto(pimpl_->editorTranscricao->toPlainText());
-    if (cifragem.isEmpty()) return;
+    // ID-118: falha de cifra → não grava (evita backup vazio disfarçado de sucesso).
+    auto cifragem = pimpl_->criptoBkp_.criptografarTexto(pimpl_->editorTranscricao->toPlainText());
+    if (!cifragem) return;
     QString destino = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/" + pimpl_->arquivoBackup;
     QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
     QFile f(destino);
-    if (f.open(QIODevice::WriteOnly)) f.write(cifragem);
+    if (f.open(QIODevice::WriteOnly)) f.write(*cifragem);
 }
 
 void JanelaPrincipal::verificarSessaoPerdida() {
@@ -892,8 +895,9 @@ void JanelaPrincipal::verificarSessaoPerdida() {
         if (QMessageBox::question(this, "Recuperação", "Deseja recuperar a última sessão?") == QMessageBox::Yes) {
             QFile f(path);
             if (f.open(QIODevice::ReadOnly)) {
-                QString texto = pimpl_->criptoBkp_.descriptografarTexto(f.readAll());
-                if (!texto.isEmpty()) pimpl_->editorTranscricao->setPlainText(texto);
+                // ID-118: backup ilegível (corrupção/chave) → não restaura.
+                auto texto = pimpl_->criptoBkp_.descriptografarTexto(f.readAll());
+                if (texto && !texto->isEmpty()) pimpl_->editorTranscricao->setPlainText(*texto);
             }
         }
         QFile::remove(path);

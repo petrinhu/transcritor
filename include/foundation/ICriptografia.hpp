@@ -1,8 +1,25 @@
-#ifndef ICRIPTOGRAFIA_HPP
-#define ICRIPTOGRAFIA_HPP
+#pragma once
 
 #include <QString>
 #include <QByteArray>
+#include <expected>
+
+/**
+ * @brief Erros distinguíveis de criptografia AES-256-GCM (ID-118, ADR-0003).
+ *
+ * Fail-secure por tipo (lição ID-169): o TIPO do erro guia a reação do chamador,
+ * não um texto livre. Substitui o sinal opaco "retorno vazio = falha" — que no
+ * descriptografarTexto era AMBÍGUO (ID-238): "" tanto era plaintext vazio legítimo
+ * quanto falha de autenticação GCM. Com std::expected, Ok("") (valor presente,
+ * vazio) é distinto de unexpected(AutenticacaoFalhou) por construção.
+ */
+enum class ErroCripto {
+    AutenticacaoFalhou,   ///< tag GCM inválida: dado adulterado, corrompido, ou chave errada
+    ChaveInvalida,        ///< chave ausente/malformada (não derivada / tamanho incorreto)
+    KdfFalhou,            ///< derivação de chave (HKDF) falhou — material de chave inutilizável
+    EntropiaIndisponivel, ///< RAND_bytes falhou ao gerar IV/nonce — cifra abortada (nonce-reuse seria catastrófico)
+    FormatoInvalido       ///< dados < IV+TAG, ou I/O de arquivo falhou — sem blob cifrável/decifrável
+};
 
 /**
  * @brief Port: contrato de criptografia AES-256-GCM.
@@ -10,16 +27,24 @@
  * Camada: Foundation (porta de segurança)
  * Implementado por: Criptografia
  * ISP: ≤5 métodos — criptografar/descriptografar texto e arquivo.
+ *
+ * Contrato de erro (ADR-0003): métodos falíveis retornam std::expected<T, ErroCripto>.
+ * O valor de sucesso carrega o dado (inclusive vazio legítimo, ex.: plaintext "");
+ * a falha carrega a CAUSA tipada. setChaveMestre é void: a derivação interna trata
+ * suas próprias falhas (fail-secure), e a interface não expõe estado de chave parcial.
  */
 class ICriptografia {
 public:
     virtual ~ICriptografia() = default;
 
     virtual void setChaveMestre(const QString& chave) = 0;
-    virtual QByteArray criptografarTexto(const QString& texto) = 0;
-    virtual QString descriptografarTexto(const QByteArray& dados) = 0;
-    virtual bool criptografarArquivo(const QString& origem, const QString& destino) = 0;
-    virtual QByteArray descriptografarArquivo(const QString& caminho) = 0;
+    [[nodiscard]] virtual std::expected<QByteArray, ErroCripto>
+        criptografarTexto(const QString& texto) = 0;
+    [[nodiscard]] virtual std::expected<QString, ErroCripto>
+        descriptografarTexto(const QByteArray& dados) = 0;
+    [[nodiscard]] virtual std::expected<void, ErroCripto>
+        criptografarArquivo(const QString& origem, const QString& destino) = 0;
+    [[nodiscard]] virtual std::expected<QByteArray, ErroCripto>
+        descriptografarArquivo(const QString& caminho) = 0;
 };
 
-#endif // ICRIPTOGRAFIA_HPP

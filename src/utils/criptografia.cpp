@@ -82,50 +82,50 @@ QByteArray Criptografia::gerarChaveDerivada(const QString& raw) {
     return output;
 }
 
-QByteArray Criptografia::criptografarTexto(const QString& texto) {
+std::expected<QByteArray, ErroCripto> Criptografia::criptografarTexto(const QString& texto) {
     QByteArray plaintext = texto.toUtf8();
     QByteArray iv(IV_SIZE, 0);
     // ID-170: IV/nonce do GCM — entropia falha → IV zero → nonce-reuse catastrófico
     // (mesma chave+IV vaza XOR de plaintexts e quebra a autenticação). Fail-secure.
     if (RAND_bytes(reinterpret_cast<unsigned char*>(iv.data()), IV_SIZE) != 1) {
         qCritical() << "Criptografia: RAND_bytes(IV) falhou — cifra abortada (fail-secure)";
-        return {};
+        return std::unexpected(ErroCripto::EntropiaIndisponivel);
     }
 
     QByteArray ciphertext(plaintext.size(), 0);
     int len = 0;
     unsigned char tag[TAG_SIZE];
 
-    // ID-147: checar cada EVP call — falha em qualquer passo retorna vazio (fail-secure)
+    // ID-147: checar cada EVP call — falha em qualquer passo aborta (fail-secure)
     EVP_CIPHER_CTX* ctx = EVP_CIPHER_CTX_new();
-    if (!ctx) { qCritical() << "Criptografia: EVP_CIPHER_CTX_new falhou"; return {}; }
+    if (!ctx) { qCritical() << "Criptografia: EVP_CIPHER_CTX_new falhou"; return std::unexpected(ErroCripto::ChaveInvalida); }
 
     auto cleanup = [&]() { EVP_CIPHER_CTX_free(ctx); };
 
     if (!EVP_EncryptInit_ex(ctx, EVP_aes_256_gcm(), nullptr, nullptr, nullptr)) {
-        cleanup(); qCritical() << "Criptografia: EncryptInit_ex(cipher) falhou"; return {};
+        cleanup(); qCritical() << "Criptografia: EncryptInit_ex(cipher) falhou"; return std::unexpected(ErroCripto::ChaveInvalida);
     }
     if (!EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, IV_SIZE, nullptr)) {
-        cleanup(); qCritical() << "Criptografia: SET_IVLEN falhou"; return {};
+        cleanup(); qCritical() << "Criptografia: SET_IVLEN falhou"; return std::unexpected(ErroCripto::ChaveInvalida);
     }
     if (!EVP_EncryptInit_ex(ctx, nullptr, nullptr,
                             reinterpret_cast<const unsigned char*>(chave_.constData()),
                             reinterpret_cast<const unsigned char*>(iv.constData()))) {
-        cleanup(); qCritical() << "Criptografia: EncryptInit_ex(key+iv) falhou"; return {};
+        cleanup(); qCritical() << "Criptografia: EncryptInit_ex(key+iv) falhou"; return std::unexpected(ErroCripto::ChaveInvalida);
     }
     if (!EVP_EncryptUpdate(ctx, reinterpret_cast<unsigned char*>(ciphertext.data()), &len,
                            reinterpret_cast<const unsigned char*>(plaintext.constData()),
                            static_cast<int>(plaintext.size()))) {
-        cleanup(); qCritical() << "Criptografia: EncryptUpdate falhou"; return {};
+        cleanup(); qCritical() << "Criptografia: EncryptUpdate falhou"; return std::unexpected(ErroCripto::AutenticacaoFalhou);
     }
     int finalLen = 0;
     if (!EVP_EncryptFinal_ex(ctx, reinterpret_cast<unsigned char*>(ciphertext.data()) + len, &finalLen)) {
-        cleanup(); qCritical() << "Criptografia: EncryptFinal_ex falhou"; return {};
+        cleanup(); qCritical() << "Criptografia: EncryptFinal_ex falhou"; return std::unexpected(ErroCripto::AutenticacaoFalhou);
     }
     ciphertext.resize(len + finalLen);
 
     if (!EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_GET_TAG, TAG_SIZE, tag)) {
-        cleanup(); qCritical() << "Criptografia: GET_TAG falhou"; return {};
+        cleanup(); qCritical() << "Criptografia: GET_TAG falhou"; return std::unexpected(ErroCripto::AutenticacaoFalhou);
     }
     cleanup();
 
@@ -137,8 +137,10 @@ QByteArray Criptografia::criptografarTexto(const QString& texto) {
     return result;
 }
 
-QString Criptografia::descriptografarTexto(const QByteArray& dados) {
-    if (dados.size() < IV_SIZE + TAG_SIZE) return QString();
+std::expected<QString, ErroCripto> Criptografia::descriptografarTexto(const QByteArray& dados) {
+    // ID-238: dados < IV+TAG não é "plaintext vazio" — é entrada malformada (sem blob
+    // cifrado). FormatoInvalido distingue isso de Ok("") (plaintext vazio legítimo).
+    if (dados.size() < IV_SIZE + TAG_SIZE) return std::unexpected(ErroCripto::FormatoInvalido);
 
     QByteArray iv = dados.left(IV_SIZE);
     QByteArray tag = dados.mid(IV_SIZE, TAG_SIZE);
@@ -149,7 +151,7 @@ QString Criptografia::descriptografarTexto(const QByteArray& dados) {
     int plaintext_len = 0;
 
     // ID-168: checar CADA EVP call (espelha criptografarTexto). Sem isso, ctx nulo
-    // ou init falho levava a UB/crash; agora qualquer falha é fail-secure → QString().
+    // ou init falho levava a UB/crash; agora qualquer falha é fail-secure → unexpected.
     // O buffer de plaintext (PII parcial) é zerado em toda saída (OPENSSL_cleanse).
     auto limparPlaintext = [&]() {
         if (!plaintext.isEmpty()) OPENSSL_cleanse(plaintext.data(), plaintext.size());
@@ -158,31 +160,31 @@ QString Criptografia::descriptografarTexto(const QByteArray& dados) {
     EVP_CIPHER_CTX* ctx = EVP_CIPHER_CTX_new();
     if (!ctx) {
         qCritical() << "Criptografia: EVP_CIPHER_CTX_new (decrypt) falhou";
-        limparPlaintext(); return QString();
+        limparPlaintext(); return std::unexpected(ErroCripto::ChaveInvalida);
     }
     auto cleanup = [&]() { EVP_CIPHER_CTX_free(ctx); limparPlaintext(); };
 
     if (!EVP_DecryptInit_ex(ctx, EVP_aes_256_gcm(), nullptr, nullptr, nullptr)) {
-        cleanup(); qCritical() << "Criptografia: DecryptInit_ex(cipher) falhou"; return QString();
+        cleanup(); qCritical() << "Criptografia: DecryptInit_ex(cipher) falhou"; return std::unexpected(ErroCripto::ChaveInvalida);
     }
     if (!EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_IVLEN, IV_SIZE, nullptr)) {
-        cleanup(); qCritical() << "Criptografia: SET_IVLEN (decrypt) falhou"; return QString();
+        cleanup(); qCritical() << "Criptografia: SET_IVLEN (decrypt) falhou"; return std::unexpected(ErroCripto::ChaveInvalida);
     }
     if (!EVP_DecryptInit_ex(ctx, nullptr, nullptr,
                             reinterpret_cast<const unsigned char*>(chave_.constData()),
                             reinterpret_cast<const unsigned char*>(iv.constData()))) {
-        cleanup(); qCritical() << "Criptografia: DecryptInit_ex(key+iv) falhou"; return QString();
+        cleanup(); qCritical() << "Criptografia: DecryptInit_ex(key+iv) falhou"; return std::unexpected(ErroCripto::ChaveInvalida);
     }
     if (!EVP_DecryptUpdate(ctx, reinterpret_cast<unsigned char*>(plaintext.data()), &len,
                            reinterpret_cast<const unsigned char*>(ciphertext.constData()),
                            static_cast<int>(ciphertext.size()))) {
-        cleanup(); qCritical() << "Criptografia: DecryptUpdate falhou"; return QString();
+        cleanup(); qCritical() << "Criptografia: DecryptUpdate falhou"; return std::unexpected(ErroCripto::AutenticacaoFalhou);
     }
     plaintext_len = len;
 
     if (!EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_SET_TAG, TAG_SIZE,
                              const_cast<unsigned char*>(reinterpret_cast<const unsigned char*>(tag.constData())))) {
-        cleanup(); qCritical() << "Criptografia: SET_TAG falhou"; return QString();
+        cleanup(); qCritical() << "Criptografia: SET_TAG falhou"; return std::unexpected(ErroCripto::AutenticacaoFalhou);
     }
 
     int ret = EVP_DecryptFinal_ex(ctx, reinterpret_cast<unsigned char*>(plaintext.data()) + len, &len);
@@ -190,39 +192,46 @@ QString Criptografia::descriptografarTexto(const QByteArray& dados) {
 
     if (ret > 0) {
         plaintext_len += len;
+        // ID-238: plaintext pode ser legitimamente "" (plaintext_len == 0). O expected
+        // carrega esse valor presente — NÃO é confundível com falha de autenticação.
         QString resultado = QString::fromUtf8(plaintext.constData(), plaintext_len);
         limparPlaintext();  // zera a PII decifrada do buffer local
         return resultado;
     }
+    // ID-168/238: tag GCM rejeitada (adulteração/corrupção/chave errada) → erro tipado,
+    // jamais "" silencioso. O chamador distingue tamper de plaintext vazio por construção.
     qWarning() << "Criptografia: Falha na autenticação GCM (Tag inválida)";
     limparPlaintext();
-    return QString();
+    return std::unexpected(ErroCripto::AutenticacaoFalhou);
 }
 
-bool Criptografia::criptografarArquivo(const QString& origem, const QString& destino) {
+std::expected<void, ErroCripto> Criptografia::criptografarArquivo(const QString& origem, const QString& destino) {
     QFile fIn(origem);
-    if (!fIn.open(QFile::ReadOnly)) return false;
-    
+    // Sem fonte legível não há blob a cifrar: FormatoInvalido (espelha "dados < IV+TAG").
+    if (!fIn.open(QFile::ReadOnly)) return std::unexpected(ErroCripto::FormatoInvalido);
+
     QByteArray content = fIn.readAll();
     fIn.close();
 
-    QByteArray enc = criptografarTexto(QString::fromUtf8(content)); // Funciona para binário também
-    
+    auto enc = criptografarTexto(QString::fromUtf8(content)); // Funciona para binário também
+    if (!enc) return std::unexpected(enc.error());  // propaga a causa (entropia/chave)
+
     QFile fOut(destino);
-    if (!fOut.open(QFile::WriteOnly)) return false;
-    fOut.write(enc);
+    if (!fOut.open(QFile::WriteOnly)) return std::unexpected(ErroCripto::FormatoInvalido);
+    fOut.write(*enc);
     fOut.close();
-    
-    return true;
+
+    return {};
 }
 
-QByteArray Criptografia::descriptografarArquivo(const QString& caminho) {
+std::expected<QByteArray, ErroCripto> Criptografia::descriptografarArquivo(const QString& caminho) {
     QFile f(caminho);
-    if (!f.open(QFile::ReadOnly)) return QByteArray();
-    
+    if (!f.open(QFile::ReadOnly)) return std::unexpected(ErroCripto::FormatoInvalido);
+
     QByteArray enc = f.readAll();
     f.close();
-    
-    QString plain = descriptografarTexto(enc);
-    return plain.toUtf8();
+
+    auto plain = descriptografarTexto(enc);
+    if (!plain) return std::unexpected(plain.error());  // propaga (autenticação/formato)
+    return plain->toUtf8();
 }

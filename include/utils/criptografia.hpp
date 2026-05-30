@@ -1,5 +1,4 @@
-#ifndef CRIPTOGRAFIA_HPP
-#define CRIPTOGRAFIA_HPP
+#pragma once
 
 #include "foundation/ICriptografia.hpp"
 #include <vector>
@@ -18,10 +17,10 @@ public:
 
     // ICriptografia
     void setChaveMestre(const QString& chave) override;
-    QByteArray criptografarTexto(const QString& texto) override;
-    QString descriptografarTexto(const QByteArray& dados) override;
-    bool criptografarArquivo(const QString& caminhoOrigem, const QString& caminhoDestino) override;
-    QByteArray descriptografarArquivo(const QString& caminhoCriptografado) override;
+    [[nodiscard]] std::expected<QByteArray, ErroCripto> criptografarTexto(const QString& texto) override;
+    [[nodiscard]] std::expected<QString, ErroCripto> descriptografarTexto(const QByteArray& dados) override;
+    [[nodiscard]] std::expected<void, ErroCripto> criptografarArquivo(const QString& caminhoOrigem, const QString& caminhoDestino) override;
+    [[nodiscard]] std::expected<QByteArray, ErroCripto> descriptografarArquivo(const QString& caminhoCriptografado) override;
 
 private:
     QByteArray gerarChaveDerivada(const QString& raw);
@@ -29,4 +28,3 @@ private:
     QByteArray chave_; // 256 bits
 };
 
-#endif // CRIPTOGRAFIA_HPP

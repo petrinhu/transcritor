@@ -47,8 +47,9 @@ void DoctorLock::setupUi() {
         if (!chave.isEmpty()) {
             Criptografia c;
             c.setChaveMestre(chave);
-            QString dec = c.descriptografarTexto(QByteArray::fromBase64(enc.toLatin1()));
-            if (!dec.isEmpty()) nomeLido = dec;
+            // ID-118: nome decifrado e não-vazio → usa; falha mantém o default "MÉDICO".
+            auto dec = c.descriptografarTexto(QByteArray::fromBase64(enc.toLatin1()));
+            if (dec && !dec->isEmpty()) nomeLido = *dec;
         }
     } else {
         nomeLido = s.value(SK::kDoctorNomeMedico, "MÉDICO").toString();
@@ -142,11 +143,11 @@ void DoctorLock::finalizar() {
     if (!chave.isEmpty()) {
         Criptografia c;
         c.setChaveMestre(chave);
-        QByteArray encBytes = c.criptografarTexto(nome);
-        // ID-237: só persistir cifrado E apagar o plaintext legado APÓS confirmar que a
-        // cifra deu certo; senão grava nome vazio e remove o legado = perde o nome.
-        if (!encBytes.isEmpty()) {
-            s.setValue(SK::kDoctorNomeMedicoEnc, QString::fromLatin1(encBytes.toBase64()));
+        auto encBytes = c.criptografarTexto(nome);
+        // ID-237/118: só persistir cifrado E apagar o plaintext legado APÓS confirmar que
+        // a cifra deu certo; senão grava nome vazio e remove o legado = perde o nome.
+        if (encBytes) {
+            s.setValue(SK::kDoctorNomeMedicoEnc, QString::fromLatin1(encBytes->toBase64()));
             s.remove(SK::kDoctorNomeMedico);  // apaga plaintext legado ao calibrar
         } else {
             qWarning() << "DoctorLock: cifra do nome do médico falhou — mantendo estado anterior";

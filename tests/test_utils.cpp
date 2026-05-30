@@ -31,100 +31,134 @@ private slots:
     void tdd_CriptografiaRoundTrip() {
         Criptografia cripto;
         QString original = "Texto ultra secreto médico 123";
-        QByteArray enc = cripto.criptografarTexto(original);
-        QString dec = cripto.descriptografarTexto(enc);
-        QCOMPARE(dec, original);
+        auto enc = cripto.criptografarTexto(original);
+        QVERIFY(enc.has_value());
+        auto dec = cripto.descriptografarTexto(*enc);
+        QVERIFY(dec.has_value());
+        QCOMPARE(*dec, original);
     }
 
     void tdd_CriptografiaOutputDiferenteDoInput() {
         Criptografia cripto;
         QString original = "Dado sensível do paciente";
-        QByteArray enc = cripto.criptografarTexto(original);
-        QVERIFY(enc != original.toUtf8());
+        auto enc = cripto.criptografarTexto(original);
+        QVERIFY(enc.has_value());
+        QVERIFY(*enc != original.toUtf8());
     }
 
     void tdd_CriptografiaOutputNaoVazio() {
         Criptografia cripto;
-        QByteArray enc = cripto.criptografarTexto("teste");
-        QVERIFY(!enc.isEmpty());
+        auto enc = cripto.criptografarTexto("teste");
+        QVERIFY(enc.has_value());
+        QVERIFY(!enc->isEmpty());
     }
 
     void tdd_CriptografiaTextoComCaracteresEspeciais() {
         Criptografia cripto;
         QString original = "Paciente João: PA 120×80 mmHg; SaO₂ 98% ✓";
-        QByteArray enc = cripto.criptografarTexto(original);
-        QVERIFY(!enc.isEmpty());
-        QCOMPARE(cripto.descriptografarTexto(enc), original);
+        auto enc = cripto.criptografarTexto(original);
+        QVERIFY(enc.has_value());
+        QVERIFY(!enc->isEmpty());
+        auto dec = cripto.descriptografarTexto(*enc);
+        QVERIFY(dec.has_value());
+        QCOMPARE(*dec, original);
     }
 
     void tdd_CriptografiaTextoLongo() {
         Criptografia cripto;
         QString original = QString("Anamnese completa. ").repeated(200);
-        QByteArray enc = cripto.criptografarTexto(original);
-        QCOMPARE(cripto.descriptografarTexto(enc), original);
+        auto enc = cripto.criptografarTexto(original);
+        QVERIFY(enc.has_value());
+        auto dec = cripto.descriptografarTexto(*enc);
+        QVERIFY(dec.has_value());
+        QCOMPARE(*dec, original);
     }
 
     void tdd_CriptografiaChaveDiferenteNaoDecripta() {
         Criptografia cripto1;
         cripto1.setChaveMestre("chave-A");
-        QByteArray enc = cripto1.criptografarTexto("segredo médico");
+        auto enc = cripto1.criptografarTexto("segredo médico");
+        QVERIFY(enc.has_value());
 
         Criptografia cripto2;
         cripto2.setChaveMestre("chave-B");
-        QString dec = cripto2.descriptografarTexto(enc);
-        // ID-168: chave errada → GCM rejeita → QString() VAZIA (fail-secure),
-        // não "plaintext alternativo". Assertiva forte em vez de só `!= original`.
-        QVERIFY2(dec.isEmpty(), "chave errada deveria falhar autenticação GCM (vazio)");
+        auto dec = cripto2.descriptografarTexto(*enc);
+        // ID-168/238: chave errada → GCM rejeita → unexpected(AutenticacaoFalhou),
+        // não "plaintext alternativo" nem "" ambíguo. Erro distinguível por tipo.
+        QVERIFY2(!dec.has_value(), "chave errada deveria falhar autenticação GCM");
+        QCOMPARE(dec.error(), ErroCripto::AutenticacaoFalhou);
     }
 
-    // ID-168: adulterar 1 byte do CIPHERTEXT → falha de autenticação → vazio, sem crash.
+    // ID-168: adulterar 1 byte do CIPHERTEXT → falha de autenticação → AutenticacaoFalhou, sem crash.
     void tdd_CriptografiaTamperCiphertextRejeitado() {
         Criptografia cripto;
         cripto.setChaveMestre("chave-med");
-        QByteArray enc = cripto.criptografarTexto("pressão arterial 120/80");
-        QVERIFY(enc.size() > 12 + 16);
-        enc[enc.size() - 1] = enc[enc.size() - 1] ^ 0x01;  // flip último byte (ciphertext)
-        QVERIFY2(cripto.descriptografarTexto(enc).isEmpty(),
-                 "ciphertext adulterado deve falhar autenticação (vazio)");
+        auto enc = cripto.criptografarTexto("pressão arterial 120/80");
+        QVERIFY(enc.has_value());
+        QVERIFY(enc->size() > 12 + 16);
+        (*enc)[enc->size() - 1] = (*enc)[enc->size() - 1] ^ 0x01;  // flip último byte (ciphertext)
+        auto dec = cripto.descriptografarTexto(*enc);
+        QVERIFY2(!dec.has_value(), "ciphertext adulterado deve falhar autenticação");
+        QCOMPARE(dec.error(), ErroCripto::AutenticacaoFalhou);
     }
 
-    // ID-168: adulterar 1 byte da TAG GCM → falha de autenticação → vazio, sem crash.
+    // ID-168: adulterar 1 byte da TAG GCM → falha de autenticação → AutenticacaoFalhou, sem crash.
     void tdd_CriptografiaTamperTagRejeitado() {
         Criptografia cripto;
         cripto.setChaveMestre("chave-med");
-        QByteArray enc = cripto.criptografarTexto("diagnóstico reservado");
-        enc[12] = enc[12] ^ 0x01;  // tag começa após IV (12 bytes)
-        QVERIFY2(cripto.descriptografarTexto(enc).isEmpty(),
-                 "tag adulterada deve falhar autenticação (vazio)");
+        auto enc = cripto.criptografarTexto("diagnóstico reservado");
+        QVERIFY(enc.has_value());
+        (*enc)[12] = (*enc)[12] ^ 0x01;  // tag começa após IV (12 bytes)
+        auto dec = cripto.descriptografarTexto(*enc);
+        QVERIFY2(!dec.has_value(), "tag adulterada deve falhar autenticação");
+        QCOMPARE(dec.error(), ErroCripto::AutenticacaoFalhou);
     }
 
-    // ID-168: blob menor que IV+TAG e lixo arbitrário → vazio, sem UB/crash.
+    // ID-168/238: blob menor que IV+TAG → FormatoInvalido; lixo de tamanho válido → AutenticacaoFalhou.
     void tdd_CriptografiaBlobInvalidoNaoCrasha() {
         Criptografia cripto;
         cripto.setChaveMestre("k");
-        QVERIFY(cripto.descriptografarTexto(QByteArray()).isEmpty());
-        QVERIFY(cripto.descriptografarTexto(QByteArray("xy")).isEmpty());
-        QVERIFY(cripto.descriptografarTexto(QByteArray(40, '\xAA')).isEmpty());
+        auto vazio = cripto.descriptografarTexto(QByteArray());
+        QVERIFY(!vazio.has_value());
+        QCOMPARE(vazio.error(), ErroCripto::FormatoInvalido);
+
+        auto curto = cripto.descriptografarTexto(QByteArray("xy"));
+        QVERIFY(!curto.has_value());
+        QCOMPARE(curto.error(), ErroCripto::FormatoInvalido);
+
+        // 40 bytes 0xAA: tamanho >= IV+TAG, então passa do check de formato e falha na GCM.
+        auto lixo = cripto.descriptografarTexto(QByteArray(40, '\xAA'));
+        QVERIFY(!lixo.has_value());
+        QCOMPARE(lixo.error(), ErroCripto::AutenticacaoFalhou);
     }
 
     void tdd_CriptografiaSetChaveMestre() {
         Criptografia cripto;
         cripto.setChaveMestre("minha-chave-medica-segura");
         QString original = "Diagnóstico reservado";
-        QByteArray enc = cripto.criptografarTexto(original);
-        QCOMPARE(cripto.descriptografarTexto(enc), original);
+        auto enc = cripto.criptografarTexto(original);
+        QVERIFY(enc.has_value());
+        auto dec = cripto.descriptografarTexto(*enc);
+        QVERIFY(dec.has_value());
+        QCOMPARE(*dec, original);
     }
 
     void tdd_CriptografiaEncriptacaoNaoDeterministica() {
         // AES-GCM usa IV aleatório → dois encrypts do mesmo texto geram outputs diferentes
         Criptografia cripto;
         QString msg = "mesmo texto";
-        QByteArray enc1 = cripto.criptografarTexto(msg);
-        QByteArray enc2 = cripto.criptografarTexto(msg);
+        auto enc1 = cripto.criptografarTexto(msg);
+        auto enc2 = cripto.criptografarTexto(msg);
+        QVERIFY(enc1.has_value());
+        QVERIFY(enc2.has_value());
         // Outputs diferentes (IV diferente), mas ambos decriptam para o mesmo texto
-        QVERIFY(enc1 != enc2);
-        QCOMPARE(cripto.descriptografarTexto(enc1), msg);
-        QCOMPARE(cripto.descriptografarTexto(enc2), msg);
+        QVERIFY(*enc1 != *enc2);
+        auto dec1 = cripto.descriptografarTexto(*enc1);
+        auto dec2 = cripto.descriptografarTexto(*enc2);
+        QVERIFY(dec1.has_value());
+        QVERIFY(dec2.has_value());
+        QCOMPARE(*dec1, msg);
+        QCOMPARE(*dec2, msg);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -143,7 +177,7 @@ private slots:
         destino.close(); // Fecha para a criptografia escrever
 
         Criptografia cripto;
-        QVERIFY(cripto.criptografarArquivo(origem.fileName(), caminhoDestino));
+        QVERIFY(cripto.criptografarArquivo(origem.fileName(), caminhoDestino).has_value());
 
         // Arquivo destino não deve ser igual ao original
         QFile fOrig(origem.fileName());
@@ -155,8 +189,10 @@ private slots:
 
     void tdd_CriptografiaArquivoOrigemInexistente() {
         Criptografia cripto;
-        bool ok = cripto.criptografarArquivo("/nonexistent/source.txt", "/tmp/out.enc");
-        QVERIFY(!ok);
+        auto r = cripto.criptografarArquivo("/nonexistent/source.txt", "/tmp/out.enc");
+        QVERIFY(!r.has_value());
+        // Falha de I/O de leitura mapeada a FormatoInvalido (não há fonte para cifrar).
+        QCOMPARE(r.error(), ErroCripto::FormatoInvalido);
     }
 
     void tdd_CriptografiaDescriptografarArquivoCorrompido() {
@@ -166,9 +202,10 @@ private slots:
         tmp.flush();
 
         Criptografia cripto;
-        QByteArray result = cripto.descriptografarArquivo(tmp.fileName());
-        // Dado corrompido → resultado vazio (autenticação GCM falha)
-        QVERIFY(result.isEmpty());
+        auto result = cripto.descriptografarArquivo(tmp.fileName());
+        // Dado corrompido → unexpected (autenticação GCM falha), nunca QByteArray vazio ambíguo.
+        QVERIFY(!result.has_value());
+        QCOMPARE(result.error(), ErroCripto::AutenticacaoFalhou);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -218,30 +255,38 @@ private slots:
      */
     void tdd_CriptografiaConstrutorPadraoUsaChaveVazia() {
         Criptografia c1, c2;
-        QByteArray enc = c1.criptografarTexto("x");
-        QVERIFY(!c2.descriptografarTexto(enc).isEmpty());
+        auto enc = c1.criptografarTexto("x");
+        QVERIFY(enc.has_value());
+        auto dec = c2.descriptografarTexto(*enc);
+        QVERIFY(dec.has_value());
+        QVERIFY(!dec->isEmpty());
     }
 
-    // ID-238: descriptografarTexto retorna QString() tanto para falha GCM quanto
-    // para plaintext vazio legítimo. Consumidores usam isEmpty() como sinal de falha.
-    // Prova do problema: cifrar "" e decifrar retorna "" — indistinguível de tamper.
-    // Nota: fix completo requer std::optional/std::expected (ID-187, W2).
-    // Por ora: documentar o invariante via teste e garantir que nenhum consumidor
-    // cifra strings vazias (o que criaria a ambiguidade).
-    void tdd_descriptografarVazioLegitimo_RetornaVazioIndistinguivel() {
+    // ID-238 (FECHADO): antes, descriptografarTexto retornava QString() tanto para
+    // falha GCM quanto para plaintext vazio legítimo, e consumidores usavam isEmpty()
+    // como sinal de falha — indistinguível de tamper. Com std::expected<QString,ErroCripto>:
+    //   - cifrar "" e decifrar → has_value()==true, *r == "" (plaintext vazio legítimo)
+    //   - tamper/chave errada → !has_value(), error()==AutenticacaoFalhou
+    // Este teste prova a distinção que o expected garante por tipo.
+    void tdd_descriptografarVazioLegitimo_DistinguivelDeFalha() {
         Criptografia cripto;
         cripto.setChaveMestre("chave-med-A");
 
-        // Cifrar string vazia é um caso que o domínio médico não usa
-        // (nenhuma DEK/texto/alias/título é vazio), mas o contrato permite.
-        QByteArray enc = cripto.criptografarTexto("");
-        QVERIFY(!enc.isEmpty());  // cifra não é vazia (tem IV+TAG mesmo com plaintext vazio)
+        // (1) plaintext vazio legítimo: o contrato permite, e agora é Ok("").
+        auto enc = cripto.criptografarTexto("");
+        QVERIFY(enc.has_value());
+        QVERIFY(!enc->isEmpty());  // cifra não é vazia (tem IV+TAG mesmo com plaintext vazio)
 
-        QString dec = cripto.descriptografarTexto(enc);
-        // Retorna "" — indistinguível de tamper sem contexto adicional.
-        // Esta assertiva documenta o comportamento atual; ID-238+187 resolverão
-        // com std::optional<QString> que distingue Ok("") de Err(GCMFail).
-        QCOMPARE(dec, QString(""));
+        auto dec = cripto.descriptografarTexto(*enc);
+        QVERIFY2(dec.has_value(), "plaintext vazio legítimo deve ser sucesso, não falha");
+        QCOMPARE(*dec, QString(""));  // valor presente e igual a "" — NÃO é erro
+
+        // (2) tamper sobre a MESMA cifra de "" → falha de autenticação distinguível.
+        QByteArray adulterado = *enc;
+        adulterado[adulterado.size() - 1] = adulterado[adulterado.size() - 1] ^ 0x01;
+        auto falha = cripto.descriptografarTexto(adulterado);
+        QVERIFY2(!falha.has_value(), "tamper deve ser unexpected, não Ok(\"\")");
+        QCOMPARE(falha.error(), ErroCripto::AutenticacaoFalhou);
     }
 
     // ID-170: EVP_KDF_derive não verificado. Se falhar, a chave derivada fica
@@ -254,13 +299,14 @@ private slots:
         c_material.setChaveMestre(QString(64, 'A'));  // IKM não-vazio
         // c_vazia usa IKM vazio (construtor)
 
-        QByteArray enc = c_material.criptografarTexto("texto medico");
-        QVERIFY(!enc.isEmpty());
+        auto enc = c_material.criptografarTexto("texto medico");
+        QVERIFY(enc.has_value());
 
         // Se KDF tiver falhado silenciosamente em c_material → chave = buffer zero
         // = mesma chave que c_vazia → decifra cross. Deve falhar autenticação GCM.
-        QString cross = c_vazia.descriptografarTexto(enc);
-        QVERIFY2(cross.isEmpty(), "KDF silenciosamente retornou chave zerada (EVP_KDF_derive ignorado)");
+        auto cross = c_vazia.descriptografarTexto(*enc);
+        QVERIFY2(!cross.has_value(), "KDF silenciosamente retornou chave zerada (EVP_KDF_derive ignorado)");
+        QCOMPARE(cross.error(), ErroCripto::AutenticacaoFalhou);
     }
 
     /**
@@ -272,7 +318,11 @@ private slots:
         Criptografia cripto;
         cripto.setChaveMestre(rawKey.toBase64());
         QString original = "Transcrição médica ID-05";
-        QCOMPARE(cripto.descriptografarTexto(cripto.criptografarTexto(original)), original);
+        auto enc = cripto.criptografarTexto(original);
+        QVERIFY(enc.has_value());
+        auto dec = cripto.descriptografarTexto(*enc);
+        QVERIFY(dec.has_value());
+        QCOMPARE(*dec, original);
     }
 
     /**

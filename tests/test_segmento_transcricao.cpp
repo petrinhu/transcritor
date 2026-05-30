@@ -13,6 +13,7 @@
 #include <QTimeZone>
 #include "foundation/segmento_transcricao.hpp"
 #include "foundation/foundation.hpp"
+#include "foundation/IQObjectAdapter.hpp"
 #include "foundation/IMotorTranscricao.hpp"
 #include "foundation/IMotorDiarizacao.hpp"
 #include "foundation/IAudioCaptura.hpp"
@@ -33,7 +34,7 @@ public:
     QString backendAtivo() const override { return "Mock"; }
 };
 
-class MockAudioCaptura : public QObject, public IAudioCaptura {
+class MockAudioCaptura : public QObject, public IAudioCaptura, public IQObjectAdapter {
     Q_OBJECT
 public:
     explicit MockAudioCaptura(QObject* parent = nullptr) : QObject(parent) {}
@@ -59,10 +60,10 @@ public:
 class MockCriptografia : public ICriptografia {
 public:
     void setChaveMestre(const QString&) override {}
-    QByteArray criptografarTexto(const QString&) override { return {}; }
-    QString descriptografarTexto(const QByteArray&) override { return {}; }
-    bool criptografarArquivo(const QString&, const QString&) override { return true; }
-    QByteArray descriptografarArquivo(const QString&) override { return {}; }
+    std::expected<QByteArray, ErroCripto> criptografarTexto(const QString&) override { return QByteArray{}; }
+    std::expected<QString, ErroCripto> descriptografarTexto(const QByteArray&) override { return QString{}; }
+    std::expected<void, ErroCripto> criptografarArquivo(const QString&, const QString&) override { return {}; }
+    std::expected<QByteArray, ErroCripto> descriptografarArquivo(const QString&) override { return QByteArray{}; }
 };
 
 // ── Suite ATDD + TDD ──────────────────────────────────────────────────────────

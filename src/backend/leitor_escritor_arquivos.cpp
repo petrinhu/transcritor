@@ -227,13 +227,14 @@ bool LeitorEscritorArquivos::salvarAudioCriptografado(
     //    Cada chamada a criptografarTexto gera um IV aleatório de 96 bits (RAND_bytes)
     //    → seed único por arquivo mesmo com a mesma chave de sessão
     QString base64Wav = QString::fromLatin1(wavBytes.toBase64());
-    QByteArray encrypted = cripto.criptografarTexto(base64Wav);
-    // ID-237: cifra fail-secure → vazio; gravar arquivo de 0 bytes e retornar true
-    // seria perda silenciosa do áudio (dado de saúde) disfarçada de sucesso.
-    if (encrypted.isEmpty()) {
+    auto encryptedR = cripto.criptografarTexto(base64Wav);
+    // ID-237/118: cifra falhou → gravar arquivo de 0 bytes e retornar true seria perda
+    // silenciosa do áudio (dado de saúde) disfarçada de sucesso.
+    if (!encryptedR) {
         qWarning() << "LeitorEscritorArquivos: cifra de áudio falhou — não gravado:" << caminho;
         return false;
     }
+    const QByteArray& encrypted = *encryptedR;
 
     // 3. Gravar somente os bytes cifrados no destino
     QFile f(caminho);
@@ -254,12 +255,12 @@ std::vector<float> LeitorEscritorArquivos::carregarAudioCriptografado(
     QByteArray encrypted = f.readAll();
     f.close();
 
-    // Descriptografar → base64 string
-    QString base64Wav = cripto.descriptografarTexto(encrypted);
-    if (base64Wav.isEmpty()) return {};
+    // Descriptografar → base64 string. ID-118: falha de autenticação/formato → vazio.
+    auto base64WavR = cripto.descriptografarTexto(encrypted);
+    if (!base64WavR) return {};
 
     // Decodificar base64 → bytes WAV
-    QByteArray wavBytes = QByteArray::fromBase64(base64Wav.toLatin1());
+    QByteArray wavBytes = QByteArray::fromBase64(base64WavR->toLatin1());
     if (wavBytes.size() < 44) return {};  // mínimo: 44 bytes de cabeçalho WAV
 
     // Parsear cabeçalho WAV

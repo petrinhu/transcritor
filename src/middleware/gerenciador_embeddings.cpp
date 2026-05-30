@@ -35,14 +35,14 @@ void GerenciadorEmbeddings::salvarEmbeddingMedico(const QString& caminho, ICript
 
     QByteArray rawBytes(reinterpret_cast<const char*>(embeddingMedico_.data()),
                         static_cast<int>(embeddingMedico_.size() * sizeof(float)));
-    QByteArray enc = cripto->criptografarTexto(QString::fromLatin1(rawBytes.toBase64()));
-    if (enc.isEmpty()) { qCritical() << "GerenciadorEmbeddings: criptografia falhou"; return; }
+    auto enc = cripto->criptografarTexto(QString::fromLatin1(rawBytes.toBase64()));
+    if (!enc) { qCritical() << "GerenciadorEmbeddings: criptografia falhou"; return; }
 
     QFile arquivo(caminho);
     if (!arquivo.open(QIODevice::WriteOnly))
         qWarning() << "GerenciadorEmbeddings: falha ao salvar embedding médico";
     else
-        arquivo.write(enc);
+        arquivo.write(*enc);
 }
 
 bool GerenciadorEmbeddings::carregarEmbeddingMedico(const QString& caminho, ICriptografia* cripto) {
@@ -54,10 +54,11 @@ bool GerenciadorEmbeddings::carregarEmbeddingMedico(const QString& caminho, ICri
     QFile arquivo(caminho);
     if (!arquivo.open(QIODevice::ReadOnly)) return false;
 
-    QString base64Str = cripto->descriptografarTexto(arquivo.readAll());
-    if (base64Str.isEmpty()) return false;
+    // ID-118: dado biométrico ilegível (falha GCM/formato) → recusa (fail-secure).
+    auto base64Str = cripto->descriptografarTexto(arquivo.readAll());
+    if (!base64Str) return false;
 
-    QByteArray rawBytes = QByteArray::fromBase64(base64Str.toLatin1());
+    QByteArray rawBytes = QByteArray::fromBase64(base64Str->toLatin1());
     size_t numFloats = static_cast<size_t>(rawBytes.size()) / sizeof(float);
     if (numFloats == 0) return false;
 
