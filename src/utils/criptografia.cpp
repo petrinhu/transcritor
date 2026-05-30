@@ -83,7 +83,11 @@ QByteArray Criptografia::gerarChaveDerivada(const QString& raw) {
 }
 
 std::expected<QByteArray, ErroCripto> Criptografia::criptografarTexto(const QString& texto) {
-    QByteArray plaintext = texto.toUtf8();
+    // Texto → UTF-8 é correto AQUI (a entrada é texto). O núcleo opera em bytes.
+    return cifrarBytes(texto.toUtf8());
+}
+
+std::expected<QByteArray, ErroCripto> Criptografia::cifrarBytes(const QByteArray& plaintext) {
     QByteArray iv(IV_SIZE, 0);
     // ID-170: IV/nonce do GCM — entropia falha → IV zero → nonce-reuse catastrófico
     // (mesma chave+IV vaza XOR de plaintexts e quebra a autenticação). Fail-secure.
@@ -138,6 +142,16 @@ std::expected<QByteArray, ErroCripto> Criptografia::criptografarTexto(const QStr
 }
 
 std::expected<QString, ErroCripto> Criptografia::descriptografarTexto(const QByteArray& dados) {
+    auto bytes = decifrarBytes(dados);
+    if (!bytes) return std::unexpected(bytes.error());
+    // ID-238: bytes pode ser legitimamente vazio (plaintext "") — o valor está presente,
+    // não é confundível com falha. UTF-8 aqui é correto: o resultado contratado é texto.
+    QString resultado = QString::fromUtf8(bytes->constData(), bytes->size());
+    if (!bytes->isEmpty()) OPENSSL_cleanse(bytes->data(), bytes->size());  // zera PII decifrada
+    return resultado;
+}
+
+std::expected<QByteArray, ErroCripto> Criptografia::decifrarBytes(const QByteArray& dados) {
     // ID-238: dados < IV+TAG não é "plaintext vazio" — é entrada malformada (sem blob
     // cifrado). FormatoInvalido distingue isso de Ok("") (plaintext vazio legítimo).
     if (dados.size() < IV_SIZE + TAG_SIZE) return std::unexpected(ErroCripto::FormatoInvalido);
@@ -194,8 +208,11 @@ std::expected<QString, ErroCripto> Criptografia::descriptografarTexto(const QByt
         plaintext_len += len;
         // ID-238: plaintext pode ser legitimamente "" (plaintext_len == 0). O expected
         // carrega esse valor presente — NÃO é confundível com falha de autenticação.
-        QString resultado = QString::fromUtf8(plaintext.constData(), plaintext_len);
-        limparPlaintext();  // zera a PII decifrada do buffer local
+        // ID-180: bytes puros (sem travessia UTF-8). Cópia explícita do tamanho real
+        // (constructor copia os bytes para o QByteArray de retorno), depois zera o
+        // buffer de trabalho — o caller recebe a PII íntegra; nada sobra na heap local.
+        QByteArray resultado(plaintext.constData(), plaintext_len);
+        limparPlaintext();  // zera a PII decifrada do buffer de trabalho
         return resultado;
     }
     // ID-168/238: tag GCM rejeitada (adulteração/corrupção/chave errada) → erro tipado,
@@ -213,7 +230,11 @@ std::expected<void, ErroCripto> Criptografia::criptografarArquivo(const QString&
     QByteArray content = fIn.readAll();
     fIn.close();
 
-    auto enc = criptografarTexto(QString::fromUtf8(content)); // Funciona para binário também
+    // ID-180: cifra os bytes EXATOS do arquivo. NUNCA via QString::fromUtf8 — bytes
+    // não-UTF8 (áudio, qualquer binário) virariam U+FFFD/seriam descartados, corrompendo
+    // o conteúdo de forma irreversível e silenciosa.
+    auto enc = cifrarBytes(content);
+    if (content.isEmpty() == false) OPENSSL_cleanse(content.data(), content.size()); // pode ser PII
     if (!enc) return std::unexpected(enc.error());  // propaga a causa (entropia/chave)
 
     QFile fOut(destino);
@@ -231,7 +252,8 @@ std::expected<QByteArray, ErroCripto> Criptografia::descriptografarArquivo(const
     QByteArray enc = f.readAll();
     f.close();
 
-    auto plain = descriptografarTexto(enc);
-    if (!plain) return std::unexpected(plain.error());  // propaga (autenticação/formato)
-    return plain->toUtf8();
+    // ID-180: decifra para bytes puros. NUNCA via descriptografarTexto()->toUtf8() — o
+    // resultado passaria por QString (fromUtf8 lossy) e voltaria a bytes, destruindo
+    // qualquer payload binário. decifrarBytes preserva o conteúdo octeto-a-octeto.
+    return decifrarBytes(enc);  // caller recebe os bytes íntegros; erro tipado propaga
 }

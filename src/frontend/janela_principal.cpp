@@ -987,6 +987,48 @@ void JanelaPrincipal::exportarTranscricao() {
     }
 
     QSettings settings;
+
+    // ID-171: export = dado médico em claro. A anonimização por regex (ID-145)
+    // remove PII estruturada (CPF/RG/tel), mas texto clínico livre (nome, queixa,
+    // diagnóstico) NÃO é desidentificável por regex. Exigir confirmação explícita
+    // do usuário (fail-secure: só suprime com opt-out consciente).
+    const bool avisoSuprimido =
+        settings.value(SK::kExportAvisoLgpd).toString() == QStringLiteral("nao_mostrar");
+    if (!avisoSuprimido) {
+        QDialog aviso(this);
+        aviso.setWindowTitle("Atenção — Dados clínicos");
+        auto* layout = new QVBoxLayout(&aviso);
+
+        auto* texto = new QLabel(
+            "Este arquivo conterá dados clínicos em texto claro.\n"
+            "Mascaramento por regex não substitui desidentificação. "
+            "Proteja o arquivo exportado.", &aviso);
+        texto->setWordWrap(true);
+        layout->addWidget(texto);
+
+        auto* naoMostrar = new QCheckBox("Não mostrar novamente", &aviso);
+        layout->addWidget(naoMostrar);
+
+        auto* botoes = new QHBoxLayout();
+        auto* botaoCancelar = new QPushButton("Cancelar", &aviso);
+        auto* botaoOk = new QPushButton("OK", &aviso);
+        botaoOk->setDefault(true);
+        botoes->addStretch();
+        botoes->addWidget(botaoCancelar);
+        botoes->addWidget(botaoOk);
+        layout->addLayout(botoes);
+
+        connect(botaoOk, &QPushButton::clicked, &aviso, &QDialog::accept);
+        connect(botaoCancelar, &QPushButton::clicked, &aviso, &QDialog::reject);
+
+        if (aviso.exec() != QDialog::Accepted) {
+            return;  // usuário abortou o export
+        }
+        if (naoMostrar->isChecked()) {
+            settings.setValue(SK::kExportAvisoLgpd, QStringLiteral("nao_mostrar"));
+        }
+    }
+
     QString tipo = settings.value(SK::kUiTipoPastaSaida, "padrao").toString();
     QString pasta;
 

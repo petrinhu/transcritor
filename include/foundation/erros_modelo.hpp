@@ -10,8 +10,9 @@
  * downloadErro(QString,QString) — este enum é só o "consegui iniciar?".
  */
 enum class ErroModelo {
-    ModeloDesconhecido,  ///< nome não está no catálogo de modelos disponíveis
-    UrlInvalida,         ///< URL customizada vazia ou malformada
-    JaEmAndamento,       ///< já há um download em progresso (1 por vez)
-    IoFalhou             ///< falha ao preparar arquivo temporário/diretório
+    ModeloDesconhecido,    ///< nome não está no catálogo de modelos disponíveis
+    UrlInvalida,           ///< URL customizada vazia ou malformada (scheme/host)
+    NomeDestinoInvalido,   ///< nomeDestino contém path traversal ou chars inválidos (ID-212)
+    JaEmAndamento,         ///< já há um download em progresso (1 por vez)
+    IoFalhou               ///< falha ao preparar arquivo temporário/diretório
 };

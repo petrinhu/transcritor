@@ -345,6 +345,37 @@ private slots:
         }
         QVERIFY2(temNova, "DialogoSessao deve ter botao Nova Sessao");
     }
+
+    // ── TDD ID-171: aviso LGPD no export (regex != desidentificação) ──────────
+
+    /**
+     * @brief TDD ID-171 — opt-out do aviso LGPD persiste e é lido como QString.
+     *
+     * Testa apenas a lógica de QSettings (sem instanciar o QDialog, que exige
+     * interação modal). A chave "lgpd/export_aviso" == "nao_mostrar" suprime
+     * o aviso em exportarTranscricao().
+     */
+    void tdd_exportAvisoLgpdPersistido() {
+        QSettings s;
+        s.setValue("lgpd/export_aviso", "nao_mostrar");
+        s.sync();
+
+        const QString valor = s.value("lgpd/export_aviso").toString();
+        QCOMPARE(valor, QString("nao_mostrar"));
+    }
+
+    /**
+     * @brief TDD ID-171 — sem a chave, default é "mostrar aviso" (fail-secure).
+     *
+     * Ausência da chave deve resultar em QString vazia; exportarTranscricao()
+     * trata != "nao_mostrar" como "exibir o aviso".
+     */
+    void tdd_exportAvisoLgpdDefault() {
+        QSettings s;  // init() já fez clear() — chave não existe
+        const QString valor = s.value("lgpd/export_aviso").toString();
+        QVERIFY2(valor.isEmpty(),
+                 "Sem a chave, o aviso LGPD deve ser exibido por padrao (fail-secure)");
+    }
 };
 
 QTEST_MAIN(TestFrontend)

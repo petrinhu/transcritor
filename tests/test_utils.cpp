@@ -208,6 +208,64 @@ private slots:
         QCOMPARE(result.error(), ErroCripto::AutenticacaoFalhou);
     }
 
+    // ID-180: regressão — cifra/decifra de arquivo deve preservar bytes não-UTF8.
+    // O bug original passava o conteúdo por QString::fromUtf8/toUtf8, substituindo
+    // bytes inválidos por U+FFFD e corrompendo áudio/binário silenciosamente.
+    void tdd_criptografarArquivoBinarioRoundTrip() {
+        // Payload deliberadamente NÃO-UTF8: 0x80 (continuation byte solto),
+        // 0xFF (nunca aparece em UTF-8), 0x00 (NUL embutido), 0xFE, 0xC0 (lead sem trail),
+        // 0xED 0xA0 0x80 (surrogate UTF-16 codificado, inválido em UTF-8).
+        // Construção com tamanho explícito: preserva o NUL embutido (QByteArray(const char*)
+        // pararia nele) e copia os bytes (sem depender de lifetime, ao contrário de fromRawData).
+        const char bytes[] = {
+            char(0x80), char(0xFF), char(0x00), char(0xFE), char(0xC0),
+            char(0x01), char(0x02), char(0xED), char(0xA0), char(0x80)
+        };
+        const QByteArray original(bytes, sizeof(bytes));
+        QCOMPARE(original.size(), 10);
+        // Sanidade: provar que esta sequência É destruída pela ponte UTF-8 (o bug).
+        QVERIFY(QString::fromUtf8(original).toUtf8() != original);
+
+        QTemporaryFile origem;
+        QVERIFY(origem.open());
+        origem.write(original);
+        origem.close();
+
+        QTemporaryFile destino;
+        QVERIFY(destino.open());
+        const QString caminhoDestino = destino.fileName();
+        destino.close();
+
+        Criptografia cripto;
+
+        auto encR = cripto.criptografarArquivo(origem.fileName(), caminhoDestino);
+        QVERIFY2(encR.has_value(), "criptografarArquivo deveria ter sucesso com binário");
+
+        // O arquivo cifrado não pode ser igual ao plaintext (cifra realmente aplicada).
+        QFile fDest(caminhoDestino);
+        QVERIFY(fDest.open(QIODevice::ReadOnly));
+        QVERIFY(fDest.readAll() != original);
+        fDest.close();
+
+        auto decR = cripto.descriptografarArquivo(caminhoDestino);
+        QVERIFY2(decR.has_value(), "descriptografarArquivo deveria ter sucesso");
+        // CERNE DO ID-180: round-trip byte-a-byte exato, sem corrupção UTF-8.
+        QCOMPARE(*decR, original);
+    }
+
+    // ID-180: o núcleo binário usado por texto também deve ser binário-puro via texto.
+    // Garante que criptografarTexto/descriptografarTexto continuam corretos para UTF-8
+    // (não houve regressão ao extrair cifrarBytes/decifrarBytes).
+    void tdd_criptografarTextoUtf8AposRefatorNucleo() {
+        Criptografia cripto;
+        const QString original = QStringLiteral("Diagnóstico: arritmia — coração ♥ 心臓");
+        auto enc = cripto.criptografarTexto(original);
+        QVERIFY(enc.has_value());
+        auto dec = cripto.descriptografarTexto(*enc);
+        QVERIFY(dec.has_value());
+        QCOMPARE(*dec, original);
+    }
+
     // ═══════════════════════════════════════════════════════════════════════
     // Logger
     // ═══════════════════════════════════════════════════════════════════════

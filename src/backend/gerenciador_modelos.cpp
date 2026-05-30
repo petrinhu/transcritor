@@ -6,11 +6,14 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QFile>
+#include <QFileInfo>
 #include <QUrl>
 #include <QThread>
 #include <QTimer>
 #include <QPointer>
+#include <QRegularExpression>
 #include <algorithm>
+#include <optional>
 
 // ============================================================
 // Estruturas internas (PIMPL)
@@ -99,6 +102,51 @@ struct GerenciadorModelos::Impl {
             return diretorioModelos + "/ecapa-tdnn.onnx.part";
         }
         return diretorioModelos + "/ggml-" + nome + ".bin.part";
+    }
+
+    // ID-212 (CWE-22/CWE-23 path traversal): o nomeDestino vem do chamador e era
+    // concatenado cru no caminho de saída. "../" gravaria o .part / arquivo final
+    // FORA do diretório de modelos (escrita arbitrária de conteúdo vindo da rede).
+    // Faceta do NOME, distinta de ID-179 (que travou scheme/host da URL).
+    //
+    // Defesa em profundidade (3 camadas, fail-secure):
+    //   1. Allowlist: mantém só [A-Za-z0-9._-]; remove o resto (inclui '/', '\\', NUL).
+    //   2. Rejeita nome saneado vazio OU que ainda contenha ".." (defesa redundante:
+    //      a allowlist já tira '/', mas ".." sem barra também é recusado por garantia).
+    //   3. Confina por canonicalização: o arquivo final precisa resolver DENTRO de
+    //      diretorioModelos canônico. Cobre symlink/edge-cases que a string não pega.
+    //
+    // Retorna o nome saneado (seguro p/ compor o path) ou nullopt se inválido.
+    std::optional<QString> sanitizarNomeDestino(const QString& nomeBruto) const {
+        // Camada 1 — allowlist de caracteres.
+        static const QRegularExpression naoPermitido(QStringLiteral("[^A-Za-z0-9._-]"));
+        QString limpo = nomeBruto;
+        limpo.remove(naoPermitido);
+
+        // Camada 2 — vazio ou com ".." => rejeita.
+        if (limpo.isEmpty() || limpo.contains(QStringLiteral(".."))) {
+            return std::nullopt;
+        }
+
+        // Camada 3 — confinamento por canonicalização de path.
+        // diretorioModelos já existe (mkpath no ctor) => canonicalFilePath resolve.
+        // O alvo (.part) ainda não existe => canonicalFilePath retornaria vazio;
+        // usamos absoluteFilePath + cleanPath e checamos o prefixo contra o
+        // diretório canônico, garantindo que o destino fica sob o diretório.
+        const QString baseCanon = QFileInfo(diretorioModelos).canonicalFilePath();
+        if (baseCanon.isEmpty()) {
+            return std::nullopt;  // diretório de modelos sumiu => fail-secure.
+        }
+        const QString alvo = QDir::cleanPath(
+            QFileInfo(diretorioModelos + "/" + limpo).absoluteFilePath());
+
+        // Precisa estar EM baseCanon (prefixo + separador), nunca o próprio diretório
+        // nem um irmão cujo nome começa igual (ex: ".../models-evil").
+        const QString prefixo = baseCanon + "/";
+        if (!alvo.startsWith(prefixo) || alvo.size() <= prefixo.size()) {
+            return std::nullopt;
+        }
+        return limpo;
     }
 
     bool supportsResume(QNetworkReply* reply) const {
@@ -523,19 +571,37 @@ std::expected<void, ErroModelo> GerenciadorModelos::baixarModeloDeUrl(const QStr
         return std::unexpected(ErroModelo::UrlInvalida);
     }
 
+    // ID-212 (CWE-22/CWE-23 path traversal no NOME de destino): sanitiza/confina o
+    // nome ANTES de compor qualquer path ou tocar o disco (fail-secure). "../" e
+    // demais caracteres de path são removidos; o destino é confinado ao diretório
+
+
+    const std::optional<QString> nomeSeguroOpt = impl.sanitizarNomeDestino(nomeDestino);
+    if (!nomeSeguroOpt) {
+        qWarning() << "GerenciadorModelos::baixarModeloDeUrl: nome de destino inválido"
+                      " (path traversal bloqueado):" << nomeDestino;
+        emit downloadErro(nomeDestino,
+                          "Nome de destino inválido: use apenas letras, números, '.', '_' e '-'");
+        return std::unexpected(ErroModelo::NomeDestinoInvalido);
+    }
+    const QString nomeSeguro = *nomeSeguroOpt;
+
     if (impl.downloadEmProgresso) {
         qWarning() << "GerenciadorModelos::baixarModeloDeUrl: Download já em progresso";
         emit downloadErro(nomeDestino, "Já existe um download em progresso");
         return std::unexpected(ErroModelo::JaEmAndamento);
     }
 
-    // Setup — não valida contra modelosDisponiveis (URL customizada)
+    // Setup — não valida contra modelosDisponiveis (URL customizada).
+    // Usa nomeSeguro (saneado) para compor os caminhos; .nome guarda o saneado
+    // para que os sinais de progresso/conclusão e o arquivo no disco fiquem
+    // consistentes com o que foi efetivamente gravado.
     impl.cancelado = false;
     impl.info = InfoModelo{
-        .nome = nomeDestino,
+        .nome = nomeSeguro,
         .url = urlCustomizada.trimmed(),
-        .caminhoTemp = impl.diretorioModelos + "/" + nomeDestino + ".part",
-        .caminhoFinal = impl.diretorioModelos + "/" + nomeDestino,
+        .caminhoTemp = impl.diretorioModelos + "/" + nomeSeguro + ".part",
+        .caminhoFinal = impl.diretorioModelos + "/" + nomeSeguro,
         .tamanhoTotal = 0,
         .jaBaixado = 0,
         .downloadResumivel = false,

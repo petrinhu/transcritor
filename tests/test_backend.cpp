@@ -150,6 +150,82 @@ private slots:
     }
 
     // ═══════════════════════════════════════════════════════════════════════
+    // ID-212 — baixarModeloDeUrl: path traversal no NOME de destino (CWE-22/23)
+    //
+    // O nomeDestino vem do chamador e era concatenado cru no caminho de saída
+    // (diretorioModelos + "/" + nomeDestino). Um nome com "../" gravaria o
+    // arquivo .part / final FORA do diretório de modelos — escrita arbitrária
+    // de conteúdo vindo da rede. Faceta do NOME, distinta de ID-179 (scheme/host
+    // da URL). Defesa: allowlist [A-Za-z0-9._-] + rejeição de ".." + confinamento
+    // por canonicalização. URL HTTPS válida em todos para isolar a faceta do nome.
+    // ═══════════════════════════════════════════════════════════════════════
+
+    void tdd_nomeDestinoComBarraRejeitado() {
+        GerenciadorModelos gm;
+        QSignalSpy spyErro(&gm, &GerenciadorModelos::downloadErro);
+
+        // Caminho que escaparia o diretório de modelos. URL é válida (HTTPS) para
+        // garantir que a rejeição vem do NOME, não do gate de URL (ID-179).
+        const QString nomeMalicioso = QStringLiteral("../evil");
+        auto r = gm.baixarModeloDeUrl(nomeMalicioso, "https://exemplo.com/model.bin");
+
+        QVERIFY2(!r.has_value(), "nome com '../' deve ser rejeitado (path traversal)");
+        QCOMPARE(spyErro.count(), 1);
+
+        // Nenhum arquivo deve ter sido criado FORA do diretório de modelos.
+        // Resolve onde "../evil(.part)" cairia a partir do diretório de modelos.
+        const QString base = gm.getDiretorioModelos();
+        const QString alvoFora      = QDir::cleanPath(base + "/" + nomeMalicioso);
+        const QString alvoForaPart  = alvoFora + ".part";
+        QVERIFY2(!QFile::exists(alvoFora),
+                 qPrintable("Arquivo gravado fora do diretório de modelos: " + alvoFora));
+        QVERIFY2(!QFile::exists(alvoForaPart),
+                 qPrintable("Arquivo .part gravado fora do diretório: " + alvoForaPart));
+
+        gm.cancelarDownload(); // idempotente; nada deve estar em progresso.
+    }
+
+    void tdd_nomeDestinoCaracteresInvalidosRemovidos() {
+        GerenciadorModelos gm;
+        QSignalSpy spyErro(&gm, &GerenciadorModelos::downloadErro);
+
+        // "modelo../hack.bin": a allowlist remove a '/', restando "modelo..hack.bin",
+        // que ainda contém ".." → rejeitado pela 2ª camada (fail-secure). A tarefa
+        // aceita "sanitizado OU rejeitado"; esta implementação rejeita por conter "..".
+        auto r = gm.baixarModeloDeUrl("modelo../hack.bin", "https://exemplo.com/model.bin");
+
+        QVERIFY2(!r.has_value(),
+                 "nome com '..' remanescente após allowlist deve ser rejeitado");
+        QCOMPARE(spyErro.count(), 1);
+
+        // Nenhum vazamento para fora nem variantes "hack.bin" soltas no diretório.
+        const QString base = gm.getDiretorioModelos();
+        QVERIFY2(!QFile::exists(base + "/hack.bin"),
+                 "Arquivo não deve ser criado a partir de nome com travessia");
+        QVERIFY2(!QFile::exists(base + "/hack.bin.part"),
+                 "Arquivo .part não deve ser criado a partir de nome com travessia");
+
+        gm.cancelarDownload();
+    }
+
+    void tdd_nomeDestinoValidoAceito() {
+        GerenciadorModelos gm;
+        QSignalSpy spyErro(&gm, &GerenciadorModelos::downloadErro);
+
+        // Nome limpo (só [A-Za-z0-9._-]) + URL HTTPS válida → download inicia.
+        // A falha de rede posterior é assíncrona e não afeta este retorno (mesmo
+        // padrão de tdd_baixarModeloDeUrlHttpsAceito).
+        auto r = gm.baixarModeloDeUrl("whisper-small.pt", "https://exemplo.com/model.bin");
+
+        QVERIFY2(r.has_value(), "nome válido 'whisper-small.pt' deve ser aceito");
+        QCOMPARE(spyErro.count(), 0); // nenhum erro de validação emitido
+
+        // Cancela o request assíncrono recém-disparado para não deixar
+        // QNetworkReply pendente nem contaminar testes seguintes.
+        gm.cancelarDownload();
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
     // ATDD + TDD ID-09 — GerenciadorModelos: download assíncrono + SHA-256
     // ═══════════════════════════════════════════════════════════════════════
 

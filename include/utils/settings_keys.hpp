@@ -29,6 +29,10 @@ inline constexpr const char* kSessaoUltimaId           = "sessao/ultima_id";
 inline constexpr const char* kUiTipoPastaSaida         = "ui/tipo_pasta_saida";
 inline constexpr const char* kUiPastaSaida             = "ui/pasta_saida";
 
+// LGPD — aviso de export (ID-171): export = dado médico em claro; regex != desidentificação.
+// Valor "nao_mostrar" suprime o diálogo; ausente/qualquer outro => exibir aviso (fail-secure).
+inline constexpr const char* kExportAvisoLgpd          = "lgpd/export_aviso";
+
 // Backup emergência (ID-144)
 inline constexpr const char* kBackupChave              = "backup/chave_enc";
 

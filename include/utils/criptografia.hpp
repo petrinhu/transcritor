@@ -25,6 +25,12 @@ public:
 private:
     QByteArray gerarChaveDerivada(const QString& raw);
 
+    // ID-180: núcleo AES-256-GCM binário-puro. Opera em QByteArray opaco (bytes),
+    // sem nenhuma travessia UTF-8 lossy. Os métodos de texto convertem QString↔UTF-8
+    // na borda (texto legítimo); os de arquivo passam os bytes do disco direto aqui.
+    [[nodiscard]] std::expected<QByteArray, ErroCripto> cifrarBytes(const QByteArray& plaintext);
+    [[nodiscard]] std::expected<QByteArray, ErroCripto> decifrarBytes(const QByteArray& dados);
+
     QByteArray chave_; // 256 bits
 };
 
