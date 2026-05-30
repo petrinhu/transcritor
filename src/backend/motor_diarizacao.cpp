@@ -2,6 +2,7 @@
 #include "backend/resolvedor_chave_mestra.hpp"
 #include "utils/settings_keys.hpp"
 #include "utils/criptografia.hpp"
+#include <openssl/crypto.h>  // ID-174/ID-175: OPENSSL_cleanse de PII em RAM (nome + embeddings)
 #include <QDebug>
 #include <cmath>
 #include <algorithm>
@@ -16,6 +17,25 @@
  * @file motor_diarizacao.cpp
  * @brief Implementação do motor de diarização real via ONNX (ECAPA-TDNN)
  */
+
+namespace {
+/**
+ * @brief ID-175: zera fisicamente um vetor de floats biométricos (LGPD art. 11).
+ *
+ * std::vector<float>::clear() libera o slot lógico mas NÃO apaga os bytes do bloco
+ * de heap — o embedding de voz (dado biométrico) permaneceria recuperável em RAM
+ * (e potencialmente em swap/core dump) até a página ser reescrita por outra
+ * alocação. OPENSSL_cleanse zera com barreira contra dead-store elimination do
+ * compilador; só então liberamos a capacidade (shrink_to_fit) deixando o vetor vazio.
+ */
+void zeroarVetorFloat(std::vector<float>& v) {
+    if (!v.empty()) {
+        OPENSSL_cleanse(v.data(), v.size() * sizeof(float));
+    }
+    v.clear();
+    v.shrink_to_fit();
+}
+}  // namespace
 
 struct MotorDiarizacao::Impl {
     Ort::Env env{ORT_LOGGING_LEVEL_WARNING, "Diarization"};
@@ -52,7 +72,21 @@ MotorDiarizacao::MotorDiarizacao()
     pimpl_->inicializarCriptoNome();
 }
 
-MotorDiarizacao::~MotorDiarizacao() = default;
+MotorDiarizacao::~MotorDiarizacao() {
+    // ID-175: zeroing de TODO dado biométrico antes de o heap ser liberado.
+    // O destrutor implícito (= default) apenas destruía os std::vector — liberando
+    // a memória sem apagar os bytes do embedding de voz (PII/biométrico, LGPD art. 11),
+    // que ficaria recuperável em RAM/swap. Aqui zeramos embeddingMedico e o embedding
+    // de cada falante conhecido com OPENSSL_cleanse (via zeroarVetorFloat).
+    if (pimpl_) {
+        std::lock_guard<std::mutex> lk(pimpl_->mutexFalantes_);
+        zeroarVetorFloat(pimpl_->embeddingMedico);
+        for (auto& f : pimpl_->falantes) {
+            zeroarVetorFloat(f.embedding);
+        }
+        pimpl_->falantes.clear();
+    }
+}
 
 bool MotorDiarizacao::inicializar() {
     try {
@@ -142,17 +176,30 @@ QString MotorDiarizacao::identificarFalante(const std::vector<float>& embedding)
     if (!pimpl_->embeddingMedico.empty()) {
         float sim = compararEmbeddings(embedding, pimpl_->embeddingMedico);
         if (sim > pimpl_->THRESHOLD_MEDICO) {
-            // ID-148: ler nome cifrado; fallback plaintext para instalações não migradas
+            // ID-174: o falante_id grava na coluna `falante` TEXT do SQLite em claro.
+            // O nome real do médico é PII — NÃO pode vazar para o banco. Retornamos um
+            // ID sintético opaco e estável ("MEDICO", sem acento). O alias_map (ID-16,
+            // já cifrado) mapeia "MEDICO" → nome real apenas no momento da exibição.
+            //
+            // Ainda assim lemos/deciframos o nome configurado para zerá-lo defensivamente:
+            // se o nome cifrado existir e for legível, ele foi materializado em RAM (PII)
+            // e deve ser limpo com OPENSSL_cleanse antes de descartado.
+            // ID-148: ler nome cifrado; fallback plaintext para instalações não migradas.
             QSettings s;
             QString enc = s.value(SK::kDoctorNomeMedicoEnc).toString();
             if (!enc.isEmpty()) {
-                // ID-118: nome decifrado e não-vazio → usa; falha de decifra ou vazio
-                // cai no fallback plaintext legado abaixo.
-                auto dec = pimpl_->criptoNome_.descriptografarTexto(
-                    QByteArray::fromBase64(enc.toLatin1()));
-                if (dec && !dec->isEmpty()) return *dec;
+                QByteArray cifrado = QByteArray::fromBase64(enc.toLatin1());
+                auto dec = pimpl_->criptoNome_.descriptografarTexto(cifrado);
+                if (dec && !dec->isEmpty()) {
+                    // ID-174: nome decifrado é PII — zera o buffer do QString e o blob
+                    // cifrado antes de retornar o ID opaco. Não retornamos *dec.
+                    OPENSSL_cleanse(dec->data(),
+                                    static_cast<size_t>(dec->size()) * sizeof(QChar));
+                }
+                if (!cifrado.isEmpty())
+                    OPENSSL_cleanse(cifrado.data(), static_cast<size_t>(cifrado.size()));
             }
-            return s.value(SK::kDoctorNomeMedico, "MÉDICO").toString();
+            return "MEDICO";
         }
     }
 
@@ -183,5 +230,13 @@ QString MotorDiarizacao::identificarFalante(const std::vector<float>& embedding)
 
 void MotorDiarizacao::reset() {
     std::lock_guard<std::mutex> lk(pimpl_->mutexFalantes_);
+    // ID-175: zera o embedding biométrico de cada paciente da sessão ANTES de
+    // soltar os slots. clear() sozinho deixaria os bytes do voice fingerprint
+    // recuperáveis no heap liberado (LGPD art. 11).
+    // embeddingMedico é PRESERVADO por design (ID-10): reset() reinicia a sessão
+    // de pacientes sem perder o perfil vocal do médico configurado.
+    for (auto& f : pimpl_->falantes) {
+        zeroarVetorFloat(f.embedding);
+    }
     pimpl_->falantes.clear();
 }

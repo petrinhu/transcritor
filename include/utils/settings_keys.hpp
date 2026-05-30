@@ -36,6 +36,14 @@ inline constexpr const char* kExportAvisoLgpd          = "lgpd/export_aviso";
 // Backup emergência (ID-144)
 inline constexpr const char* kBackupChave              = "backup/chave_enc";
 
+// Auto-save incremental (ID-45): intervalo do timer de auto-save em ms.
+// Default 30000 (30s). Mínimo efetivo 10000 (10s) — clampado em iniciarGravacao().
+// Valores abaixo do mínimo são rejeitados (fail-safe contra I/O excessivo no
+// banco cifrado por timer mal configurado).
+inline constexpr int         kAutoSaveIntervalDefaultMs = 30000;
+inline constexpr int         kAutoSaveIntervalMinMs     = 10000;
+inline constexpr const char* kAutoSaveIntervalMs       = "autosave/intervalo_ms";
+
 // Doctor — nome cifrado (ID-148); fallback plaintext: kDoctorNomeMedico
 inline constexpr const char* kDoctorNomeMedicoEnc      = "doctor/nome_medico_enc";
 

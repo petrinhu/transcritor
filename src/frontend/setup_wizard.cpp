@@ -234,10 +234,11 @@ void ModelDownloadPage::iniciarDownload() {
         // Mensagem clara por causa de falha de início (downloadErro também é emitido).
         QString motivo;
         switch (r.error()) {
-            case ErroModelo::ModeloDesconhecido: motivo = "modelo desconhecido"; break;
-            case ErroModelo::UrlInvalida:        motivo = "URL inválida"; break;
-            case ErroModelo::JaEmAndamento:      motivo = "download já em andamento"; break;
-            case ErroModelo::IoFalhou:           motivo = "falha de I/O"; break;
+            case ErroModelo::ModeloDesconhecido:  motivo = "modelo desconhecido"; break;
+            case ErroModelo::UrlInvalida:         motivo = "URL inválida"; break;
+            case ErroModelo::NomeDestinoInvalido: motivo = "nome de destino inválido (path traversal bloqueado)"; break;
+            case ErroModelo::JaEmAndamento:       motivo = "download já em andamento"; break;
+            case ErroModelo::IoFalhou:            motivo = "falha de I/O"; break;
         }
         labelStatus_->setText("Erro ao iniciar download: " + motivo);
     }

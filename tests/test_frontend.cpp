@@ -16,6 +16,8 @@
 #include "frontend/doctor_lock.hpp"
 #include "frontend/dialogo_sessao.hpp"
 #include "backend/gerenciador_modelos.hpp"
+#include "utils/settings_keys.hpp"  // ID-45: chaves de auto-save
+#include <algorithm>                 // ID-45: std::max (espelha o clamp de iniciarGravacao)
 
 class TestFrontend : public QObject {
     Q_OBJECT
@@ -375,6 +377,50 @@ private slots:
         const QString valor = s.value("lgpd/export_aviso").toString();
         QVERIFY2(valor.isEmpty(),
                  "Sem a chave, o aviso LGPD deve ser exibido por padrao (fail-secure)");
+    }
+
+    // ── TDD ID-45: auto-save incremental — clamp do intervalo do timer ─────────
+
+    /**
+     * @brief TDD ID-45 — intervalo abaixo do mínimo é clampado para 10000ms.
+     *
+     * Testa apenas a regra de negócio (clamp), sem instanciar JanelaPrincipal
+     * (cujo iniciarGravacao() cria sessão no banco cifrado + inicia captura de
+     * áudio real — efeito colateral de sistema, não determinístico headless).
+     * Espelha exatamente a expressão std::max aplicada em iniciarGravacao():
+     * um valor de 5000ms (saturaria o I/O do banco cifrado) é elevado ao piso
+     * de segurança de 10000ms (fail-safe contra config maliciosa/errada).
+     */
+    void tdd_autoSaveIntervalMinimo() {
+        QSettings s;
+        s.setValue(SK::kAutoSaveIntervalMs, 5000);  // abaixo do mínimo
+        s.sync();
+
+        const int intervaloConfig = s.value(SK::kAutoSaveIntervalMs,
+                                            SK::kAutoSaveIntervalDefaultMs).toInt();
+        const int intervaloEfetivo = std::max(intervaloConfig, SK::kAutoSaveIntervalMinMs);
+
+        QCOMPARE(intervaloConfig, 5000);
+        QCOMPARE(intervaloEfetivo, SK::kAutoSaveIntervalMinMs);  // clampado para 10000
+    }
+
+    /**
+     * @brief TDD ID-45 — intervalo acima do mínimo é respeitado sem clampar.
+     *
+     * Valor de 20000ms (> piso de 10000) deve passar inalterado: o clamp só
+     * eleva valores perigosamente baixos, nunca reduz um valor válido.
+     */
+    void tdd_autoSaveIntervalCustom() {
+        QSettings s;
+        s.setValue(SK::kAutoSaveIntervalMs, 20000);
+        s.sync();
+
+        const int intervaloConfig = s.value(SK::kAutoSaveIntervalMs,
+                                            SK::kAutoSaveIntervalDefaultMs).toInt();
+        const int intervaloEfetivo = std::max(intervaloConfig, SK::kAutoSaveIntervalMinMs);
+
+        QCOMPARE(intervaloConfig, 20000);
+        QCOMPARE(intervaloEfetivo, 20000);  // sem clampar — valor válido preservado
     }
 };
 

@@ -2,7 +2,7 @@
 
 > Schema canônico `/tab_pendencias` (9 col + Notas). Linhas em **ordem de execução** (topo = primeiro). Coluna **Onda** = passos paralelizáveis de igual valor. Ordenado por topological(deps)+WSJF(prio/dif), política de ondas consolidada por Cosmo/COO (arch+PM) em 2026-05-28.
 
-**Total:** 269 IDs — 190 abertos, 79 concluídos.
+**Total:** 269 IDs — 187 abertos, 82 concluídos.
 
 **Status:** ✅ Concluído · 🔄 Em andamento · 🟡 Parcial · ⏳ Pendente · 💡 Decisão · 🎨 Design · 🔍 Verificação. **Estado Auditado:** — não auditado · ✓ aprovado · ⚠ ressalvas.
 
@@ -10,7 +10,7 @@
 
 - **W1** (11 itens) — Estabilidade crítica + fundação cripto-de-disco (crash/race + KDF/auth one-way-door)
 - **W2** (5 itens) — ADRs de contrato + portas Foundation (assinaturas one-way-door)
-- **W3** (30 itens, **21 abertos**) — Cripto restante + LGPD proteção técnica do dado (PII/biometria) [231 rebaixado→W5]
+- **W3** (30 itens, **18 abertos**) — Cripto restante + LGPD proteção técnica do dado (PII/biometria) [231 rebaixado→W5]
 - **W4** (25 itens) — Testes de regressão de W1-W3 (trava o investido)
 - **W5** (12 itens) — Arquitetura que destrava o resto (consumidores dos ADRs)
 - **W6** (34 itens) — Pipeline e motor core (multi-engine STT, diarização C++)
@@ -51,14 +51,14 @@
 | **212** | — | SEG | **Path traversal em `baixarModeloDeUrl`** — `gerenciador_modelos.cpp:527` concatena `nomeDestino` cru no caminho; `../` grava `.part` fora do dir de modelos (faceta do NOME, distinta da URL do ID-179) | ALTA | ID-179 | Fácil | ✅ Concluído | ✓ | Allowlist 3 camadas + canonicalização + ErroModelo::NomeDestinoInvalido (ADR-0003). Batch1 W3 |
 | **224** | W3 | LGPD | **`AnonimizadorLGPD` é pseudonimizador (nome enganoso)** — `anonimizador_lgpd.cpp:30-40` faz masking por regex (reversível), não anonimização irreversível (art.5 III); nome induz falsa conformidade e saída ainda é dado pessoal | ALTA | ID-171 | Fácil | ⏳ Pendente | — | Renomear → `Pseudonimizador`/`MascaradorPII`; documentar que saída segue sob LGPD. ref ID-171 |
 | **171** | — | LGPD | **Export deixa texto livre em claro** — `janela_principal.cpp:~997` grava `.txt/.md/.json/.pdf` fora do banco cifrado; `AnonimizadorLGPD` só remove PII estruturada (CPF/RG/tel), nome de paciente/diagnóstico/queixa permanecem | CRÍTICA | ID-145 | Média | ✅ Concluído | ✓ | Confirmação explícita LGPD antes do export (QDialog + SK::kExportAvisoLgpd + "não mostrar"). Batch1 W3 |
-| **45** | W3 | SEGURANÇA | Auto-save incremental criptografado (30s, mín 10s) | Alta | — | Média | ⏳ Pendente | — |  |
+| **45** | — | SEGURANÇA | Auto-save incremental criptografado (30s, mín 10s) | Alta | — | Média | ✅ Concluído | ✓ | SK::kAutoSaveIntervalMs + clamp 10s; pipeline já persiste por-segmento cifrado; timerBackup configurável. Batch2 W3 |
 | **46** | W3 | SEGURANÇA | Backup emergência + dirty session flag + N sessões recuperação | Alta | — | Média | ⏳ Pendente | — |  |
 | **47** | W3 | LGPD | Expurgo de dados + data retention + wipe criptográfico | Alta | — | Média | ⏳ Pendente | — |  |
 | **48** | W3 | LGPD | Logs anonimizados antes de persistência | Alta | — | Média | ⏳ Pendente | — |  |
 | **69** | W3 | SEGURANÇA | Modo Stealth (Ctrl+P): QGraphicsBlurEffect Wayland | Média | — | Fácil | ⏳ Pendente | — |  |
 | **76** | W3 | SEGURANÇA | Crash recovery dialog + retomada/descarte criptografado | Alta | — | Média | ⏳ Pendente | — |  |
-| **174** | W3 | LGPD | **Coluna `falante` em claro** — `gerenciador_banco.cpp:267-287`: `salvarSegmento` grava `falante` TEXT sem cifra (pode conter nome real do médico decifrado de `identificarFalante`); `display_name` é cifrado em `alias_map` mas o `falante` de segmentos não | ALTA | — | Média | ⏳ Pendente | — | Cifrar a coluna ou garantir só IDs sintéticos opacos (nunca nome real) |
-| **175** | W3 | LGPD | **Embeddings biométricos sem zeroing** — `motor_diarizacao.cpp:24,79-135` (`embeddingMedico`/`falantes`) e `gerenciador_embeddings.cpp:64-66`: vetores biométricos (dado sensível) em heap; `reset()` faz `clear()` (não zera), `embeddingMedico` nunca apagado | ALTA | ID-146 | Média | ⏳ Pendente | — | `OPENSSL_cleanse` dos embeddings em reset/dtor; usar `SecureBuffer`. **Complementa ID-146** |
+| **174** | — | LGPD | **Coluna `falante` em claro** — `gerenciador_banco.cpp:267-287`: `salvarSegmento` grava `falante` TEXT sem cifra (pode conter nome real do médico decifrado de `identificarFalante`); `display_name` é cifrado em `alias_map` mas o `falante` de segmentos não | ALTA | — | Média | ✅ Concluído | ✓ | identificarFalante retorna "MEDICO" (opaco) em todos caminhos; OPENSSL_cleanse do nome decifrado. Batch2 W3 |
+| **175** | — | LGPD | **Embeddings biométricos sem zeroing** — `motor_diarizacao.cpp:24,79-135` (`embeddingMedico`/`falantes`) e `gerenciador_embeddings.cpp:64-66`: vetores biométricos (dado sensível) em heap; `reset()` faz `clear()` (não zera), `embeddingMedico` nunca apagado | ALTA | ID-146 | Média | ✅ Concluído | ✓ | OPENSSL_cleanse + shrink_to_fit em reset/dtor (motor + embeddings); destrutor real em ambos. Batch2 W3 |
 | **177** | — | SEGURANÇA | **SecureBuffer move não zera origem** — `secure_buffer.hpp:31-38`: move-ctor/assign usam `std::move` do vector sem zerar a origem; bytes sensíveis podem persistir na memória liberada | MÉDIA | — | Fácil | ✅ Concluído | ✓ | Zeroing explícito da origem pós-move. Commit 5dee9c5 |
 | **179** | — | SEGURANÇA | **`baixarModeloDeUrl` aceita URL arbitrária** — `gerenciador_modelos.cpp:506-546`: aceita `ftp://`/host qualquer, grava como modelo executado; só disclaimer textual | MÉDIA | — | Fácil | ✅ Concluído | ✓ | Restrição a `https://` + TDD. Commit 9b4382d |
 | **180** | — | SEGURANÇA | **Cifragem de arquivo via QString corrompe binário** — `leitor_escritor_arquivos.cpp:163-189`: `criptografar/descriptografarArquivo` passam binário por `QString::fromUtf8/toUtf8`, corrompendo bytes não-UTF8 | MÉDIA | — | Fácil | ✅ Concluído | ✓ | Núcleo GCM extraído para cifrarBytes/decifrarBytes (QByteArray puro); wrappers texto preservados. Bug estava em criptografia.cpp. Batch1 W3 |

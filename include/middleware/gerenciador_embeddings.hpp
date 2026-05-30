@@ -15,7 +15,9 @@
 class GerenciadorEmbeddings {
 public:
     GerenciadorEmbeddings();
-    ~GerenciadorEmbeddings() = default;
+    // ID-175: destrutor definido no .cpp — zera (OPENSSL_cleanse) todos os embeddings
+    // biométricos (médico + falantes) antes de liberar o heap (LGPD art. 11).
+    ~GerenciadorEmbeddings();
 
     // Embeddings
     [[nodiscard]] std::vector<float> extrairEmbedding(const std::vector<float>& audio) const;

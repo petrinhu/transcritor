@@ -71,6 +71,7 @@
 #include <QTextCharFormat>
 #include <fstream>
 #include <sstream>
+#include <algorithm>  // ID-45: std::max para clamp do intervalo de auto-save
 #include "foundation/IAliasMapCache.hpp"
 #include "utils/settings_keys.hpp"
 
@@ -787,7 +788,22 @@ void JanelaPrincipal::iniciarGravacao() {
         pimpl_->paletteIdx_ = 0;
         pimpl_->listaFalantes->limpar();
         pimpl_->editorTranscricao->clear();
-        pimpl_->timerBackup->start(30000);
+
+        // ID-45: auto-save cifrado — dados persistidos no banco cifrado (DEK/KEK),
+        // não em arquivo temporário. O pipeline (Foundation::processarAudio) grava
+        // cada segmento incrementalmente via IRepositorioSegmentos::salvarSegmento
+        // (AES-256-GCM, DEK por sessão) assim que chega. Este timer dispara o backup
+        // de emergência cifrado (realizarBackupEmergencia) como rede de segurança
+        // adicional contra crash entre segmentos.
+        // Intervalo configurável (SK::kAutoSaveIntervalMs) com mínimo clampado:
+        // fail-safe contra valor mal configurado que sature I/O do banco cifrado.
+        // QSettings local (settingsAutoSave): o 's' acima é local ao bloco do banco
+        // e foi sombreado pelo loop de zeroing de segmentos — não reaproveitar.
+        QSettings settingsAutoSave;
+        const int intervaloConfig = settingsAutoSave.value(SK::kAutoSaveIntervalMs,
+                                            SK::kAutoSaveIntervalDefaultMs).toInt();
+        const int intervaloEfetivo = std::max(intervaloConfig, SK::kAutoSaveIntervalMinMs);
+        pimpl_->timerBackup->start(intervaloEfetivo);
     }
 }
 
