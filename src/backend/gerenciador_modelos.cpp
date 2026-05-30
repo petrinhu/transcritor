@@ -377,15 +377,13 @@ void GerenciadorModelos::processarFimRequest() {
 
         QByteArray dados = reply->readAll();
         if (!dados.isEmpty()) {
-            qint64 escrito = impl.arquivoTemp.write(dados);
+            impl.arquivoTemp.write(dados);
             impl.arquivoTemp.flush();
-            // Aplicar throttle de bandwidth se configurado
-            if (impl.info.bandwidthKbps > 0) {
-                qint64 bytesPorMs = (impl.info.bandwidthKbps * 1024) / 1000;
-                if (bytesPorMs > 0 && escrito > 0) {
-                    QThread::msleep(static_cast<unsigned long>(escrito / bytesPorMs));
-                }
-            }
+            // ID-196: msleep na main thread bloqueava a UI. Throttle por sleep
+            // após receber todos os dados não limita a banda de forma eficaz —
+            // o dado já foi recebido. Removido: throttle real deve ser feito
+            // via QNetworkRequest::ThrottleNetworkRequestsFeature ou leitura
+            // parcial em readyRead, não por sleep em finished.
         }
 
         impl.arquivoTemp.close();
