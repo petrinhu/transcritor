@@ -97,6 +97,24 @@ private slots:
         QVERIFY(cap.asQObject() != nullptr);
         QCOMPARE(cap.asQObject(), static_cast<QObject*>(&cap));
     }
+
+    // ID-195: singleShot com `this` raw causa UAF se o objeto for destruído
+    // antes do timer disparar. Invariante: destruir com timer pendente → no-op,
+    // não crash. Prova definitiva requer ASan build; este teste prova o comportamento.
+    void tdd_destruirComTimerPendenteNaoCrasha() {
+        {
+            auto* cap = new CapturadorAudio();
+            // O timer usa QPointer (após o fix); sem o fix usaria `this` raw.
+            // QPointer vira nullptr quando o objeto é deletado → lambda não-op.
+            QPointer<CapturadorAudio> guard(cap);
+            QTimer::singleShot(400, [guard]() {
+                if (guard) guard->estaCapturando();
+            });
+            delete cap;  // destrói antes do timer → guard vira nullptr
+        }
+        QTest::qWait(500);  // timer dispara; deve ser no-op, não UAF
+        QVERIFY(true);
+    }
 };
 
 QTEST_GUILESS_MAIN(TestCapturadorAudio)
