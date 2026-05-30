@@ -26,6 +26,7 @@
 
 | ID | Onda | Grupo | Descrição Técnica | Prioridade | Pré-requisito | Dificuldade | Status | Estado Auditado | Notas |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **252** | — | QT | **`CapturadorAudio` ctor bloqueia enumerando áudio** — `capturador_audio.cpp:18`: `connect` a `QMediaDevices::audioInputsChanged` no construtor dispara `connectNotify`→`audioDevices()` bloqueante (pipewire, `QLatch::waitInternal`); pipewire lento/headless trava o ctor → `QTest::WatchDog` `qFatal`→SIGABRT (DrKonqi popup). Achado via coredump 2026-05-30 | ALTA | — | Fácil | ✅ Concluído | ✓ | Lazy hotplug: connect em `iniciar()`, disconnect em `parar()`; CMake força offscreen em todos os testes. Commits eb73ad4+3ba98f8. TDD |
 | **188** | — | INFRA | **`avcodec_find_decoder` nullptr não checado** — `leitor_escritor_arquivos.cpp:61-62`: codec desconhecido retorna `nullptr`; `parameters_to_context`/`open2` a seguir = UB/crash | CRÍTICA | — | Fácil | ✅ Concluído | ✓ | Commit 8f690c0 |
 | **190** | — | INFRA | **`pimpl_->ativa` não-atômico (data race)** — `foundation.cpp:215-233`: `bool ativa` checado sem sync enquanto `pararSessao` o seta `false` de outro contexto → UB | CRÍTICA | — | Fácil | ✅ Concluído | ✓ | `std::atomic<bool>`. Commit 8f690c0 |
 | **191** | — | INFRA | **`swr_init` retorno não checado + leak** — `leitor_escritor_arquivos.cpp:81`: falha de init → `swr_convert` sobre contexto inválido (silêncio/crash); contextos não liberados em falha | ALTA | — | Fácil | ✅ Concluído | ✓ | Checa `< 0` + libera ctx. Commit 8f690c0 |
