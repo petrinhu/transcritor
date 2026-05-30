@@ -1,5 +1,4 @@
-#ifndef JANELA_AJUDA_HPP
-#define JANELA_AJUDA_HPP
+#pragma once
 
 #include <QDialog>
 #include <QTextBrowser>
@@ -21,4 +20,3 @@ private:
     QTextBrowser* visualizador_;
 };
 
-#endif // JANELA_AJUDA_HPP

@@ -1,5 +1,4 @@
-#ifndef WHISPER_CONTEXT_POOL_HPP
-#define WHISPER_CONTEXT_POOL_HPP
+#pragma once
 
 #include "foundation/IWhisperPool.hpp"
 #include <optional>
@@ -49,4 +48,3 @@ private:
     std::atomic<int> disponivel_{0};
 };
 
-#endif // WHISPER_CONTEXT_POOL_HPP

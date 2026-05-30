@@ -1,5 +1,4 @@
-#ifndef IWHISPERPOOL_HPP
-#define IWHISPERPOOL_HPP
+#pragma once
 
 #include <optional>
 
@@ -53,4 +52,3 @@ public:
     virtual bool saudavel()    const = 0;
 };
 
-#endif // IWHISPERPOOL_HPP

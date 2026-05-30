@@ -1,5 +1,4 @@
-#ifndef SANITIZADOR_MEDICO_HPP
-#define SANITIZADOR_MEDICO_HPP
+#pragma once
 
 #include <QString>
 #include <QMap>
@@ -31,4 +30,3 @@ private:
     QString corrigirPontuacao(QString texto);
 };
 
-#endif // SANITIZADOR_MEDICO_HPP

@@ -1,5 +1,4 @@
-#ifndef SUPRESSOR_RUIDO_HPP
-#define SUPRESSOR_RUIDO_HPP
+#pragma once
 
 #include <vector>
 #include <memory>
@@ -33,4 +32,3 @@ private:
     std::unique_ptr<Impl> pimpl_;
 };
 
-#endif // SUPRESSOR_RUIDO_HPP

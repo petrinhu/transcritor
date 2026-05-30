@@ -1,5 +1,4 @@
-#ifndef MOTOR_DIARIZACAO_HPP
-#define MOTOR_DIARIZACAO_HPP
+#pragma once
 
 #include "foundation/IMotorDiarizacao.hpp"
 #include <vector>
@@ -34,4 +33,3 @@ private:
     std::unique_ptr<Impl> pimpl_;
 };
 
-#endif // MOTOR_DIARIZACAO_HPP

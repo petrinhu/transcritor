@@ -1,5 +1,4 @@
-#ifndef PAINEL_CONFIGURACOES_HPP
-#define PAINEL_CONFIGURACOES_HPP
+#pragma once
 
 #include <QDialog>
 
@@ -66,4 +65,3 @@ private:
     QCheckBox* checkNotificacoes_ = nullptr;
 };
 
-#endif // PAINEL_CONFIGURACOES_HPP

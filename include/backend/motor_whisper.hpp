@@ -1,5 +1,4 @@
-#ifndef MOTOR_WHISPER_HPP
-#define MOTOR_WHISPER_HPP
+#pragma once
 
 #include "foundation/IMotorTranscricao.hpp"
 #include "foundation/IWhisperPool.hpp"
@@ -42,4 +41,3 @@ private:
     std::unique_ptr<Impl> pimpl_;
 };
 
-#endif // MOTOR_WHISPER_HPP

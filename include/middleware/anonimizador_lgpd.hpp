@@ -1,5 +1,4 @@
-#ifndef ANONIMIZADOR_LGPD_HPP
-#define ANONIMIZADOR_LGPD_HPP
+#pragma once
 
 #include <QString>
 #include <QRegularExpression>
@@ -34,4 +33,3 @@ private:
     void inicializarRegras();
 };
 
-#endif // ANONIMIZADOR_LGPD_HPP

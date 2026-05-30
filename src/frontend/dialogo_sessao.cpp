@@ -14,7 +14,8 @@ DialogoSessao::~DialogoSessao() = default;
 
 void DialogoSessao::setupUi() {
     setWindowTitle("Sessão Médica");
-    setFixedSize(400, 300);
+    setMinimumSize(400, 300);
+    setSizeGripEnabled(true);
     setModal(true);
 
     auto* layout = new QVBoxLayout(this);

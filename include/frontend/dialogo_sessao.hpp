@@ -1,5 +1,4 @@
-#ifndef DIALOGO_SESSAO_HPP
-#define DIALOGO_SESSAO_HPP
+#pragma once
 
 #include <QDialog>
 #include <QStringList>
@@ -48,4 +47,3 @@ private:
     QStringList sessoes_;
 };
 
-#endif // DIALOGO_SESSAO_HPP

@@ -1,5 +1,4 @@
-#ifndef PREVIEW_AUDIO_HPP
-#define PREVIEW_AUDIO_HPP
+#pragma once
 
 #include <QWidget>
 #include <QGraphicsScene>
@@ -45,4 +44,3 @@ private:
     int fft_size_ = 1024; 
 };
 
-#endif // PREVIEW_AUDIO_HPP

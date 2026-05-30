@@ -1,4 +1,5 @@
 #include "frontend/painel_configuracoes.hpp"
+#include "utils/settings_keys.hpp"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QFormLayout>
@@ -158,8 +159,8 @@ QWidget* PainelConfiguracoes::createUITab() {
 
 void PainelConfiguracoes::carregarConfiguracoes() {
     QSettings settings;
-    QString tipoPasta = settings.value("ui/tipo_pasta_saida", "padrao").toString();
-    QString customPath = settings.value("ui/pasta_saida", QDir::homePath()).toString();
+    QString tipoPasta = settings.value(SK::kUiTipoPastaSaida, "padrao").toString();
+    QString customPath = settings.value(SK::kUiPastaSaida, QDir::homePath()).toString();
     
     editPastaSaida_->setText(customPath);
     
@@ -180,9 +181,9 @@ void PainelConfiguracoes::aceitarConfig() {
     if (radioPastaDesktop_->isChecked()) tipo = "desktop";
     else if (radioPastaCustom_->isChecked()) tipo = "custom";
     
-    settings.setValue("ui/tipo_pasta_saida", tipo);
-    settings.setValue("ui/pasta_saida", editPastaSaida_->text());
-    settings.setValue("ai/modelo", comboModelo_->currentText());
+    settings.setValue(SK::kUiTipoPastaSaida, tipo);
+    settings.setValue(SK::kUiPastaSaida, editPastaSaida_->text());
+    settings.setValue(SK::kAiModeloPadrao, comboModelo_->currentText());
     accept();
 }
 

@@ -1,5 +1,4 @@
-#ifndef THEME_MANAGER_HPP
-#define THEME_MANAGER_HPP
+#pragma once
 
 #include <QObject>
 #include <QString>
@@ -48,4 +47,3 @@ private:
     Theme currentTheme_ = Theme::Auto;
 };
 
-#endif // THEME_MANAGER_HPP

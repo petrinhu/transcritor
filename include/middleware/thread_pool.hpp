@@ -1,5 +1,4 @@
-#ifndef THREAD_POOL_HPP
-#define THREAD_POOL_HPP
+#pragma once
 
 #include <vector>
 #include <queue>
@@ -83,4 +82,3 @@ auto ThreadPool::enqueue(F&& f, Args&&... args)
     return result;
 }
 
-#endif // THREAD_POOL_HPP

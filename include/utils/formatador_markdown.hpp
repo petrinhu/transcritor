@@ -1,5 +1,4 @@
-#ifndef FORMATADOR_MARKDOWN_HPP
-#define FORMATADOR_MARKDOWN_HPP
+#pragma once
 
 #include "utils/iformatador.hpp"
 
@@ -16,4 +15,3 @@ public:
     QString nome()     const override { return "Markdown (.md)"; }
 };
 
-#endif // FORMATADOR_MARKDOWN_HPP

@@ -1,5 +1,4 @@
-#ifndef MODEL_CHECKSUM_HPP
-#define MODEL_CHECKSUM_HPP
+#pragma once
 
 #include <QString>
 
@@ -32,4 +31,3 @@ public:
     static QString getHashEsperado(const QString& nomeModelo);
 };
 
-#endif // MODEL_CHECKSUM_HPP

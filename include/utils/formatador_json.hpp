@@ -1,5 +1,4 @@
-#ifndef FORMATADOR_JSON_HPP
-#define FORMATADOR_JSON_HPP
+#pragma once
 
 #include "utils/iformatador.hpp"
 
@@ -15,4 +14,3 @@ public:
     QString nome()     const override { return "Dados Estruturados (.json)"; }
 };
 
-#endif // FORMATADOR_JSON_HPP

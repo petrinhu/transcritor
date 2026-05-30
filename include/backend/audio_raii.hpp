@@ -1,5 +1,4 @@
-#ifndef AUDIO_RAII_HPP
-#define AUDIO_RAII_HPP
+#pragma once
 
 #include <QAudioSource>
 #include <QIODevice>
@@ -57,4 +56,3 @@ private:
     QIODevice* dispositivo_ = nullptr;
 };
 
-#endif // AUDIO_RAII_HPP

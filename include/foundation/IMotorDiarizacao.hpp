@@ -1,5 +1,4 @@
-#ifndef IMOTORDIARIZACAO_HPP
-#define IMOTORDIARIZACAO_HPP
+#pragma once
 
 #include <QString>
 #include <vector>
@@ -24,4 +23,3 @@ public:
     virtual QString identificarFalante(const std::vector<float>& embedding) = 0;
 };
 
-#endif // IMOTORDIARIZACAO_HPP

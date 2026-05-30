@@ -1,5 +1,4 @@
-#ifndef NORMALIZADOR_AUDIO_HPP
-#define NORMALIZADOR_AUDIO_HPP
+#pragma once
 
 #include <vector>
 #include <memory>
@@ -41,4 +40,3 @@ private:
     std::unique_ptr<Impl> pimpl_;
 };
 
-#endif // NORMALIZADOR_AUDIO_HPP

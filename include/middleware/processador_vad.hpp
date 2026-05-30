@@ -1,5 +1,4 @@
-#ifndef PROCESSADOR_VAD_HPP
-#define PROCESSADOR_VAD_HPP
+#pragma once
 
 #include <vector>
 #include <memory>
@@ -50,4 +49,3 @@ private:
     std::unique_ptr<Impl> pimpl_;
 };
 
-#endif // PROCESSADOR_VAD_HPP

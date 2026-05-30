@@ -1,5 +1,4 @@
-#ifndef DETECTOR_GPU_HPP
-#define DETECTOR_GPU_HPP
+#pragma once
 
 #include <QString>
 
@@ -46,4 +45,3 @@ private:
     qint64 vram_disponivel_ = 0; // MB (0 se sem GPU)
 };
 
-#endif // DETECTOR_GPU_HPP

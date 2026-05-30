@@ -1,5 +1,4 @@
-#ifndef SEGMENTO_TRANSCRICAO_HPP
-#define SEGMENTO_TRANSCRICAO_HPP
+#pragma once
 
 #include <QString>
 #include <QDateTime>
@@ -56,4 +55,3 @@ struct SegmentoTranscricao {
 Q_DECLARE_METATYPE(SegmentoTranscricao)
 Q_DECLARE_METATYPE(QVector<SegmentoTranscricao>)
 
-#endif // SEGMENTO_TRANSCRICAO_HPP

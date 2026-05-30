@@ -1,5 +1,4 @@
-#ifndef FORMATADOR_SRT_HPP
-#define FORMATADOR_SRT_HPP
+#pragma once
 
 #include "utils/iformatador.hpp"
 
@@ -15,4 +14,3 @@ public:
     QString nome()     const override { return "Legenda (.srt)"; }
 };
 
-#endif // FORMATADOR_SRT_HPP

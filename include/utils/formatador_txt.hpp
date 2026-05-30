@@ -1,5 +1,4 @@
-#ifndef FORMATADOR_TXT_HPP
-#define FORMATADOR_TXT_HPP
+#pragma once
 
 #include "utils/iformatador.hpp"
 
@@ -16,4 +15,3 @@ public:
     QString nome()     const override { return "Texto Puro (.txt)"; }
 };
 
-#endif // FORMATADOR_TXT_HPP

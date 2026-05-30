@@ -1,5 +1,4 @@
-#ifndef IMOTORTRANSCRICAO_HPP
-#define IMOTORTRANSCRICAO_HPP
+#pragma once
 
 #include <QString>
 #include <vector>
@@ -31,4 +30,3 @@ public:
     virtual QString backendAtivo() const = 0;
 };
 
-#endif // IMOTORTRANSCRICAO_HPP

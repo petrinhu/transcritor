@@ -1,5 +1,4 @@
-#ifndef GERENCIADOR_PROMPTS_HPP
-#define GERENCIADOR_PROMPTS_HPP
+#pragma once
 
 #include <QString>
 #include <QMap>
@@ -46,4 +45,3 @@ private:
     void inicializarPrompts();
 };
 
-#endif // GERENCIADOR_PROMPTS_HPP

@@ -1,5 +1,4 @@
-#ifndef IALIAS_MAP_CACHE_HPP
-#define IALIAS_MAP_CACHE_HPP
+#pragma once
 
 #include <QMap>
 #include <QString>
@@ -17,4 +16,3 @@ public:
     virtual void invalidarSessao(int sessaoId) = 0;
 };
 
-#endif // IALIAS_MAP_CACHE_HPP

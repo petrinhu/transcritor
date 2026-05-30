@@ -1,5 +1,4 @@
-#ifndef FORMATADOR_PDF_HPP
-#define FORMATADOR_PDF_HPP
+#pragma once
 
 #include "utils/iformatador.hpp"
 
@@ -18,4 +17,3 @@ public:
     QString nome()     const override { return "Relatório Médico (.pdf)"; }
 };
 
-#endif // FORMATADOR_PDF_HPP

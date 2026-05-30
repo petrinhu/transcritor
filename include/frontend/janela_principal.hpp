@@ -1,5 +1,4 @@
-#ifndef JANELA_PRINCIPAL_HPP
-#define JANELA_PRINCIPAL_HPP
+#pragma once
 
 #include <QMainWindow>
 #include <memory>
@@ -70,4 +69,3 @@ private:
     std::unique_ptr<Impl> pimpl_;
 };
 
-#endif // JANELA_PRINCIPAL_HPP
