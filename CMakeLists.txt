@@ -165,6 +165,7 @@ endif()
 # ── Include directories ───────────────────────────────────────────────────────
 include_directories(
     ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/app
     ${CMAKE_SOURCE_DIR}/include/backend
     ${CMAKE_SOURCE_DIR}/include/middleware
     ${CMAKE_SOURCE_DIR}/include/frontend
@@ -180,6 +181,7 @@ include_directories(
 # ── Source files ──────────────────────────────────────────────────────────────
 set(SOURCES
     src/main.cpp
+    src/app/app_bootstrap.cpp
     src/foundation/foundation.cpp
     src/foundation/IDownloadModelos.cpp
     src/foundation/IFoundation.cpp
@@ -239,6 +241,7 @@ set(SOURCES
 )
 
 set(HEADERS
+    include/app/app_bootstrap.hpp
     include/foundation/foundation.hpp
     include/foundation/IMotorTranscricao.hpp
     include/foundation/IMotorDiarizacao.hpp

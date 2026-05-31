@@ -1,5 +1,6 @@
 #include "foundation/foundation.hpp"
 #include "frontend/janela_principal.hpp"
+#include "app/app_bootstrap.hpp"
 #include <QMenuBar>
 #include <QMenu>
 #include <QAction>
@@ -137,8 +138,10 @@ struct JanelaPrincipal::Impl {
     QAction* actAjuda;
     QAction* actAbrir;
 
-    std::unique_ptr<Foundation>      foundation;
-    std::unique_ptr<EngineRegistry>  engineRegistry_;   // owned; raw ptr passado p/ Foundation (não-owning)
+    // W5 ID-185: composição extraída para AppBootstrap. Estes ponteiros são
+    // NÃO-owning — apontam para objetos cujo dono é o AppBootstrap (bootstrapOwned_
+    // no ctor legado, ou o bootstrap externo no ctor por injeção).
+    IFoundation* foundation = nullptr;   // antes unique_ptr<Foundation>; usos são via interface
     ThemeManager* themeMgr;
     std::unique_ptr<MiniPainel> miniPainel;  // ID-192: owned; raw sem dono vazava no destrutor do Impl
     DoctorLock* doctorLock_ = nullptr;  // ID-18+19: DoctorLock para calibração de médico
@@ -153,7 +156,7 @@ struct JanelaPrincipal::Impl {
     QTimer* timerBackup;
     QTimer* timerHardware;
     const QString arquivoBackup = "session_recovery.enc";
-    Criptografia criptoBkp_;  // ID-144: chave aleatória por instalação — não usar Criptografia{} default
+    ICriptografia* criptoBkp_ = nullptr;  // W5 ID-185: não-owning (dono = AppBootstrap)
 
     // ID-124: estado persistente para cálculo de delta de CPU (lido em worker thread)
     long long cpuLastUser    = 0;
@@ -167,16 +170,21 @@ struct JanelaPrincipal::Impl {
     // ID-27-28-29: data model for session display
     QVector<SegmentoTranscricao> segmentosExibidos_;
     QMap<QString,QString>        aliasesAtuais_;
-    IAliasMapCache*              aliasCache_    = nullptr;
+    IAliasMapCache*              aliasCache_    = nullptr;  // não-owning (dono = AppBootstrap)
     int                          sessaoAtualId_ = -1;
     int                          paletteIdx_    = 0;
 
-    // ID-150: banco SQLite criptografado + cache LRU — owned aqui, injetados como non-owning em Foundation
-    std::unique_ptr<GerenciadorBanco>   banco_;
-    std::unique_ptr<AliasMapLRUCache>   aliasLRU_;
+    // W5 ID-185: banco SQLite cifrado — não-owning. Concreto (não a porta) porque
+    // iniciarGravacao() lê sessaoAtualId(), método fora de IRepositorioSessao (ISP ≤5).
+    // O acoplamento ao concreto já existia antes da extração; não foi introduzido aqui.
+    GerenciadorBanco*            banco_      = nullptr;
 
-    // ID-156: dicionário acessado pela porta (DIP); concreto criado no composition root.
-    std::unique_ptr<IGerenciadorDicionario> dicionario_;
+    // ID-156: dicionário acessado pela porta (DIP). W5 ID-185: não-owning.
+    IGerenciadorDicionario*      dicionario_ = nullptr;
+
+    // W5 ID-185: composition root owned apenas pelo ctor legado JanelaPrincipal().
+    // O ctor por injeção deixa isto nulo (o bootstrap externo é o dono).
+    std::unique_ptr<AppBootstrap> bootstrapOwned_;
 };
 
 
@@ -184,99 +192,28 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
     : QMainWindow(parent)
     , pimpl_(std::make_unique<Impl>())
 {
+    // W5 ID-185: ctor legado é composition root auto-contido — cria e possui o bootstrap.
+    pimpl_->bootstrapOwned_ = std::make_unique<AppBootstrap>();
+    if (!pimpl_->bootstrapOwned_->montar())
+        qCritical() << "JanelaPrincipal: keyring inacessível — modo degradado";
+
+    // Wire ponteiros não-owning a partir do bootstrap.
+    pimpl_->foundation  = pimpl_->bootstrapOwned_->foundation();
+    pimpl_->criptoBkp_  = pimpl_->bootstrapOwned_->criptoBackup();
+    pimpl_->banco_      = dynamic_cast<GerenciadorBanco*>(pimpl_->bootstrapOwned_->repoSessao());
+    pimpl_->aliasCache_ = pimpl_->bootstrapOwned_->aliasCache();
+    pimpl_->dicionario_ = pimpl_->bootstrapOwned_->dicionario();
+    pimpl_->formatadores = std::move(pimpl_->bootstrapOwned_->formatadores());
+
     pimpl_->gravando = false;
     pimpl_->themeMgr = new ThemeManager(this);
-    
-    pimpl_->foundation = std::make_unique<Foundation>(this);
-
-    // ID-130 Task 4: registrar engines antes de inicializar() para que Foundation use a factory
-    pimpl_->engineRegistry_ = std::make_unique<EngineRegistry>();
-    pimpl_->engineRegistry_->registrar(
-        "whisper",
-        EngineMetadata{
-            .nomeDisplay = "Whisper.cpp",
-            .idiomas     = {"pt", "pt-BR", "*"},
-            .vramMinMB   = 0,
-            .descricao   = "OpenAI Whisper via whisper.cpp — engine padrão, suporte GPU/CPU"
-        },
-        []() { return std::make_unique<MotorWhisper>(); }
-    );
-    pimpl_->engineRegistry_->registrar(
-        "faster-whisper",
-        EngineMetadata{
-            .nomeDisplay = "Faster-Whisper (CTranslate2)",
-            .idiomas     = {"pt", "pt-BR", "*"},
-            .vramMinMB   = 0,
-            .descricao   = "Whisper via CTranslate2 — até 4× mais rápido, CPU-only INT8"
-        },
-        []() { return std::make_unique<MotorFasterWhisper>(); }
-    );
-    // ID-235: congela o registry apos o ultimo registrar(). A partir daqui
-    // entries_ e imutavel; criar() (disparado por inicializar()) pode ser lido
-    // com seguranca de qualquer thread sem lock.
-    pimpl_->engineRegistry_->freeze();
-    pimpl_->foundation->setEngineFactory(pimpl_->engineRegistry_.get());
-
-    pimpl_->foundation->inicializar();
-
-    // ID-156: composition root cria o dicionário concreto; UI o usa via porta.
-    pimpl_->dicionario_ = std::make_unique<GerenciadorDicionario>(this);
-
-    pimpl_->formatadores[0] = std::make_unique<FormatadorMarkdown>();
-    pimpl_->formatadores[1] = std::make_unique<FormatadorSRT>();
-    pimpl_->formatadores[2] = std::make_unique<FormatadorTXT>();
-    pimpl_->formatadores[3] = std::make_unique<FormatadorJSON>();
-    pimpl_->formatadores[4] = std::make_unique<FormatadorPDF>();
-
     pimpl_->timerBackup = new QTimer(this);
     connect(pimpl_->timerBackup, &QTimer::timeout, this, &JanelaPrincipal::realizarBackupEmergencia);
-    
     pimpl_->timerHardware = new QTimer(this);
     connect(pimpl_->timerHardware, &QTimer::timeout, this, &JanelaPrincipal::atualizarStatusHardware);
     pimpl_->timerHardware->start(2000);
-
-    // ID-18+19: Criar instância de DoctorLock — injeta IAudioCaptura via Foundation (DIP)
     pimpl_->doctorLock_ = new DoctorLock(pimpl_->foundation->diarizacao(),
                                          pimpl_->foundation->capturador(), this);
-
-    // ID-144/ID-169: chave-mestra resolvida do keystore do SO (migra do QSettings
-    // legado na 1ª vez). Não há mais chave aleatória gravada em texto claro.
-    {
-        QString bkpChave = ChaveMestra::doProcesso();
-        if (bkpChave.isEmpty())
-            qCritical() << "JanelaPrincipal: chave-mestra indisponível (keyring fora?) —"
-                        << "backup e banco ficarão inacessíveis nesta sessão";
-        // ID-231: borda QString→SecureString para o backup. NÃO destruímos bkpChave aqui —
-        // abrirBanco() ainda a consome como senha (QString). Zeramos bkpChave ao fim do bloco.
-        {
-            QByteArray bkpUtf8 = bkpChave.toUtf8();
-            pimpl_->criptoBkp_.setChaveMestre(
-                SecureString(bkpUtf8.constData(), static_cast<size_t>(bkpUtf8.size())));
-            if (!bkpUtf8.isEmpty())
-                OPENSSL_cleanse(bkpUtf8.data(), static_cast<size_t>(bkpUtf8.size()));
-        }
-
-        // ID-150: abrir banco SQLite criptografado (chave-mestra = senha Argon2id → KEK)
-        pimpl_->banco_ = std::make_unique<GerenciadorBanco>(nullptr, this);
-        QString dbPath = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
-                         + "/transcricoes.db";
-        QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
-        // ID-118: abrirBanco retorna std::expected<void, ErroDb>; loga a causa tipada.
-        if (auto r = pimpl_->banco_->abrirBanco(dbPath, bkpChave); !r) {
-            qCritical() << "JanelaPrincipal: falha ao abrir banco em" << dbPath
-                        << "(erro" << static_cast<int>(r.error()) << ")";
-        } else {
-            // AliasMapLRUCache: camada de cache em memória sobre IRepositorioAliasMap (GerenciadorBanco)
-            pimpl_->aliasLRU_ = std::make_unique<AliasMapLRUCache>(pimpl_->banco_.get());
-            pimpl_->foundation->setRepositorioSegmentos(pimpl_->banco_.get());
-            pimpl_->aliasCache_ = pimpl_->aliasLRU_.get();
-            pimpl_->foundation->setAliasCache(pimpl_->aliasLRU_.get());
-        }
-        // ID-182/231: a chave-mestra (QString) cumpriu seu papel (setChaveMestre + abrirBanco);
-        // zerar o buffer antes de sair do escopo — QString não é auto-zerável.
-        if (!bkpChave.isEmpty())
-            OPENSSL_cleanse(bkpChave.data(), static_cast<size_t>(bkpChave.size()) * sizeof(QChar));
-    }
 
     setupActions();
     setupUI();
@@ -284,10 +221,44 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
     setupToolBar();
     setupConexoes();
 
-    mostrarDialogoSessaoInicial();      // ID-25: escolher Nova ou Continuar sessão
+    mostrarDialogoSessaoInicial();
     verificarHardware();
     verificarSessaoPerdida();
-    verificarModelosDisponibilidade();  // ID-3-A: auto-detect e abrir Wizard se faltam
+    verificarModelosDisponibilidade();
+}
+
+JanelaPrincipal::JanelaPrincipal(AppBootstrap* bootstrap, QWidget* parent)
+    : QMainWindow(parent)
+    , pimpl_(std::make_unique<Impl>())
+{
+    // W5 ID-185: bootstrap externo — janela NÃO assume ownership (bootstrapOwned_ fica nulo).
+    pimpl_->foundation  = bootstrap->foundation();
+    pimpl_->criptoBkp_  = bootstrap->criptoBackup();
+    pimpl_->banco_      = dynamic_cast<GerenciadorBanco*>(bootstrap->repoSessao());
+    pimpl_->aliasCache_ = bootstrap->aliasCache();
+    pimpl_->dicionario_ = bootstrap->dicionario();
+    pimpl_->formatadores = std::move(bootstrap->formatadores());
+
+    pimpl_->gravando = false;
+    pimpl_->themeMgr = new ThemeManager(this);
+    pimpl_->timerBackup = new QTimer(this);
+    connect(pimpl_->timerBackup, &QTimer::timeout, this, &JanelaPrincipal::realizarBackupEmergencia);
+    pimpl_->timerHardware = new QTimer(this);
+    connect(pimpl_->timerHardware, &QTimer::timeout, this, &JanelaPrincipal::atualizarStatusHardware);
+    pimpl_->timerHardware->start(2000);
+    pimpl_->doctorLock_ = new DoctorLock(pimpl_->foundation->diarizacao(),
+                                         pimpl_->foundation->capturador(), this);
+
+    setupActions();
+    setupUI();
+    setupMenu();
+    setupToolBar();
+    setupConexoes();
+
+    mostrarDialogoSessaoInicial();
+    verificarHardware();
+    verificarSessaoPerdida();
+    verificarModelosDisponibilidade();
 }
 
 JanelaPrincipal::~JanelaPrincipal() = default;
@@ -566,10 +537,10 @@ void JanelaPrincipal::setupConexoes() {
         }
     });
 
-    connect(pimpl_->foundation.get(), &Foundation::ajudaSolicitada, this, &JanelaPrincipal::abrirAjuda);
-    connect(pimpl_->foundation.get(), &Foundation::falanteAtivoAlterado, pimpl_->listaFalantes, &ListaFalantes::setFalanteAtivo);
+    connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::ajudaSolicitada, this, &JanelaPrincipal::abrirAjuda);
+    connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::falanteAtivoAlterado, pimpl_->listaFalantes, &ListaFalantes::setFalanteAtivo);
     
-    connect(pimpl_->foundation.get(), &Foundation::novaTranscricao, this, [this](const SegmentoTranscricao& seg) {
+    connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::novaTranscricao, this, [this](const SegmentoTranscricao& seg) {
         // ID-46: novo segmento chegou → marca a sessão como suja. O timer de backup
         // (realizarBackupEmergencia) só grava se este flag estiver true, evitando
         // I/O cifrado redundante quando nada mudou desde o último backup.
@@ -608,7 +579,7 @@ void JanelaPrincipal::setupConexoes() {
     }, Qt::QueuedConnection);
 
     // ID-27: sinal sessaoCarregada da Foundation
-    connect(pimpl_->foundation.get(), &Foundation::sessaoCarregada,
+    connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::sessaoCarregada,
             this, &JanelaPrincipal::onSessaoCarregada);
     // ID-28: renomear falante na lista
     connect(pimpl_->listaFalantes, &ListaFalantes::falanteRenomeado,
@@ -620,7 +591,7 @@ void JanelaPrincipal::setupConexoes() {
     // ID-18+19: Conectar DoctorLock calibração ao slot registrarMedico em Foundation
     connect(pimpl_->doctorLock_,
             QOverload<float, const std::vector<float>&>::of(&DoctorLock::calibracaoConcluida),
-            pimpl_->foundation.get(),
+            static_cast<Foundation*>(pimpl_->foundation),
             &Foundation::registrarMedico);
 
 }
@@ -784,7 +755,7 @@ void JanelaPrincipal::iniciarGravacao() {
             // em vez de instanciar Criptografia concreto local.
             // ID-118: falha de decifra mantém nomeMedico vazio → cai no fallback abaixo.
             // ID-231: *dec é SecureString → borda para QString (nomeMedico de domínio).
-            auto dec = pimpl_->criptoBkp_.descriptografarTexto(QByteArray::fromBase64(enc.toLatin1()));
+            auto dec = pimpl_->criptoBkp_->descriptografarTexto(QByteArray::fromBase64(enc.toLatin1()));
             if (dec) nomeMedico = QString::fromUtf8(dec->data(), static_cast<int>(dec->size()));
         }
         if (nomeMedico.isEmpty())
@@ -977,7 +948,7 @@ void JanelaPrincipal::realizarBackupEmergencia() {
 
     // ID-144: cifrar em memória — sem passar pelo disco em claro
     // ID-118: falha de cifra → não grava (evita backup vazio disfarçado de sucesso).
-    auto cifragem = pimpl_->criptoBkp_.criptografarTexto(pimpl_->editorTranscricao->toPlainText());
+    auto cifragem = pimpl_->criptoBkp_->criptografarTexto(pimpl_->editorTranscricao->toPlainText());
     if (!cifragem) return;
 
     const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
@@ -1067,7 +1038,7 @@ void JanelaPrincipal::verificarSessaoPerdida() {
             const qint64 tamanhoOriginal = f.size();  // ID-76: capturado p/ wipe
             QByteArray cifrado = f.readAll();
             f.close();
-            auto texto = pimpl_->criptoBkp_.descriptografarTexto(cifrado);
+            auto texto = pimpl_->criptoBkp_->descriptografarTexto(cifrado);
             // LGPD: zera o buffer cifrado lido (não é PII em claro, mas é higiene).
             if (!cifrado.isEmpty()) OPENSSL_cleanse(cifrado.data(), cifrado.size());
             // ID-231: *texto é SecureString → borda para QString no setPlainText. O

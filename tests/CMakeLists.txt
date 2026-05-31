@@ -9,6 +9,7 @@ find_package(Qt6 REQUIRED COMPONENTS Core Test Widgets Multimedia Sql Network DB
 
 include_directories(
     ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/include/app
     ${CMAKE_SOURCE_DIR}/include/backend
     ${CMAKE_SOURCE_DIR}/include/middleware
     ${CMAKE_SOURCE_DIR}/include/frontend
@@ -133,6 +134,9 @@ add_test_exec(tests_lista_falantes test_lista_falantes.cpp)
 
 # EngineRegistry: adapter concreto de IEngineFactory + TDD/ATDD (ID-130)
 add_test_exec(tests_engine_registry test_engine_registry.cpp)
+
+# AppBootstrap: composition root extraído do ctor de JanelaPrincipal (W5 ID-185 Fase 1)
+add_test_exec(tests_app_bootstrap test_app_bootstrap.cpp)
 
 # MotorFasterWhisper: CTranslate2 adapter + mel spectrogram FFTW3 (ID-131)
 add_executable(tests_faster_whisper test_faster_whisper.cpp)
