@@ -193,6 +193,7 @@ set(SOURCES
     src/backend/motor_whisper.cpp
     src/backend/motor_faster_whisper.cpp
     src/backend/motor_diarizacao.cpp
+    src/backend/segmentador_pyannote.cpp
     src/backend/gerenciador_modelos.cpp
     src/backend/resolvedor_chave_mestra.cpp
     src/backend/armazenamento_seguro_keychain.cpp
@@ -268,6 +269,7 @@ set(HEADERS
     include/backend/motor_whisper.hpp
     include/backend/motor_faster_whisper.hpp
     include/backend/motor_diarizacao.hpp
+    include/backend/segmentador_pyannote.hpp
     include/backend/gerenciador_modelos.hpp
     include/backend/model_checksum.hpp
     include/backend/audio_raii.hpp

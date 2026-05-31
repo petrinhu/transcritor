@@ -145,4 +145,8 @@ add_executable(tests_faster_whisper test_faster_whisper.cpp)
 target_link_libraries(tests_faster_whisper PRIVATE transcritor_core Qt6::Test Qt6::Concurrent)
 add_test(NAME tests_faster_whisper COMMAND tests_faster_whisper)
 
+# SegmentadorPyannote: pyannote/segmentation-3.0 ONNX + log-mel FFTW3 (ID-138)
+add_test_exec(tests_segmentador_pyannote test_segmentador_pyannote.cpp)
+target_link_libraries(tests_segmentador_pyannote PRIVATE PkgConfig::FFTW3F)
+
 enable_testing()
