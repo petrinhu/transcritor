@@ -9,6 +9,8 @@
 #include "foundation/IAliasMapCache.hpp"
 #include "foundation/IGerenciadorModelos.hpp"
 #include "foundation/IEngineFactory.hpp"
+#include "foundation/IProcessadorVAD.hpp"    // ID-229: estágio de pipeline injetável
+#include "foundation/ISupressorRuido.hpp"    // ID-229: estágio de pipeline injetável
 #include "foundation/IFoundation.hpp"
 #include "foundation/segmento_transcricao.hpp"
 #include <QObject>
@@ -66,6 +68,20 @@ public:
     bool inicializar(IEngineFactory* factory,
                      IRepositorioSegmentos* repo,
                      IAliasMapCache* aliasCache);
+
+    /**
+     * ID-229: overload com injeção também dos estágios de pipeline (DIP).
+     *
+     * Elimina a criação de Middleware concreto (ProcessadorVAD/SupressorRuido)
+     * dentro da Foundation. vad/supressor == nullptr → a Foundation cria os
+     * concretos próprios (self-owned), preservando o caminho de produção.
+     * Quando injetados, são raw não-owning (ownership no composition root/teste).
+     */
+    bool inicializar(IEngineFactory* factory,
+                     IRepositorioSegmentos* repo,
+                     IAliasMapCache* aliasCache,
+                     IProcessadorVAD* vad,
+                     ISupressorRuido* supressor);
 
     bool iniciarSessao()  override;
     void pararSessao()    override;

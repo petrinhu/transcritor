@@ -45,9 +45,15 @@ struct Foundation::Impl {
     std::unique_ptr<ICriptografia>     cripto;
     std::unique_ptr<IRepositorioSessao> repositorio; // nullptr até ID 07
 
+    // ID-229: estágios de pipeline como portas (DIP). vad/supressor são raw
+    // não-owning (injetados ou apontando para os ownedXxx criados internamente).
+    IProcessadorVAD*  vad       = nullptr;
+    ISupressorRuido*  supressor = nullptr;
+    // Ownership dos concretos quando a Foundation os cria (fallback de produção).
+    std::unique_ptr<ProcessadorVAD>     ownedVAD;
+    std::unique_ptr<SupressorRuido>     ownedSupressor;
+
     // Middleware sem interface própria ainda
-    std::unique_ptr<ProcessadorVAD>     vad;
-    std::unique_ptr<SupressorRuido>     supressor;
     std::unique_ptr<ProcessadorComandos> comandos;
     std::unique_ptr<SanitizadorMedico>  sanitizador;
     std::unique_ptr<MascaradorPII>      lgpd;
@@ -158,12 +164,20 @@ bool Foundation::inicializar() {
             pimpl_->cripto = std::make_unique<Criptografia>();
         }
 
-        // Middleware (sem interfaces próprias ainda)
-        pimpl_->vad = std::make_unique<ProcessadorVAD>();
-        pimpl_->vad->inicializar(16000);
+        // ID-229: estágios de pipeline. Cria os concretos apenas se NÃO foram
+        // injetados (path de produção). O overload de 5 params já pode ter setado
+        // pimpl_->vad/supressor para mocks (raw não-owning) — não sobrescrever.
+        if (!pimpl_->vad) {
+            pimpl_->ownedVAD = std::make_unique<ProcessadorVAD>();
+            pimpl_->ownedVAD->inicializar(16000);
+            pimpl_->vad = pimpl_->ownedVAD.get();
+        }
 
-        pimpl_->supressor = std::make_unique<SupressorRuido>();
-        pimpl_->supressor->inicializar(16000);
+        if (!pimpl_->supressor) {
+            pimpl_->ownedSupressor = std::make_unique<SupressorRuido>();
+            pimpl_->ownedSupressor->inicializar(16000);
+            pimpl_->supressor = pimpl_->ownedSupressor.get();
+        }
 
         pimpl_->comandos = std::make_unique<ProcessadorComandos>(this);
         pimpl_->sanitizador = std::make_unique<SanitizadorMedico>();
@@ -226,6 +240,23 @@ bool Foundation::inicializar(IEngineFactory* factory,
 #  pragma GCC diagnostic pop
 #endif
     return inicializar();  // delega ao overload sem parâmetros
+}
+
+// ── inicializar(deps + estágios de pipeline) — ID-229 ────────────────────────────
+
+bool Foundation::inicializar(IEngineFactory* factory,
+                             IRepositorioSegmentos* repo,
+                             IAliasMapCache* aliasCache,
+                             IProcessadorVAD* vad,
+                             ISupressorRuido* supressor) {
+    // ID-229: injeta os estágios de pipeline antes de delegar. nullptr = a
+    // Foundation cria o concreto próprio (self-owned) no inicializar() base.
+    // Injetado = raw não-owning (ownership no composition root/teste).
+    if (vad)       pimpl_->vad       = vad;
+    if (supressor) pimpl_->supressor = supressor;
+
+    // Reusa o wiring de ID-232 (factory/repo/alias) + criação dos demais adapters.
+    return inicializar(factory, repo, aliasCache);
 }
 
 // ── Pipeline de Áudio ─────────────────────────────────────────────────────────

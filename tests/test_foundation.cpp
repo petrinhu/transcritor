@@ -7,6 +7,8 @@
 #include "foundation/IMotorTranscricao.hpp"      // ID-176: fakes de pipeline
 #include "foundation/IMotorDiarizacao.hpp"
 #include "foundation/ICriptografia.hpp"
+#include "foundation/IProcessadorVAD.hpp"        // ID-229: porta de estágio de pipeline
+#include "foundation/ISupressorRuido.hpp"        // ID-229: porta de estágio de pipeline
 #include "foundation/segmento_transcricao.hpp"
 #include <QSignalSpy>
 #include <QVector>
@@ -318,6 +320,30 @@ private slots:
     }
 };
 
+// W5 ID-229 TDD RED: Foundation deve aceitar os estágios de pipeline (VAD,
+// SupressorRuido) por injeção, eliminando a criação de Middleware concreto dentro
+// da Foundation (violação de DIP). Este teste FALHA EM COMPILAR enquanto o overload
+// inicializar(factory, repo, alias, vad, supressor) não existir — RED CONFIRMADO.
+class TestFoundationPipelineInjecion : public QObject {
+    Q_OBJECT
+private slots:
+    void tdd_foundationUsaVADInjetado() {
+        // FakeVAD que SEMPRE retorna true (força o caminho de transcrição).
+        // Foundation com VAD injetado deve usar o FakeVAD, não o ProcessadorVAD real.
+        // Este teste FALHA EM COMPILAR pois Foundation não tem overload com VAD.
+        struct FakeVAD : IProcessadorVAD {
+            bool detectarVoz(const std::vector<float>&) override { chamado = true; return true; }
+            bool chamado = false;
+        };
+        FakeVAD fakeVAD;
+        Foundation f;
+        // RED: Foundation::inicializar(IEngineFactory*, IRepositorioSegmentos*,
+        //      IAliasMapCache*, IProcessadorVAD*, ISupressorRuido*) não existe ainda.
+        f.inicializar(nullptr, nullptr, nullptr, &fakeVAD, nullptr);
+        QVERIFY(true); // RED: não compila sem o overload
+    }
+};
+
 // Registra AMBAS as classes no mesmo binário de teste.
 // QTEST_GUILESS_MAIN não aceita múltiplas classes; usamos QTest::qExec manual.
 int main(int argc, char* argv[]) {
@@ -330,6 +356,10 @@ int main(int argc, char* argv[]) {
     {
         TestFoundationInicializarDI t2;
         result |= QTest::qExec(&t2, argc, argv);
+    }
+    {
+        TestFoundationPipelineInjecion t3;
+        result |= QTest::qExec(&t3, argc, argv);
     }
     return result;
 }

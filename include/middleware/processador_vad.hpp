@@ -3,14 +3,16 @@
 #include <vector>
 #include <memory>
 
+#include "foundation/IProcessadorVAD.hpp"  // ID-229: implementa a porta de pipeline
+
 /**
  * @brief Processador de Voice Activity Detection (VAD)
- * 
+ *
  * Responsabilidade única: Detectar segmentos de voz vs silêncio
- * 
+ *
  * Usa algoritmo WebRTC VAD ou Silero VAD (ONNX) para detecção.
  */
-class ProcessadorVAD {
+class ProcessadorVAD : public IProcessadorVAD {
 public:
     ProcessadorVAD();
     ~ProcessadorVAD();
@@ -27,7 +29,7 @@ public:
      * @param amostras Áudio em float32
      * @return true se voz detectada
      */
-    bool detectarVoz(const std::vector<float>& amostras);
+    bool detectarVoz(const std::vector<float>& amostras) override;
 
     /**
      * @brief Processa chunk e retorna segmentos de voz
