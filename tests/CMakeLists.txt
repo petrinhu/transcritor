@@ -37,6 +37,9 @@ add_test_exec(tests_acceptance test_acceptance.cpp)
 # Utils: Criptografia AES-256-GCM e Logger
 add_test_exec(tests_utils test_utils.cpp)
 
+# Middleware: ThreadPool — concorrência comportamental, drain no destrutor (ID-197)
+add_test_exec(tests_thread_pool test_thread_pool.cpp)
+
 # Middleware: SanitizadorMedico, ProcessadorComandos, MascaradorPII (ex-AnonimizadorLGPD, ID-224)
 add_test_exec(tests_middleware test_middleware.cpp)
 

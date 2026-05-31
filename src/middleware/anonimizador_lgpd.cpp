@@ -70,8 +70,11 @@ void MascaradorPII::inicializarRegras() {
     // massivos (toda palavra com Maiúscula no início de frase ou termo próprio
     // viraria [NOME_OCULTO]) — pior que o limite atual, pois corromperia o laudo
     // médico sem ganho de privacidade. Por isso NÃO se cobre o corpo livre.
-    m_regras.append({QRegularExpression("(?:paciente|paciente:)\\s+([A-Z][a-z]+\\s*){2,}", QRegularExpression::CaseInsensitiveOption), "Paciente: [NOME_OCULTO]"});
-    m_regras.append({QRegularExpression("(?:médico|doutor|doutora|médico:)\\s+([A-Z][a-z]+\\s*){2,}", QRegularExpression::CaseInsensitiveOption), "Médico: [NOME_OCULTO]"});
+    // 8. Cabeçalhos FORMAIS com dois-pontos (ex: "Paciente: João Silva").
+    // ID-209/W4: anti-ReDoS — {1,3} limitado, separador de espaço literal (sem \s* aninhado).
+    // Cobre SÓ o caso com ':' para não sobrepor o padrão 8b (corpo do texto sem ':').
+    m_regras.append({QRegularExpression("(?i)(?:paciente:|médico:|doutor:|doutora:)\\s+(?-i)([A-ZÀ-Ý][a-zà-ÿ]+(?:\\s+[A-ZÀ-Ý][a-zà-ÿ]+){1,3})"), "[NOME_OCULTO]"});
+
 
     // 8b. Padrão COMPLEMENTAR (ID-225): nome próprio logo após os substantivos
     //     de atendimento "paciente"/"prontuário" SEM dois-pontos (ex: "o paciente

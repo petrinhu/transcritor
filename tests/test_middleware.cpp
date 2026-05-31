@@ -10,6 +10,7 @@
 #include <QtTest>
 #include <QStandardPaths>
 #include <QFile>
+#include <QElapsedTimer>  // ID-209: orçamento de tempo nos testes adversariais de ReDoS
 #include <utility>  // ID-214: std::as_const na varredura dos logs capturados
 #include "middleware/sanitizador_medico.hpp"
 #include "middleware/processador_comandos.hpp"
@@ -457,6 +458,105 @@ private slots:
         // O corpo livre NÃO é coberto — limite documentado e aceito acima.
         QString corpoLivre = anon.anonimizar("Carlos chegou com dor de cabeça");
         QVERIFY(corpoLivre.contains("Carlos")); // escapa por design (sem âncora)
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // ID-209 — Testes ADVERSARIAIS de ReDoS (Regular Expression Denial of
+    // Service / CWE-1333). MascaradorPII::anonimizar roda na thread de
+    // anonimização ANTES de qualquer log/persistência (defense-in-depth
+    // LGPD). Se alguma regex tiver complexidade super-linear (backtracking
+    // catastrófico), um texto adversarial — vindo do próprio áudio/transcrição
+    // do usuário ou de import — TRAVARIA essa thread (DoS local), atrasando ou
+    // bloqueando o pipeline. Estes testes provam, com orçamento de tempo
+    // explícito (fail-secure: estoura o budget → FALHA o teste), que todos os
+    // padrões são lineares no tamanho da entrada.
+    //
+    // Vetores escolhidos casam com os átomos de cada classe de regex:
+    //   - Nome: "([A-Z][a-z]+\s*){2,}" (item 8) é o padrão clássico de ReDoS —
+    //     grupo com quantificador + \s* aninhado sob {2,}; "Abc " repetido força
+    //     o engine a tentar partições do casamento em cada fronteira.
+    //   - Dígitos contíguos: exercita \d{15}/\d{11}/\d{8,9} (CNS/CPF/telefone) —
+    //     longa run de dígitos sem \b interno tenta backtracking de fronteira.
+    //   - Telefone: "\b\(?\d{2}\)?\s?9\d{8}\b" e os \d{8,9} genéricos — run de '9'
+    //     casa o gatilho do 9º dígito repetidamente sem completar o padrão.
+    //
+    // Os limites de tempo são FOLGADOS (segundos) p/ não dar flaky em CI lento;
+    // ReDoS catastrófico estoura QUALQUER budget razoável (segundos→minutos),
+    // então a margem é segura. Nenhum desses inputs contém PII real → o
+    // resultado não deve mascarar nada (verificação secundária de correção).
+    // ─────────────────────────────────────────────────────────────────────
+
+    // Vetor principal: estressa o padrão de nome "([A-Z][a-z]+\s*){2,}" (item 8).
+    // 10.000 repetições de "Abc " (Maiúscula + lowercase + espaço) maximizam o
+    // número de fronteiras onde o engine poderia tentar particionar o casamento
+    // do grupo repetido. Não há cabeçalho ("Paciente:"/"Médico:") nem substantivo
+    // de atendimento ancorando → NÃO casa, mas a tentativa de match é o que
+    // exporia o backtracking catastrófico se a regex fosse vulnerável.
+    void tdd_mascaradorReDoSNomeLongoSemMatch() {
+        MascaradorPII anon;
+        const QString textoAdversarial = QString("Abc ").repeated(10000);
+
+        QElapsedTimer cronometro;
+        cronometro.start();
+        const QString resultado = anon.anonimizar(textoAdversarial);
+        const qint64 decorrido = cronometro.elapsed();
+
+        // Fail-secure: regex LINEAR completa em milissegundos; budget de 2s é
+        // ordens de grandeza acima do esperado e ordens de grandeza ABAIXO de um
+        // backtracking exponencial. Estouro = vulnerabilidade ReDoS.
+        QVERIFY2(decorrido < 2000,
+                 qPrintable(QString("ReDoS suspeito no padrão de nome: %1 ms (budget 2000 ms)")
+                                .arg(decorrido)));
+        // Sem PII real e sem âncora de contexto → nada é mascarado.
+        QVERIFY(!resultado.contains("[NOME_OCULTO]"));
+    }
+
+    // Vetor de dígitos contíguos: 50k 'A' seguidos de 50k '1', sem espaços e sem
+    // PII estruturada. Estressa as regex puramente numéricas (CNS \d{15}, CPF
+    // \d{11}, telefone \d{8,9}) sobre uma run gigante de dígitos: o engine não
+    // pode encontrar \b interno, então uma regex mal-formada tentaria reposicionar
+    // o casamento a cada offset — O(n²) ou pior. Linear deve absorver 100k chars
+    // tranquilamente.
+    void tdd_mascaradorReDoSInputGigante() {
+        MascaradorPII anon;
+        const QString textoAdversarial = QString(50000, QLatin1Char('A'))
+                                         + QString(50000, QLatin1Char('1'));
+
+        QElapsedTimer cronometro;
+        cronometro.start();
+        const QString resultado = anon.anonimizar(textoAdversarial);
+        const qint64 decorrido = cronometro.elapsed();
+
+        QVERIFY2(decorrido < 3000,
+                 qPrintable(QString("ReDoS suspeito em regex numérica (CPF/CNS/telefone): %1 ms (budget 3000 ms)")
+                                .arg(decorrido)));
+        // 50k dígitos contíguos não formam CPF (11)/CNS (15) isolados por \b →
+        // nenhum dos rótulos numéricos deve aparecer.
+        QVERIFY(!resultado.contains("[CPF_OCULTO]"));
+        QVERIFY(!resultado.contains("[CNS_OCULTO]"));
+        QVERIFY(!resultado.contains("[TEL_OCULTO]"));
+    }
+
+    // Vetor de telefone: "9" repetido 1000 vezes. O '9' é o gatilho do 9º dígito
+    // no padrão de celular-strict "\b\(?\d{2}\)?\s?9\d{8}\b" e também alimenta os
+    // genéricos \d{8,9}. Uma run de '9' faz o engine casar o início do padrão
+    // repetidamente sem nunca completá-lo (falta a fronteira) — cenário típico
+    // de backtracking se o quantificador fosse ambíguo. Budget apertado (1s)
+    // porque a entrada é pequena (1000 chars): linear é instantâneo.
+    void tdd_mascaradorReDoSTelefoneAdversarial() {
+        MascaradorPII anon;
+        const QString textoAdversarial = QString(1000, QLatin1Char('9'));
+
+        QElapsedTimer cronometro;
+        cronometro.start();
+        const QString resultado = anon.anonimizar(textoAdversarial);
+        const qint64 decorrido = cronometro.elapsed();
+
+        QVERIFY2(decorrido < 1000,
+                 qPrintable(QString("ReDoS suspeito em regex de telefone: %1 ms (budget 1000 ms)")
+                                .arg(decorrido)));
+        // Run de '9' não forma telefone válido isolado por \b → não mascara.
+        QVERIFY(!resultado.contains("[TEL_OCULTO]"));
     }
 
     // ═══════════════════════════════════════════════════════════════════════

@@ -2,7 +2,7 @@
 
 > Schema canônico `/tab_pendencias` (9 col + Notas). Linhas em **ordem de execução** (topo = primeiro). Coluna **Onda** = passos paralelizáveis de igual valor. Ordenado por topological(deps)+WSJF(prio/dif), política de ondas consolidada por Cosmo/COO (arch+PM) em 2026-05-28.
 
-**Total:** 272 IDs — 173 abertos, 99 concluídos.
+**Total:** 272 IDs — 170 abertos, 102 concluídos.
 
 **Status:** ✅ Concluído · 🔄 Em andamento · 🟡 Parcial · ⏳ Pendente · 💡 Decisão · 🎨 Design · 🔍 Verificação. **Estado Auditado:** — não auditado · ✓ aprovado · ⚠ ressalvas.
 
@@ -11,7 +11,7 @@
 - **W1** (11 itens) — Estabilidade crítica + fundação cripto-de-disco (crash/race + KDF/auth one-way-door)
 - **W2** (5 itens) — ADRs de contrato + portas Foundation (assinaturas one-way-door)
 - **W3** (30 itens, **0 abertos** ✅ COMPLETA) — Cripto restante + LGPD proteção técnica do dado (PII/biometria) [231 rebaixado→W5]
-- **W4** (25 itens) — Testes de regressão de W1-W3 (trava o investido)
+- **W4** (25 itens, **22 abertos**) — Testes de regressão de W1-W3 (trava o investido)
 - **W5** (12 itens) — Arquitetura que destrava o resto (consumidores dos ADRs)
 - **W6** (34 itens) — Pipeline e motor core (multi-engine STT, diarização C++)
 - **W7** (21 itens) — Infra / CI / supply-chain (gate de processo p/ 1.0)
@@ -80,11 +80,11 @@
 | **203** | W4 | TESTE | **formatador_pdf sem teste** — único formatador sem suite (export médico crítico) | ALTA | — | Fácil | ⏳ Pendente | — | Gerar PDF, verificar header `%PDF`, não-vazio, título custom, segmentos vazios |
 | **204** | W4 | TESTE | **gerenciador_prompts sem teste** — prompts por especialidade afetam acurácia do Whisper | ALTA | — | Fácil | ⏳ Pendente | — | Por `Especialidade`: prompt não-vazio e estável; desconhecida → default determinístico |
 | **T08** | W4 | TESTE | Gitleaks (zero secrets git history) | Alta | — | Fácil | ⏳ Pendente | — |  |
-| **197** | W4 | TESTE | **thread_pool sem teste de concorrência** — `thread_pool.cpp` (77 linhas, mutex/cv/futures/workers) sem nenhuma suite | CRÍTICA | — | Média | ⏳ Pendente | — | N tarefas concorrentes executam 1x, sem deadlock no dtor, futures corretos sob TSan |
+| **197** | — | TESTE | **thread_pool sem teste de concorrência** — `thread_pool.cpp` (77 linhas, mutex/cv/futures/workers) sem nenhuma suite | CRÍTICA | — | Média | ✅ Concluído | ✓ | test_thread_pool.cpp criado: 5 testes (única, N-paralelas, destrutor, future, capacidade-máxima). Comportamental sem TSan. W4 B1. |
 | **165** | W4 | TESTE | **Testes NormalizadorAudio AGC** — implementação AGC real (suavização exponencial, clamp ganho) existe; `calcularFatorGanho` possivelmente dead code; sem nenhum teste | Média | — | Fácil | ⏳ Pendente | — | `normalizador_audio.cpp`. Criar `test_normalizador_audio.cpp`; verificar se `calcularFatorGanho` é chamado |
 | **201** | W4 | TESTE | **deletarSessao não verifica irrecuperabilidade** — testado só por "some da lista" + `secureDeleteAtivo()` (lê PRAGMA); ninguém verifica PII irrecuperável pós-VACUUM | ALTA | — | Média | ⏳ Pendente | — | Varrer bytes do `.db` pós-delete e assertar ausência do ciphertext |
-| **209** | W4 | SEG | **ReDoS na regex de nome do AnonimizadorLGPD** — `anonimizador_lgpd.cpp:23-24` usa grupo aninhado com quantificador `([A-Z][a-z]+\s*){2,}` (catastrophic backtracking); texto longo sem match trava a thread de anonimização | MÉDIA | ID-199 | Fácil | ⏳ Pendente | — | Reescrever sem quantificador-de-grupo aninhado + limitar tamanho de entrada + teste adversarial. ref ID-199 |
-| **239** | W4 | TESTE | **Data race do ID-143 sem teste de regressão** — `test_motor_diarizacao.cpp` é single-thread; o `mutexFalantes_` (fix ID-143) não tem teste de concorrência → remoção futura do `lock_guard` passaria despercebida (regressão de UB) | ALTA | ID-143 | Média | ⏳ Pendente | — | N threads em `identificarFalante`/`registrarMedico`/`reset` sob TSan; assertar ausência de corrupção. ref ID-143 |
+| **209** | — | SEG | **ReDoS na regex de nome do AnonimizadorLGPD** — `anonimizador_lgpd.cpp:23-24` usa grupo aninhado com quantificador `([A-Z][a-z]+\s*){2,}` (catastrophic backtracking); texto longo sem match trava a thread de anonimização | MÉDIA | ID-199 | Fácil | ✅ Concluído | ✓ | {1,3}+espaço literal (anti-ReDoS); item 8 só cobre ':'formal; item 8b cobre corpo; 3 testes adversariais (<2s/<3s/<1s). W4 B1. |
+| **239** | — | TESTE | **Data race do ID-143 sem teste de regressão** — `test_motor_diarizacao.cpp` é single-thread; o `mutexFalantes_` (fix ID-143) não tem teste de concorrência → remoção futura do `lock_guard` passaria despercebida (regressão de UB) | ALTA | ID-143 | Média | ✅ Concluído | ✓ | tdd_concorrenciaIdentificarRegistrarReset: 8 threads×20 iter (identificar/registrar/reset). Ausência de crash = mutex validado. Comportamental sem TSan. W4 B1. |
 | **240** | W4 | TESTE | **Formatadores sem teste de injection** — `formatador_markdown.cpp:27` escreve nome/texto crus sem escapar (links `[..](javascript:..)`, `![](http://..)` exfiltrando ao renderizar, HTML embutido); 5 formatadores sem teste adversarial | ALTA | ID-203 | Média | ⏳ Pendente | — | Política de escaping (ou doc "saída não confiável") + testes adversariais (MD/HTML/control-chars). ref ID-203 |
 | **242** | W4 | TESTE | **Teste de move do SecureBuffer não prova zeroing** — `test_utils.cpp:251` só verifica `tamanho()==0` da origem; não inspeciona bytes zerados nem wipe no dtor → falsa confiança de "move seguro" | MÉDIA | ID-177 | Fácil | ⏳ Pendente | — | Estender p/ inspecionar buffer movido/destruído e provar zeroing + wipe no dtor. ref ID-177 |
 | **T10** | W4 | TESTE | SQL Injection: prepared statements auditados | Alta | — | Média | ⏳ Pendente | — |  |

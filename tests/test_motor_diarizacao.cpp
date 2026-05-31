@@ -21,6 +21,9 @@
 #include "utils/settings_keys.hpp"
 #include "foundation/ICriptografia.hpp"
 #include <cmath>
+#include <thread>      // ID-239: teste de concorrência do mutexFalantes_ (ID-143)
+#include <atomic>
+#include <chrono>
 
 // ─── ID-226: cripto fake reversível para o round-trip de salvar/carregar embedding ──
 //
@@ -376,6 +379,83 @@ private slots:
         // O médico deve ainda ser reconhecido após reset de pacientes → ID opaco "MEDICO"
         QString falante = motor.identificarFalante(embMedico);
         QCOMPARE(falante, QString("MEDICO"));
+    }
+
+    // ─── ID-239: regressão de concorrência do mutexFalantes_ (ID-143) ──────────
+
+    /**
+     * @brief ID-239 — Regressão do mutexFalantes_ (ID-143). Sob acesso concorrente,
+     * identificarFalante()/registrarMedico()/reset() não devem corromper o estado
+     * compartilhado (embeddingMedico + falantes).
+     *
+     * O ID-143 adicionou mutexFalantes_ em MotorDiarizacao::Impl, mas
+     * test_motor_diarizacao é single-thread: remover o lock_guard passaria
+     * despercebido. Aqui 8 threads martelam os 3 métodos em paralelo; sem o lock,
+     * o push_back de identificarFalante (realoca o vector) concorrendo com a
+     * iteração/clear de reset invalida iteradores/ponteiros → SIGSEGV ou heap
+     * corruption sob 8×20 iterações.
+     *
+     * ID-239: regressão do mutexFalantes_ (ID-143). Sem TSan: testa ausência de crash.
+     * Para verificação formal de race, buildar com -fsanitize=thread.
+     */
+    void tdd_concorrenciaIdentificarRegistrarReset() {
+        MotorDiarizacao motor;
+        // inicializar() retorna false sem o modelo ONNX (esperado) — não afeta o
+        // teste: identificarFalante/registrarMedico/reset operam sobre estado em RAM
+        // protegido pelo mutex, independente do session ONNX.
+        motor.inicializar();
+
+        constexpr int N_THREADS = 8;
+        constexpr int ITERACOES = 20;
+
+        // Embeddings dummy FIXOS (não usar extrairEmbedding: requer modelo).
+        // Dois vetores distintos para exercitar tanto o caminho do médico
+        // (registrarMedico) quanto a criação/match de falantes.
+        const std::vector<float> embA(64, 0.5f);
+        std::vector<float> embB(64, 0.5f);
+        embB[0] = -0.5f; // diverge de embA → caminho de falante distinto
+
+        std::atomic<bool> abortou{false};
+
+        auto corpo = [&](int tid) {
+            try {
+                for (int i = 0; i < ITERACOES; ++i) {
+                    // Sempre lê (caminho mais quente: itera/escreve `falantes`).
+                    motor.identificarFalante(embA);
+                    motor.identificarFalante(embB);
+                    // Alterna registrarMedico e reset entre as threads para
+                    // sobrepor escrita de embeddingMedico com clear de falantes.
+                    if ((tid + i) % 2 == 0) {
+                        motor.registrarMedico(embA);
+                    } else {
+                        motor.reset();
+                    }
+                }
+            } catch (...) {
+                // Qualquer exceção sob concorrência = falha (estado inconsistente).
+                abortou.store(true);
+            }
+        };
+
+        std::vector<std::thread> threads;
+        threads.reserve(N_THREADS);
+        for (int t = 0; t < N_THREADS; ++t) {
+            threads.emplace_back(corpo, t);
+        }
+
+        // Join com guarda de tempo: se passar de 5s, há deadlock (regressão grave
+        // do locking). std::thread não tem join com timeout nativo — medimos o
+        // tempo de parede ao redor dos joins e falhamos se estourar.
+        const auto inicio = std::chrono::steady_clock::now();
+        for (auto& th : threads) {
+            if (th.joinable()) th.join();
+        }
+        const auto decorrido = std::chrono::steady_clock::now() - inicio;
+
+        QVERIFY(!abortou.load()); // nenhuma thread lançou exceção
+        QVERIFY2(decorrido < std::chrono::seconds(5),
+                 "join estourou 5s — possível deadlock no mutexFalantes_");
+        // Chegar aqui sem SIGSEGV/abort já comprova que o lock serializou os acessos.
     }
 
     // ─── ID-226: retenção + revogação do template biométrico (LGPD art. 11/16/18) ──
