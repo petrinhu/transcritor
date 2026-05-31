@@ -17,7 +17,8 @@ QString FormatadorPDF::formatar(const QVector<SegmentoTranscricao>& segs,
        << ".speaker { font-weight: bold; text-transform: uppercase; color: #2c3e50; }"
        << "</style></head><body>";
 
-    ts << "<h1>" << (titulo.isEmpty() ? "Transcrição Médica" : titulo) << "</h1>";
+    // ID-241: toHtmlEscaped() previne injeção de markup no título (ex: "Consulta <Urgente>").
+    ts << "<h1>" << (titulo.isEmpty() ? "Transcrição Médica" : titulo.toHtmlEscaped()) << "</h1>";
     ts << "<div class='meta'>Gerado em: "
        << QDateTime::currentDateTime().toString("dd/MM/yyyy hh:mm") << "</div>";
 

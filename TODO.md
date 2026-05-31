@@ -2,7 +2,7 @@
 
 > Schema canônico `/tab_pendencias` (9 col + Notas). Linhas em **ordem de execução** (topo = primeiro). Coluna **Onda** = passos paralelizáveis de igual valor. Ordenado por topological(deps)+WSJF(prio/dif), política de ondas consolidada por Cosmo/COO (arch+PM) em 2026-05-28.
 
-**Total:** 272 IDs — 170 abertos, 102 concluídos.
+**Total:** 272 IDs — 166 abertos, 106 concluídos.
 
 **Status:** ✅ Concluído · 🔄 Em andamento · 🟡 Parcial · ⏳ Pendente · 💡 Decisão · 🎨 Design · 🔍 Verificação. **Estado Auditado:** — não auditado · ✓ aprovado · ⚠ ressalvas.
 
@@ -11,7 +11,7 @@
 - **W1** (11 itens) — Estabilidade crítica + fundação cripto-de-disco (crash/race + KDF/auth one-way-door)
 - **W2** (5 itens) — ADRs de contrato + portas Foundation (assinaturas one-way-door)
 - **W3** (30 itens, **0 abertos** ✅ COMPLETA) — Cripto restante + LGPD proteção técnica do dado (PII/biometria) [231 rebaixado→W5]
-- **W4** (25 itens, **22 abertos**) — Testes de regressão de W1-W3 (trava o investido)
+- **W4 (25 itens, **18 abertos**)) — Testes de regressão de W1-W3 (trava o investido)
 - **W5** (12 itens) — Arquitetura que destrava o resto (consumidores dos ADRs)
 - **W6** (34 itens) — Pipeline e motor core (multi-engine STT, diarização C++)
 - **W7** (21 itens) — Infra / CI / supply-chain (gate de processo p/ 1.0)
@@ -73,11 +73,11 @@
 | **182** | — | LGPD | **Consolidado PII residual em memória/logs (BAIXA)** — `sessionSeed`/base64 da KEK como `QString` não-zerada (`foundation.cpp:293-309`, `gerenciador_banco.cpp:166`); backup `remove()` sem secure-delete (`janela_principal.cpp:870-892`); `injetor_texto.cpp:100` restaura clipboard sem hint; `gerenciador_dicionario.cpp:91` loga nome de medicamento; `zeroarMapPII` COW pode não atingir cópias | BAIXA | — | Média | ✅ Concluído | ✓ | sessionSeed/kekB64/dekB64 OPENSSL_cleansed; backup wipe já em ID-46/76; clipboard restore com hint; qDebug→sem valor (ID-214). Batch7 W3. |
 | **215** | — | SEG | **`ModelChecksum::validar` fail-open** — `model_checksum.cpp:27-31` retorna true se `hashEsperado` vazio; combinado com `getHashEsperado` retornando "" p/ todos, nenhum modelo ONNX/GGML é verificado antes de carregar/executar | BAIXA | ID-178 | Média | ✅ Concluído | ✓ | Implementado dentro de ID-178 (Batch3): fail-secure + 5 SHA-256 pinados. Confirmado por Caetano (CTO). |
 | **228** | — | LGPD | **Coluna `data` (timestamp) em claro** — `gerenciador_banco.cpp:204-205,240`: isolado baixo risco, mas + agenda permite inferir vínculo paciente-consulta (metadado de saúde) | BAIXA | ID-174 | Média | ✅ Concluído | ✓ | Aceito como metadado técnico; cifrar quebraria expurgo ID-47. Documentado em docs/RIPD_NOTAS.md + comentário SQL + tdd_schemaSessoesColunaDataExiste. Batch4 W3 |
-| **241** | W4 | TESTE | **`FormatadorPDF` título não escapado (bug)** — `formatador_pdf.cpp:20`: nome/texto usam `toHtmlEscaped` mas o título é interpolado cru no `<h1>`; título com `<` quebra o markup do QTextDocument | MÉDIA | ID-203 | Trivial | ⏳ Pendente | — | `titulo.toHtmlEscaped()` na linha 20 + teste com `<` no título. ref ID-203 |
-| **163** | W4 | TESTE | **Testes SupressorRuido (ID-14 ✅ sem cobertura)** — ID-14 marcado ✅ mas nenhuma suite cobre `SupressorRuido`; regressões em RNNoise 10ms @16kHz são invisíveis | Alta | — | Fácil | ⏳ Pendente | — | Criar `tests/test_supressor_ruido.cpp` com tdd_ para padding, processamento in-place, fallback |
+| **241** | — | TESTE | **`FormatadorPDF` título não escapado (bug)** — fix aplicado + tdd_formatadorPdfTituloEscapado. Batch2 W4. | MÉDIA | ID-203 | Trivial | ✅ Concluído | ✓ |  |
+| **163** | — | TESTE | **Testes SupressorRuido (ID-14 ✅ sem cobertura)** — ID-14 marcado ✅ mas nenhuma suite cobre `SupressorRuido`; regressões em RNNoise 10ms @16kHz são invisíveis | Alta | — | Fácil | ✅ Concluído | ✓ | test_supressor_ruido.cpp: 5 testes comportamentais (vazio, 160-exato, não-múltiplo, in-place, fallback-XFAIL). Batch2 W4. |
 | **199** | W4 | TESTE | **AnonimizadorLGPD 4/7 regras sem teste** — só CPF/email cobertos; RG, telefone, data, nome não testados | ALTA | — | Fácil | ⏳ Pendente | — | 1 teste por regra com boundary (telefone c/s DDD e 9º dígito) |
 | **200** | W4 | TESTE | **gerenciador_dicionario sem suite** — 93 linhas de correção de termos clínicos (erro muda diagnóstico) sem teste | ALTA | — | Fácil | ⏳ Pendente | — | Substituição, no-op sem match, idempotência, case-handling |
-| **203** | W4 | TESTE | **formatador_pdf sem teste** — único formatador sem suite (export médico crítico) | ALTA | — | Fácil | ⏳ Pendente | — | Gerar PDF, verificar header `%PDF`, não-vazio, título custom, segmentos vazios |
+| **203** | — | TESTE | **formatador_pdf sem teste** — único formatador sem suite (export médico crítico) | ALTA | — | Fácil | ✅ Concluído | ✓ | test_formatador_pdf.cpp: 5 testes (HTML header, não-vazio, vazio, título, escape). Achado: output é HTML não bytes PDF. Batch2 W4. |
 | **204** | W4 | TESTE | **gerenciador_prompts sem teste** — prompts por especialidade afetam acurácia do Whisper | ALTA | — | Fácil | ⏳ Pendente | — | Por `Especialidade`: prompt não-vazio e estável; desconhecida → default determinístico |
 | **T08** | W4 | TESTE | Gitleaks (zero secrets git history) | Alta | — | Fácil | ⏳ Pendente | — |  |
 | **197** | — | TESTE | **thread_pool sem teste de concorrência** — `thread_pool.cpp` (77 linhas, mutex/cv/futures/workers) sem nenhuma suite | CRÍTICA | — | Média | ✅ Concluído | ✓ | test_thread_pool.cpp criado: 5 testes (única, N-paralelas, destrutor, future, capacidade-máxima). Comportamental sem TSan. W4 B1. |
@@ -85,7 +85,7 @@
 | **201** | W4 | TESTE | **deletarSessao não verifica irrecuperabilidade** — testado só por "some da lista" + `secureDeleteAtivo()` (lê PRAGMA); ninguém verifica PII irrecuperável pós-VACUUM | ALTA | — | Média | ⏳ Pendente | — | Varrer bytes do `.db` pós-delete e assertar ausência do ciphertext |
 | **209** | — | SEG | **ReDoS na regex de nome do AnonimizadorLGPD** — `anonimizador_lgpd.cpp:23-24` usa grupo aninhado com quantificador `([A-Z][a-z]+\s*){2,}` (catastrophic backtracking); texto longo sem match trava a thread de anonimização | MÉDIA | ID-199 | Fácil | ✅ Concluído | ✓ | {1,3}+espaço literal (anti-ReDoS); item 8 só cobre ':'formal; item 8b cobre corpo; 3 testes adversariais (<2s/<3s/<1s). W4 B1. |
 | **239** | — | TESTE | **Data race do ID-143 sem teste de regressão** — `test_motor_diarizacao.cpp` é single-thread; o `mutexFalantes_` (fix ID-143) não tem teste de concorrência → remoção futura do `lock_guard` passaria despercebida (regressão de UB) | ALTA | ID-143 | Média | ✅ Concluído | ✓ | tdd_concorrenciaIdentificarRegistrarReset: 8 threads×20 iter (identificar/registrar/reset). Ausência de crash = mutex validado. Comportamental sem TSan. W4 B1. |
-| **240** | W4 | TESTE | **Formatadores sem teste de injection** — `formatador_markdown.cpp:27` escreve nome/texto crus sem escapar (links `[..](javascript:..)`, `![](http://..)` exfiltrando ao renderizar, HTML embutido); 5 formatadores sem teste adversarial | ALTA | ID-203 | Média | ⏳ Pendente | — | Política de escaping (ou doc "saída não confiável") + testes adversariais (MD/HTML/control-chars). ref ID-203 |
+| **240** | — | TESTE | **Formatadores sem teste de injection** — `formatador_markdown.cpp:27` escreve nome/texto crus sem escapar (links `[..](javascript:..)`, `![](http://..)` exfiltrando ao renderizar, HTML embutido); 5 formatadores sem teste adversarial | ALTA | ID-203 | Média | ✅ Concluído | ✓ | Fix security real: markdown escapa < > [] () + bloqueia javascript:/data:/vbscript:; SRT escapa < >. Novos: test_formatador_srt.cpp + test_formatador_json.cpp. Batch2 W4. |
 | **242** | W4 | TESTE | **Teste de move do SecureBuffer não prova zeroing** — `test_utils.cpp:251` só verifica `tamanho()==0` da origem; não inspeciona bytes zerados nem wipe no dtor → falsa confiança de "move seguro" | MÉDIA | ID-177 | Fácil | ⏳ Pendente | — | Estender p/ inspecionar buffer movido/destruído e provar zeroing + wipe no dtor. ref ID-177 |
 | **T10** | W4 | TESTE | SQL Injection: prepared statements auditados | Alta | — | Média | ⏳ Pendente | — |  |
 | **T13** | W4 | TESTE | Auditoria protocolo DBus (KWin/Wayland) | Alta | — | Média | ⏳ Pendente | — |  |

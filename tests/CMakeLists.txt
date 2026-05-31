@@ -40,6 +40,9 @@ add_test_exec(tests_utils test_utils.cpp)
 # Middleware: ThreadPool — concorrência comportamental, drain no destrutor (ID-197)
 add_test_exec(tests_thread_pool test_thread_pool.cpp)
 
+# Middleware: SupressorRuido — RNNoise denoise in-place @16kHz (ID-163)
+add_test_exec(tests_supressor_ruido test_supressor_ruido.cpp)
+
 # Middleware: SanitizadorMedico, ProcessadorComandos, MascaradorPII (ex-AnonimizadorLGPD, ID-224)
 add_test_exec(tests_middleware test_middleware.cpp)
 
@@ -78,6 +81,15 @@ add_test_exec(tests_formatadores test_formatador_markdown.cpp)
 
 # FormatadorTXT: resolução de alias e fallback (ID-28)
 add_test_exec(tests_formatador_txt test_formatador_txt.cpp)
+
+# FormatadorPDF: HTML header, escape de título, segmentos vazios (ID-203, ID-241)
+add_test_exec(tests_formatador_pdf test_formatador_pdf.cpp)
+
+# FormatadorSRT: segmento básico + injection (W4 ID-240)
+add_test_exec(tests_formatador_srt test_formatador_srt.cpp)
+
+# FormatadorJSON: validade JSON + escape de caracteres (W4 ID-240)
+add_test_exec(tests_formatador_json test_formatador_json.cpp)
 
 # Infra: CMake config, deps, capabilities de build (ID 01)
 add_test_exec(tests_infra test_infra.cpp)

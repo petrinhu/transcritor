@@ -29,10 +29,19 @@ QString FormatadorSRT::formatar(const QVector<SegmentoTranscricao>& segs,
         int64_t t_fim = (i + 1 < segs.size()) ? segs[i + 1].ts_ms : t_inicio + 2000;
 
         QString nome = aliases.value(seg.falante_id, seg.falante_id);
-
+        // ID-240: neutralizar tags HTML em nome/texto (players com markup libass/VLC).
+        auto esc = [](const QString& s) {
+            QString r; r.reserve(s.size());
+            for (QChar c : s) {
+                if (c == '<') r += "&lt;";
+                else if (c == '>') r += "&gt;";
+                else r += c;
+            }
+            return r;
+        };
         ts << contador++ << "\n";
         ts << formatarTempoSRT(t_inicio) << " --> " << formatarTempoSRT(t_fim) << "\n";
-        ts << nome << ": " << seg.texto << "\n\n";
+        ts << esc(nome) << ": " << esc(seg.texto) << "\n\n";
     }
 
     return out;
