@@ -3,6 +3,7 @@
 #include <QString>
 #include <QByteArray>
 #include <expected>
+#include "foundation/secure_memory.hpp"  // ID-231: SecureString (segredo auto-zerável)
 
 /**
  * @brief Erros distinguíveis de criptografia AES-256-GCM (ID-118, ADR-0003).
@@ -32,15 +33,23 @@ enum class ErroCripto {
  * O valor de sucesso carrega o dado (inclusive vazio legítimo, ex.: plaintext "");
  * a falha carrega a CAUSA tipada. setChaveMestre é void: a derivação interna trata
  * suas próprias falhas (fail-secure), e a interface não expõe estado de chave parcial.
+ *
+ * Contrato de segredo (ID-231): a chave-mestra entra como SecureString POR VALOR
+ * (o chamador transfere a posse; o buffer é zerado em toda liberação de heap, inclusive
+ * reallocs). O plaintext decifrado SAI como SecureString — substitui o QString anterior,
+ * cujo buffer COW podia deixar cópias residuais do dado médico no heap e exigia
+ * OPENSSL_cleanse manual em cada caminho de retorno. Com SecureString a zeroização é
+ * automática e fail-secure por construção. O ciphertext em disco/QByteArray NÃO muda
+ * (só o tipo em memória do segredo).
  */
 class ICriptografia {
 public:
     virtual ~ICriptografia() = default;
 
-    virtual void setChaveMestre(const QString& chave) = 0;
+    virtual void setChaveMestre(SecureString chave) = 0;
     [[nodiscard]] virtual std::expected<QByteArray, ErroCripto>
         criptografarTexto(const QString& texto) = 0;
-    [[nodiscard]] virtual std::expected<QString, ErroCripto>
+    [[nodiscard]] virtual std::expected<SecureString, ErroCripto>
         descriptografarTexto(const QByteArray& dados) = 0;
     [[nodiscard]] virtual std::expected<void, ErroCripto>
         criptografarArquivo(const QString& origem, const QString& destino) = 0;

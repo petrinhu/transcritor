@@ -2,7 +2,9 @@
 // ID-157: headers concretos (e o OpenSSL transitivo) confinados ao .cpp.
 #include "backend/derivador_argon2id.hpp"
 #include "utils/criptografia.hpp"
+#include "foundation/secure_memory.hpp"  // ID-231: SecureString na borda Qt↔std
 #include "utils/settings_keys.hpp"  // ID-47: SK::kRetencaoDias
+#include <utility>  // ID-231: std::move da DEK SecureString
 #include <QtSql/QSqlDatabase>
 #include <QtSql/QSqlQuery>
 #include <QtSql/QSqlError>
@@ -62,6 +64,16 @@ static void cleanseQString(QString& s) {
     QChar* raw = s.data();  // detach: zera a instância própria, não um buffer COW partilhado
     OPENSSL_cleanse(raw, static_cast<size_t>(s.size()) * sizeof(QChar));
     s.clear();
+}
+
+// ID-231: converte material de chave QString→SecureString na BORDA Qt↔std. Usa o UTF-8
+// (base64 da KEK/DEK é ASCII puro, sem perda) e zera a UTF-8 temporária; a QString origem
+// é responsabilidade do chamador (cleanseQString). O SecureString resultante se auto-zera.
+static SecureString secureFromQString(const QString& s) {
+    QByteArray utf8 = s.toUtf8();
+    SecureString out(utf8.constData(), static_cast<size_t>(utf8.size()));
+    if (!utf8.isEmpty()) OPENSSL_cleanse(utf8.data(), static_cast<size_t>(utf8.size()));
+    return out;
 }
 
 // ID-216: checa se uma coluna existe (p/ migração additive idempotente via ALTER).
@@ -234,10 +246,11 @@ std::expected<void, ErroDb> GerenciadorBanco::abrirBanco(const QString& caminho,
         db.close();
         return std::unexpected(ErroDb::CifraFalhou);
     }
-    // ID-182: a base64 da KEK é material de chave — nomear p/ zerar após o uso em vez
-    // de deixar o temporário anônimo residual no heap. setChaveMestre já copiou.
+    // ID-182/231: a base64 da KEK é material de chave. Convertida para SecureString na
+    // borda (secureFromQString) e passada por move a setChaveMestre — o SecureString
+    // auto-zera. A QString origem (não auto-zerável) é zerada com cleanseQString.
     QString kekB64 = QString::fromLatin1(kek_.toBase64());
-    criptoKek_->setChaveMestre(kekB64);
+    criptoKek_->setChaveMestre(secureFromQString(kekB64));
     cleanseQString(kekB64);
 
     // ── Verificar/registrar kek_check ─────────────────────────────────────────
@@ -348,9 +361,10 @@ std::expected<void, ErroDb> GerenciadorBanco::salvarSessao(const QString& nomeSe
     }
 
     currentSessaoId_ = q.lastInsertId().toInt();
-    criptoDek_->setChaveMestre(dekB64);
+    // ID-231: DEK em base64 → SecureString na borda; setChaveMestre recebe por move.
+    criptoDek_->setChaveMestre(secureFromQString(dekB64));
     limparDek();
-    cleanseQString(dekB64);  // ID-182: base64 da DEK viveu todo o escopo — zerar antes de sair
+    cleanseQString(dekB64);  // ID-182: base64 da DEK (QString) viveu todo o escopo — zerar
     return {};
 }
 
@@ -367,12 +381,14 @@ std::expected<void, ErroDb> GerenciadorBanco::carregarSessao(int id) {
 
     // ID-118: DEK ilegível (senha/KEK errada, corrupção) → CifraFalhou. DEK válida nunca
     // é vazia (32 bytes em base64), então qualquer falha de decifra aqui é acesso negado.
+    // ID-231: descriptografarTexto devolve SecureString — a DEK em base64 já é auto-zerável.
     auto dekB64 = criptoKek_->descriptografarTexto(q.value(0).toByteArray());
     if (!dekB64) return std::unexpected(ErroDb::CifraFalhou);
 
     currentSessaoId_ = id;
-    criptoDek_->setChaveMestre(*dekB64);
-    cleanseQString(*dekB64);  // ID-182: DEK decifrada em base64 — zerar após repassar
+    // ID-231: repassa a DEK por move (SecureString→SecureString); o cleanse manual sai —
+    // tanto *dekB64 quanto a cópia interna do adapter se auto-zeram na liberação.
+    criptoDek_->setChaveMestre(std::move(*dekB64));
     return {};
 }
 
@@ -392,7 +408,9 @@ std::expected<QStringList, ErroDb> GerenciadorBanco::listarSessoes() const {
         if (tituloEnc.isEmpty()) {
             titulo = q.value(2).toString();
         } else if (auto dec = criptoKek_->descriptografarTexto(tituloEnc)) {
-            titulo = *dec;
+            // ID-231: borda SecureString→QString (modelo de domínio é QString). O
+            // SecureString temporário `*dec` se auto-zera ao fim do escopo do while.
+            titulo = QString::fromUtf8(dec->data(), static_cast<int>(dec->size()));
         } else {
             titulo = q.value(2).toString();
         }
@@ -539,7 +557,8 @@ std::expected<QVector<SegmentoTranscricao>, ErroDb> GerenciadorBanco::carregarSe
         SegmentoTranscricao seg;
         seg.ts_ms      = q.value(0).toLongLong();
         seg.falante_id = q.value(1).toString();
-        seg.texto      = *dec;
+        // ID-231: borda SecureString→QString (SegmentoTranscricao::texto é QString).
+        seg.texto      = QString::fromUtf8(dec->data(), static_cast<int>(dec->size()));
         lista.append(seg);
     }
     return lista;  // Ok(lista) — vazio é sucesso (sessão sem segmentos)
@@ -629,7 +648,8 @@ std::expected<QMap<QString, QString>, ErroDb> GerenciadorBanco::carregarAliasMap
             qWarning() << "Banco: alias ilegível ignorado (sessao" << sessaoId << ")";
             continue;
         }
-        mapa[falanteId] = *displayName;
+        // ID-231: borda SecureString→QString (alias map de domínio é QString).
+        mapa[falanteId] = QString::fromUtf8(displayName->data(), static_cast<int>(displayName->size()));
     }
     return mapa;  // Ok(mapa) — vazio é sucesso (sessão sem aliases)
 }

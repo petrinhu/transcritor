@@ -7,90 +7,11 @@
 #include <new>
 #include <openssl/crypto.h>
 
-/**
- * @struct ZeroingAllocator
- * @brief Allocator que zera fisicamente (OPENSSL_cleanse) o bloco antes de liberá-lo.
- *
- * Camada: Middleware
- *
- * ID-233: um `std::vector` comum realoca em resize()/insert()/push_back()/
- * reserve() quando a capacidade é excedida — aloca um bloco NOVO, copia os
- * dados sensíveis para lá e libera o bloco ANTIGO. Um OPENSSL_cleanse acoplado
- * ao destrutor só alcança o bloco *atual*; o bloco antigo é liberado por
- * `std::allocator::deallocate` SEM zeroização, deixando uma cópia decifrável do
- * PCM de voz (dado biométrico) órfã no heap até ser sobrescrita por outra
- * alocação qualquer.
- *
- * Movendo a zeroização para o `deallocate()` do allocator, TODA liberação de
- * memória do vector — cada realloc intermediário E a liberação final no dtor —
- * passa obrigatoriamente pelo cleanse. É fail-secure por construção: nenhum
- * caminho de liberação do std::vector escapa do wipe, inclusive os que o autor
- * do código não previu (push_back/insert/reserve/assign/shrink_to_fit).
- *
- * Padrão consagrado (análogo a OPENSSL_secure_allocator e boost::secure_allocator).
- * Deriva de std::allocator<T> reusando allocate() (zero overhead na alocação) e
- * sobrescreve apenas deallocate().
- *
- * ── Por que NÃO é (ainda) o allocator do SecureBuffer::data_ (ID-233) ──
- * Trocar `data_` para `std::vector<T, ZeroingAllocator<T>>` muda o tipo de
- * retorno de `vector()`, que deixa de converter para os consumidores de
- * interface da Foundation/Middleware que recebem `std::vector<float>&`
- * (SupressorRuido::processar, ProcessadorVAD::detectarVoz e congêneres). Essa
- * propagação atravessa contratos de interface e é uma decisão arquitetural
- * (sugestão de follow-up: assinaturas em `std::span<float>`/`std::span<const
- * float>`, que aceitam buffer contíguo de qualquer allocator sem acoplar a
- * interface ao container). Enquanto isso, o ZeroingAllocator fica disponível
- * como tipo testável e reutilizável (ex.: `SecureVec<T>` abaixo), e o caminho
- * de crescimento *controlado* pelo SecureBuffer é coberto por redimensionar().
- */
-template <typename T>
-struct ZeroingAllocator : std::allocator<T> {
-    using value_type = T;
-
-    // Rebind: contêineres da STL podem precisar alocar tipos auxiliares (nós,
-    // etc.) a partir deste allocator; o rebind preserva a política de zeroização.
-    template <typename U>
-    struct rebind { using other = ZeroingAllocator<U>; };
-
-    ZeroingAllocator() noexcept = default;
-
-    // Conversão entre rebinds (exigida pelo Allocator requirements da STL).
-    template <typename U>
-    ZeroingAllocator(const ZeroingAllocator<U>&) noexcept {}
-
-    /**
-     * @brief Libera o bloco, zerando-o fisicamente antes via OPENSSL_cleanse.
-     *
-     * `n` é a contagem de elementos T (contrato da STL); o tamanho em bytes é
-     * `n * sizeof(T)`. OPENSSL_cleanse impede que o compilador elimine o store
-     * "morto" (dead-store elimination) — diferente de memset, que o otimizador
-     * pode remover por o bloco estar prestes a ser liberado.
-     */
-    void deallocate(T* ptr, std::size_t n) noexcept {
-        if (ptr != nullptr && n != 0) {
-            OPENSSL_cleanse(ptr, n * sizeof(T));
-        }
-        std::allocator<T>::deallocate(ptr, n);
-    }
-};
-
-// Dois ZeroingAllocator são sempre intercambiáveis (stateless) — exigência do
-// Allocator requirements para que swap/move de containers funcione.
-template <typename T, typename U>
-constexpr bool operator==(const ZeroingAllocator<T>&, const ZeroingAllocator<U>&) noexcept { return true; }
-template <typename T, typename U>
-constexpr bool operator!=(const ZeroingAllocator<T>&, const ZeroingAllocator<U>&) noexcept { return false; }
-
-/**
- * @brief Vector cujo armazenamento é zerado a cada realloc e na liberação.
- *
- * Apelido pronto para uso onde NÃO há a restrição de assinatura de interface
- * que impede o SecureBuffer de adotá-lo internamente (ID-233). Qualquer
- * crescimento (push_back/insert/resize/reserve) que realoque zera o bloco
- * antigo automaticamente.
- */
-template <typename T>
-using SecureVec = std::vector<T, ZeroingAllocator<T>>;
+// ID-231: ZeroingAllocator e SecureVec migraram para a Foundation (secure_memory.hpp),
+// pois a porta ICriptografia (Foundation) expõe SecureString — o tipo do segredo é
+// parte do contrato de segurança e pertence à camada das portas. Este header passa a
+// reusar a MESMA política de wipe (uma única definição), evitando duplicação.
+#include "foundation/secure_memory.hpp"
 
 /**
  * @class SecureBuffer

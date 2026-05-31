@@ -30,22 +30,38 @@
 
 // ── SetupWizard ───────────────────────────────────────────────────────────────
 
-// Composition root do fluxo: o wizard é dono do único GerenciadorModelos concreto e
-// injeta seu ponteiro (como IDownloadModelos*) nas páginas de download. As páginas
-// dependem apenas da porta — nunca instanciam o concreto.
+// Composition root do fluxo: o wizard é dono dos concretos do Backend
+// (GerenciadorModelos, CapturadorAudio) e injeta seus ponteiros — como portas
+// (IDownloadModelos, IDispositivosAudio) — nas páginas. As páginas dependem APENAS
+// das portas, nunca instanciam concretos (DIP, ID-184).
+//
+// Os concretos só são criados quando NÃO injetados (defaults nullptr no ctor): em
+// teste, um fake pode ser passado e o Backend nunca é tocado.
 struct SetupWizard::Impl {
-    std::unique_ptr<GerenciadorModelos> gerenciador;
+    std::unique_ptr<GerenciadorModelos> gerenciador;  // dono só se download não injetado
+    std::unique_ptr<CapturadorAudio> capturador;      // dono só se dispositivos não injetado
 };
 
-SetupWizard::SetupWizard(QWidget* parent)
+SetupWizard::SetupWizard(QWidget* parent,
+                         IDispositivosAudio* dispositivos,
+                         IDownloadModelos* download)
     : QWizard(parent)
     , pimpl_(std::make_unique<Impl>())
 {
-    pimpl_->gerenciador = std::make_unique<GerenciadorModelos>(this);
-    auto* download = static_cast<IDownloadModelos*>(pimpl_->gerenciador.get());
+    // Resolve a porta de download: usa a injetada ou cria o concreto do qual é dono.
+    if (download == nullptr) {
+        pimpl_->gerenciador = std::make_unique<GerenciadorModelos>(this);
+        download = static_cast<IDownloadModelos*>(pimpl_->gerenciador.get());
+    }
+
+    // Resolve a porta de dispositivos: usa a injetada ou cria o concreto.
+    if (dispositivos == nullptr) {
+        pimpl_->capturador = std::make_unique<CapturadorAudio>(this);
+        dispositivos = static_cast<IDispositivosAudio*>(pimpl_->capturador.get());
+    }
 
     setPage(0, new WelcomePage(this));
-    setPage(1, new AudioPage(this));
+    setPage(1, new AudioPage(dispositivos, this));
     setPage(2, new ModelPage(download, this));
     setPage(3, new EcapaPage(download, this));
     setPage(4, new FinishPage(this));
@@ -109,8 +125,9 @@ bool WelcomePage::mostrarSempre() const {
 
 // ── AudioPage ─────────────────────────────────────────────────────────────────
 
-AudioPage::AudioPage(QWidget* parent)
+AudioPage::AudioPage(IDispositivosAudio* dispositivos, QWidget* parent)
     : QWizardPage(parent)
+    , dispositivos_(dispositivos)
 {
     setTitle("Configuração de Áudio");
     setSubTitle("Selecione o microfone que será usado para a captura.");
@@ -119,7 +136,12 @@ AudioPage::AudioPage(QWidget* parent)
     layout->addWidget(new QLabel("Microfone:"));
 
     comboDispositivos_ = new QComboBox(this);
-    comboDispositivos_->addItems(CapturadorAudio::listaDispositivos());
+    // ID-184: enumera via porta IDispositivosAudio (DIP) em vez do estático concreto
+    // CapturadorAudio::listaDispositivos(). dispositivos_ pode ser nullptr em testes
+    // que só inspecionam widgets — nesse caso o combo fica vazio.
+    if (dispositivos_ != nullptr) {
+        comboDispositivos_->addItems(dispositivos_->listaDispositivos());
+    }
     layout->addWidget(comboDispositivos_);
 
     layout->addStretch();
@@ -308,7 +330,15 @@ void ModelPage::montarConteudoEspecifico(QVBoxLayout* layout) {
     QString modeloRecomendado = "base";  // padrão
     int maiorQualidadeCompativel = -1;
 
-    for (const auto& modelo : GerenciadorModelos::listarModelosDisponiveis()) {
+    // ID-184: catálogo via porta IDownloadModelos (DIP). Caminho de produção usa a
+    // porta injetada. Fallback ao catálogo estático SÓ quando nenhuma porta foi
+    // injetada (testes de widget puro que constroem `ModelPage page;`) — confina o
+    // acoplamento residual a um branch de borda, fora do caminho real.
+    const QStringList modelos = (download_ != nullptr)
+        ? download_->listarModelosDisponiveis()
+        : [] { QStringList l; for (const auto& m : GerenciadorModelos::catalogoModelos()) l << m; return l; }();
+
+    for (const auto& modelo : modelos) {
         if (modelo == "ecapa-tdnn") continue;  // ECAPA é em página separada
 
         qint64 vramRequerida = VRAM_WHISPER_MB.value(modelo, 2048);

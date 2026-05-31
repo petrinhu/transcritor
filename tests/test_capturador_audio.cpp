@@ -53,9 +53,9 @@ private slots:
         QCOMPARE(CapturadorAudio::taxaAmostragem(), 16000);
     }
 
-    // ATDD: listaDispositivos() não crasha (pode retornar vazia em CI sem áudio)
+    // ATDD: listaDispositivosDoSistema() não crasha (pode retornar vazia em CI sem áudio)
     void atdd_listaDispositivosNaoCrasha() {
-        QStringList lista = CapturadorAudio::listaDispositivos();
+        QStringList lista = CapturadorAudio::listaDispositivosDoSistema();
         QVERIFY(lista.size() >= 0);
     }
 

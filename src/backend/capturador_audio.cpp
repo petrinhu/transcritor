@@ -145,17 +145,23 @@ void CapturadorAudio::limpar() {
     qDebug() << "CapturadorAudio: Buffer limpo";
 }
 
-QStringList CapturadorAudio::listaDispositivos() {
+QStringList CapturadorAudio::listaDispositivosDoSistema() {
     QStringList lista;
     auto formato = formatoAudio();
-    
+
     for (const auto& device : QMediaDevices::audioInputs()) {
         if (device.isFormatSupported(formato)) {
             lista.push_back(device.description());
         }
     }
-    
+
     return lista;
+}
+
+QStringList CapturadorAudio::listaDispositivos() const {
+    // ID-184: override da porta IDispositivosAudio — delega ao enumerador estático
+    // (fonte única da verdade).
+    return listaDispositivosDoSistema();
 }
 
 QString CapturadorAudio::dispositivoAtual() const {

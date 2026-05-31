@@ -136,12 +136,14 @@ bool GerenciadorEmbeddings::carregarEmbeddingMedico(const QString& caminho, ICri
     if (!arquivo.open(QIODevice::ReadOnly)) return false;
 
     // ID-118: dado biométrico ilegível (falha GCM/formato) → recusa (fail-secure).
+    // ID-231: descriptografarTexto devolve SecureString (base64 do template, ASCII puro).
+    // Ele se auto-zera ao fim do escopo; convertemos para QByteArray na borda para o decode.
     auto base64Str = cripto->descriptografarTexto(arquivo.readAll());
     if (!base64Str) return false;
 
     // ID-175: base64Latin1/rawBytes são o voice fingerprint em claro (PII/biométrico).
     // Devem ser zerados com OPENSSL_cleanse em todos os caminhos de saída.
-    QByteArray base64Latin1 = base64Str->toLatin1();
+    QByteArray base64Latin1(base64Str->data(), static_cast<int>(base64Str->size()));
     QByteArray rawBytes = QByteArray::fromBase64(base64Latin1);
     cleanseByteArray(base64Latin1);
 

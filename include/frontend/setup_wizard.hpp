@@ -1,6 +1,7 @@
 #pragma once
 
 #include "foundation/IDownloadModelos.hpp"
+#include "foundation/IDispositivosAudio.hpp"
 #include <QWizard>
 #include <memory>
 
@@ -13,7 +14,6 @@ class QPushButton;
 class QLineEdit;
 class QFrame;
 class QVBoxLayout;
-class GerenciadorModelos;
 
 /**
  * @class SetupWizard
@@ -27,7 +27,26 @@ class SetupWizard : public QWizard {
     Q_OBJECT
 
 public:
-    explicit SetupWizard(QWidget* parent = nullptr);
+    /**
+     * @brief Constrói o wizard.
+     *
+     * ID-184: as páginas dependem apenas de portas (IDispositivosAudio,
+     * IDownloadModelos), nunca de concretos do Backend. Por padrão (ambos nullptr),
+     * o wizard age como composition root local e cria os concretos
+     * (CapturadorAudio, GerenciadorModelos) de que é dono — preservando os call
+     * sites existentes `SetupWizard wizard;`. Os parâmetros (não-owning) permitem
+     * injetar fakes/mocks em teste sem instanciar o Backend.
+     *
+     * @param parent       Widget pai (Qt ownership).
+     * @param dispositivos Porta de enumeração de microfones (nullptr → cria concreto).
+     * @param download     Porta de download de modelos (nullptr → cria concreto).
+     *
+     * `parent` vem primeiro para preservar os call sites `SetupWizard wizard;` e
+     * `new SetupWizard(this)` sem alteração.
+     */
+    explicit SetupWizard(QWidget* parent = nullptr,
+                         IDispositivosAudio* dispositivos = nullptr,
+                         IDownloadModelos* download = nullptr);
     ~SetupWizard() override;
 
     /** Retorna true se o wizard deve ser exibido ao iniciar (lê QSettings). */
@@ -58,9 +77,15 @@ private:
 class AudioPage : public QWizardPage {
     Q_OBJECT
 public:
-    explicit AudioPage(QWidget* parent = nullptr);
+    /**
+     * @param dispositivos Porta de enumeração de microfones (não-owning; injetada
+     *                     pelo SetupWizard). Pode ser nullptr em testes que apenas
+     *                     inspecionam widgets — nesse caso o combo fica vazio.
+     */
+    explicit AudioPage(IDispositivosAudio* dispositivos = nullptr, QWidget* parent = nullptr);
     bool validatePage() override;
 private:
+    IDispositivosAudio* dispositivos_ = nullptr;  // não-owning (injetado)
     QComboBox* comboDispositivos_ = nullptr;
 };
 

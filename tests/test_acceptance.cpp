@@ -13,17 +13,20 @@
 #include "foundation/IMotorDiarizacao.hpp"
 #include "foundation/IAudioCaptura.hpp"
 #include "foundation/ICriptografia.hpp"
+#include <vector>    // ID-231: historicoChaves agora é std::vector<SecureString>
+#include <utility>   // ID-231: std::move da SecureString no spy
 
 // ── Mocks ────────────────────────────────────────────────────────────────────
 
 class MockCriptografia : public ICriptografia {
 public:
-    void setChaveMestre(const QString& chave) override { historicoChaves.append(chave); }
+    // ID-231: setChaveMestre recebe SecureString; o spy guarda cada chave recebida.
+    void setChaveMestre(SecureString chave) override { historicoChaves.push_back(std::move(chave)); }
     std::expected<QByteArray, ErroCripto> criptografarTexto(const QString&) override { return QByteArray{}; }
-    std::expected<QString, ErroCripto> descriptografarTexto(const QByteArray&) override { return QString{}; }
+    std::expected<SecureString, ErroCripto> descriptografarTexto(const QByteArray&) override { return SecureString{}; }
     std::expected<void, ErroCripto> criptografarArquivo(const QString&, const QString&) override { return {}; }
     std::expected<QByteArray, ErroCripto> descriptografarArquivo(const QString&) override { return QByteArray{}; }
-    QStringList historicoChaves;
+    std::vector<SecureString> historicoChaves;
 };
 
 class MockMotorTranscricao : public IMotorTranscricao {
@@ -142,9 +145,10 @@ private slots:
         QVERIFY2(spy->historicoChaves.size() >= 4,
                  "Foundation deve chamar setChaveMestre em cada iniciar/parar sessão");
 
-        // Seeds das sessões (índices 0 e 2) devem ser diferentes e não-vazios
-        QVERIFY2(!spy->historicoChaves[0].isEmpty(), "seed1 não pode ser vazio");
-        QVERIFY2(!spy->historicoChaves[2].isEmpty(), "seed2 não pode ser vazio");
+        // Seeds das sessões (índices 0 e 2) devem ser diferentes e não-vazios.
+        // ID-231: historicoChaves é std::vector<SecureString> — empty()/!= idiomáticos.
+        QVERIFY2(!spy->historicoChaves[0].empty(), "seed1 não pode ser vazio");
+        QVERIFY2(!spy->historicoChaves[2].empty(), "seed2 não pode ser vazio");
         QVERIFY2(spy->historicoChaves[0] != spy->historicoChaves[2],
                  "Sessões diferentes devem ter seeds criptográficos distintos");
     }

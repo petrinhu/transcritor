@@ -2,6 +2,7 @@
 
 #include "backend/audio_raii.hpp"
 #include "foundation/IAudioCaptura.hpp"
+#include "foundation/IDispositivosAudio.hpp"
 #include <QAudioDevice>
 #include <QMediaDevices>
 #include <QAudioSource>
@@ -23,8 +24,12 @@
  * ID-230: herda da porta IAudioCaptura (QObject abstrato com sinais, ADR-0001) em
  * vez de QObject direto — os sinais vêm da porta. Eliminado o antigo IQObjectAdapter:
  * consumidores conectam via ponteiro-de-membro tipado da porta.
+ *
+ * ID-184: também implementa IDispositivosAudio (interface PURA, sem QObject — não há
+ * conflito de herança dupla de QObject) para que a AudioPage do SetupWizard enumere
+ * microfones via porta, em vez do estático concreto.
  */
-class CapturadorAudio : public IAudioCaptura {
+class CapturadorAudio : public IAudioCaptura, public IDispositivosAudio {
     Q_OBJECT
 
 public:
@@ -45,7 +50,17 @@ public:
     void retomar() override;
 
     void limpar();
-    [[nodiscard]] static QStringList listaDispositivos();
+
+    /// Enumeração estática (fonte da verdade) dos microfones compatíveis do SO.
+    /// ID-184: renomeado de listaDispositivos() para liberar esse nome ao override
+    /// de instância da porta IDispositivosAudio (C++ proíbe membro static e
+    /// não-static homônimos). Mantido estático: não exige instância nem captura ativa.
+    [[nodiscard]] static QStringList listaDispositivosDoSistema();
+
+    /// IDispositivosAudio: delega ao enumerador estático (ID-184). Permite à AudioPage
+    /// consultar via porta, sem depender do tipo concreto CapturadorAudio.
+    [[nodiscard]] QStringList listaDispositivos() const override;
+
     [[nodiscard]] QString dispositivoAtual() const;
     static constexpr int taxaAmostragem() { return 16000; }
 

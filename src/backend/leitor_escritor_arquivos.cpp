@@ -256,11 +256,14 @@ std::vector<float> LeitorEscritorArquivos::carregarAudioCriptografado(
     f.close();
 
     // Descriptografar → base64 string. ID-118: falha de autenticação/formato → vazio.
+    // ID-231: descriptografarTexto devolve SecureString (base64 do WAV, ASCII). Ele se
+    // auto-zera ao fim do escopo; convertemos para QByteArray na borda para o base64 decode.
     auto base64WavR = cripto.descriptografarTexto(encrypted);
     if (!base64WavR) return {};
 
     // Decodificar base64 → bytes WAV
-    QByteArray wavBytes = QByteArray::fromBase64(base64WavR->toLatin1());
+    QByteArray base64Bytes(base64WavR->data(), static_cast<int>(base64WavR->size()));
+    QByteArray wavBytes = QByteArray::fromBase64(base64Bytes);
     if (wavBytes.size() < 44) return {};  // mínimo: 44 bytes de cabeçalho WAV
 
     // Parsear cabeçalho WAV

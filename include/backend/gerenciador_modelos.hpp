@@ -3,6 +3,7 @@
 #include "foundation/IGerenciadorModelos.hpp"
 #include "foundation/IDownloadModelos.hpp"
 #include <QString>
+#include <QStringList>
 #include <vector>
 #include <memory>
 
@@ -33,7 +34,16 @@ public:
     ~GerenciadorModelos() override;
 
     // ===== Modelos =====
-    [[nodiscard]] static std::vector<QString> listarModelosDisponiveis();
+    /// Catálogo estático (fonte da verdade dos nomes de modelo). Usado por testes de
+    /// backend e internamente. ID-184: renomeado de listarModelosDisponiveis() para
+    /// liberar esse nome ao override virtual da porta IDownloadModelos (C++ proíbe
+    /// membro static e não-static homônimos).
+    [[nodiscard]] static std::vector<QString> catalogoModelos();
+
+    /// IDownloadModelos: catálogo como QStringList (consumido pela ModelPage via porta).
+    /// Delega a catalogoModelos() — DIP sem furar o tipo concreto na UI (ID-184).
+    [[nodiscard]] QStringList listarModelosDisponiveis() const override;
+
     [[nodiscard]] std::vector<QString> listarModelosBaixados() const;
 
     // ===== Estado do modelo (IGerenciadorModelos) =====

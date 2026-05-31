@@ -236,8 +236,18 @@ GerenciadorModelos::GerenciadorModelos(QObject* parent)
 
 GerenciadorModelos::~GerenciadorModelos() = default;
 
-std::vector<QString> GerenciadorModelos::listarModelosDisponiveis() {
+std::vector<QString> GerenciadorModelos::catalogoModelos() {
     return {"tiny", "base", "small", "medium", "large-v3", "ecapa-tdnn"};
+}
+
+QStringList GerenciadorModelos::listarModelosDisponiveis() const {
+    // ID-184: override da porta IDownloadModelos. Delega ao catálogo estático
+    // (fonte única da verdade) e converte para QStringList que a UI consome.
+    QStringList lista;
+    for (const auto& nome : catalogoModelos()) {
+        lista.append(nome);
+    }
+    return lista;
 }
 
 QString GerenciadorModelos::caminhoModelo(const QString& nomeModelo) const {

@@ -91,9 +91,9 @@ public:
 
 class FakeCriptografia : public ICriptografia {
 public:
-    void setChaveMestre(const QString&) override {}
+    void setChaveMestre(SecureString) override {}  // ID-231
     std::expected<QByteArray, ErroCripto> criptografarTexto(const QString&) override { return QByteArray{}; }
-    std::expected<QString, ErroCripto> descriptografarTexto(const QByteArray&) override { return QString{}; }
+    std::expected<SecureString, ErroCripto> descriptografarTexto(const QByteArray&) override { return SecureString{}; }
     std::expected<void, ErroCripto> criptografarArquivo(const QString&, const QString&) override { return {}; }
     std::expected<QByteArray, ErroCripto> descriptografarArquivo(const QString&) override { return QByteArray{}; }
 };

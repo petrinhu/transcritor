@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QDebug>
 #include <cstring>
+#include <algorithm>  // ID-231: std::fill (zera o output do KDF no caminho de erro)
 
 namespace {
     const int AES_KEY_SIZE = 32; // 256 bits
@@ -17,24 +18,27 @@ namespace {
 
 Criptografia::Criptografia() {
     // SHA256("") — chave neutra; Foundation define a chave real em iniciarSessao() (ID-05)
-    setChaveMestre(QString{});
+    setChaveMestre(SecureString{});
 }
 
 Criptografia::~Criptografia() {
-    // ID-147: zera chave AES da heap antes de liberar — evita janela de exposição em memória
-    if (!chave_.isEmpty()) OPENSSL_cleanse(chave_.data(), chave_.size());
+    // ID-231: chave_ é SecureVec — o destrutor do ZeroingAllocator já zera o bloco AES
+    // (substitui o OPENSSL_cleanse manual do antigo QByteArray). Nada a fazer aqui.
 }
 
-void Criptografia::setChaveMestre(const QString& chave) {
+void Criptografia::setChaveMestre(SecureString chave) {
+    // ID-231: chave entra por valor (posse transferida pelo chamador). O IKM e a chave
+    // derivada são ambos SecureVec/SecureString auto-zeráveis — sem cópia residual em RAM.
     chave_ = gerarChaveDerivada(chave);
 }
 
-QByteArray Criptografia::gerarChaveDerivada(const QString& raw) {
+SecureVec<unsigned char> Criptografia::gerarChaveDerivada(const SecureString& raw) {
     // HKDF-SHA256: KDF correto para "expand key material" (CONTRACT.md §8.3, ID-90)
     // SHA-256 direto era incorreto — sem domain separation, sem info binding.
     // HKDF adiciona contexto "transcritor-aes-key" que isola este uso de outros derivados.
-    QByteArray ikm = raw.toUtf8();
-    QByteArray output(AES_KEY_SIZE, 0);
+    // ID-231: o IKM são os bytes EXATOS do SecureString (sem travessia QString→UTF-8); o
+    // output é um SecureVec que se zera na liberação, inclusive no caminho de erro.
+    SecureVec<unsigned char> output(AES_KEY_SIZE, 0);
 
     EVP_KDF* hkdf = EVP_KDF_fetch(nullptr, "HKDF", nullptr);
     if (!hkdf) {
@@ -58,8 +62,8 @@ QByteArray Criptografia::gerarChaveDerivada(const QString& raw) {
             const_cast<char*>(digest), 0),
         OSSL_PARAM_construct_octet_string(
             OSSL_KDF_PARAM_KEY,
-            const_cast<char*>(ikm.constData()),
-            static_cast<size_t>(ikm.size())),
+            const_cast<char*>(raw.data()),
+            raw.size()),
         OSSL_PARAM_construct_octet_string(
             OSSL_KDF_PARAM_INFO,
             const_cast<char*>(info),
@@ -69,12 +73,12 @@ QByteArray Criptografia::gerarChaveDerivada(const QString& raw) {
 
     // ID-170: checar retorno — falha silenciosa deixaria output zerado (chave fraca).
     if (EVP_KDF_derive(ctx,
-            reinterpret_cast<unsigned char*>(output.data()),
+            output.data(),
             static_cast<size_t>(AES_KEY_SIZE),
             params) != 1) {
         EVP_KDF_CTX_free(ctx);
         qCritical() << "Criptografia: EVP_KDF_derive(HKDF) falhou — chave zerada, abortando";
-        output.fill(0);
+        std::fill(output.begin(), output.end(), 0);
         return output;  // fail-secure: retorna buffer zerado; chamador não deve usar
     }
     EVP_KDF_CTX_free(ctx);
@@ -113,7 +117,7 @@ std::expected<QByteArray, ErroCripto> Criptografia::cifrarBytes(const QByteArray
         cleanup(); qCritical() << "Criptografia: SET_IVLEN falhou"; return std::unexpected(ErroCripto::ChaveInvalida);
     }
     if (!EVP_EncryptInit_ex(ctx, nullptr, nullptr,
-                            reinterpret_cast<const unsigned char*>(chave_.constData()),
+                            chave_.data(),  // ID-231: SecureVec<unsigned char> — sem cast
                             reinterpret_cast<const unsigned char*>(iv.constData()))) {
         cleanup(); qCritical() << "Criptografia: EncryptInit_ex(key+iv) falhou"; return std::unexpected(ErroCripto::ChaveInvalida);
     }
@@ -141,17 +145,15 @@ std::expected<QByteArray, ErroCripto> Criptografia::cifrarBytes(const QByteArray
     return result;
 }
 
-std::expected<QString, ErroCripto> Criptografia::descriptografarTexto(const QByteArray& dados) {
-    auto bytes = decifrarBytes(dados);
-    if (!bytes) return std::unexpected(bytes.error());
-    // ID-238: bytes pode ser legitimamente vazio (plaintext "") — o valor está presente,
-    // não é confundível com falha. UTF-8 aqui é correto: o resultado contratado é texto.
-    QString resultado = QString::fromUtf8(bytes->constData(), bytes->size());
-    if (!bytes->isEmpty()) OPENSSL_cleanse(bytes->data(), bytes->size());  // zera PII decifrada
-    return resultado;
+std::expected<SecureString, ErroCripto> Criptografia::descriptografarTexto(const QByteArray& dados) {
+    // ID-231: decifrarBytes já devolve SecureString (plaintext médico auto-zerável).
+    // O método de texto apenas propaga — a borda Qt↔std fica a cargo do CHAMADOR, que
+    // converte para QString só no ponto de exibição (e por mínimo tempo). Antes, este
+    // método criava uma QString (cópia residual no heap) e exigia OPENSSL_cleanse manual.
+    return decifrarBytes(dados);
 }
 
-std::expected<QByteArray, ErroCripto> Criptografia::decifrarBytes(const QByteArray& dados) {
+std::expected<SecureString, ErroCripto> Criptografia::decifrarBytes(const QByteArray& dados) {
     // ID-238: dados < IV+TAG não é "plaintext vazio" — é entrada malformada (sem blob
     // cifrado). FormatoInvalido distingue isso de Ok("") (plaintext vazio legítimo).
     if (dados.size() < IV_SIZE + TAG_SIZE) return std::unexpected(ErroCripto::FormatoInvalido);
@@ -160,23 +162,24 @@ std::expected<QByteArray, ErroCripto> Criptografia::decifrarBytes(const QByteArr
     QByteArray tag = dados.mid(IV_SIZE, TAG_SIZE);
     QByteArray ciphertext = dados.mid(IV_SIZE + TAG_SIZE);
 
-    QByteArray plaintext(ciphertext.size(), 0);
+    // ID-231: o plaintext médico decifrado é escrito DIRETO num SecureString — sem buffer
+    // QByteArray intermediário e sem OPENSSL_cleanse manual. O ZeroingAllocator zera o
+    // bloco em qualquer liberação (retorno normal, erro ou exceção): fail-secure por
+    // construção. data() é mutável (C++17+); o EVP escreve nos bytes reservados.
+    SecureString plaintext(ciphertext.size(), '\0');
     int len = 0;
     int plaintext_len = 0;
 
     // ID-168: checar CADA EVP call (espelha criptografarTexto). Sem isso, ctx nulo
     // ou init falho levava a UB/crash; agora qualquer falha é fail-secure → unexpected.
-    // O buffer de plaintext (PII parcial) é zerado em toda saída (OPENSSL_cleanse).
-    auto limparPlaintext = [&]() {
-        if (!plaintext.isEmpty()) OPENSSL_cleanse(plaintext.data(), plaintext.size());
-    };
-
+    // Em qualquer saída de erro o SecureString `plaintext` é destruído (e zerado pelo
+    // allocator) ao sair de escopo — não há cleanse manual a esquecer.
     EVP_CIPHER_CTX* ctx = EVP_CIPHER_CTX_new();
     if (!ctx) {
         qCritical() << "Criptografia: EVP_CIPHER_CTX_new (decrypt) falhou";
-        limparPlaintext(); return std::unexpected(ErroCripto::ChaveInvalida);
+        return std::unexpected(ErroCripto::ChaveInvalida);
     }
-    auto cleanup = [&]() { EVP_CIPHER_CTX_free(ctx); limparPlaintext(); };
+    auto cleanup = [&]() { EVP_CIPHER_CTX_free(ctx); };
 
     if (!EVP_DecryptInit_ex(ctx, EVP_aes_256_gcm(), nullptr, nullptr, nullptr)) {
         cleanup(); qCritical() << "Criptografia: DecryptInit_ex(cipher) falhou"; return std::unexpected(ErroCripto::ChaveInvalida);
@@ -185,7 +188,7 @@ std::expected<QByteArray, ErroCripto> Criptografia::decifrarBytes(const QByteArr
         cleanup(); qCritical() << "Criptografia: SET_IVLEN (decrypt) falhou"; return std::unexpected(ErroCripto::ChaveInvalida);
     }
     if (!EVP_DecryptInit_ex(ctx, nullptr, nullptr,
-                            reinterpret_cast<const unsigned char*>(chave_.constData()),
+                            chave_.data(),  // ID-231: SecureVec<unsigned char> — sem cast
                             reinterpret_cast<const unsigned char*>(iv.constData()))) {
         cleanup(); qCritical() << "Criptografia: DecryptInit_ex(key+iv) falhou"; return std::unexpected(ErroCripto::ChaveInvalida);
     }
@@ -208,17 +211,14 @@ std::expected<QByteArray, ErroCripto> Criptografia::decifrarBytes(const QByteArr
         plaintext_len += len;
         // ID-238: plaintext pode ser legitimamente "" (plaintext_len == 0). O expected
         // carrega esse valor presente — NÃO é confundível com falha de autenticação.
-        // ID-180: bytes puros (sem travessia UTF-8). Cópia explícita do tamanho real
-        // (constructor copia os bytes para o QByteArray de retorno), depois zera o
-        // buffer de trabalho — o caller recebe a PII íntegra; nada sobra na heap local.
-        QByteArray resultado(plaintext.constData(), plaintext_len);
-        limparPlaintext();  // zera a PII decifrada do buffer de trabalho
-        return resultado;
+        // ID-231: encolhe ao tamanho real e devolve o próprio SecureString por move — a
+        // cauda reservada e além é zerada pelo allocator na realocação/destruição.
+        plaintext.resize(static_cast<size_t>(plaintext_len));
+        return plaintext;
     }
     // ID-168/238: tag GCM rejeitada (adulteração/corrupção/chave errada) → erro tipado,
     // jamais "" silencioso. O chamador distingue tamper de plaintext vazio por construção.
     qWarning() << "Criptografia: Falha na autenticação GCM (Tag inválida)";
-    limparPlaintext();
     return std::unexpected(ErroCripto::AutenticacaoFalhou);
 }
 
@@ -255,5 +255,11 @@ std::expected<QByteArray, ErroCripto> Criptografia::descriptografarArquivo(const
     // ID-180: decifra para bytes puros. NUNCA via descriptografarTexto()->toUtf8() — o
     // resultado passaria por QString (fromUtf8 lossy) e voltaria a bytes, destruindo
     // qualquer payload binário. decifrarBytes preserva o conteúdo octeto-a-octeto.
-    return decifrarBytes(enc);  // caller recebe os bytes íntegros; erro tipado propaga
+    // ID-231: decifrarBytes devolve SecureString; descriptografarArquivo mantém o contrato
+    // QByteArray (porta inalterada neste método). Convertemos na borda — o SecureString
+    // temporário `dec` se auto-zera ao sair de escopo (allocator). A cópia em QByteArray
+    // carrega o conteúdo (áudio/binário) ao chamador, dono do seu ciclo de vida.
+    auto dec = decifrarBytes(enc);  // caller recebe os bytes íntegros; erro tipado propaga
+    if (!dec) return std::unexpected(dec.error());
+    return QByteArray(dec->data(), static_cast<int>(dec->size()));
 }

@@ -45,13 +45,13 @@ private slots:
     // ═══════════════════════════════════════════════════════════════════════
 
     void tdd_ListarModelosNaoVazio() {
-        auto modelos = GerenciadorModelos::listarModelosDisponiveis();
+        auto modelos = GerenciadorModelos::catalogoModelos();
         QVERIFY2(!modelos.empty(),
                  "listarModelosDisponiveis() não deve retornar lista vazia");
     }
 
     void tdd_ListarModelosContemEssenciais() {
-        auto modelos = GerenciadorModelos::listarModelosDisponiveis();
+        auto modelos = GerenciadorModelos::catalogoModelos();
         QStringList nomes;
         for (const auto& m : modelos) nomes << m;
         QVERIFY(nomes.contains("tiny"));
@@ -260,7 +260,7 @@ private slots:
      * Critério de aceitação: tiny, base, small, medium, large-v3, ecapa-tdnn.
      */
     void atdd_listaSeisModelosDisponiveis() {
-        auto modelos = GerenciadorModelos::listarModelosDisponiveis();
+        auto modelos = GerenciadorModelos::catalogoModelos();
         QCOMPARE(static_cast<int>(modelos.size()), 6);
     }
 
@@ -270,7 +270,7 @@ private slots:
      * Critério de aceitação: modelo de voz fingerprint disponível para download.
      */
     void atdd_listaContemEcapaTdnn() {
-        auto modelos = GerenciadorModelos::listarModelosDisponiveis();
+        auto modelos = GerenciadorModelos::catalogoModelos();
         QStringList nomes;
         for (const auto& m : modelos) nomes << m;
         QVERIFY2(nomes.contains("ecapa-tdnn"),

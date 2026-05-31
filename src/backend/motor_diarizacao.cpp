@@ -61,8 +61,16 @@ struct MotorDiarizacao::Impl {
     Criptografia criptoNome_;
     void inicializarCriptoNome() {
         // ID-169: chave-mestra vem do keystore do SO (não mais QSettings plaintext).
+        // ID-231: borda QString→SecureString. A chave do keystore é base64/texto; o
+        // SecureString se auto-zera. Zeramos a QString origem (não auto-zerável) após uso.
         QString chave = ChaveMestra::doProcesso();
-        if (!chave.isEmpty()) criptoNome_.setChaveMestre(chave);
+        if (!chave.isEmpty()) {
+            QByteArray utf8 = chave.toUtf8();
+            criptoNome_.setChaveMestre(
+                SecureString(utf8.constData(), static_cast<size_t>(utf8.size())));
+            if (!utf8.isEmpty()) OPENSSL_cleanse(utf8.data(), static_cast<size_t>(utf8.size()));
+            OPENSSL_cleanse(chave.data(), static_cast<size_t>(chave.size()) * sizeof(QChar));
+        }
     }
 };
 
@@ -181,21 +189,17 @@ QString MotorDiarizacao::identificarFalante(const std::vector<float>& embedding)
             // ID sintético opaco e estável ("MEDICO", sem acento). O alias_map (ID-16,
             // já cifrado) mapeia "MEDICO" → nome real apenas no momento da exibição.
             //
-            // Ainda assim lemos/deciframos o nome configurado para zerá-lo defensivamente:
-            // se o nome cifrado existir e for legível, ele foi materializado em RAM (PII)
-            // e deve ser limpo com OPENSSL_cleanse antes de descartado.
+            // ID-231: o nome decifrado sai como SecureString — auto-zera ao fim do escopo,
+            // sem OPENSSL_cleanse manual. Ainda deciframos só para validar/descartar (nunca
+            // retornamos o nome real); o blob cifrado (QByteArray) é zerado manualmente.
             // ID-148: ler nome cifrado; fallback plaintext para instalações não migradas.
             QSettings s;
             QString enc = s.value(SK::kDoctorNomeMedicoEnc).toString();
             if (!enc.isEmpty()) {
                 QByteArray cifrado = QByteArray::fromBase64(enc.toLatin1());
+                // dec (SecureString) materializa o nome em RAM e se auto-zera na destruição.
                 auto dec = pimpl_->criptoNome_.descriptografarTexto(cifrado);
-                if (dec && !dec->isEmpty()) {
-                    // ID-174: nome decifrado é PII — zera o buffer do QString e o blob
-                    // cifrado antes de retornar o ID opaco. Não retornamos *dec.
-                    OPENSSL_cleanse(dec->data(),
-                                    static_cast<size_t>(dec->size()) * sizeof(QChar));
-                }
+                (void)dec;  // ID-174: NÃO retornamos *dec; só forçamos a decifra+descarte.
                 if (!cifrado.isEmpty())
                     OPENSSL_cleanse(cifrado.data(), static_cast<size_t>(cifrado.size()));
             }

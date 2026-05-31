@@ -33,12 +33,13 @@
 // e o keystore do AES-256-GCM real. NÃO é seguro — uso EXCLUSIVO de teste.
 class CriptoFakeIdentidade : public ICriptografia {
 public:
-    void setChaveMestre(const QString&) override {}
+    void setChaveMestre(SecureString) override {}  // ID-231
     std::expected<QByteArray, ErroCripto> criptografarTexto(const QString& texto) override {
         return texto.toUtf8();
     }
-    std::expected<QString, ErroCripto> descriptografarTexto(const QByteArray& dados) override {
-        return QString::fromUtf8(dados);
+    std::expected<SecureString, ErroCripto> descriptografarTexto(const QByteArray& dados) override {
+        // ID-231: cifra identidade — reconstrói os mesmos bytes como SecureString.
+        return SecureString(dados.constData(), static_cast<size_t>(dados.size()));
     }
     std::expected<void, ErroCripto> criptografarArquivo(const QString&, const QString&) override {
         return {};

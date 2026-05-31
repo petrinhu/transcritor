@@ -243,6 +243,7 @@ set(HEADERS
     include/foundation/IMotorTranscricao.hpp
     include/foundation/IMotorDiarizacao.hpp
     include/foundation/IAudioCaptura.hpp
+    include/foundation/IDispositivosAudio.hpp
     include/foundation/ICriptografia.hpp
     include/foundation/IRepositorioSessao.hpp
     include/foundation/IWhisperPool.hpp

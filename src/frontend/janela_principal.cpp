@@ -246,7 +246,15 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
         if (bkpChave.isEmpty())
             qCritical() << "JanelaPrincipal: chave-mestra indisponível (keyring fora?) —"
                         << "backup e banco ficarão inacessíveis nesta sessão";
-        pimpl_->criptoBkp_.setChaveMestre(bkpChave);
+        // ID-231: borda QString→SecureString para o backup. NÃO destruímos bkpChave aqui —
+        // abrirBanco() ainda a consome como senha (QString). Zeramos bkpChave ao fim do bloco.
+        {
+            QByteArray bkpUtf8 = bkpChave.toUtf8();
+            pimpl_->criptoBkp_.setChaveMestre(
+                SecureString(bkpUtf8.constData(), static_cast<size_t>(bkpUtf8.size())));
+            if (!bkpUtf8.isEmpty())
+                OPENSSL_cleanse(bkpUtf8.data(), static_cast<size_t>(bkpUtf8.size()));
+        }
 
         // ID-150: abrir banco SQLite criptografado (chave-mestra = senha Argon2id → KEK)
         pimpl_->banco_ = std::make_unique<GerenciadorBanco>(nullptr, this);
@@ -264,6 +272,10 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
             pimpl_->aliasCache_ = pimpl_->aliasLRU_.get();
             pimpl_->foundation->setAliasCache(pimpl_->aliasLRU_.get());
         }
+        // ID-182/231: a chave-mestra (QString) cumpriu seu papel (setChaveMestre + abrirBanco);
+        // zerar o buffer antes de sair do escopo — QString não é auto-zerável.
+        if (!bkpChave.isEmpty())
+            OPENSSL_cleanse(bkpChave.data(), static_cast<size_t>(bkpChave.size()) * sizeof(QChar));
     }
 
     setupActions();
@@ -771,8 +783,9 @@ void JanelaPrincipal::iniciarGravacao() {
             // ID-156: reusa criptoBkp_ (mesma kBackupChave, já setada no construtor)
             // em vez de instanciar Criptografia concreto local.
             // ID-118: falha de decifra mantém nomeMedico vazio → cai no fallback abaixo.
+            // ID-231: *dec é SecureString → borda para QString (nomeMedico de domínio).
             auto dec = pimpl_->criptoBkp_.descriptografarTexto(QByteArray::fromBase64(enc.toLatin1()));
-            if (dec) nomeMedico = *dec;
+            if (dec) nomeMedico = QString::fromUtf8(dec->data(), static_cast<int>(dec->size()));
         }
         if (nomeMedico.isEmpty())
             nomeMedico = s.value(SK::kDoctorNomeMedico, "MÉDICO").toString();
@@ -1057,8 +1070,11 @@ void JanelaPrincipal::verificarSessaoPerdida() {
             auto texto = pimpl_->criptoBkp_.descriptografarTexto(cifrado);
             // LGPD: zera o buffer cifrado lido (não é PII em claro, mas é higiene).
             if (!cifrado.isEmpty()) OPENSSL_cleanse(cifrado.data(), cifrado.size());
-            if (texto && !texto->isEmpty()) {
-                pimpl_->editorTranscricao->setPlainText(*texto);
+            // ID-231: *texto é SecureString → borda para QString no setPlainText. O
+            // SecureString temporário se auto-zera ao fim da iteração.
+            if (texto && !texto->empty()) {
+                pimpl_->editorTranscricao->setPlainText(
+                    QString::fromUtf8(texto->data(), static_cast<int>(texto->size())));
                 recuperou = true;  // recuperou — não tentar slots mais antigos
             }
             // ID-76: wipe do slot já lido (recuperado ou ilegível) antes de remover.

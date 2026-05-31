@@ -4,6 +4,7 @@
 #include "utils/settings_keys.hpp"
 #include "utils/criptografia.hpp"
 #include "foundation/IMotorDiarizacao.hpp"
+#include <openssl/crypto.h>  // ID-231: OPENSSL_cleanse das QStrings de chave na borda
 #include <QVBoxLayout>
 #include <QPushButton>
 #include <QProgressBar>
@@ -44,10 +45,18 @@ void DoctorLock::setupUi() {
         QString chave = ChaveMestra::doProcesso();  // ID-169: keystore do SO
         if (!chave.isEmpty()) {
             Criptografia c;
-            c.setChaveMestre(chave);
+            // ID-231: borda QString→SecureString para a chave; zerar a QString origem.
+            QByteArray chaveUtf8 = chave.toUtf8();
+            c.setChaveMestre(SecureString(chaveUtf8.constData(),
+                                          static_cast<size_t>(chaveUtf8.size())));
+            if (!chaveUtf8.isEmpty())
+                OPENSSL_cleanse(chaveUtf8.data(), static_cast<size_t>(chaveUtf8.size()));
+            OPENSSL_cleanse(chave.data(), static_cast<size_t>(chave.size()) * sizeof(QChar));
             // ID-118: nome decifrado e não-vazio → usa; falha mantém o default "MÉDICO".
+            // ID-231: *dec é SecureString → borda para QString (modelo de UI é QString).
             auto dec = c.descriptografarTexto(QByteArray::fromBase64(enc.toLatin1()));
-            if (dec && !dec->isEmpty()) nomeLido = *dec;
+            if (dec && !dec->empty())
+                nomeLido = QString::fromUtf8(dec->data(), static_cast<int>(dec->size()));
         }
     } else {
         nomeLido = s.value(SK::kDoctorNomeMedico, "MÉDICO").toString();
@@ -140,7 +149,13 @@ void DoctorLock::finalizar() {
     QString chave = ChaveMestra::doProcesso();  // ID-169: keystore do SO
     if (!chave.isEmpty()) {
         Criptografia c;
-        c.setChaveMestre(chave);
+        // ID-231: borda QString→SecureString para a chave; zerar a QString origem.
+        QByteArray chaveUtf8 = chave.toUtf8();
+        c.setChaveMestre(SecureString(chaveUtf8.constData(),
+                                      static_cast<size_t>(chaveUtf8.size())));
+        if (!chaveUtf8.isEmpty())
+            OPENSSL_cleanse(chaveUtf8.data(), static_cast<size_t>(chaveUtf8.size()));
+        OPENSSL_cleanse(chave.data(), static_cast<size_t>(chave.size()) * sizeof(QChar));
         auto encBytes = c.criptografarTexto(nome);
         // ID-237/118: só persistir cifrado E apagar o plaintext legado APÓS confirmar que
         // a cifra deu certo; senão grava nome vazio e remove o legado = perde o nome.

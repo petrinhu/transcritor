@@ -2,6 +2,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <expected>
 #include "foundation/erros_modelo.hpp"
 
@@ -22,6 +23,12 @@ public:
     // Destrutor out-of-line (definido no .cpp) = key function: emite a vtable e
     // ancora o moc desta porta QObject (senão link falha com header-only).
     ~IDownloadModelos() override;
+
+    /// Catálogo de modelos que esta fonte sabe baixar (Whisper + ecapa-tdnn).
+    /// ID-184: consulta consumida pela ModelPage do SetupWizard via a porta — antes
+    /// chamava o estático concreto GerenciadorModelos::listarModelosDisponiveis()
+    /// (furava o DIP). Coeso com a porta: "o que dá pra baixar daqui".
+    [[nodiscard]] virtual QStringList listarModelosDisponiveis() const = 0;
 
     /// Inicia o download de um modelo conhecido. ID-118c: expected — distingue a
     /// causa de falha de INÍCIO (ModeloDesconhecido/JaEmAndamento). Falhas durante

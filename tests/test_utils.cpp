@@ -17,6 +17,14 @@
 #include <cstring>      // std::memcpy / std::memcmp (ID-242)
 #include <type_traits>  // std::is_same_v (ID-233)
 
+// ID-231: descriptografarTexto agora devolve SecureString (segredo auto-zerável). Para
+// comparar com os literais QString dos testes, convertemos na borda (UTF-8 → QString).
+// É uso EXCLUSIVO de teste: o literal de teste não é PII real, e o QString temporário
+// vive só durante a asserção.
+static QString secToQS(const SecureString& s) {
+    return QString::fromUtf8(s.data(), static_cast<int>(s.size()));
+}
+
 class TestUtils : public QObject {
     Q_OBJECT
 
@@ -38,7 +46,7 @@ private slots:
         QVERIFY(enc.has_value());
         auto dec = cripto.descriptografarTexto(*enc);
         QVERIFY(dec.has_value());
-        QCOMPARE(*dec, original);
+        QCOMPARE(secToQS(*dec), original);  // ID-231: SecureString→QString na borda
     }
 
     void tdd_CriptografiaOutputDiferenteDoInput() {
@@ -64,7 +72,7 @@ private slots:
         QVERIFY(!enc->isEmpty());
         auto dec = cripto.descriptografarTexto(*enc);
         QVERIFY(dec.has_value());
-        QCOMPARE(*dec, original);
+        QCOMPARE(secToQS(*dec), original);  // ID-231: SecureString→QString na borda
     }
 
     void tdd_CriptografiaTextoLongo() {
@@ -74,7 +82,7 @@ private slots:
         QVERIFY(enc.has_value());
         auto dec = cripto.descriptografarTexto(*enc);
         QVERIFY(dec.has_value());
-        QCOMPARE(*dec, original);
+        QCOMPARE(secToQS(*dec), original);  // ID-231: SecureString→QString na borda
     }
 
     void tdd_CriptografiaChaveDiferenteNaoDecripta() {
@@ -143,7 +151,7 @@ private slots:
         QVERIFY(enc.has_value());
         auto dec = cripto.descriptografarTexto(*enc);
         QVERIFY(dec.has_value());
-        QCOMPARE(*dec, original);
+        QCOMPARE(secToQS(*dec), original);  // ID-231: SecureString→QString na borda
     }
 
     void tdd_CriptografiaEncriptacaoNaoDeterministica() {
@@ -160,8 +168,8 @@ private slots:
         auto dec2 = cripto.descriptografarTexto(*enc2);
         QVERIFY(dec1.has_value());
         QVERIFY(dec2.has_value());
-        QCOMPARE(*dec1, msg);
-        QCOMPARE(*dec2, msg);
+        QCOMPARE(secToQS(*dec1), msg);  // ID-231
+        QCOMPARE(secToQS(*dec2), msg);  // ID-231
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -253,6 +261,9 @@ private slots:
         auto decR = cripto.descriptografarArquivo(caminhoDestino);
         QVERIFY2(decR.has_value(), "descriptografarArquivo deveria ter sucesso");
         // CERNE DO ID-180: round-trip byte-a-byte exato, sem corrupção UTF-8.
+        // ID-231: descriptografarArquivo PERMANECE QByteArray (só descriptografarTexto
+        // virou SecureString). Comparação QByteArray↔QByteArray preserva o NUL embutido
+        // e os bytes não-UTF8 — exatamente o que este teste protege.
         QCOMPARE(*decR, original);
     }
 
@@ -266,7 +277,7 @@ private slots:
         QVERIFY(enc.has_value());
         auto dec = cripto.descriptografarTexto(*enc);
         QVERIFY(dec.has_value());
-        QCOMPARE(*dec, original);
+        QCOMPARE(secToQS(*dec), original);  // ID-231: SecureString→QString na borda
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -320,7 +331,7 @@ private slots:
         QVERIFY(enc.has_value());
         auto dec = c2.descriptografarTexto(*enc);
         QVERIFY(dec.has_value());
-        QVERIFY(!dec->isEmpty());
+        QVERIFY(!dec->empty());  // ID-231: SecureString — empty() idiomático
     }
 
     // ID-238 (FECHADO): antes, descriptografarTexto retornava QString() tanto para
@@ -340,7 +351,8 @@ private slots:
 
         auto dec = cripto.descriptografarTexto(*enc);
         QVERIFY2(dec.has_value(), "plaintext vazio legítimo deve ser sucesso, não falha");
-        QCOMPARE(*dec, QString(""));  // valor presente e igual a "" — NÃO é erro
+        // ID-231: valor presente e vazio (SecureString) — NÃO é erro. empty() distingue de unexpected.
+        QVERIFY2(dec->empty(), "plaintext vazio legítimo deve ser SecureString vazio (não falha)");
 
         // (2) tamper sobre a MESMA cifra de "" → falha de autenticação distinguível.
         QByteArray adulterado = *enc;
@@ -357,7 +369,9 @@ private slots:
     // esta assertiva detecta via falha de autenticação GCM.
     void tdd_HKDFDerivacaoNaoRetornaChaveZerada() {
         Criptografia c_material, c_vazia;
-        c_material.setChaveMestre(QString(64, 'A'));  // IKM não-vazio
+        // ID-231: borda QString→SecureString (mesmo IKM de antes: 64 bytes 'A' via UTF-8).
+        const QByteArray ikm = QString(64, 'A').toUtf8();
+        c_material.setChaveMestre(SecureString(ikm.constData(), static_cast<size_t>(ikm.size())));  // IKM não-vazio
         // c_vazia usa IKM vazio (construtor)
 
         auto enc = c_material.criptografarTexto("texto medico");
@@ -377,13 +391,15 @@ private slots:
         QByteArray rawKey(32, 0);
         RAND_bytes(reinterpret_cast<unsigned char*>(rawKey.data()), 32);
         Criptografia cripto;
-        cripto.setChaveMestre(rawKey.toBase64());
+        // ID-231: base64 (QByteArray, ASCII) → SecureString na borda; mesmo IKM de antes.
+        const QByteArray b64 = rawKey.toBase64();
+        cripto.setChaveMestre(SecureString(b64.constData(), static_cast<size_t>(b64.size())));
         QString original = "Transcrição médica ID-05";
         auto enc = cripto.criptografarTexto(original);
         QVERIFY(enc.has_value());
         auto dec = cripto.descriptografarTexto(*enc);
         QVERIFY(dec.has_value());
-        QCOMPARE(*dec, original);
+        QCOMPARE(secToQS(*dec), original);  // ID-231: SecureString→QString na borda
     }
 
     /**

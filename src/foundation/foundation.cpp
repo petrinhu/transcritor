@@ -308,17 +308,17 @@ bool Foundation::iniciarSessao() {
             qCritical() << "Foundation: RAND_bytes falhou ao gerar seed de sessao — abortando";
             return false;
         }
-        QString sessionSeed = QByteArray(reinterpret_cast<const char*>(rawKey), 32).toBase64();
-        pimpl_->cripto->setChaveMestre(sessionSeed);
+        // ID-231: a seed de sessão (base64, ASCII) é material de chave. Materializada
+        // num QByteArray, convertida para SecureString na borda e passada por move a
+        // setChaveMestre (o SecureString auto-zera). Zeramos o QByteArray base64 e o
+        // rawKey manualmente (não são auto-zeráveis).
+        QByteArray seedB64 = QByteArray(reinterpret_cast<const char*>(rawKey), 32).toBase64();
+        pimpl_->cripto->setChaveMestre(
+            SecureString(seedB64.constData(), static_cast<size_t>(seedB64.size())));
         OPENSSL_cleanse(rawKey, 32);
-        // ID-182: a seed de sessão em base64 é material de chave. setChaveMestre já
-        // copiou; zerar a QString (data() força detach → zera a instância própria) p/
-        // não deixar a seed residual no heap, espelhando o cleanse do rawKey acima.
-        if (!sessionSeed.isEmpty()) {
-            OPENSSL_cleanse(sessionSeed.data(),
-                            static_cast<size_t>(sessionSeed.size()) * sizeof(QChar));
-            sessionSeed.clear();
-        }
+        // ID-182: zerar a base64 da seed (QByteArray não auto-zerável) após repassar.
+        if (!seedB64.isEmpty())
+            OPENSSL_cleanse(seedB64.data(), static_cast<size_t>(seedB64.size()));
     }
 
     if (pimpl_->capturador->iniciar()) {
@@ -336,7 +336,9 @@ void Foundation::pararSessao() {
 
     // ID-05: apaga chave da sessão e zera buffer de áudio residual
     if (pimpl_->cripto) {
-        pimpl_->cripto->setChaveMestre(QString{});
+        // ID-231: chave neutra (IKM vazio) — substitui o material de sessão pela derivação
+        // de SecureString vazio, descartando o segredo anterior do adapter.
+        pimpl_->cripto->setChaveMestre(SecureString{});
     }
     pimpl_->bufferAcumulado.limpar();
 
