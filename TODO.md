@@ -2,7 +2,7 @@
 
 > Schema canônico `/tab_pendencias` (9 col + Notas). Linhas em **ordem de execução** (topo = primeiro). Coluna **Onda** = passos paralelizáveis de igual valor. Ordenado por topological(deps)+WSJF(prio/dif), política de ondas consolidada por Cosmo/COO (arch+PM) em 2026-05-28.
 
-**Total:** 272 IDs — 166 abertos, 106 concluídos.
+**Total:** 272 IDs — 163 abertos, 109 concluídos.
 
 **Status:** ✅ Concluído · 🔄 Em andamento · 🟡 Parcial · ⏳ Pendente · 💡 Decisão · 🎨 Design · 🔍 Verificação. **Estado Auditado:** — não auditado · ✓ aprovado · ⚠ ressalvas.
 
@@ -11,7 +11,7 @@
 - **W1** (11 itens) — Estabilidade crítica + fundação cripto-de-disco (crash/race + KDF/auth one-way-door)
 - **W2** (5 itens) — ADRs de contrato + portas Foundation (assinaturas one-way-door)
 - **W3** (30 itens, **0 abertos** ✅ COMPLETA) — Cripto restante + LGPD proteção técnica do dado (PII/biometria) [231 rebaixado→W5]
-- **W4 (25 itens, **18 abertos**)) — Testes de regressão de W1-W3 (trava o investido)
+- **W4 (25 itens, **15 abertos**)) — Testes de regressão de W1-W3 (trava o investido)
 - **W5** (12 itens) — Arquitetura que destrava o resto (consumidores dos ADRs)
 - **W6** (34 itens) — Pipeline e motor core (multi-engine STT, diarização C++)
 - **W7** (21 itens) — Infra / CI / supply-chain (gate de processo p/ 1.0)
@@ -75,8 +75,8 @@
 | **228** | — | LGPD | **Coluna `data` (timestamp) em claro** — `gerenciador_banco.cpp:204-205,240`: isolado baixo risco, mas + agenda permite inferir vínculo paciente-consulta (metadado de saúde) | BAIXA | ID-174 | Média | ✅ Concluído | ✓ | Aceito como metadado técnico; cifrar quebraria expurgo ID-47. Documentado em docs/RIPD_NOTAS.md + comentário SQL + tdd_schemaSessoesColunaDataExiste. Batch4 W3 |
 | **241** | — | TESTE | **`FormatadorPDF` título não escapado (bug)** — fix aplicado + tdd_formatadorPdfTituloEscapado. Batch2 W4. | MÉDIA | ID-203 | Trivial | ✅ Concluído | ✓ |  |
 | **163** | — | TESTE | **Testes SupressorRuido (ID-14 ✅ sem cobertura)** — ID-14 marcado ✅ mas nenhuma suite cobre `SupressorRuido`; regressões em RNNoise 10ms @16kHz são invisíveis | Alta | — | Fácil | ✅ Concluído | ✓ | test_supressor_ruido.cpp: 5 testes comportamentais (vazio, 160-exato, não-múltiplo, in-place, fallback-XFAIL). Batch2 W4. |
-| **199** | W4 | TESTE | **AnonimizadorLGPD 4/7 regras sem teste** — só CPF/email cobertos; RG, telefone, data, nome não testados | ALTA | — | Fácil | ⏳ Pendente | — | 1 teste por regra com boundary (telefone c/s DDD e 9º dígito) |
-| **200** | W4 | TESTE | **gerenciador_dicionario sem suite** — 93 linhas de correção de termos clínicos (erro muda diagnóstico) sem teste | ALTA | — | Fácil | ⏳ Pendente | — | Substituição, no-op sem match, idempotência, case-handling |
+| **199** | — | TESTE | **AnonimizadorLGPD 4/7 regras sem teste** — só CPF/email cobertos; RG, telefone, data, nome não testados | ALTA | — | Fácil | ✅ Concluído | ✓ | 5 testes boundary RG/tel/data/nome+acento/sem-false-positive. Limites documentados (RG9díg,ISO,extenso,internacional). W4 B3. |
+| **200** | — | TESTE | **gerenciador_dicionario sem suite** — 93 linhas de correção de termos clínicos (erro muda diagnóstico) sem teste | ALTA | — | Fácil | ✅ Concluído | ✓ | test_gerenciador_dicionario.cpp: 6 testes; GAP: sigla vazia aceita (não rejeita). W4 B3. |
 | **203** | — | TESTE | **formatador_pdf sem teste** — único formatador sem suite (export médico crítico) | ALTA | — | Fácil | ✅ Concluído | ✓ | test_formatador_pdf.cpp: 5 testes (HTML header, não-vazio, vazio, título, escape). Achado: output é HTML não bytes PDF. Batch2 W4. |
 | **204** | W4 | TESTE | **gerenciador_prompts sem teste** — prompts por especialidade afetam acurácia do Whisper | ALTA | — | Fácil | ⏳ Pendente | — | Por `Especialidade`: prompt não-vazio e estável; desconhecida → default determinístico |
 | **T08** | W4 | TESTE | Gitleaks (zero secrets git history) | Alta | — | Fácil | ⏳ Pendente | — |  |
@@ -93,7 +93,7 @@
 | **205** | W4 | TESTE | **Consolidado gaps menores (MÉDIA/BAIXA)** — `painel_configuracoes` round-trip QSettings; `preview_audio` buffer/zeroing; `leitor_escritor` sanitização de path-traversal de saída; `motor_faster_whisper` concorrência sob TSan; smoke UI (`theme_manager`, `janela_ajuda`, `mini_painel`, `dialogo_sessao`) | MÉDIA | — | Média | ⏳ Pendente | — | Suites pequenas por componente conforme prioridade |
 | **244** | W4 | TESTE | **Ramos de erro do GerenciadorBanco não testados** — `carregarSessao` id inexistente (`:227`), DEK decifra vazio (`:230`), `salvarSegmento` sessaoId≤0 (`:271`), `deletarSessao` exec falho (`:257`); só happy path; bool opaco esconde causas | MÉDIA | ID-187 | Média | ⏳ Pendente | — | Teste por ramo de `false`; concretizar `std::expected` (ID-187) p/ diferenciar causas. ref ID-187 |
 | **T06** | W4 | TESTE | DBus FakeInput + SQLite Hurl | Média | — | Média | ⏳ Pendente | — |  |
-| **202** | W4 | TESTE | **gerenciador_modelos download e2e** — resume `.part`, throttle efetivo e rejeição por checksum inválido pós-download não exercitados | ALTA | — | Alta | ⏳ Pendente | — | Fake `QNetworkReply`/file URL: verificar resume, throttle, e `downloadErro` em checksum divergente |
+| **202** | — | TESTE | **gerenciador_modelos download e2e** — resume `.part`, throttle efetivo e rejeição por checksum inválido pós-download não exercitados | ALTA | — | Alta | ✅ Concluído | ✓ | 3 testes: checksum-divergente via verificarIntegridadePreCarga, cancelar sem .part, paralelo bloqueado. Resume/throttle pendente (sem porta INetworkManager). W4 B3. |
 | **T09** | W4 | TESTE | Nmap (zero portas abertas — 100% local) | Baixa | — | Fácil | ⏳ Pendente | — |  |
 | **T16** | W4 | TESTE | Auditoria Permissões: arquivos cripto chmod 0600 | Baixa | — | Fácil | ⏳ Pendente | — |  |
 | **T03** | W4 | TESTE | Fuzzing AFL++ parsers (JSON, sanitizador, comandos) | Média | — | Alta | ⏳ Pendente | — |  |

@@ -43,6 +43,9 @@ add_test_exec(tests_thread_pool test_thread_pool.cpp)
 # Middleware: SupressorRuido — RNNoise denoise in-place @16kHz (ID-163)
 add_test_exec(tests_supressor_ruido test_supressor_ruido.cpp)
 
+# Middleware: GerenciadorDicionario — CRUD de termos, dedup, case-handling (W4 ID-200)
+add_test_exec(tests_gerenciador_dicionario test_gerenciador_dicionario.cpp)
+
 # Middleware: SanitizadorMedico, ProcessadorComandos, MascaradorPII (ex-AnonimizadorLGPD, ID-224)
 add_test_exec(tests_middleware test_middleware.cpp)
 

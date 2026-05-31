@@ -559,6 +559,147 @@ private slots:
         QVERIFY(!resultado.contains("[TEL_OCULTO]"));
     }
 
+    // ─────────────────────────────────────────────────────────────────────
+    // ID-199 — Cobertura exaustiva das 4 regras de masking restantes do
+    // MascaradorPII que ainda não tinham teste dedicado: RG, telefone
+    // (variantes), data e nome-pós-substantivo com acento. Mais um teste
+    // negativo de defense-in-depth (texto clínico não pode sofrer
+    // false-positive de masking).
+    //
+    // Comportamento de cada caso de borda foi verificado contra o motor PCRE2
+    // real do Qt (QRegularExpression), não inferido — onde o padrão NÃO cobre
+    // um formato de PII, o limite é DOCUMENTADO no teste (fail-secure honesto),
+    // nunca fingido. Limites não cobertos = vazamento residual conhecido,
+    // mitigado por defense-in-depth (export cifrado em repouso, ID-171; saída
+    // sob LGPD art.5 I como pseudonimizada, não anonimizada).
+    // ─────────────────────────────────────────────────────────────────────
+
+    // RG no padrão brasileiro FORMATADO (XX.XXX.XXX-D, dígito ou X). Regra 5
+    // de anonimizador_lgpd.cpp: \b\d{1,2}\.\d{3}\.\d{3}-[\dX]\b (CaseInsensitive).
+    void tdd_mascaradorRG() {
+        MascaradorPII anon;
+
+        // Caso COBERTO: RG formatado com pontuação e hífen → [RG_OCULTO].
+        const QString formatado = anon.anonimizar("RG 12.345.678-9 do paciente");
+        QVERIFY(formatado.contains("[RG_OCULTO]"));
+        QVERIFY(!formatado.contains("12.345.678-9"));
+        // Defense-in-depth: nenhuma subparte do número formatado sobra.
+        QVERIFY(!formatado.contains("12.345"));
+        QVERIFY(!formatado.contains("678-9"));
+
+        // LIMITE DOCUMENTADO (verificado no PCRE2 real): RG SEM pontuação
+        // ("123456789", 9 dígitos contíguos) NÃO é mascarado. Motivo: a regra de
+        // RG exige a pontuação literal (\.\.-); e as regras numéricas vizinhas não
+        // pegam 9 dígitos isolados — CNS é \d{15}, CPF é \d{11}, e o telefone 6b
+        // (\b\(?\d{2}\)?\s?\d{8,9}\b) precisa do DDD \d{2} antes do \d{8,9},
+        // exigindo >=10 dígitos. Logo 9 dígitos puros escapam de TODAS as regras.
+        // Isto é um vazamento residual conhecido de PII (RG sem máscara digitado
+        // como número cru). Documentado, não corrigido aqui: ampliar para \d{9}
+        // genérico geraria false-positives (qualquer 9 dígitos clínicos/códigos).
+        const QString semPontuacao = anon.anonimizar("RG 123456789");
+        QCOMPARE(semPontuacao, QString("RG 123456789"));     // escapa por design
+        QVERIFY(!semPontuacao.contains("[RG_OCULTO]"));
+    }
+
+    // Telefone brasileiro em múltiplas variantes de formatação. Regras 2/6a/6b
+    // de anonimizador_lgpd.cpp cobrem celular-strict, com-hífen e sem-hífen-com-DDD.
+    void tdd_maskardorTelefoneVariantes() {
+        MascaradorPII anon;
+
+        // Fixo com DDD entre parênteses e hífen — COBERTO (regra 6a). O dígito-PII
+        // é integralmente removido; o '(' solto que sobra é cosmético, não vaza PII.
+        const QString fixo = anon.anonimizar("(11) 3322-4455");
+        QVERIFY(fixo.contains("[TEL_OCULTO]"));
+        QVERIFY(!fixo.contains("3322-4455"));
+        QVERIFY(!fixo.contains("3322"));
+
+        // Celular sem parênteses, com DDD e 9º dígito — COBERTO (regra 2,
+        // celular-strict \b\(?\d{2}\)?\s?9\d{8}\b; o espaço entre DDD e número é
+        // absorvido pelo \s? opcional).
+        const QString semParenteses = anon.anonimizar("11 99988-7766");
+        QVERIFY(semParenteses.contains("[TEL_OCULTO]"));
+        QVERIFY(!semParenteses.contains("99988-7766"));
+        QVERIFY(!semParenteses.contains("99988"));
+
+        // LIMITE DOCUMENTADO (verificado no PCRE2 real): número internacional cru
+        // "5511987654321" (13 dígitos contíguos, +55 11 98765-4321 sem separadores)
+        // NÃO é mascarado. Motivo: 13 dígitos colados excedem TODOS os padrões —
+        // CNS exige exatamente \d{15} com \b nas pontas, CPF exatamente \d{11},
+        // celular-strict \d{2}9\d{8} (11), telefone 6b \d{8,9} pós-DDD. Como não há
+        // \b interno numa run contígua de 13 dígitos, nenhum padrão casa um prefixo.
+        // Vazamento residual conhecido (telefone internacional sem formatação).
+        // Documentado, não corrigido: o formato nacional formatado é o caso de uso
+        // dominante; cobrir 12-14 dígitos crus colidiria com CNS/CPF e outros IDs.
+        const QString internacional = anon.anonimizar("5511987654321");
+        QCOMPARE(internacional, QString("5511987654321"));   // escapa por design
+        QVERIFY(!internacional.contains("[TEL_OCULTO]"));
+    }
+
+    // Datas. Regra 7 de anonimizador_lgpd.cpp: \b\d{2}/\d{2}/\d{4}\b — cobre
+    // exclusivamente o formato BR com barras (DD/MM/AAAA).
+    void tdd_mascaradorData() {
+        MascaradorPII anon;
+
+        // Formato BR com barras — COBERTO (regra 7).
+        const QString comBarras = anon.anonimizar("Nascido em 12/03/2024");
+        QVERIFY(comBarras.contains("[DATA_OCULTA]"));
+        QVERIFY(!comBarras.contains("12/03/2024"));
+
+        // LIMITE DOCUMENTADO (verificado no PCRE2 real): formato ISO 8601
+        // "2024-03-12" NÃO é mascarado. A regra de data só reconhece barras (/),
+        // não hífens. Como o ano vem primeiro (4 díg) e os campos têm separador '-',
+        // não há padrão que case AAAA-MM-DD. Vazamento residual conhecido.
+        // Documentado, não corrigido aqui (escopo do ID-199 = testar, não estender).
+        const QString iso = anon.anonimizar("2024-03-12");
+        QCOMPARE(iso, QString("2024-03-12"));                // escapa por design
+        QVERIFY(!iso.contains("[DATA_OCULTA]"));
+
+        // LIMITE DOCUMENTADO: data por extenso "12 de março de 2024" NÃO é
+        // mascarada — não há regra para datas textuais (exigiria reconhecer nomes
+        // de meses em PT-BR; fora do escopo do pseudonimizador por regex).
+        // Vazamento residual conhecido e aceitável.
+        const QString extenso = anon.anonimizar("12 de março de 2024");
+        QCOMPARE(extenso, QString("12 de março de 2024"));   // escapa por design
+        QVERIFY(!extenso.contains("[DATA_OCULTA]"));
+    }
+
+    // Nome próprio com ACENTO logo após o substantivo de atendimento "paciente"
+    // (sem dois-pontos). Regra 8b: classe [A-ZÀ-Ý]/[a-zà-ÿ] cobre latinos PT-BR.
+    // Complementa tdd_mascaradorNomePosVerboPaciente (que usa "João Silva")
+    // exercitando acento no MEIO do nome ("Márcio") e sobrenome com cedilha-base
+    // ("Gonçalves"), provando que nenhuma subparte acentuada vaza.
+    void tdd_mascaradorNomePosVerboPacienteComAcento() {
+        MascaradorPII anon;
+        const QString result = anon.anonimizar("o paciente Márcio Gonçalves foi atendido");
+        // COBERTO: nome inteiro mascarado, contexto e cauda da frase preservados.
+        QCOMPARE(result, QString("o paciente [NOME_OCULTO] foi atendido"));
+        QVERIFY(result.contains("[NOME_OCULTO]"));
+        // Defense-in-depth: nenhuma subparte do nome acentuado sobrevive ao masking
+        // — nem o nome, nem o sobrenome, nem fragmentos pós-acento ("rcio"/"alves").
+        QVERIFY(!result.contains("Márcio"));
+        QVERIFY(!result.contains("rcio"));
+        QVERIFY(!result.contains("Gonçalves"));
+        QVERIFY(!result.contains("alves"));
+    }
+
+    // Defense-in-depth NEGATIVO: texto puramente clínico (sinais vitais, unidades,
+    // percentuais) NÃO pode sofrer NENHUM masking — corromper o laudo médico com
+    // false-positives seria pior que o limite de cobertura. Prova que nenhuma das
+    // 9 regras dispara sobre números de medida ("120/80", "98%", "72bpm").
+    // Crítico: "120/80" tem barra mas NÃO casa a regra de data (\d{2}/\d{2}/\d{4}
+    // exige 4 dígitos no ano); este teste trava esse limite contra regressão.
+    void tdd_mascaradorNaoMascaraTextoClinico() {
+        MascaradorPII anon;
+        const QString texto = "Pressão arterial 120/80 mmHg, SpO2 98%, FC 72bpm";
+        const QString result = anon.anonimizar(texto);
+        // Nenhum placeholder pode ter sido inserido — varredura por '[' cobre
+        // TODOS os rótulos (*_OCULTO / *_OCULTA) de uma vez.
+        QVERIFY2(!result.contains("["),
+                 qPrintable("Texto clínico sofreu masking indevido: " + result));
+        // Conteúdo clínico preservado integralmente.
+        QCOMPARE(result, texto);
+    }
+
     // ═══════════════════════════════════════════════════════════════════════
     // GerenciadorDicionario — contrato LGPD (ID-227)
     // O dicionário é base de conhecimento genérica e não é cifrado em repouso;

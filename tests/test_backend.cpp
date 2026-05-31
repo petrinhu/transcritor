@@ -11,6 +11,10 @@
 #include <QElapsedTimer>
 #include <QTemporaryFile>
 #include <QCoreApplication>
+#include <QSignalSpy>
+#include <QStandardPaths>
+#include <QDir>
+#include <QFile>
 #include <cmath>
 #include "backend/gerenciador_modelos.hpp"
 #include "backend/model_checksum.hpp"
@@ -27,6 +31,13 @@ private slots:
     void initTestCase() {
         QCoreApplication::setOrganizationName("VoiceMedicalTest");
         QCoreApplication::setApplicationName("TranscritorTest");
+        // ID-202: isola AppConfigLocation num diretório de teste dedicado. O
+        // GerenciadorModelos resolve getDiretorioModelos() de AppConfigLocation
+        // (+"/models"); sem isto os testes de download/integridade leriam/gravariam
+        // a config REAL do usuário (~/.config/...) — vazamento de estado e flaky
+        // se já houver modelos baixados. Em modo teste o Qt redireciona para um
+        // caminho isolado e descartável.
+        QStandardPaths::setTestModeEnabled(true);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -352,6 +363,130 @@ private slots:
         QString caminho = gm.caminhoModelo("ecapa-tdnn");
         QVERIFY2(caminho.endsWith(".onnx"),
                  qPrintable("Caminho ECAPA-TDNN deve terminar com .onnx: " + caminho));
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // ID-202 (W4) — gerenciador_modelos: rejeição por checksum, cancelamento e
+    // exclusão mútua de downloads. Cobertura E2E do contrato de download SEM
+    // depender de rede pública (determinístico, < 100ms, repetível).
+    //
+    // NOTA DE ESTRATÉGIA (decisão de QA): o caminho "checksum divergente PÓS
+    // download" no código real só é alcançado DEPOIS de um HTTP 200/206 completo
+    // (processarFimRequest → validarEmThread → QFile::remove + downloadErro).
+    // Forçar isso por rede contra um host público é não-determinístico e lento:
+    // uma URL inexistente dispara o RETRY 10x com QTimer::singleShot(2000ms)
+    // (~20s) ANTES de qualquer veredito de checksum, e nunca exercita o checksum.
+    // Por isso o veredito fail-secure de integridade é exercitado aqui pela porta
+    // determinística verificarIntegridadePreCarga() (ID-178), escrevendo o arquivo
+    // de modelo no diretório isolado — a MESMA lógica (ModelChecksum::validar com
+    // hash divergente) que validarEmThread usa pós-download, sem o I/O de rede.
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /**
+     * @brief tdd ID-202 — Arquivo de modelo com conteúdo que NÃO bate o hash
+     *        oficial pinado é rejeitado (integridade comprometida), determinístico.
+     *
+     * "tiny" tem hash SHA-256 oficial pinado (ModelChecksum::getHashEsperado).
+     * Gravamos no diretório de modelos um arquivo com conteúdo arbitrário cujo
+     * hash NÃO coincide com o pin → verificarIntegridadePreCarga deve retornar
+     * HashDivergente e modeloDisponivel() deve ser false (fail-secure ID-178).
+     * É exatamente o predicado que validarEmThread() aplica após um download.
+     */
+    void tdd_modeloComChecksumDivergenteRejeitado() {
+        GerenciadorModelos gm;
+
+        // arrange — grava um "ggml-tiny.bin" falso no diretório (isolado em modo teste).
+        const QString caminho = gm.caminhoModelo("tiny");
+        QVERIFY2(caminho.endsWith("ggml-tiny.bin"),
+                 qPrintable("caminhoModelo(tiny) inesperado: " + caminho));
+        QDir().mkpath(QFileInfo(caminho).absolutePath());
+        QFile::remove(caminho); // garante estado limpo entre execuções
+        {
+            QFile f(caminho);
+            QVERIFY2(f.open(QIODevice::WriteOnly), "não abriu arquivo de modelo falso");
+            f.write(QByteArray("conteudo que jamais bate o hash oficial do tiny"));
+            f.close();
+        }
+
+        // act
+        const auto veredito = gm.verificarIntegridadePreCarga("tiny");
+
+        // assert — há pin oficial e o conteúdo diverge → HashDivergente, indisponível.
+        QCOMPARE(veredito, GerenciadorModelos::IntegridadeModelo::HashDivergente);
+        QVERIFY2(!gm.modeloDisponivel("tiny"),
+                 "modelo com hash divergente NÃO pode ser reportado como disponível");
+
+        // cleanup
+        QFile::remove(caminho);
+    }
+
+    /**
+     * @brief tdd ID-202 — Cancelar logo após iniciar não deixa .part residual.
+     *
+     * Mesmo padrão de início de tdd_baixarModeloDeUrlHttpsAceito (retorno síncrono
+     * has_value; a falha de rede seria assíncrona). Cancelamos imediatamente:
+     * cancelarDownload() → abortarDownload() fecha o reply e o arquivo temp ANTES
+     * de qualquer byte ser gravado, então nenhum .part deve sobrar no diretório.
+     */
+    void tdd_cancelarDownloadDuranteProgresso() {
+        GerenciadorModelos gm;
+        const QString dir = gm.getDiretorioModelos();
+        const QString nome = QStringLiteral("modelo-cancel-id202");
+        const QString part = dir + "/" + nome + ".part";
+        QFile::remove(part); // pré-condição limpa
+
+        // arrange + act — inicia download HTTPS válido e cancela de imediato.
+        auto r = gm.baixarModeloDeUrl(nome, "https://exemplo.com/model.bin");
+        QVERIFY2(r.has_value(),
+                 "início de download HTTPS válido deve retornar sucesso síncrono");
+        gm.cancelarDownload();
+
+        // Drena eventos pendentes (deleteLater do reply, callbacks já enfileirados);
+        // o cancelamento é síncrono, mas isto garante que nada reabra o .part depois.
+        QCoreApplication::processEvents();
+
+        // assert — nenhum arquivo parcial residual após o cancelamento.
+        QVERIFY2(!QFile::exists(part),
+                 qPrintable("Arquivo .part residual após cancelar: " + part));
+
+        // cleanup defensivo (caso o ambiente tivesse rede e algo escapasse).
+        QFile::remove(part);
+        QFile::remove(dir + "/" + nome);
+    }
+
+    /**
+     * @brief tdd ID-202 — Só um download por vez: o 2º início é recusado.
+     *
+     * Inicia um download válido (em progresso) e tenta um 2º: deve retornar
+     * unexpected(JaEmAndamento) e emitir downloadErro (1 por vez). Cancela o 1º
+     * no fim para não vazar estado/reply para os testes seguintes.
+     */
+    void tdd_downloadNaoPermiteParalelo() {
+        GerenciadorModelos gm;
+        QSignalSpy spyErro(&gm, &GerenciadorModelos::downloadErro);
+
+        // arrange — 1º download inicia e fica "em progresso".
+        auto r1 = gm.baixarModeloDeUrl("modelo-par1-id202",
+                                       "https://exemplo.com/model-1.bin");
+        QVERIFY2(r1.has_value(), "1º download deve iniciar com sucesso");
+
+        // act — 2º download enquanto o 1º está ativo.
+        auto r2 = gm.baixarModeloDeUrl("modelo-par2-id202",
+                                       "https://exemplo.com/model-2.bin");
+
+        // assert — recusado por exclusão mútua, com sinal de erro.
+        QVERIFY2(!r2.has_value(), "2º download paralelo deve ser recusado");
+        QCOMPARE(r2.error(), ErroModelo::JaEmAndamento);
+        QCOMPARE(spyErro.count(), 1);
+        QCOMPARE(spyErro.takeFirst().at(0).toString(),
+                 QString("modelo-par2-id202"));
+
+        // cleanup — libera o 1º download.
+        gm.cancelarDownload();
+        QCoreApplication::processEvents();
+        const QString dir = gm.getDiretorioModelos();
+        QFile::remove(dir + "/modelo-par1-id202.part");
+        QFile::remove(dir + "/modelo-par2-id202.part");
     }
 
     // ═══════════════════════════════════════════════════════════════════════
