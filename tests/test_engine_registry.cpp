@@ -160,8 +160,8 @@ private slots:
 
         MockFactory factory;
         Foundation  foundation;
-        foundation.setEngineFactory(&factory);
-        foundation.inicializar();
+        // ID-232: wiring por parâmetro (substitui setEngineFactory + inicializar()).
+        foundation.inicializar(&factory, /*repo=*/nullptr, /*aliasCache=*/nullptr);
 
         QVERIFY2(factory.criarChamado,
                  "Foundation::inicializar() deve chamar factory->criar() quando factory configurada");

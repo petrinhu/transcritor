@@ -88,8 +88,15 @@ bool AppBootstrap::montar() {
         []() { return std::make_unique<MotorFasterWhisper>(); }
     );
     pimpl_->engineRegistry_->freeze();
-    pimpl_->foundation_->setEngineFactory(pimpl_->engineRegistry_.get());
-    pimpl_->foundation_->inicializar();
+
+    // ID-232: wiring por parâmetro. O banco SQLite só é aberto MAIS ABAIXO (a
+    // chave-mestra do keystore precisa ser resolvida antes), então repo/aliasCache
+    // entram como nullptr aqui e o wiring de persistência é completado após a
+    // abertura do banco. O factory já existe e entra agora.
+    pimpl_->foundation_->inicializar(
+        pimpl_->engineRegistry_.get(),
+        /*repo=*/nullptr,
+        /*aliasCache=*/nullptr);
 
     // ── Dicionário (Middleware via porta) ──────────────────────────────────────
     pimpl_->dicionario_ = std::make_unique<GerenciadorDicionario>(nullptr);
@@ -136,8 +143,24 @@ bool AppBootstrap::montar() {
     } else {
         // AliasMapLRUCache: cache em memória sobre IRepositorioAliasMap (o banco).
         pimpl_->aliasLRU_ = std::make_unique<AliasMapLRUCache>(pimpl_->banco_.get());
+        // ID-232: wiring de persistência completado APÓS a abertura do banco (o banco
+        // depende da chave-mestra resolvida acima, posterior a inicializar()). Os
+        // setters estão [[deprecated]] mas seguem corretos para esta fase tardia;
+        // suprimimos o warning neste ponto de uso legítimo do composition root.
+#if defined(__clang__)
+#  pragma clang diagnostic push
+#  pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#elif defined(__GNUC__)
+#  pragma GCC diagnostic push
+#  pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
         pimpl_->foundation_->setRepositorioSegmentos(pimpl_->banco_.get());
         pimpl_->foundation_->setAliasCache(pimpl_->aliasLRU_.get());
+#if defined(__clang__)
+#  pragma clang diagnostic pop
+#elif defined(__GNUC__)
+#  pragma GCC diagnostic pop
+#endif
         pimpl_->bancoOk_ = true;
     }
 

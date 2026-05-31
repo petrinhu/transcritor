@@ -45,13 +45,6 @@
 #include "frontend/lista_falantes.hpp"
 // capturador_audio.hpp removido — JanelaPrincipal acessa IAudioCaptura via Foundation (DIP)
 // motor_*.hpp aqui: composition root — factories usadas no EngineRegistry
-#include "backend/motor_whisper.hpp"
-#include "backend/motor_faster_whisper.hpp"
-#include "backend/EngineRegistry.hpp"
-#include "middleware/detector_gpu.hpp"
-#include "middleware/normalizador_audio.hpp"
-#include "middleware/processador_vad.hpp"
-#include "middleware/supressor_ruido.hpp"
 #include "mini_painel.hpp"
 #include "utils/theme_manager.hpp"
 #include "frontend/preview_audio.hpp"

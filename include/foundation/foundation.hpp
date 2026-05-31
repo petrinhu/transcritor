@@ -50,6 +50,23 @@ public:
 
     // Controle de Fluxo (IFoundation)
     bool inicializar()    override;
+
+    /**
+     * ID-232: overload com injeção de dependências por parâmetro.
+     *
+     * Elimina o acoplamento temporal dos setters mutáveis (a ordem errada de
+     * setEngineFactory/setRepositorioSegmentos/setAliasCache deixava de ser
+     * detectável em compile-time). Aqui o tipo da assinatura força o wiring
+     * completo em uma única chamada.
+     *
+     * repo/aliasCache podem ser nullptr quando o banco ainda não foi aberto no
+     * momento da inicialização (composition root abre o banco depois) — nesse
+     * caso o wiring de persistência é completado posteriormente.
+     */
+    bool inicializar(IEngineFactory* factory,
+                     IRepositorioSegmentos* repo,
+                     IAliasMapCache* aliasCache);
+
     bool iniciarSessao()  override;
     void pararSessao()    override;
     bool estaAtiva() const override;
@@ -62,8 +79,14 @@ public:
     IProcessadorComandos* comandos()          const override; // ID-183: porta só-sinais
 
     // Setters de ports — wiring de composição (fora da IFoundation; só composition root)
+    // ID-232: depreciados em favor do overload inicializar(factory, repo, alias) — o
+    // overload os usa internamente; só o uso EXTERNO direto fica desencorajado (o
+    // acoplamento temporal entre eles e inicializar() não é checável por tipo).
+    [[deprecated("Use inicializar(factory, repo, alias) — ID-232")]]
     void setEngineFactory(IEngineFactory* factory);
+    [[deprecated("Use inicializar(factory, repo, alias) — ID-232")]]
     void setRepositorioSegmentos(IRepositorioSegmentos* repo);
+    [[deprecated("Use inicializar(factory, repo, alias) — ID-232")]]
     void setAliasCache(IAliasMapCache* cache);
 
     // Carregar sessão existente e emitir sessaoCarregada

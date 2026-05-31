@@ -202,6 +202,32 @@ bool Foundation::inicializar() {
     }
 }
 
+// ── inicializar(deps) — ID-232 ──────────────────────────────────────────────────
+
+bool Foundation::inicializar(IEngineFactory* factory,
+                             IRepositorioSegmentos* repo,
+                             IAliasMapCache* aliasCache) {
+    // ID-232: wiring por parâmetro. Internamente reusa os setters (que continuam
+    // corretos); só a API pública dos setters foi depreciada, então suprimimos o
+    // warning de deprecated apenas neste ponto de uso legítimo.
+#if defined(__clang__)
+#  pragma clang diagnostic push
+#  pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#elif defined(__GNUC__)
+#  pragma GCC diagnostic push
+#  pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
+    setEngineFactory(factory);
+    setRepositorioSegmentos(repo);
+    setAliasCache(aliasCache);
+#if defined(__clang__)
+#  pragma clang diagnostic pop
+#elif defined(__GNUC__)
+#  pragma GCC diagnostic pop
+#endif
+    return inicializar();  // delega ao overload sem parâmetros
+}
+
 // ── Pipeline de Áudio ─────────────────────────────────────────────────────────
 
 #include <QtConcurrent>

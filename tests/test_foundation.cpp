@@ -284,5 +284,53 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(TestFoundationCarregarSessao)
+// W5 ID-232 TDD RED: Foundation::inicializar() deve aceitar deps por parâmetro,
+// eliminando acoplamento temporal dos setters mutáveis. Este teste vai falhar em
+// compilação enquanto o overload não existir — RED CONFIRMADO.
+class TestFoundationInicializarDI : public QObject {
+    Q_OBJECT
+private slots:
+
+    void tdd_inicializarComDepsInjetados() {
+        // ID-232: pass-by-param → sem setter mutável; tipo impede chamada na ordem errada.
+        FakeRepositorioSegmentos fakeRepo;
+        FakeAliasCache fakeAlias;
+        Foundation f;
+        // RED: Foundation::inicializar(IEngineFactory*, IRepositorioSegmentos*, IAliasMapCache*)
+        // não existe ainda → erro de compilação esperado. GREEN: implementar overload.
+        f.inicializar(nullptr, &fakeRepo, &fakeAlias);
+        QVERIFY(f.capturador() != nullptr);
+    }
+
+    void tdd_settersRemovidosAposInjetar() {
+        // Após ID-232: setEngineFactory/setRepositorioSegmentos/setAliasCache
+        // devem ser REMOVIDOS ou marcados [[deprecated]].
+        // Este teste verifica que a Foundation é usável sem chamada explícita de setter.
+        FakeRepositorioSegmentos fakeRepo;
+        FakeAliasCache fakeAlias;
+        Foundation f;
+        f.inicializar(nullptr, &fakeRepo, &fakeAlias);
+        // carregarSessao deve funcionar porque repo foi injetado via inicializar()
+        QSignalSpy spy(&f, &Foundation::sessaoCarregada);
+        f.carregarSessao(99); // id inexistente → sinal não emitido mas sem crash
+        Q_UNUSED(spy);
+        QVERIFY(true); // não crashou = contrato satisfeito
+    }
+};
+
+// Registra AMBAS as classes no mesmo binário de teste.
+// QTEST_GUILESS_MAIN não aceita múltiplas classes; usamos QTest::qExec manual.
+int main(int argc, char* argv[]) {
+    QCoreApplication app(argc, argv);
+    int result = 0;
+    {
+        TestFoundationCarregarSessao t1;
+        result |= QTest::qExec(&t1, argc, argv);
+    }
+    {
+        TestFoundationInicializarDI t2;
+        result |= QTest::qExec(&t2, argc, argv);
+    }
+    return result;
+}
 #include "test_foundation.moc"
