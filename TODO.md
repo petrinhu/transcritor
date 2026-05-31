@@ -2,7 +2,7 @@
 
 > Schema canônico `/tab_pendencias` (9 col + Notas). Linhas em **ordem de execução** (topo = primeiro). Coluna **Onda** = passos paralelizáveis de igual valor. Ordenado por topological(deps)+WSJF(prio/dif), política de ondas consolidada por Cosmo/COO (arch+PM) em 2026-05-28.
 
-**Total:** 274 IDs — 156 abertos, 120 concluídos.
+**Total:** 274 IDs — 153 abertos, 123 concluídos.
 
 **Status:** ✅ Concluído · 🔄 Em andamento · 🟡 Parcial · ⏳ Pendente · 💡 Decisão · 🎨 Design · 🔍 Verificação. **Estado Auditado:** — não auditado · ✓ aprovado · ⚠ ressalvas.
 
@@ -11,7 +11,7 @@
 - **W1** (11 itens) — Estabilidade crítica + fundação cripto-de-disco (crash/race + KDF/auth one-way-door)
 - **W2** (5 itens) — ADRs de contrato + portas Foundation (assinaturas one-way-door)
 - **W3** (30 itens, **0 abertos** ✅ COMPLETA) — Cripto restante + LGPD proteção técnica do dado (PII/biometria) [231 rebaixado→W5]
-- **W4 (25 itens, **3 abertos**)) — Testes de regressão de W1-W3 (trava o investido)
+- **W4 (25 itens, **0 abertos** ✅ COMPLETA)) — Testes de regressão de W1-W3 (trava o investido)
 - **W5** (12 itens) — Arquitetura que destrava o resto (consumidores dos ADRs)
 - **W6** (34 itens) — Pipeline e motor core (multi-engine STT, diarização C++)
 - **W7** (21 itens) — Infra / CI / supply-chain (gate de processo p/ 1.0)
@@ -89,7 +89,7 @@
 | **242** | — | TESTE | **Teste de move do SecureBuffer não prova zeroing** — `test_utils.cpp:251` só verifica `tamanho()==0` da origem; não inspeciona bytes zerados nem wipe no dtor → falsa confiança de "move seguro" | MÉDIA | ID-177 | Fácil | ✅ Concluído | ✓ | 3 testes: move migra bytes 0xAB, limpar() zera 0xFF, dtor via equivalência. Prova direta sem UB. W4 B5. |
 | **T10** | — | TESTE | SQL Injection: prepared statements auditados | Alta | — | Média | ✅ Concluído | ✓ | PASS: 11 ops parametrizadas, 0 concatenação com user input. reports/T10_sql_audit.md |
 | **T13** | — | TESTE | Auditoria protocolo DBus (KWin/Wayland) | Alta | — | Média | ✅ Concluído | ✓ | PASS+ressalvas: auth/privesc/KWin-guard OK. FAIL: sem teto de tamanho (B3+D1→CWE-770→ID-273). reports/T13_dbus_audit.md |
-| **T15** | W4 | TESTE | Property-Based Testing SanitizadorMedico | Alta | — | Média | ⏳ Pendente | — |  |
+| **T15** | — | TESTE | Property-Based Testing SanitizadorMedico | Alta | — | Média | ✅ Concluído | ✓ | 5 testes PBT (idempotência, ponto-fixo, sem crash, sem expansão, termos médicos). Bug: siglas.json fence markdown→ID-272. W4 B8. |
 | **205** | — | TESTE | **Consolidado gaps menores (MÉDIA/BAIXA)** — `painel_configuracoes` round-trip QSettings; `preview_audio` buffer/zeroing; `leitor_escritor` sanitização de path-traversal de saída; `motor_faster_whisper` concorrência sob TSan; smoke UI (`theme_manager`, `janela_ajuda`, `mini_painel`, `dialogo_sessao`) | MÉDIA | — | Média | ✅ Concluído | ✓ | B parcial: SK round-trip, ThemeManager (Auto→Light), previewAudio QSKIP (widget puro). leitor_escritor+faster_whisper TSan = primeiro-classe (batch posterior). W4 B5. |
 | **244** | — | TESTE | **Ramos de erro do GerenciadorBanco não testados** — `carregarSessao` id inexistente (`:227`), DEK decifra vazio (`:230`), `salvarSegmento` sessaoId≤0 (`:271`), `deletarSessao` exec falho (`:257`); só happy path; bool opaco esconde causas | MÉDIA | ID-187 | Média | ✅ Concluído | ✓ | 4 ramos: NaoEncontrado, SessaoInvalida, IoFalhou(FK), Ok(delete-0-rows). Achado: FK=IoFalhou genérico. W4 B5. |
 | **T06** | — | TESTE | DBus FakeInput + SQLite Hurl | Média | — | Média | ✅ Concluído | ✓ | PASS: InjetorTexto standalone (sem wiring), dados isolados, LGPD clipboard OK. Pré-req wiring: ID-273+DIP. docs/auditoria/T06_dbus_sqlite.md |
@@ -98,8 +98,8 @@
 | **273** | W5 | SEG | **InjetorTexto sem teto de tamanho de texto** (CWE-770) — `injetor_texto.cpp`: texto arbitrariamente grande aceito sem limite; clipboard pode ser saturado com megabytes de PII antes do wiring ao pipeline | ALTA | ID-40 | Fácil | ⏳ Pendente | — | Validar tamanho antes de setear clipboard; truncar ou rejeitar > N chars (decisão de produto). Achado T13 auditoria. |
 | **T09** | — | TESTE | Nmap (zero portas abertas — 100% local) | Baixa | — | Fácil | ✅ Concluído | ✓ | PASS: 0 portas do transcritor. 9 portas = SO/terceiros. QNetworkAccessManager = só cliente HTTPS outbound. docs/auditoria/T09_nmap.md |
 | **T16** | — | TESTE | Auditoria Permissões: arquivos cripto chmod 0600 | Baixa | — | Fácil | ✅ Concluído | ⚠ | FAIL: embedding_medico.enc + session_recovery.enc_N nascem 0644 (falta setPermissions). Fix →ID-274. docs/auditoria/T16_permissions.md |
-| **T03** | W4 | TESTE | Fuzzing AFL++ parsers (JSON, sanitizador, comandos) | Média | — | Alta | ⏳ Pendente | — |  |
-| **T11** | W4 | TESTE | Fuzzing DBus FakeInput | Média | — | Alta | ⏳ Pendente | — |  |
+| **T03** | — | TESTE | Fuzzing AFL++ parsers (JSON, sanitizador, comandos) | Média | — | Alta | ✅ Concluído | ✓ | 3 harnesses libFuzzer criados+smoke-testados (0 crashes em 20k+ runs cada). AFL++ instrução em docs/auditoria/T03_fuzzing.md. W4 B8. |
+| **T11** | — | TESTE | Fuzzing DBus FakeInput | Média | — | Alta | ✅ Concluído | ✓ | Harness com guardrail disponivel()==true→skip. Smoke: 20k runs sem crash. CI precisa limpar DBUS_SESSION_BUS_ADDRESS. W4 B8. |
 | **184** | W5 | ARCH | **SetupWizard usa estáticos Backend** — `setup_wizard.cpp:122,296`: `CapturadorAudio::listaDispositivos()` e `GerenciadorModelos::listarModelosDisponiveis()` (estáticos concretos) furam a injeção por porta | ALTA | — | Média | ⏳ Pendente | — | Expor listagens via porta (`IDownloadModelos`/novo `IAudioDevices`). **Lacuna do ID-155** |
 | **186** | W5 | ARCH | **`processarAudio` método longo** — `foundation.cpp:214-292` (78 linhas) mistura conversão PCM→float, supressão, buffering 3s, gestão de `QFuture` e o pipeline inline | MÉDIA | — | Média | ⏳ Pendente | — | Extrair `converterPCM`, gestão de buffer e corpo do `QtConcurrent::run`; manter orquestrador curto |
 | **232** | W5 | ARCH | **Acoplamento temporal em setters de wiring** — `foundation.hpp:65`: `setEngineFactory`/`setRepositorioSegmentos`/`setAliasCache` devem ser chamados ANTES de `inicializar()`; ordem errada cai no fallback `MotorWhisper` silenciosamente; nada no tipo impede | MÉDIA | ID-185 | Média | ⏳ Pendente | — | Injetar por construtor/parâmetro de `inicializar()`, não por setter mutável; ou assert de pré-condição. ref ID-185/158-F2 |

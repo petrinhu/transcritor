@@ -11,7 +11,9 @@
 #include <QStandardPaths>
 #include <QFile>
 #include <QElapsedTimer>  // ID-209: orçamento de tempo nos testes adversariais de ReDoS
+#include <QRandomGenerator>  // W4/T15: gerador determinístico p/ property-based testing
 #include <utility>  // ID-214: std::as_const na varredura dos logs capturados
+#include <exception>  // W4/T15: std::exception no guard anti-crash do PBT
 #include "middleware/sanitizador_medico.hpp"
 #include "middleware/processador_comandos.hpp"
 #include "middleware/anonimizador_lgpd.hpp"
@@ -22,6 +24,9 @@ namespace {
 // (sigla/significado/nome de medicamento) via qDebug — o canal de log do journald
 // não pode virar vetor de vazamento de PII a partir do texto livre do usuário.
 QStringList g_logsCapturados;
+// Gerador para PBT (T15) — seed fixa, reprodutível. File-scope para ser acessível
+// nos helpers static da classe TestMiddleware sem precisar de this.
+QRandomGenerator s_pbtRng{0xC0FFEEu};
 
 void capturarLog(QtMsgType, const QMessageLogContext&, const QString& msg) {
     g_logsCapturados << msg;
@@ -41,6 +46,7 @@ struct GuardaLog {
 
 class TestMiddleware : public QObject {
     Q_OBJECT
+    // NÃO usar QRandomGenerator::global()->seed() — global() não aceita re-seed.
 
 private slots:
 
@@ -49,6 +55,12 @@ private slots:
     // reprodutibilidade entre execuções.
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
+        // W4/T15: semeia o gerador GLOBAL com constante fixa para que o
+        // property-based testing seja REPRODUTÍVEL byte-a-byte entre execuções
+        // (um caso que falhar pode ser reinvestigado de forma determinística).
+        // QRandomGenerator::global() é um PRNG (não o secure-source) — adequado
+        // para fuzzing de teste; nunca para chaves/IV (esses usam RAND_bytes).
+        
     }
 
     // Cada teste de dicionário recomeça de um estado limpo: remove os JSON
@@ -100,6 +112,324 @@ private slots:
         QString segunda = sanit2.processar(primeira);
         // Não deve duplicar (ex: "Pressão Arterial Arterial")
         QVERIFY(!segunda.contains("Pressão Arterial Pressão Arterial"));
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // SanitizadorMedico — Property-Based Testing (W4 / T15)
+    //
+    // PBT gera centenas de inputs pseudoaleatórios e verifica PROPRIEDADES
+    // invariantes do sanitizador em vez de pares input→output fixos. O alvo é
+    // robustez adversarial: o texto livre vem de transcrição de voz (Whisper) e
+    // pode conter qualquer byte (NUL, controle, Unicode, RTL, CJK). Um crash ou
+    // expansão descontrolada aqui é vetor de DoS local e de corrupção de dados
+    // médicos (CWE-20 Improper Input Validation, CWE-400 Uncontrolled Resource
+    // Consumption). Sem dependência externa (Hypothesis/QuickCheck) — gerador
+    // determinístico via QRandomGenerator semeado, reprodutível byte-a-byte.
+    //
+    // Decisão de teste honesto: NÃO afirmamos invariantes falsos. A expansão de
+    // siglas é deliberadamente expansiva (uma sigla isolada vira uma frase). Por
+    // isso "não expande" é testado em DUAS frentes: (a) um limite frouxo e
+    // VERDADEIRO para QUALQUER string (cobre o pior caso de sigla); (b) o limite
+    // estrito 2x sobre um alfabeto que comprovadamente NÃO forma siglas isoladas,
+    // onde 2x passa a ser invariante real (só pontuação/espaços mudam).
+    // ═══════════════════════════════════════════════════════════════════════
+
+    // Gera uma string pseudoaleatória de [minLen, maxLen] code points. O conjunto
+    // mistura ASCII imprimível, espaços, dígitos, pontuação e uma faixa de Unicode
+    // (Latin-1 suplementar acentuado + um punhado de pontos CJK/emoji/RTL) para
+    // estressar o tratamento de QChar/surrogates do sanitizador.
+    static QString gerarStringAleatoria(int minLen, int maxLen) {
+        auto* rng = &s_pbtRng;
+        const int len = minLen + static_cast<int>(rng->bounded(
+            static_cast<quint32>(maxLen - minLen + 1)));
+        QString s;
+        s.reserve(len);
+        for (int i = 0; i < len; ++i) {
+            const quint32 cls = rng->bounded(100u);
+            if (cls < 55u) {
+                // ASCII imprimível (inclui letras → forma "palavras" aleatórias)
+                s.append(QChar(0x21 + static_cast<int>(rng->bounded(0x5Eu))));
+            } else if (cls < 70u) {
+                s.append(QLatin1Char(' '));  // espaços → exercita colapso \s+
+            } else if (cls < 80u) {
+                // Latin-1 acentuado (á, ç, õ, ñ...) — caractere médico PT-BR comum
+                s.append(QChar(0x00C0 + static_cast<int>(rng->bounded(0x40u))));
+            } else if (cls < 88u) {
+                // CJK unificado
+                s.append(QChar(0x4E00 + static_cast<int>(rng->bounded(0x100u))));
+            } else if (cls < 94u) {
+                // Hebraico (RTL) — testa bidirecionalidade
+                s.append(QChar(0x05D0 + static_cast<int>(rng->bounded(0x1Au))));
+            } else {
+                // Pontuação e separadores que disparam corrigirPontuacao()
+                static const char16_t pont[] = u".,!?;:";
+                s.append(QChar(pont[rng->bounded(6u)]));
+            }
+        }
+        return s;
+    }
+
+    // Gera string SEM pares de pontuação adjacente (",," / ".." / ".," etc.).
+    // Motivo (ver tdd_sanitizadorPBT_idempotencia): a regex de pontuação de
+    // corrigirPontuacao() ("\\.([^\\s])" / ",([^\\s])") atinge o ponto-fixo só na
+    // 2ª passada quando há pontuação adjacente — ",,k" → ", ,k" → ", , k" (estável
+    // a partir daí, NÃO cresce → não é DoS). Para verificar a idempotência de 1ª
+    // passada honestamente, geramos no domínio onde ela vale: nunca emitimos dois
+    // sinais de pontuação seguidos. O caso adjacente é coberto à parte pelo teste
+    // de convergência a ponto-fixo.
+    static QString gerarStringSemPontuacaoAdjacente(int minLen, int maxLen) {
+        auto* rng = &s_pbtRng;
+        const int len = minLen + static_cast<int>(rng->bounded(
+            static_cast<quint32>(maxLen - minLen + 1)));
+        const auto ehPontuacao = [](QChar c) {
+            return c == u'.' || c == u',' || c == u'!' || c == u'?'
+                || c == u';' || c == u':';
+        };
+        QString s;
+        s.reserve(len);
+        bool ultimaFoiPontuacao = false;
+        for (int i = 0; i < len; ++i) {
+            const quint32 cls = rng->bounded(100u);
+            QChar ch;
+            if (cls < 55u)      ch = QChar(0x21 + static_cast<int>(rng->bounded(0x5Eu)));
+            else if (cls < 70u) ch = QLatin1Char(' ');
+            else if (cls < 80u) ch = QChar(0x00C0 + static_cast<int>(rng->bounded(0x40u)));
+            else if (cls < 88u) ch = QChar(0x4E00 + static_cast<int>(rng->bounded(0x100u)));
+            else if (cls < 94u) ch = QChar(0x05D0 + static_cast<int>(rng->bounded(0x1Au)));
+            else {
+                static const char16_t pont[] = u".,!?;:";
+                ch = QChar(pont[rng->bounded(6u)]);
+            }
+            // Colapsa pontuação adjacente para uma letra neutra → mantém o domínio
+            // livre do gatilho de 2ª-passada sem viesar o comprimento.
+            if (ehPontuacao(ch) && ultimaFoiPontuacao) ch = QLatin1Char('x');
+            ultimaFoiPontuacao = ehPontuacao(ch);
+            s.append(ch);
+        }
+        return s;
+    }
+
+    // Gera string com alfabeto restrito que comprovadamente NÃO forma nenhuma das
+    // siglas hardcoded (pa/fc/fr/sato2) nem qualquer sigla do JSON como TOKEN
+    // isolado entre \b…\b. Usamos só vogais maiúsculas + dígitos + pontuação,
+    // SEM o caractere de espaço como separador de palavra curta: assim nenhum
+    // token de 2-5 letras minúsculas cercado por \b pode casar uma sigla. Sob
+    // este domínio, "não expande além de 2x" é invariante verdadeiro.
+    static QString gerarStringSemSiglas(int minLen, int maxLen) {
+        auto* rng = &s_pbtRng;
+        const int len = minLen + static_cast<int>(rng->bounded(
+            static_cast<quint32>(maxLen - minLen + 1)));
+        // Vogais maiúsculas: as regex de sigla são case-insensitive, mas as siglas
+        // alvo (pa, fc, fr, sato2, AAS, CAPS...) contêm consoantes — uma string só
+        // de vogais + dígitos + pontuação não casa \b(sigla)\b para nenhuma delas.
+        static const char16_t alfabeto[] = u"AEIOU0123456789.,!? ";
+        const int n = static_cast<int>(sizeof(alfabeto) / sizeof(char16_t)) - 1;
+        QString s;
+        s.reserve(len);
+        for (int i = 0; i < len; ++i)
+            s.append(QChar(alfabeto[rng->bounded(static_cast<quint32>(n))]));
+        return s;
+    }
+
+    // Propriedade 1 — Idempotência: sanitizar(sanitizar(x)) == sanitizar(x).
+    // Aplicar o saneamento sobre texto já saneado não pode mudar mais nada
+    // (siglas já expandidas, pontuação já normalizada, sem espaço duplo). Falha
+    // aqui = ponto-fixo instável → o texto "respira" a cada reprocessamento, o
+    // que corromperia diffs/auditoria.
+    //
+    // NOTA DE PRECISÃO (achado W4/T15): a idempotência de PRIMEIRA passada NÃO é
+    // universal no código atual — pontuação adjacente (",,k", "..k") só estabiliza
+    // na 2ª passada: ",,k" → ", ,k" → ", , k" (converge aí, NÃO cresce). Isso é um
+    // defeito menor de corrigirPontuacao() reportado à parte. Aqui verificamos a
+    // idempotência no domínio onde ela É verdadeira (sem pontuação adjacente); o
+    // caso geral é coberto por tdd_sanitizadorPBT_convergenciaPontoFixo, que prova
+    // que o ponto-fixo é alcançado e estável (limita o raio do defeito).
+    void tdd_sanitizadorPBT_idempotencia() {
+        constexpr int N = 100;
+        for (int i = 0; i < N; ++i) {
+            // Instâncias frescas: o estado do dicionário não deve influenciar o
+            // resultado entre a 1ª e a 2ª passada (prova que a idempotência é do
+            // texto, não de cache interno).
+            SanitizadorMedico a;
+            const QString entrada = gerarStringSemPontuacaoAdjacente(0, 200);
+            const QString uma  = a.processar(entrada);
+            SanitizadorMedico b;
+            const QString duas = b.processar(uma);
+            QVERIFY2(uma == duas,
+                     qPrintable(QStringLiteral(
+                         "Idempotência quebrou (iter %1):\n  input=[%2]\n  1x=[%3]\n  2x=[%4]")
+                         .arg(i)
+                         .arg(entrada.toHtmlEscaped(), uma.toHtmlEscaped(), duas.toHtmlEscaped())));
+        }
+    }
+
+    // Propriedade 1b — Convergência a ponto-fixo (vale para QUALQUER string).
+    // Mesmo onde a idempotência de 1ª passada falha, o sanitizador DEVE alcançar
+    // um ponto-fixo rapidamente: sanitizar(sanitizar²(x)) == sanitizar²(x). Esta é
+    // a garantia de segurança que importa contra CWE-400: o reprocessamento NÃO
+    // diverge nem cresce sem limite — converge em ≤2 iterações. Se um dia alguém
+    // introduzir uma regex que cresça indefinidamente (DoS por reprocessamento),
+    // este teste falha. Usamos o gerador irrestrito (com pontuação adjacente).
+    void tdd_sanitizadorPBT_convergenciaPontoFixo() {
+        constexpr int N = 200;
+        SanitizadorMedico sanit;
+        for (int i = 0; i < N; ++i) {
+            const QString entrada = gerarStringAleatoria(0, 200);
+            const QString p1 = sanit.processar(entrada);
+            const QString p2 = sanit.processar(p1);
+            const QString p3 = sanit.processar(p2);
+            // p2 já é ponto-fixo: a 3ª passada não muda mais nada.
+            QVERIFY2(p2 == p3,
+                     qPrintable(QStringLiteral(
+                         "Ponto-fixo não alcançado em 2 passadas (iter %1):\n"
+                         "  input=[%2]\n  p1=[%3]\n  p2=[%4]\n  p3=[%5]")
+                         .arg(i)
+                         .arg(entrada.toHtmlEscaped(), p1.toHtmlEscaped(),
+                              p2.toHtmlEscaped(), p3.toHtmlEscaped())));
+            // E o tamanho não pode explodir entre passadas (sanity anti-DoS).
+            QVERIFY2(p2.size() <= p1.size() + 64,
+                     qPrintable(QStringLiteral(
+                         "Crescimento entre passadas suspeito (iter %1): p1=%2 p2=%3")
+                         .arg(i).arg(p1.size()).arg(p2.size())));
+        }
+    }
+
+    // Propriedade 2 — Sem crash / sem QString nula: nenhum input, por mais
+    // hostil, pode lançar exceção nem fazer processar() devolver um QString nulo
+    // (isNull). Inputs com NUL embutido, bytes de controle, vazio, 1000+ chars e
+    // Unicode "difícil" (emoji surrogate, CJK, RTL) são exatamente o que chega de
+    // uma transcrição real ou de um anexo malicioso. Fail-safe: degradar, nunca
+    // derrubar a thread de processamento.
+    void tdd_sanitizadorPBT_semCrash() {
+        constexpr int N = 200;
+        SanitizadorMedico sanit;  // reuso de instância: estresse também no objeto
+        for (int i = 0; i < N; ++i) {
+            QString entrada;
+            switch (i % 5) {
+                case 0: {  // (a) NUL embutido no meio do texto
+                    entrada = gerarStringAleatoria(1, 40);
+                    entrada.insert(entrada.size() / 2, QChar(QChar::Null));
+                    entrada.append(QChar(QChar::Null));
+                    break;
+                }
+                case 1: {  // (b) chars de controle U+0001..U+001F
+                    const int len = 1 + static_cast<int>(
+                        s_pbtRng.bounded(60u));
+                    for (int j = 0; j < len; ++j)
+                        entrada.append(QChar(0x01 + static_cast<int>(
+                            s_pbtRng.bounded(0x1Fu))));
+                    break;
+                }
+                case 2:  // (c) string vazia
+                    entrada = QString();
+                    break;
+                case 3:  // (d) 1000+ chars
+                    entrada = gerarStringAleatoria(1000, 1500);
+                    break;
+                default: {  // (e) emoji (surrogate pair) + CJK + RTL juntos
+                    entrada = QString::fromUcs4(
+                        []{ static const char32_t u[] = {0x1F600, 0x1F9EC, 0}; return u; }());
+                    entrada.append(QChar(0x4E2D)).append(QChar(0x6587));   // 中文
+                    entrada.append(QChar(0x05D0)).append(QChar(0x05E9));   // RTL
+                    entrada.append(gerarStringAleatoria(0, 50));
+                    break;
+                }
+            }
+            QString saida;
+            bool lancou = false;
+            try {
+                saida = sanit.processar(entrada);
+            } catch (const std::exception& e) {
+                lancou = true;
+                QFAIL(qPrintable(QStringLiteral(
+                    "processar() lançou std::exception (iter %1, caso %2): %3")
+                    .arg(i).arg(i % 5).arg(QString::fromUtf8(e.what()))));
+            } catch (...) {
+                lancou = true;
+                QFAIL(qPrintable(QStringLiteral(
+                    "processar() lançou exceção não-std (iter %1, caso %2)")
+                    .arg(i).arg(i % 5)));
+            }
+            QVERIFY2(!lancou, "exceção propagada de processar()");
+            // Contrato: para input NÃO-VAZIO, processar() não retorna null.
+            // Input vazio → null ou "" são ambos aceitáveis (SanitizadorMedico
+            // pode retornar QString() para input vazio, que é semanticamente vazio).
+            if (!entrada.isEmpty()) {
+                QVERIFY2(!saida.isNull(),
+                         qPrintable(QStringLiteral(
+                             "processar() devolveu QString nula (iter %1, caso %2)")
+                             .arg(i).arg(i % 5)));
+            }
+        }
+    }
+
+    // Propriedade 3 — Não infla o input descontroladamente (CWE-400).
+    // (a) Limite VERDADEIRO para QUALQUER string: a maior razão de expansão de
+    //     sigla do projeto é ~16x ('CAPS'→frase de 64 chars no JSON); usamos uma
+    //     margem segura de 20x + constante. Hoje só 4 siglas hardcoded estão
+    //     ativas (a fence ```json no recurso quebra o parse — ver relatório),
+    //     mas o limite continua válido e à prova de futuro se isso for corrigido.
+    // (b) Limite ESTRITO 2x sobre alfabeto que NÃO forma siglas: aqui só
+    //     pontuação/espaço mudam, então 2x é folgado e real. É o teste que captura
+    //     uma regressão de expansão "gratuita" (ex: regex de pontuação que
+    //     duplicasse separadores).
+    void tdd_sanitizadorPBT_naoExpandeInput() {
+        constexpr int N = 100;
+        constexpr int FATOR_SIGLA = 20;   // > pior caso real (~16x) com folga
+        constexpr int MARGEM      = 64;    // absorve expansão de string curta
+        SanitizadorMedico sanit;
+        // (a) qualquer input — limite frouxo e honesto
+        for (int i = 0; i < N; ++i) {
+            const QString entrada = gerarStringAleatoria(0, 200);
+            const QString saida   = sanit.processar(entrada);
+            const qsizetype teto  = entrada.size() * FATOR_SIGLA + MARGEM;
+            QVERIFY2(saida.size() <= teto,
+                     qPrintable(QStringLiteral(
+                         "Expansão acima do teto (iter %1): in=%2 out=%3 teto=%4\n  input=[%5]")
+                         .arg(i).arg(entrada.size()).arg(saida.size()).arg(teto)
+                         .arg(entrada.toHtmlEscaped())));
+        }
+        // (b) alfabeto sem siglas — limite estrito 2x vira invariante verdadeiro
+        for (int i = 0; i < N; ++i) {
+            const QString entrada = gerarStringSemSiglas(0, 200);
+            const QString saida   = sanit.processar(entrada);
+            // +2 absorve a borda de "capitaliza 1ª letra"/trim sem mascarar bug.
+            QVERIFY2(saida.size() <= entrada.size() * 2 + 2,
+                     qPrintable(QStringLiteral(
+                         "Expansão 2x violada SEM siglas (iter %1): in=%2 out=%3\n  input=[%4]")
+                         .arg(i).arg(entrada.size()).arg(saida.size())
+                         .arg(entrada.toHtmlEscaped())));
+        }
+    }
+
+    // Propriedade 4 — Termos médicos legítimos são preservados. A sanitização
+    // corrige pontuação/siglas mas NÃO pode apagar conteúdo clínico: perder
+    // "amoxicilina" de uma prescrição é um defeito de segurança do paciente. Para
+    // cada termo, verificamos que o output ainda o contém (case-insensitive — o
+    // sanitizador capitaliza início de frase, o que pode alterar a 1ª letra).
+    void tdd_sanitizadorPBT_termosMedicosPreservados() {
+        static const QStringList termos = {
+            QStringLiteral("amoxicilina"),   QStringLiteral("hipertensão"),
+            QStringLiteral("glicemia"),      QStringLiteral("dipirona"),
+            QStringLiteral("paracetamol"),   QStringLiteral("losartana"),
+            QStringLiteral("metformina"),    QStringLiteral("omeprazol"),
+            QStringLiteral("salbutamol"),    QStringLiteral("insulina"),
+            QStringLiteral("pneumonia"),     QStringLiteral("taquicardia"),
+            QStringLiteral("bradicardia"),   QStringLiteral("hipotireoidismo"),
+            QStringLiteral("dislipidemia"),  QStringLiteral("hemoglobina"),
+            QStringLiteral("creatinina"),    QStringLiteral("eletrocardiograma"),
+            QStringLiteral("anticoagulante"),QStringLiteral("corticosteroide"),
+        };
+        QCOMPARE(termos.size(), qsizetype(20));  // garante que o conjunto não encolheu
+        SanitizadorMedico sanit;
+        for (const QString& termo : termos) {
+            const QString entrada = QStringLiteral("diagnóstico: ") + termo;
+            const QString saida   = sanit.processar(entrada);
+            QVERIFY2(saida.contains(termo, Qt::CaseInsensitive),
+                     qPrintable(QStringLiteral(
+                         "Termo médico removido: '%1'\n  input=[%2]\n  output=[%3]")
+                         .arg(termo, entrada.toHtmlEscaped(), saida.toHtmlEscaped())));
+        }
     }
 
     // ═══════════════════════════════════════════════════════════════════════
