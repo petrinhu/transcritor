@@ -990,6 +990,8 @@ void JanelaPrincipal::realizarBackupEmergencia() {
     QFile f(slot(0));
     bool gravou = false;
     if (f.open(QIODevice::WriteOnly)) {
+        // ID-274 (CWE-732): backup de consulta médica — 0600 obrigatório.
+        f.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
         gravou = (f.write(*cifragem) == cifragem->size());
         f.close();
     }

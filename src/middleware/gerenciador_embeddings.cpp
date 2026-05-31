@@ -111,6 +111,8 @@ void GerenciadorEmbeddings::salvarEmbeddingMedico(const QString& caminho, ICript
     if (!arquivo.open(QIODevice::WriteOnly)) {
         qWarning() << "GerenciadorEmbeddings: falha ao salvar embedding médico";
     } else {
+        // ID-274 (CWE-732): template biométrico LGPD art.11 — 0600 obrigatório.
+        arquivo.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
         arquivo.write(*enc);
         arquivo.close();
         // ID-226: carimba a data de criação do template biométrico — âncora do prazo
