@@ -50,10 +50,10 @@
 #include "frontend/preview_audio.hpp"
 #include "utils/criptografia.hpp"
 #include "frontend/painel_configuracoes.hpp"
-#include "middleware/gerenciador_dicionario.hpp"
+// middleware/gerenciador_dicionario.hpp — removido (A02: dead include, usa IGerenciadorDicionario)
 #include "foundation/IGerenciadorDicionario.hpp"
-#include "middleware/processador_comandos.hpp"
-#include "middleware/sanitizador_medico.hpp"
+// middleware/processador_comandos.hpp — removido (A02: dead include, usa IProcessadorComandos)
+// middleware/sanitizador_medico.hpp — removido (A02: dead include, usado via Foundation)
 #include "middleware/anonimizador_lgpd.hpp"
 #include "utils/logger.hpp"
 #include "frontend/doctor_lock.hpp"
@@ -61,8 +61,8 @@
 
 #include "frontend/janela_ajuda.hpp"
 #include "backend/gerenciador_banco.hpp"
-#include "backend/resolvedor_chave_mestra.hpp"
-#include "middleware/alias_map_lru_cache.hpp"
+// backend/resolvedor_chave_mestra.hpp — removido (A02: dead include, no AppBootstrap)
+// middleware/alias_map_lru_cache.hpp — removido (A02: dead include, no AppBootstrap)
 #include "frontend/setup_wizard.hpp"
 #include <QFutureWatcher>
 #include <QtConcurrent/QtConcurrent>
