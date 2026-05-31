@@ -538,6 +538,96 @@ private slots:
         QVERIFY(r->isEmpty());
     }
 
+    // ─── ID-244: ramos de ERRO não-felizes do GerenciadorBanco ───────────────────
+    // Os testes acima cobrem o happy path + senha/cifra. Esta seção exercita os
+    // RAMOS DE FALHA que faltavam: registro pontual inexistente, precondição de
+    // contrato violada, FK violation e deleção de 0 linhas. O comportamento real
+    // foi verificado contra src/backend/gerenciador_banco.cpp E empiricamente (o
+    // driver QSQLITE honra PRAGMA foreign_keys=ON aplicado no abrirBanco).
+
+    // ID-244: carregarSessao(id que não existe) → o exec() do SELECT sucede mas não
+    // retorna linha. Em gerenciador_banco.cpp:366 isso é unexpected(NaoEncontrado)
+    // — registro PONTUAL ausente (distinto de IoFalhou=query falhou e de coleção
+    // vazia=Ok, que se aplica a listas, não a um id específico). O nome do valor no
+    // enum é NaoEncontrado (não "SessaoNaoEncontrada" — ver foundation/erros_db.hpp).
+    // Efeito colateral garantido: currentSessaoId_ NÃO é alterado (só muda no ramo Ok).
+    void tdd_carregarSessaoIdInexistente() {
+        QTemporaryDir dir;
+        GerenciadorBanco banco;
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        const int idAntes = banco.sessaoAtualId();  // -1 em banco recém-aberto
+
+        auto r = banco.carregarSessao(99999);  // id que nunca foi inserido
+        QVERIFY2(!r.has_value(), "carregarSessao de id inexistente deve falhar (não Ok)");
+        QCOMPARE(r.error(), ErroDb::NaoEncontrado);
+        // O ramo de erro não pode contaminar o estado da sessão ativa.
+        QCOMPARE(banco.sessaoAtualId(), idAntes);
+    }
+
+    // ID-244: salvarSegmento com sessaoId == 0 (e negativo) → precondição de contrato
+    // violada. gerenciador_banco.cpp:492 retorna unexpected(SessaoInvalida) ANTES de
+    // qualquer I/O ou cifra — é bug de USO (id fora de contrato), não falha de banco.
+    // Complementa tdd_segmentoSessaoIdInvalidoRetornaErroSessaoInvalida fixando que a
+    // guarda cobre TODO o intervalo <= 0 (a fronteira 0 e o negativo), não só um valor.
+    void tdd_salvarSegmentoSessaoIdZero() {
+        QTemporaryDir dir;
+        GerenciadorBanco banco;
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+
+        // Boundary: zero é o primeiro id inválido (ids válidos começam em 1).
+        auto rZero = banco.salvarSegmento(0, 1000, "MEDICO", "texto");
+        QVERIFY2(!rZero.has_value(), "sessaoId == 0 deve falhar (precondição de contrato)");
+        QCOMPARE(rZero.error(), ErroDb::SessaoInvalida);
+
+        // Off-by-one no lado negativo: o predicado é `<= 0`, não `== 0`.
+        auto rNeg = banco.salvarSegmento(-5, 1000, "MEDICO", "texto");
+        QVERIFY2(!rNeg.has_value(), "sessaoId negativo deve falhar (precondição de contrato)");
+        QCOMPARE(rNeg.error(), ErroDb::SessaoInvalida);
+    }
+
+    // ID-244: salvarSegmento com sessaoId > 0 PORÉM inexistente → passa a guarda de
+    // contrato, cifra com sucesso, mas o INSERT viola a FK
+    // (segmentos.sessao_id REFERENCES sessoes(id), com PRAGMA foreign_keys=ON ativo no
+    // abrirBanco). gerenciador_banco.cpp:514 não tem mapeamento dedicado de "FK
+    // violada": cai em `if (!q.exec()) return unexpected(IoFalhou)`. Portanto o
+    // comportamento REAL é IoFalhou — NÃO SessaoInvalida (a guarda só pega <= 0) nem
+    // NaoEncontrado (esse é exclusivo de carregarSessao). Verificado empiricamente:
+    // o exec() do INSERT retorna false com "FOREIGN KEY constraint failed".
+    void tdd_salvarSegmentoSessaoIdInexistente() {
+        QTemporaryDir dir;
+        GerenciadorBanco banco;
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        // Nenhuma sessão criada → id 99999 (> 0, mas órfão) viola a FK no INSERT.
+
+        auto r = banco.salvarSegmento(99999, 0, "MEDICO", "texto");
+        QVERIFY2(!r.has_value(),
+                 "salvarSegmento em sessão inexistente deve falhar (FK violation)");
+        QCOMPARE(r.error(), ErroDb::IoFalhou);
+    }
+
+    // ID-244: deletarSessao(id inexistente) → DELETE ... WHERE id=? afeta 0 linhas. O
+    // exec() do SQLite sucede mesmo assim (deletar nada NÃO é erro). gerenciador_banco
+    // .cpp:413-427 só retorna unexpected se o exec() falhar; com 0 rows ele segue para
+    // VACUUM + wal_checkpoint(TRUNCATE) e retorna Ok(void). Comportamento REAL: Ok —
+    // idempotência da deleção (chamar deletarSessao 2x, ou para um id que sumiu, é
+    // benigno). Verificado empiricamente: exec()==true, numRowsAffected()==0.
+    void tdd_deletarSessaoIdInexistente() {
+        QTemporaryDir dir;
+        GerenciadorBanco banco;
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        // Banco vazio: nenhuma sessão com id 99999.
+
+        auto r = banco.deletarSessao(99999);
+        QVERIFY2(r.has_value(),
+                 "deletarSessao de id inexistente deve ser Ok(void) — deletar 0 linhas "
+                 "não é erro (idempotência LGPD do direito ao esquecimento)");
+
+        // E o banco segue íntegro/operável após a deleção no-op (listar funciona, vazio).
+        auto lista = banco.listarSessoes();
+        QVERIFY(lista.has_value());
+        QVERIFY(lista->isEmpty());
+    }
+
     // ─── ID-47: expurgo de retenção LGPD (data retention) ─────────────────────────
 
     // Banco vazio → nada elegível → Ok(0). Vazio NÃO é erro (mesma doutrina do ID-118).

@@ -21,7 +21,11 @@
 #include "frontend/dialogo_sessao.hpp"
 #include "backend/gerenciador_modelos.hpp"
 #include "utils/settings_keys.hpp"  // ID-45: chaves de auto-save
+#include "utils/theme_manager.hpp"  // W4 ID-205 smoke 3: ThemeManager standalone
+#include "frontend/preview_audio.hpp"  // W4 ID-205 smoke 2: API de PreviewAudio
 #include <algorithm>                 // ID-45: std::max (espelha o clamp de iniciarGravacao)
+#include <vector>                    // W4 ID-205 smoke 2: buffer de áudio
+#include <cstdint>                   // W4 ID-205 smoke 2: int16_t
 
 class TestFrontend : public QObject {
     Q_OBJECT
@@ -602,6 +606,86 @@ private slots:
         // Após gravação integral o flag é desarmado (volta a bloquear ticks ociosos).
         sessaoSuja = false;
         QVERIFY(!deveGravar(sessaoSuja));
+    }
+
+    // ── W4 ID-205: Smoke tests consolidados (parte B parcial — UI/config) ──────
+    //
+    // ESCOPO: smokes de sanidade de UI/config. Fora deste lote (first-class em
+    // batch posterior): leitor_escritor path-traversal e faster_whisper TSan.
+
+    /**
+     * @brief W4 ID-205 SMOKE 1 — round-trip das chaves SK:: de pasta de saída.
+     *
+     * Exercita o contrato de persistência de PainelConfiguracoes SEM instanciar o
+     * widget (o construtor monta layout, popula combos de modelo/dispositivo e lê
+     * QSettings — ruído desnecessário para validar que as chaves gravam/leem). O
+     * painel só faz `s.setValue(SK::kUiTipoPastaSaida, ...)` / `s.value(...)`; aqui
+     * provamos exatamente esse round-trip nas duas chaves de export (linhas 29-30
+     * de settings_keys.hpp), garantindo que a string gravada volta idêntica.
+     */
+    void tdd_painelConfiguracoesSKPersistido() {
+        // arrange + act: grava via as constantes canônicas SK::
+        QSettings s;
+        s.setValue(SK::kUiTipoPastaSaida, "custom");
+        s.setValue(SK::kUiPastaSaida, "/tmp/teste");
+        s.sync();
+
+        // assert: lê de volta pelas mesmas chaves e exige igualdade exata
+        QCOMPARE(s.value(SK::kUiTipoPastaSaida).toString(), QString("custom"));
+        QCOMPARE(s.value(SK::kUiPastaSaida).toString(), QString("/tmp/teste"));
+    }
+
+    /**
+     * @brief W4 ID-205 SMOKE 2 — PreviewAudio não é testável sem display: QSKIP.
+     *
+     * A API pública de PreviewAudio é toda acoplada à instância QWidget:
+     * appendAudioData(vector<int16_t>), atualizarFormaDeOnda(...), limpar(),
+     * setCor(). Não há setDados(vector<float>), tamanhoBuffer(), nem qualquer
+     * getter que exponha bufferAudio_ (membro privado, sem leitura observável).
+     * O construtor instancia QGraphicsScene/QGraphicsView e aloca um fftw_plan;
+     * sem método de consulta, chamar appendAudioData só provaria "não crashou" —
+     * e a tarefa proíbe instanciar o widget ("só API"). Não existe API estática
+     * nem lógica pura para exercitar. QSKIP honesto em vez de teste vazio que
+     * passa por inércia (anti-pattern recusado).
+     */
+    void tdd_previewAudioTamanhoBuffer() {
+        QSKIP("preview_audio nao expoe API headless (sem getter de buffer / sem "
+              "metodo estatico); toda a logica vive no QWidget + QGraphicsView + "
+              "FFTW. Tarefa proibe instanciar o widget. Cobertura real exige teste "
+              "de UI (QmlTest/offscreen com assercao visual), nao smoke.");
+    }
+
+    /**
+     * @brief W4 ID-205 SMOKE 3 — ThemeManager é criável standalone neste harness.
+     *
+     * ThemeManager é QObject (não QWidget) e pode ser instanciado sem janela. Seu
+     * construtor chama applyTheme(Auto) -> isSystemDark() -> qApp->styleHints()
+     * e qApp->setStyleSheet(...); ambos são seguros aqui porque QTEST_MAIN linka
+     * Qt6::Widgets => instancia QApplication, e o ctest força QT_QPA_PLATFORM=
+     * offscreen (tests/CMakeLists.txt linha 28-29, ID-252). Sob offscreen o
+     * styleHints existe e setStyleSheet é no-op visual — sem display real.
+     *
+     * Não há currentThemeName() na API; o equivalente que devolve QString é
+     * themeIconName() (sempre não-vazia: cobre os 3 ramos do enum + fallback).
+     * Verificamos também a transição de estado de nextTheme() (Auto -> Light),
+     * que é a única lógica de domínio observável sem renderização.
+     */
+    void tdd_themeManagerNaoNulo() {
+        // arrange + act: criação standalone (sem QWidget pai)
+        ThemeManager tm;
+
+        // assert: nome do tema (equivalente a currentThemeName) nunca é vazio
+        QVERIFY2(!tm.themeIconName().isEmpty(),
+                 "themeIconName() deve devolver rotulo nao-vazio em qualquer tema");
+
+        // estado inicial documentado no header: Theme::Auto
+        QCOMPARE(tm.currentTheme(), ThemeManager::Theme::Auto);
+
+        // transição observável: nextTheme() em Auto avança para Light
+        tm.nextTheme();
+        QCOMPARE(tm.currentTheme(), ThemeManager::Theme::Light);
+        QVERIFY2(!tm.themeIconName().isEmpty(),
+                 "themeIconName() permanece nao-vazio apos troca de tema");
     }
 };
 

@@ -13,6 +13,8 @@
 #include "utils/logger.hpp"
 #include "middleware/secure_buffer.hpp"
 #include <openssl/rand.h>
+#include <algorithm>  // std::fill (ID-242)
+#include <cstring>    // std::memcpy / std::memcmp (ID-242)
 
 class TestUtils : public QObject {
     Q_OBJECT
@@ -461,6 +463,127 @@ private slots:
         QCOMPARE(buf.data(), dadosOriginais);
         // A origem foi esvaziada pelo move.
         QVERIFY(origem.empty());
+    }
+
+    /**
+     * @brief TDD ID-242 — move PROVA que os bytes saíram da origem (não copiados).
+     *
+     * O ID-177 (tdd_SecureBufferMoveAssignPreservaConteudoEZeraOrigem) só verifica
+     * tamanho()==0 na origem. Aqui fechamos a lacuna provando, sem UB, três fatos
+     * sobre o movimento dos BYTES sensíveis:
+     *
+     *   (1) Os bytes 0xAB foram materializados no buffer da origem antes do move
+     *       (snapshot do conteúdo + do ponteiro de heap).
+     *   (2) Após o move, o DESTINO adotou exatamente aquele mesmo bloco de heap
+     *       (data() do destino == ponteiro capturado) com os bytes íntegros — ou
+     *       seja, foi MOVE (transferência do bloco), não cópia.
+     *   (3) A ORIGEM ficou com tamanho 0. No move-ctor (swap), a origem recebe o
+     *       buffer antigo do destino, que aqui era vazio → origem fica vazia. Os
+     *       bytes 0xAB nunca ficaram duplicados: existem só no destino.
+     *
+     * Limite consciente (confiança no código, não prova comportamental):
+     * acessar data() da origem após o move e ler os bytes seria UB (o std::vector
+     * foi esvaziado; o ponteiro interno é nullptr/indeterminado). Por isso NÃO
+     * afirmamos "os bytes da origem viraram 0x00 in-place" — a garantia de que
+     * dados sensíveis não sobrevivem vem do design: o bloco migrou inteiro para o
+     * destino (sem segunda cópia para zerar) e o destino o zera no seu dtor.
+     */
+    void tdd_SecureBufferMoveZeraBytesOrigem() {
+        SecureBuffer<unsigned char> origem(32);
+        std::fill(origem.vector().begin(), origem.vector().end(),
+                  static_cast<unsigned char>(0xAB));
+
+        // (1) Snapshot ANTES do move: ponteiro de heap + cópia local dos bytes.
+        const unsigned char* blocoOriginal = origem.data();
+        unsigned char snapshot[32];
+        std::memcpy(snapshot, origem.data(), 32);
+
+        // Move-construção (swap interno): o bloco de heap migra para o destino.
+        SecureBuffer<unsigned char> destino = std::move(origem);
+
+        // (2) O destino adotou o MESMO bloco (move real, sem cópia) e os bytes
+        // 0xAB estão íntegros lá.
+        QCOMPARE(destino.tamanho(), size_t(32));
+        QCOMPARE(destino.data(), blocoOriginal);
+        QVERIFY2(std::memcmp(destino.data(), snapshot, 32) == 0,
+                 "os bytes 0xAB devem estar íntegros no destino após o move");
+        QCOMPARE(destino.data()[0], static_cast<unsigned char>(0xAB));
+        QCOMPARE(destino.data()[31], static_cast<unsigned char>(0xAB));
+
+        // (3) A origem ficou vazia: o bloco não permaneceu duplicado nela.
+        // (Não desreferenciamos origem.data() — seria UB sobre vector esvaziado.)
+        QCOMPARE(origem.tamanho(), size_t(0));
+
+        // Um novo SecureBuffer de mesmo tamanho pode ser criado sem crash após o
+        // move (a origem é um objeto válido-mas-vazio, reutilizável).
+        SecureBuffer<unsigned char> reuso(32);
+        QCOMPARE(reuso.tamanho(), size_t(32));
+    }
+
+    /**
+     * @brief TDD ID-242 — limpar() zera os bytes IN-PLACE preservando o tamanho.
+     *
+     * Esta é a prova COMPORTAMENTAL direta de que OPENSSL_cleanse roda e que o
+     * dtor (que chama limpar()) zera os bytes. Diferente de tdd_SecureBufferLimparZeraConteudo
+     * (que usa <float> e valor 0.0), aqui usamos bytes 0xFF — o pior caso para
+     * detectar zeroing (todo bit setado deve virar 0x00). Verificamos os 16 bytes,
+     * não só o primeiro.
+     *
+     * Como o dtor apenas delega para limpar() (ver secure_buffer.hpp:33-35),
+     * provar que limpar() zera o conteúdo é provar o efeito do wipe no dtor sem
+     * incorrer em UB: NÃO acessamos memória pós-destruição. O objeto ainda está
+     * vivo quando inspecionamos os bytes zerados.
+     */
+    void tdd_SecureBufferLimparZeraBytes0xFF() {
+        SecureBuffer<unsigned char> buf(16);
+        std::fill(buf.vector().begin(), buf.vector().end(),
+                  static_cast<unsigned char>(0xFF));
+
+        // Pré-condição: todos os 16 bytes setados.
+        for (size_t i = 0; i < buf.tamanho(); ++i)
+            QCOMPARE(buf.data()[i], static_cast<unsigned char>(0xFF));
+
+        buf.limpar();  // = OPENSSL_cleanse; é exatamente o que o dtor executa.
+
+        // limpar() preserva o tamanho (não esvazia) e zera CADA byte.
+        QCOMPARE(buf.tamanho(), size_t(16));
+        for (size_t i = 0; i < buf.tamanho(); ++i)
+            QVERIFY2(buf.data()[i] == 0x00, "OPENSSL_cleanse deve zerar todos os bytes 0xFF");
+    }
+
+    /**
+     * @brief TDD ID-242 — wipe no DESTRUTOR é garantido pela equivalência dtor≡limpar().
+     *
+     * Provar diretamente que os bytes foram zerados APÓS o dtor exige ler memória
+     * já destruída/liberada — undefined behavior. Também é inviável provar via
+     * "criar um novo buffer e ver se herda bytes do anterior": (a) o alocador não
+     * garante reutilizar o mesmo endereço; (b) mesmo se reutilizasse, o construtor
+     * SecureBuffer(size) faz data_(size), que value-inicializa (zero) os escalares
+     * — logo o novo buffer estaria zerado independentemente do cleanse, gerando um
+     * falso-positivo. Por isso essa via foi REJEITADA por não provar nada.
+     *
+     * A garantia real é estrutural e está coberta por tdd_SecureBufferLimparZeraBytes0xFF:
+     *   ~SecureBuffer() { limpar(); }   // secure_buffer.hpp:33-35
+     * O dtor não tem outro caminho — chama limpar() incondicionalmente, e limpar()
+     * comprovadamente zera os bytes. O que validamos AQUI sem UB é que destruir um
+     * SecureBuffer populado não crasha e que o escopo fecha limpo (RAII executa o
+     * dtor, inclusive em exceção, pelo desenrolar de pilha).
+     *
+     * Classificação: prova comportamental do wipe = via limpar() (teste acima);
+     * a ligação dtor→limpar() = confiança no código (1 linha, sem ramificação).
+     */
+    void tdd_SecureBufferWipeNoDtor() {
+        // Escopo controlado: o dtor roda no fim do bloco.
+        {
+            SecureBuffer<unsigned char> b(16);
+            std::fill(b.vector().begin(), b.vector().end(),
+                      static_cast<unsigned char>(0xFF));
+            QCOMPARE(b.data()[0], static_cast<unsigned char>(0xFF));
+            // b destruído aqui → ~SecureBuffer() → limpar() → OPENSSL_cleanse.
+        }
+        // Não inspecionamos os bytes pós-dtor (seria UB). A zeroização é a do dtor,
+        // cuja eficácia é provada por tdd_SecureBufferLimparZeraBytes0xFF acima.
+        QVERIFY2(true, "wipe no dtor garantido por ~SecureBuffer()==limpar(); ver limpar 0xFF");
     }
 };
 

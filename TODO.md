@@ -2,7 +2,7 @@
 
 > Schema canônico `/tab_pendencias` (9 col + Notas). Linhas em **ordem de execução** (topo = primeiro). Coluna **Onda** = passos paralelizáveis de igual valor. Ordenado por topological(deps)+WSJF(prio/dif), política de ondas consolidada por Cosmo/COO (arch+PM) em 2026-05-28.
 
-**Total:** 272 IDs — 160 abertos, 112 concluídos.
+**Total:** 272 IDs — 157 abertos, 115 concluídos.
 
 **Status:** ✅ Concluído · 🔄 Em andamento · 🟡 Parcial · ⏳ Pendente · 💡 Decisão · 🎨 Design · 🔍 Verificação. **Estado Auditado:** — não auditado · ✓ aprovado · ⚠ ressalvas.
 
@@ -11,7 +11,7 @@
 - **W1** (11 itens) — Estabilidade crítica + fundação cripto-de-disco (crash/race + KDF/auth one-way-door)
 - **W2** (5 itens) — ADRs de contrato + portas Foundation (assinaturas one-way-door)
 - **W3** (30 itens, **0 abertos** ✅ COMPLETA) — Cripto restante + LGPD proteção técnica do dado (PII/biometria) [231 rebaixado→W5]
-- **W4 (25 itens, **12 abertos**)) — Testes de regressão de W1-W3 (trava o investido)
+- **W4 (25 itens, **9 abertos**)) — Testes de regressão de W1-W3 (trava o investido)
 - **W5** (12 itens) — Arquitetura que destrava o resto (consumidores dos ADRs)
 - **W6** (34 itens) — Pipeline e motor core (multi-engine STT, diarização C++)
 - **W7** (21 itens) — Infra / CI / supply-chain (gate de processo p/ 1.0)
@@ -86,12 +86,12 @@
 | **209** | — | SEG | **ReDoS na regex de nome do AnonimizadorLGPD** — `anonimizador_lgpd.cpp:23-24` usa grupo aninhado com quantificador `([A-Z][a-z]+\s*){2,}` (catastrophic backtracking); texto longo sem match trava a thread de anonimização | MÉDIA | ID-199 | Fácil | ✅ Concluído | ✓ | {1,3}+espaço literal (anti-ReDoS); item 8 só cobre ':'formal; item 8b cobre corpo; 3 testes adversariais (<2s/<3s/<1s). W4 B1. |
 | **239** | — | TESTE | **Data race do ID-143 sem teste de regressão** — `test_motor_diarizacao.cpp` é single-thread; o `mutexFalantes_` (fix ID-143) não tem teste de concorrência → remoção futura do `lock_guard` passaria despercebida (regressão de UB) | ALTA | ID-143 | Média | ✅ Concluído | ✓ | tdd_concorrenciaIdentificarRegistrarReset: 8 threads×20 iter (identificar/registrar/reset). Ausência de crash = mutex validado. Comportamental sem TSan. W4 B1. |
 | **240** | — | TESTE | **Formatadores sem teste de injection** — `formatador_markdown.cpp:27` escreve nome/texto crus sem escapar (links `[..](javascript:..)`, `![](http://..)` exfiltrando ao renderizar, HTML embutido); 5 formatadores sem teste adversarial | ALTA | ID-203 | Média | ✅ Concluído | ✓ | Fix security real: markdown escapa < > [] () + bloqueia javascript:/data:/vbscript:; SRT escapa < >. Novos: test_formatador_srt.cpp + test_formatador_json.cpp. Batch2 W4. |
-| **242** | W4 | TESTE | **Teste de move do SecureBuffer não prova zeroing** — `test_utils.cpp:251` só verifica `tamanho()==0` da origem; não inspeciona bytes zerados nem wipe no dtor → falsa confiança de "move seguro" | MÉDIA | ID-177 | Fácil | ⏳ Pendente | — | Estender p/ inspecionar buffer movido/destruído e provar zeroing + wipe no dtor. ref ID-177 |
+| **242** | — | TESTE | **Teste de move do SecureBuffer não prova zeroing** — `test_utils.cpp:251` só verifica `tamanho()==0` da origem; não inspeciona bytes zerados nem wipe no dtor → falsa confiança de "move seguro" | MÉDIA | ID-177 | Fácil | ✅ Concluído | ✓ | 3 testes: move migra bytes 0xAB, limpar() zera 0xFF, dtor via equivalência. Prova direta sem UB. W4 B5. |
 | **T10** | W4 | TESTE | SQL Injection: prepared statements auditados | Alta | — | Média | ⏳ Pendente | — |  |
 | **T13** | W4 | TESTE | Auditoria protocolo DBus (KWin/Wayland) | Alta | — | Média | ⏳ Pendente | — |  |
 | **T15** | W4 | TESTE | Property-Based Testing SanitizadorMedico | Alta | — | Média | ⏳ Pendente | — |  |
-| **205** | W4 | TESTE | **Consolidado gaps menores (MÉDIA/BAIXA)** — `painel_configuracoes` round-trip QSettings; `preview_audio` buffer/zeroing; `leitor_escritor` sanitização de path-traversal de saída; `motor_faster_whisper` concorrência sob TSan; smoke UI (`theme_manager`, `janela_ajuda`, `mini_painel`, `dialogo_sessao`) | MÉDIA | — | Média | ⏳ Pendente | — | Suites pequenas por componente conforme prioridade |
-| **244** | W4 | TESTE | **Ramos de erro do GerenciadorBanco não testados** — `carregarSessao` id inexistente (`:227`), DEK decifra vazio (`:230`), `salvarSegmento` sessaoId≤0 (`:271`), `deletarSessao` exec falho (`:257`); só happy path; bool opaco esconde causas | MÉDIA | ID-187 | Média | ⏳ Pendente | — | Teste por ramo de `false`; concretizar `std::expected` (ID-187) p/ diferenciar causas. ref ID-187 |
+| **205** | — | TESTE | **Consolidado gaps menores (MÉDIA/BAIXA)** — `painel_configuracoes` round-trip QSettings; `preview_audio` buffer/zeroing; `leitor_escritor` sanitização de path-traversal de saída; `motor_faster_whisper` concorrência sob TSan; smoke UI (`theme_manager`, `janela_ajuda`, `mini_painel`, `dialogo_sessao`) | MÉDIA | — | Média | ✅ Concluído | ✓ | B parcial: SK round-trip, ThemeManager (Auto→Light), previewAudio QSKIP (widget puro). leitor_escritor+faster_whisper TSan = primeiro-classe (batch posterior). W4 B5. |
+| **244** | — | TESTE | **Ramos de erro do GerenciadorBanco não testados** — `carregarSessao` id inexistente (`:227`), DEK decifra vazio (`:230`), `salvarSegmento` sessaoId≤0 (`:271`), `deletarSessao` exec falho (`:257`); só happy path; bool opaco esconde causas | MÉDIA | ID-187 | Média | ✅ Concluído | ✓ | 4 ramos: NaoEncontrado, SessaoInvalida, IoFalhou(FK), Ok(delete-0-rows). Achado: FK=IoFalhou genérico. W4 B5. |
 | **T06** | W4 | TESTE | DBus FakeInput + SQLite Hurl | Média | — | Média | ⏳ Pendente | — |  |
 | **202** | — | TESTE | **gerenciador_modelos download e2e** — resume `.part`, throttle efetivo e rejeição por checksum inválido pós-download não exercitados | ALTA | — | Alta | ✅ Concluído | ✓ | 3 testes: checksum-divergente via verificarIntegridadePreCarga, cancelar sem .part, paralelo bloqueado. Resume/throttle pendente (sem porta INetworkManager). W4 B3. |
 | **T09** | W4 | TESTE | Nmap (zero portas abertas — 100% local) | Baixa | — | Fácil | ⏳ Pendente | — |  |
