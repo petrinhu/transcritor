@@ -121,6 +121,35 @@ public slots:
 private slots:
     void processarAudio(const std::vector<int16_t>& amostras);
 
+private:
+    // ── ID-186: submétodos extraídos de processarAudio (refactor sem mudança de
+    // comportamento). processarAudio passa a ser orquestrador: converte → acumula
+    // → quando o buffer atinge o limiar, despacha processarBufferCompleto ao worker.
+
+    /**
+     * Converte PCM int16 → float normalizado em [-1, 1).
+     *
+     * @note PCM de voz é dado biométrico/LGPD. O resultado é tratado como tal
+     *       pelos chamadores (sob SecureBuffer/cleanse).
+     */
+    std::vector<float> converterParaFloat(const std::vector<int16_t>& amostras) const;
+
+    /**
+     * Acumula `novos` no `buffer` in-place (append). O limiar de despacho (3s @
+     * 16kHz) é avaliado pelo chamador em processarAudio.
+     */
+    void adicionarAoBuffer(std::vector<float>& buffer, const std::vector<float>& novos) const;
+
+    /**
+     * Corpo do worker QtConcurrent: VAD → STT → diarização → emit + persistência.
+     *
+     * Recebe o áudio acumulado por valor (move) — é o dado biométrico que será
+     * zerado (OPENSSL_cleanse via SecureBuffer interno) ao fim do processamento,
+     * no caminho normal E em exceção. Executa em thread de worker; o emit e a
+     * persistência são reenfileirados na thread do objeto (QueuedConnection).
+     */
+    void processarBufferCompleto(std::vector<float> audioCompleto);
+
 signals:
     // ID-158: novaTranscricao/falanteAtivoAlterado/ajudaSolicitada/sessaoCarregada
     // herdados de IFoundation. Estes dois permanecem no concreto (sem consumidor hoje).

@@ -264,93 +264,116 @@ bool Foundation::inicializar(IEngineFactory* factory,
 #include <QtConcurrent>
 #include <QFuture>
 
+// ── ID-186: converterParaFloat ──────────────────────────────────────────────────
+
+std::vector<float> Foundation::converterParaFloat(const std::vector<int16_t>& amostras) const {
+    // PCM int16 → float normalizado em [-1, 1). Divisor 32768.0f mantém o mesmo
+    // mapeamento usado antes da extração (comportamento idêntico).
+    std::vector<float> floats(amostras.size());
+    for (size_t i = 0; i < amostras.size(); ++i) {
+        floats[i] = static_cast<float>(amostras[i]) / 32768.0f;
+    }
+    return floats;
+}
+
+// ── ID-186: adicionarAoBuffer ─────────────────────────────────────────────────────
+
+void Foundation::adicionarAoBuffer(std::vector<float>& buffer,
+                                   const std::vector<float>& novos) const {
+    // Append in-place. O limiar de despacho é avaliado pelo chamador.
+    buffer.insert(buffer.end(), novos.begin(), novos.end());
+}
+
+// ── ID-186: processarBufferCompleto (corpo do worker QtConcurrent) ────────────────
+
+void Foundation::processarBufferCompleto(std::vector<float> audioCompleto) {
+    // ID-176: o áudio acumulado é PCM de voz (dado biométrico/LGPD). Sob SecureBuffer
+    // local para que OPENSSL_cleanse zere o bloco quando este método retornar — no
+    // caminho normal E em exceção (RAII). O move adota o heap do vector recebido por
+    // valor; nenhuma cópia adicional do PCM persiste.
+    SecureBuffer<float> audioParaProcessar(std::move(audioCompleto));
+
+    if (pimpl_->vad->detectarVoz(audioParaProcessar.vector())) {
+        auto res = pimpl_->motor->transcrever(audioParaProcessar.vector());
+        if (res.has_value() && !res->texto.isEmpty()) {
+            auto embedding = pimpl_->diarizacao->extrairEmbedding(audioParaProcessar.vector());
+            SegmentoTranscricao seg;
+            seg.ts_ms      = QDateTime::currentMSecsSinceEpoch();
+            seg.falante_id = pimpl_->diarizacao->identificarFalante(embedding);
+            seg.texto      = res->texto;
+            seg.confianca  = res->confianca;
+
+            // ID-19/ID-143: Emitir falanteAtivoAlterado se o falante mudou (thread-safe)
+            bool falanteAlterado = false;
+            {
+                std::lock_guard<std::mutex> lk(pimpl_->mutexFalante_);
+                if (seg.falante_id != pimpl_->ultimoFalante) {
+                    pimpl_->ultimoFalante = seg.falante_id;
+                    falanteAlterado = true;
+                }
+            }
+            if (falanteAlterado) {
+                QMetaObject::invokeMethod(this, [this, nome = seg.falante_id]() {
+                    emit falanteAtivoAlterado(nome);
+                }, Qt::QueuedConnection);
+            }
+
+            // ID-161: emit + salvarSegmento na main thread (QSqlDatabase não é thread-safe)
+            QMetaObject::invokeMethod(this, [this, seg]() {
+                emit novaTranscricao(seg);
+                if (pimpl_->repositorioSegmentos_ && pimpl_->sessaoAtualId_ > 0) {
+                    // ID-118: expected<void, ErroDb> — só precisamos de
+                    // sucesso/falha aqui; a causa tipada vai pro log.
+                    auto r = pimpl_->repositorioSegmentos_->salvarSegmento(
+                        pimpl_->sessaoAtualId_,
+                        seg.ts_ms,
+                        seg.falante_id,
+                        seg.texto);
+                    if (!r)
+                        qWarning() << "Foundation: falha ao persistir segmento (sessao"
+                                   << pimpl_->sessaoAtualId_
+                                   << ", erro" << static_cast<int>(r.error()) << ")";
+                }
+            }, Qt::QueuedConnection);
+        }
+    }
+}
+
+// ── ID-186: processarAudio (orquestrador) ─────────────────────────────────────────
+
 void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     if (!pimpl_->ativa) return;
 
-    // ID-176: samplesFloat é PCM de voz (dado biométrico/LGPD). Sob SecureBuffer
-    // para que OPENSSL_cleanse zere o bloco ao sair de processarAudio — inclusive
-    // em exceção (RAII). O supressor e o append operam sobre o vector interno.
-    SecureBuffer<float> samplesFloat(amostras.size());
-    for (size_t i = 0; i < amostras.size(); ++i) {
-        samplesFloat.vector()[i] = static_cast<float>(amostras[i]) / 32768.0f;
-    }
-
+    // ID-176: PCM de voz (dado biométrico/LGPD) sob SecureBuffer para que
+    // OPENSSL_cleanse zere o bloco ao sair de processarAudio (RAII), inclusive em
+    // exceção. converterParaFloat produz os floats; o supressor opera in-place.
+    SecureBuffer<float> samplesFloat(converterParaFloat(amostras));
     pimpl_->supressor->processar(samplesFloat.vector());
-
-    pimpl_->bufferAcumulado.vector().insert(
-        pimpl_->bufferAcumulado.vector().end(),
-        samplesFloat.vector().begin(), samplesFloat.vector().end());
+    adicionarAoBuffer(pimpl_->bufferAcumulado.vector(), samplesFloat.vector());
 
     if (pimpl_->bufferAcumulado.tamanho() < static_cast<size_t>(16000 * 3)) {
-        return;
+        return;  // abaixo do limiar de 3s: acumula, não dispara o worker
     }
 
-    // ID-176: move o PCM acumulado do bufferAcumulado para um SecureBuffer local
-    // (zero cópia — o std::move transfere o ponteiro de heap). O lambda do worker
-    // captura este SecureBuffer POR MOVE; seu destrutor faz OPENSSL_cleanse quando
-    // o worker termina, no caminho normal E em exceção. Substitui o std::vector cru
-    // que era capturado por cópia e NUNCA era zerado. O move esvazia o
-    // bufferAcumulado (size/capacity 0) — não resta PCM residual nele.
-    SecureBuffer<float> audioParaProcessar(std::move(pimpl_->bufferAcumulado.vector()));
+    // ID-176: move o PCM acumulado para fora do bufferAcumulado (zero cópia — o
+    // std::move transfere o ponteiro de heap e esvazia o buffer, sem PCM residual).
+    // O worker recebe o vector por valor (move até processarBufferCompleto), onde um
+    // SecureBuffer faz o cleanse ao fim.
+    std::vector<float> audioParaProcessar(std::move(pimpl_->bufferAcumulado.vector()));
 
-    {
-        std::lock_guard<std::mutex> lock(pimpl_->mutexFuturos);
-        // Limpa futuros já concluídos (evita crescimento indefinido do vetor)
-        pimpl_->transcricoesEmProcesso.erase(
-            std::remove_if(pimpl_->transcricoesEmProcesso.begin(),
-                           pimpl_->transcricoesEmProcesso.end(),
-                           [](const QFuture<void>& f) { return f.isFinished(); }),
-            pimpl_->transcricoesEmProcesso.end());
+    std::lock_guard<std::mutex> lock(pimpl_->mutexFuturos);
+    // Limpa futuros já concluídos (evita crescimento indefinido do vetor)
+    pimpl_->transcricoesEmProcesso.erase(
+        std::remove_if(pimpl_->transcricoesEmProcesso.begin(),
+                       pimpl_->transcricoesEmProcesso.end(),
+                       [](const QFuture<void>& f) { return f.isFinished(); }),
+        pimpl_->transcricoesEmProcesso.end());
 
-        pimpl_->transcricoesEmProcesso.append(
-            QtConcurrent::run(
-                [this, audioParaProcessar = std::move(audioParaProcessar)]() mutable {
-                if (pimpl_->vad->detectarVoz(audioParaProcessar.vector())) {
-                    auto res = pimpl_->motor->transcrever(audioParaProcessar.vector());
-                    if (res.has_value() && !res->texto.isEmpty()) {
-                        auto embedding = pimpl_->diarizacao->extrairEmbedding(audioParaProcessar.vector());
-                        SegmentoTranscricao seg;
-                        seg.ts_ms      = QDateTime::currentMSecsSinceEpoch();
-                        seg.falante_id = pimpl_->diarizacao->identificarFalante(embedding);
-                        seg.texto      = res->texto;
-                        seg.confianca  = res->confianca;
-
-                        // ID-19/ID-143: Emitir falanteAtivoAlterado se o falante mudou (thread-safe)
-                        bool falanteAlterado = false;
-                        {
-                            std::lock_guard<std::mutex> lk(pimpl_->mutexFalante_);
-                            if (seg.falante_id != pimpl_->ultimoFalante) {
-                                pimpl_->ultimoFalante = seg.falante_id;
-                                falanteAlterado = true;
-                            }
-                        }
-                        if (falanteAlterado) {
-                            QMetaObject::invokeMethod(this, [this, nome = seg.falante_id]() {
-                                emit falanteAtivoAlterado(nome);
-                            }, Qt::QueuedConnection);
-                        }
-
-                        // ID-161: emit + salvarSegmento na main thread (QSqlDatabase não é thread-safe)
-                        QMetaObject::invokeMethod(this, [this, seg]() {
-                            emit novaTranscricao(seg);
-                            if (pimpl_->repositorioSegmentos_ && pimpl_->sessaoAtualId_ > 0) {
-                                // ID-118: expected<void, ErroDb> — só precisamos de
-                                // sucesso/falha aqui; a causa tipada vai pro log.
-                                auto r = pimpl_->repositorioSegmentos_->salvarSegmento(
-                                    pimpl_->sessaoAtualId_,
-                                    seg.ts_ms,
-                                    seg.falante_id,
-                                    seg.texto);
-                                if (!r)
-                                    qWarning() << "Foundation: falha ao persistir segmento (sessao"
-                                               << pimpl_->sessaoAtualId_
-                                               << ", erro" << static_cast<int>(r.error()) << ")";
-                            }
-                        }, Qt::QueuedConnection);
-                    }
-                }
+    pimpl_->transcricoesEmProcesso.append(
+        QtConcurrent::run(
+            [this, audio = std::move(audioParaProcessar)]() mutable {
+                processarBufferCompleto(std::move(audio));
             }));
-    }
 }
 
 // ── Controle de Sessão ────────────────────────────────────────────────────────
