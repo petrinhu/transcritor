@@ -2,7 +2,7 @@
 
 > Schema canônico `/tab_pendencias` (9 col + Notas). Linhas em **ordem de execução** (topo = primeiro). Coluna **Onda** = passos paralelizáveis de igual valor. Ordenado por topological(deps)+WSJF(prio/dif), política de ondas consolidada por Cosmo/COO (arch+PM) em 2026-05-28.
 
-**Total:** 272 IDs — 157 abertos, 115 concluídos.
+**Total:** 273 IDs — 157 abertos, 116 concluídos.
 
 **Status:** ✅ Concluído · 🔄 Em andamento · 🟡 Parcial · ⏳ Pendente · 💡 Decisão · 🎨 Design · 🔍 Verificação. **Estado Auditado:** — não auditado · ✓ aprovado · ⚠ ressalvas.
 
@@ -11,7 +11,7 @@
 - **W1** (11 itens) — Estabilidade crítica + fundação cripto-de-disco (crash/race + KDF/auth one-way-door)
 - **W2** (5 itens) — ADRs de contrato + portas Foundation (assinaturas one-way-door)
 - **W3** (30 itens, **0 abertos** ✅ COMPLETA) — Cripto restante + LGPD proteção técnica do dado (PII/biometria) [231 rebaixado→W5]
-- **W4 (25 itens, **9 abertos**)) — Testes de regressão de W1-W3 (trava o investido)
+- **W4 (25 itens, **6 abertos**)) — Testes de regressão de W1-W3 (trava o investido)
 - **W5** (12 itens) — Arquitetura que destrava o resto (consumidores dos ADRs)
 - **W6** (34 itens) — Pipeline e motor core (multi-engine STT, diarização C++)
 - **W7** (21 itens) — Infra / CI / supply-chain (gate de processo p/ 1.0)
@@ -79,7 +79,7 @@
 | **200** | — | TESTE | **gerenciador_dicionario sem suite** — 93 linhas de correção de termos clínicos (erro muda diagnóstico) sem teste | ALTA | — | Fácil | ✅ Concluído | ✓ | test_gerenciador_dicionario.cpp: 6 testes; GAP: sigla vazia aceita (não rejeita). W4 B3. |
 | **203** | — | TESTE | **formatador_pdf sem teste** — único formatador sem suite (export médico crítico) | ALTA | — | Fácil | ✅ Concluído | ✓ | test_formatador_pdf.cpp: 5 testes (HTML header, não-vazio, vazio, título, escape). Achado: output é HTML não bytes PDF. Batch2 W4. |
 | **204** | — | TESTE | **gerenciador_prompts sem teste** — prompts por especialidade afetam acurácia do Whisper | ALTA | — | Fácil | ✅ Concluído | ✓ | test_gerenciador_prompts.cpp: 6 testes; GAP: Pneumologia ausente do enum; fallback Geral confirmado. W4 B4. |
-| **T08** | W4 | TESTE | Gitleaks (zero secrets git history) | Alta | — | Fácil | ⏳ Pendente | — |  |
+| **T08** | — | TESTE | Gitleaks (zero secrets git history) | Alta | — | Fácil | ✅ Concluído | ✓ | PASS: 0 secrets reais; 2 FP (exemplo didático + settings.local.json). gitleaks real em /usr/bin/. reports/T08_gitleaks.md |
 | **197** | — | TESTE | **thread_pool sem teste de concorrência** — `thread_pool.cpp` (77 linhas, mutex/cv/futures/workers) sem nenhuma suite | CRÍTICA | — | Média | ✅ Concluído | ✓ | test_thread_pool.cpp criado: 5 testes (única, N-paralelas, destrutor, future, capacidade-máxima). Comportamental sem TSan. W4 B1. |
 | **165** | — | TESTE | **Testes NormalizadorAudio AGC** — implementação AGC real (suavização exponencial, clamp ganho) existe; `calcularFatorGanho` possivelmente dead code; sem nenhum teste | Média | — | Fácil | ✅ Concluído | ✓ | test_normalizador_audio.cpp: 6 testes; calcularFatorGanho = dead code CONFIRMADO (XFAIL documentado). W4 B4. |
 | **201** | — | TESTE | **deletarSessao não verifica irrecuperabilidade** — testado só por "some da lista" + `secureDeleteAtivo()` (lê PRAGMA); ninguém verifica PII irrecuperável pós-VACUUM | ALTA | — | Média | ✅ Concluído | ✓ | tdd_deletarSessaoIrrecuperabilidade: ciphertext não sobrevive ao VACUUM; tdd_deletarSessaoRemoveWalResidual. W4 B4. |
@@ -87,13 +87,14 @@
 | **239** | — | TESTE | **Data race do ID-143 sem teste de regressão** — `test_motor_diarizacao.cpp` é single-thread; o `mutexFalantes_` (fix ID-143) não tem teste de concorrência → remoção futura do `lock_guard` passaria despercebida (regressão de UB) | ALTA | ID-143 | Média | ✅ Concluído | ✓ | tdd_concorrenciaIdentificarRegistrarReset: 8 threads×20 iter (identificar/registrar/reset). Ausência de crash = mutex validado. Comportamental sem TSan. W4 B1. |
 | **240** | — | TESTE | **Formatadores sem teste de injection** — `formatador_markdown.cpp:27` escreve nome/texto crus sem escapar (links `[..](javascript:..)`, `![](http://..)` exfiltrando ao renderizar, HTML embutido); 5 formatadores sem teste adversarial | ALTA | ID-203 | Média | ✅ Concluído | ✓ | Fix security real: markdown escapa < > [] () + bloqueia javascript:/data:/vbscript:; SRT escapa < >. Novos: test_formatador_srt.cpp + test_formatador_json.cpp. Batch2 W4. |
 | **242** | — | TESTE | **Teste de move do SecureBuffer não prova zeroing** — `test_utils.cpp:251` só verifica `tamanho()==0` da origem; não inspeciona bytes zerados nem wipe no dtor → falsa confiança de "move seguro" | MÉDIA | ID-177 | Fácil | ✅ Concluído | ✓ | 3 testes: move migra bytes 0xAB, limpar() zera 0xFF, dtor via equivalência. Prova direta sem UB. W4 B5. |
-| **T10** | W4 | TESTE | SQL Injection: prepared statements auditados | Alta | — | Média | ⏳ Pendente | — |  |
-| **T13** | W4 | TESTE | Auditoria protocolo DBus (KWin/Wayland) | Alta | — | Média | ⏳ Pendente | — |  |
+| **T10** | — | TESTE | SQL Injection: prepared statements auditados | Alta | — | Média | ✅ Concluído | ✓ | PASS: 11 ops parametrizadas, 0 concatenação com user input. reports/T10_sql_audit.md |
+| **T13** | — | TESTE | Auditoria protocolo DBus (KWin/Wayland) | Alta | — | Média | ✅ Concluído | ✓ | PASS+ressalvas: auth/privesc/KWin-guard OK. FAIL: sem teto de tamanho (B3+D1→CWE-770→ID-273). reports/T13_dbus_audit.md |
 | **T15** | W4 | TESTE | Property-Based Testing SanitizadorMedico | Alta | — | Média | ⏳ Pendente | — |  |
 | **205** | — | TESTE | **Consolidado gaps menores (MÉDIA/BAIXA)** — `painel_configuracoes` round-trip QSettings; `preview_audio` buffer/zeroing; `leitor_escritor` sanitização de path-traversal de saída; `motor_faster_whisper` concorrência sob TSan; smoke UI (`theme_manager`, `janela_ajuda`, `mini_painel`, `dialogo_sessao`) | MÉDIA | — | Média | ✅ Concluído | ✓ | B parcial: SK round-trip, ThemeManager (Auto→Light), previewAudio QSKIP (widget puro). leitor_escritor+faster_whisper TSan = primeiro-classe (batch posterior). W4 B5. |
 | **244** | — | TESTE | **Ramos de erro do GerenciadorBanco não testados** — `carregarSessao` id inexistente (`:227`), DEK decifra vazio (`:230`), `salvarSegmento` sessaoId≤0 (`:271`), `deletarSessao` exec falho (`:257`); só happy path; bool opaco esconde causas | MÉDIA | ID-187 | Média | ✅ Concluído | ✓ | 4 ramos: NaoEncontrado, SessaoInvalida, IoFalhou(FK), Ok(delete-0-rows). Achado: FK=IoFalhou genérico. W4 B5. |
 | **T06** | W4 | TESTE | DBus FakeInput + SQLite Hurl | Média | — | Média | ⏳ Pendente | — |  |
 | **202** | — | TESTE | **gerenciador_modelos download e2e** — resume `.part`, throttle efetivo e rejeição por checksum inválido pós-download não exercitados | ALTA | — | Alta | ✅ Concluído | ✓ | 3 testes: checksum-divergente via verificarIntegridadePreCarga, cancelar sem .part, paralelo bloqueado. Resume/throttle pendente (sem porta INetworkManager). W4 B3. |
+| **273** | W5 | SEG | **InjetorTexto sem teto de tamanho de texto** (CWE-770) — `injetor_texto.cpp`: texto arbitrariamente grande aceito sem limite; clipboard pode ser saturado com megabytes de PII antes do wiring ao pipeline | ALTA | ID-40 | Fácil | ⏳ Pendente | — | Validar tamanho antes de setear clipboard; truncar ou rejeitar > N chars (decisão de produto). Achado T13 auditoria. |
 | **T09** | W4 | TESTE | Nmap (zero portas abertas — 100% local) | Baixa | — | Fácil | ⏳ Pendente | — |  |
 | **T16** | W4 | TESTE | Auditoria Permissões: arquivos cripto chmod 0600 | Baixa | — | Fácil | ⏳ Pendente | — |  |
 | **T03** | W4 | TESTE | Fuzzing AFL++ parsers (JSON, sanitizador, comandos) | Média | — | Alta | ⏳ Pendente | — |  |
