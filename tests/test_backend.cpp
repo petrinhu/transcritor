@@ -616,6 +616,28 @@ private slots:
         QVERIFY(ModelChecksum::getHashEsperado("modelo-xyz-desconhecido").isEmpty());
     }
 
+    void tdd_modelosOficiaisTemHashPinado() {
+        // ID-33 — todo modelo Whisper multilinguagem do catálogo oficial tem um
+        // hash SHA-256 PINADO em código → temHashPinado() == true. Garante que a
+        // integridade desses modelos é coberta pelo fail-secure de validar()
+        // (ID-178), sem depender de pin local pós-download.
+        const QStringList oficiais = {"tiny", "base", "small", "medium", "large-v3"};
+        for (const QString& m : oficiais) {
+            QVERIFY2(ModelChecksum::temHashPinado(m),
+                     qPrintable("Modelo oficial '" + m + "' deveria ter hash pinado (ID-33)"));
+        }
+    }
+
+    void tdd_ecapaTdnnNaoTemHashPinado() {
+        // ID-33 — ecapa-tdnn NÃO tem hash pinado (intencional): não há .onnx
+        // oficial publicado para pinar; o hash de conversão local não é estável
+        // entre máquinas. A proteção de integridade dele é o pin LOCAL gravado no
+        // primeiro download (salvarHashLocal → .hashes), não um hash pinado.
+        QVERIFY(!ModelChecksum::temHashPinado("ecapa-tdnn"));
+        // Modelo desconhecido também não tem pin oficial.
+        QVERIFY(!ModelChecksum::temHashPinado("modelo-xyz-desconhecido"));
+    }
+
     void tdd_SHA256CaseInsensitive() {
         QTemporaryFile tmp;
         QVERIFY(tmp.open());

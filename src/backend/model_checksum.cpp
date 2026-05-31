@@ -81,3 +81,14 @@ QString ModelChecksum::getHashEsperado(const QString& nomeModelo) {
 
     return hashes.value(nomeModelo);
 }
+
+bool ModelChecksum::temHashPinado(const QString& nomeModelo) {
+    // ID-33 — "tem pin oficial em código?" == getHashEsperado() não-vazio.
+    // tiny/base/small/medium/large-v3 → true (hash oficial verificado via LFS).
+    // ecapa-tdnn → false: NÃO há .onnx oficial para pinar (hash de conversão
+    // local não é estável entre máquinas). Sua proteção é o pin LOCAL gravado
+    // no primeiro download (salvarHashLocal → .hashes), não um hash pinado.
+    // Isto é intencional, não uma lacuna — o predicado existe justamente para
+    // distinguir "pin oficial" de "pin local" sem confundir com HASH_TODO.
+    return !getHashEsperado(nomeModelo).isEmpty();
+}

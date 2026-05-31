@@ -14,6 +14,9 @@ class QPushButton;
 class QLineEdit;
 class QFrame;
 class QVBoxLayout;
+class QTimer;
+class QAudioSource;
+class QIODevice;
 
 /**
  * @class SetupWizard
@@ -83,10 +86,37 @@ public:
      *                     inspecionam widgets — nesse caso o combo fica vazio.
      */
     explicit AudioPage(IDispositivosAudio* dispositivos = nullptr, QWidget* parent = nullptr);
+    ~AudioPage() override;
     bool validatePage() override;
+
+private slots:
+    /// Inicia uma captura de teste de ~2s no dispositivo selecionado, medindo RMS ao vivo.
+    void iniciarTeste();
+    /// Lê o áudio acumulado, atualiza o medidor de nível e detecta presença de sinal.
+    void medirNivel();
+    /// Encerra a captura de teste e emite o veredito (sinal detectado / sem sinal).
+    void finalizarTeste();
+
 private:
+    /// Mapeia a descrição selecionada no combo ao QAudioDevice do sistema (vazio se não achar).
+    void abrirFonteParaDispositivoSelecionado();
+    void pararFonte();
+
     IDispositivosAudio* dispositivos_ = nullptr;  // não-owning (injetado)
     QComboBox* comboDispositivos_ = nullptr;
+    QPushButton* btnTestar_ = nullptr;
+    QProgressBar* barraNivel_ = nullptr;
+    QLabel* labelVeredito_ = nullptr;
+
+    // ID-117: validação de nível ao vivo. Medição é assíncrona (sinais ao longo de
+    // ~2s), por isso é feita aqui na UI com QAudioSource — a porta IDispositivosAudio
+    // é PURA/síncrona (só enumera) e não comporta um teste assíncrono sem se
+    // descaracterizar. É preocupação de diagnóstico de UI, não de domínio.
+    std::unique_ptr<QAudioSource> fonteTeste_;
+    QIODevice* ioTeste_ = nullptr;  // não-owning (vive em fonteTeste_)
+    QTimer* timerAmostra_ = nullptr;
+    QTimer* timerFim_ = nullptr;
+    float picoRms_ = 0.0f;
 };
 
 /**

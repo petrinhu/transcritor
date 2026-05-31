@@ -12,6 +12,8 @@
 #include <QPushButton>
 #include <QListWidget>
 #include <QLabel>
+#include <QComboBox>
+#include <QProgressBar>
 #include <QFrame>
 #include <QAction>           // ID-69: regressão da config do actPrivacidade (Modo Stealth)
 #include <QKeySequence>
@@ -116,6 +118,55 @@ private slots:
         QVERIFY(wizard.page(2) != nullptr);  // ModelPage (Whisper)
         QVERIFY(wizard.page(3) != nullptr);  // EcapaPage (ECAPA-TDNN) — novo ID-22
         QVERIFY(wizard.page(4) != nullptr);  // FinishPage
+    }
+
+    // ── ID-117: validação de nível de microfone na AudioPage ──────────────────
+
+    /**
+     * @brief ID-117 — AudioPage não crasha com lista vazia de dispositivos e expõe
+     *        os widgets de validação de microfone.
+     *
+     * Critério de aceitação: a página deve construir sem microfone (CI headless,
+     * combo vazio) e oferecer botão de teste + medidor de nível + label de veredito.
+     * dispositivos_ = nullptr força o combo vazio (caminho headless).
+     */
+    void tdd_wizardAudioPageExisteComDispositivos() {
+        AudioPage page(/*dispositivos=*/nullptr);  // não deve crashar com lista vazia
+
+        auto* combo = page.findChild<QComboBox*>("comboDispositivos");
+        QVERIFY2(combo != nullptr, "AudioPage deve ter QComboBox 'comboDispositivos'");
+
+        auto* btn = page.findChild<QPushButton*>("btnTestarMicrofone");
+        QVERIFY2(btn != nullptr, "AudioPage deve ter botão 'btnTestarMicrofone'");
+        // Sem dispositivos, o teste não pode rodar — botão desabilitado.
+        QVERIFY2(!btn->isEnabled(),
+                 "Botão de teste deve estar desabilitado quando não há dispositivos");
+
+        auto* barra = page.findChild<QProgressBar*>("barraNivelAudio");
+        QVERIFY2(barra != nullptr, "AudioPage deve ter QProgressBar 'barraNivelAudio'");
+        QCOMPARE(barra->value(), 0);
+
+        auto* veredito = page.findChild<QLabel*>("labelVereditoAudio");
+        QVERIFY2(veredito != nullptr, "AudioPage deve ter QLabel 'labelVereditoAudio'");
+        QVERIFY2(veredito->text().isEmpty(),
+                 "Veredito deve iniciar vazio (nenhum teste executado ainda)");
+    }
+
+    /**
+     * @brief ID-117 — Medição de nível RMS ao vivo é headless-inviável: QSKIP honesto.
+     *
+     * iniciarTeste() abre um QAudioSource real e mede o RMS do microfone durante ~2s.
+     * Em CI headless (sem dispositivo de captura), QMediaDevices::audioInputs() é vazia
+     * e nenhum sinal pode ser produzido — o veredito seria sempre "sem sinal" e o teste
+     * dependeria de timing/hardware. A presença dos widgets e o caminho de lista vazia
+     * já são cobertos por tdd_wizardAudioPageExisteComDispositivos; o loop de medição
+     * só é exercitável manualmente em máquina com microfone.
+     */
+    void tdd_micNivelAoVivoHeadlessInviavel() {
+        QSKIP("Medicao de RMS ao vivo requer microfone real + timing de ~2s "
+              "(QAudioSource sobre QMediaDevices::audioInputs); inviavel headless. "
+              "Widgets e caminho de lista vazia cobertos por "
+              "tdd_wizardAudioPageExisteComDispositivos.");
     }
 
     // ── ATDD ID 17: DoctorLock tem campo configurável para nome do médico ──────

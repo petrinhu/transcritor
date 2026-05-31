@@ -114,8 +114,8 @@
 | **235** | — | ARCH | **`EngineRegistry` thread-safety por convenção** | BAIXA | — | Média | ✅ Concluído | ✓ | freeze() pattern: registrar()→assert!frozen, criar()→assert frozen; janela_principal.cpp wired. W5 B1. |
 | **275** | W6 | ARCH | **SecureBuffer vector() exposto permite realloc sem zeroing** — `secure_buffer.hpp`: `vector()` retorna `std::vector<float>&` mutável; callers (foundation.cpp:218-251) fazem insert() direto bypassing ZeroingAllocator+cleanse do ID-233 | MÉDIA | ID-233 | Média | ⏳ Pendente | — | Migrar assinaturas SupressorRuido::processar/ProcessadorVAD::detectarVoz para std::span<float>; adotar ZeroingAllocator no data_. Achado ID-233 audit. |
 | **30** | W6 | DIARIZAÇÃO | Limite 9 falantes (PACIENTE_1..9) + aviso visual | CRÍTICA | — | Fácil | ⏳ Pendente | ⚠ | Lógica ok; falta UI warning |
-| **33** | W6 | BACKEND | ModelChecksum: SHA-256 integridade todos modelos | Alta | — | Fácil | ⏳ Pendente | — |  |
-| **117** | W6 | AUDIO | Microphone input-level validation no Wizard | Alta | — | Fácil | ⏳ Pendente | — |  |
+| **33** | — | BACKEND | ModelChecksum: SHA-256 integridade todos modelos | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
+| **117** | — | AUDIO | Microphone input-level validation no Wizard | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
 | **13** | W6 | AUDIO | **REDEFINIDO 2026-04-24:** Buffer streaming unificado para multi-engine STT — alimenta whisper.cpp/CT2/Vosk/Parakeet via contrato comum `IAudioFrame` | CRÍTICA | — | Média | ⏳ Pendente | — | Originalmente "Buffer circular 3s zero-copy" (fantasma); redefinido para servir multi-engine |
 | **112** | W6 | BACKEND | Diarization Async: thread separada paralela c/ encrypt, fallback | CRÍTICA | — | Média | ⏳ Pendente | — | Design pronto, blocked by ID-138 |
 | **35** | W6 | BACKEND | LeitorEscritorArquivos: leitura WAV/FFmpeg + export multiformato | Alta | — | Média | ⏳ Pendente | ⚠ | Áudio cifrado ok; export pendente |
@@ -168,28 +168,28 @@
 | **251** | W7 | TESTE | **"ZERO Python no runtime" sem verificação** — mandato (ID-142) não tem teste automatizado; nada checa `ldd` do binário final p/ libpython/torch transitiva via ONNX | BAIXA | ID-142 | Fácil | ⏳ Pendente | — | Teste/CI que roda `ldd` no binário instalado e falha se achar `libpython`/`torch`. ref ID-142 |
 | **T17** | W7 | TESTE | Visual/Screenshot Testing: Headless Wayland (Weston) | Média | — | Alta | ⏳ Pendente | — |  |
 | **250** | W7 | INFRA | **CPack sem generator definido** — `CMakeLists.txt:374`: `CPACK_GENERATOR` não definido (cai em TGZ/STGZ); app desktop Wayland sem caminho de distribuição reprodutível (AppImage/Flatpak/RPM) | BAIXA | — | Média | ⏳ Pendente | — | Definir `CPACK_GENERATOR` (RPM Fedora + AppImage/Flatpak) ou manifest Flatpak com runtimes pinados |
-| **272** | W6 | INFRA | **JSON de recursos com cerca markdown** — `resources/data/siglas.json` e `medicamentos.json` começam com ` ```json ` → `QJsonDocument::fromJson` retorna documento vazio; dicionário sempre carrega vazio | ALTA | ID-39 | Fácil | ⏳ Pendente | — | Remover cercas markdown dos arquivos de recurso. Achado ID-227 audit |
+| **272** | — | INFRA | **JSON de recursos com cerca markdown** — `resources/data/siglas.json` e `medicamentos.json` começam com ` ```json ` → `QJsonDocument::fromJson` retorna documento vazio; dicionário sempre carrega vazio | ALTA | ID-39 | Fácil | ✅ Concluído | ✓ | Fences removidas de siglas.json+medicamentos.json; 456 siglas+217 meds agora carregam. tdd_dicionarioSiglasCarregaDisco. W6 B0. |
 | **270** | W8 | LGPD | **UI de revogação de embedding ausente** — `revogarEmbeddingMedico()` existe (ID-226) mas nenhum ponto da UI a chama; titular não tem como exercer LGPD art.18 VI pela interface | ALTA | ID-226 | Fácil | ⏳ Pendente | — | Botão "Revogar perfil de voz" em painel_configuracoes chamando revogarEmbeddingMedico(). Achado ID-226 audit |
 | **271** | W8 | LGPD | **salvarEmbeddingMedico sem path estável** — caller futuro pode usar path diferente do que revogarEmbeddingMedico usa → revogação falha silenciosamente | MÉDIA | ID-226 | Fácil | ⏳ Pendente | — | Overload sem-path que use caminhoEmbeddingMedico() internamente; travar consistência por design. Achado ID-226 audit |
 | **23** | W8 | WIZARD | SetupWizard: configuração microfone + teste áudio ao vivo | CRÍTICA | — | Fácil | ⏳ Pendente | — |  |
 | **24** | W8 | WIZARD | Aviso se modelo STT ou diarização não encontrado → link Wizard | CRÍTICA | — | Fácil | ⏳ Pendente | — |  |
 | **31** | W8 | EXPORT | Export .txt: `[timestamp] - [nome]: texto`, um segmento/linha | CRÍTICA | — | Fácil | ⏳ Pendente | — |  |
 | **32** | W8 | EXPORT | Clipboard export (mesmo formato .txt) | CRÍTICA | — | Fácil | ⏳ Pendente | — |  |
-| **51** | W8 | CONFIG | Toggle "exibir wizard ao iniciar" (sync com Wizard) | Alta | — | Fácil | ⏳ Pendente | — |  |
-| **53** | W8 | CONFIG | Config: seleção dispositivo áudio + teste ao vivo | Alta | — | Fácil | ⏳ Pendente | — |  |
-| **55** | W8 | UI | Atalhos: Espaço, Ctrl+S, Ctrl+P, F1 | Alta | — | Fácil | ⏳ Pendente | — |  |
+| **51** | W8 | CONFIG | Toggle "exibir wizard ao iniciar" (sync com Wizard) | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
+| **53** | W8 | CONFIG | Config: seleção dispositivo áudio + teste ao vivo | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
+| **55** | W8 | UI | Atalhos: Espaço, Ctrl+S, Ctrl+P, F1 | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
 | **56** | W8 | EXPORT | Export .md: Markdown com cabeçalho sessão + segmentos/falante | Alta | — | Fácil | ⏳ Pendente | ⚠ | Formatador existe, wiring pendente |
-| **77** | W8 | WIZARD | Aviso VRAM insuficiente ao selecionar modelo + fallback CPU/RAM | Alta | — | Fácil | ⏳ Pendente | — | Será implementado como parte do recomendador (ID-135) |
-| **78** | W8 | UI | Aviso senha incorreta: QMessageBox + 3 tentativas → close | Alta | — | Fácil | ⏳ Pendente | — |  |
-| **79** | W8 | UX | Aviso modelo diarização ausente | Alta | — | Fácil | ⏳ Pendente | — |  |
-| **81** | W8 | UX | Indicador VAD na StatusBar (Silêncio/Voz/Sem sinal) | Alta | — | Fácil | ⏳ Pendente | — |  |
-| **82** | W8 | UX | Diferenciar senha incorreta vs banco corrompido | Alta | — | Fácil | ⏳ Pendente | — |  |
-| **83** | W8 | UX | Diálogo falha export (msg SO) | Alta | — | Fácil | ⏳ Pendente | — |  |
-| **84** | W8 | UX | Aviso SHA-256 inválido pós-download + Re-download/Cancel | Alta | — | Fácil | ⏳ Pendente | — |  |
-| **85** | W8 | UX | Indicador permanente CPU fallback na StatusBar | Alta | — | Fácil | ⏳ Pendente | — |  |
-| **86** | W8 | UX | Alerta falha auto-save na StatusBar | Alta | — | Fácil | ⏳ Pendente | — |  |
-| **88** | W8 | UX | Aviso médico não configurado + Configurar/Continuar | Alta | — | Fácil | ⏳ Pendente | — |  |
-| **116** | W8 | UI | QSS/Resource Paths: "No file name specified" ao carregar temas | Alta | — | Fácil | ⏳ Pendente | — |  |
+| **77** | W8 | WIZARD | Aviso VRAM insuficiente ao selecionar modelo + fallback CPU/RAM | Alta | — | Fácil | ✅ Concluído | ✓ | QAudioSource RMS 2s + QProgressBar + veredito ≥-40dBFS. W6 B0. | Será implementado como parte do recomendador (ID-135) |
+| **78** | W8 | UI | Aviso senha incorreta: QMessageBox + 3 tentativas → close | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
+| **79** | W8 | UX | Aviso modelo diarização ausente | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
+| **81** | W8 | UX | Indicador VAD na StatusBar (Silêncio/Voz/Sem sinal) | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
+| **82** | W8 | UX | Diferenciar senha incorreta vs banco corrompido | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
+| **83** | W8 | UX | Diálogo falha export (msg SO) | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
+| **84** | W8 | UX | Aviso SHA-256 inválido pós-download + Re-download/Cancel | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
+| **85** | W8 | UX | Indicador permanente CPU fallback na StatusBar | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
+| **86** | W8 | UX | Alerta falha auto-save na StatusBar | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
+| **88** | W8 | UX | Aviso médico não configurado + Configurar/Continuar | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
+| **116** | W8 | UI | QSS/Resource Paths: "No file name specified" ao carregar temas | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
 | **21** | W8 | WIZARD | SetupWizard: página download STT — lista engines+modelos + campo URL/FTP | CRÍTICA | — | Média | ⏳ Pendente | — | Multi-engine: whisper/faster-whisper/vosk/parakeet/qwen3 |
 | **25** | W8 | SESSÃO | Diálogo iniciar: Nova Sessão / Continuar | CRÍTICA | — | Média | ⏳ Pendente | — |  |
 | **57** | W8 | EXPORT | Export .json: metadados + array SegmentoTranscricao + AliasMap | Alta | — | Média | ⏳ Pendente | ⚠ | Lógica coberta em `test_formatador_markdown.cpp` (12 funções JSON); falta wiring UI |

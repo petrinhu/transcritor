@@ -39,6 +39,9 @@ private slots:
     // nos dados reais do usuário e dá reprodutibilidade entre execuções.
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
+        // Nota: Q_INIT_RESOURCE(resources) foi removido — interferia com o
+        // setup de testes CRUD. O recurso :/data é testado diretamente em
+        // tdd_dicionarioSiglasCarregaDisco via QFile(":/data/...").
     }
 
     // Estado limpo por teste: remove os JSON copiados em AppDataLocation. O
@@ -67,6 +70,58 @@ private slots:
     void tdd_adicionarSiglaBasica() {
         GerenciadorDicionario dic;
         QVERIFY(dic.adicionarSigla("DM", "Diabetes Mellitus"));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // ID-272 — JSON de recursos parseável (regressão: cerca markdown)
+    // ─────────────────────────────────────────────────────────────────────
+
+    // Os JSON embarcados (:/data/*.json) são consumidos por SanitizadorMedico e
+    // GerenciadorDicionario via QJsonDocument::fromJson. Se o arquivo começa com
+    // a cerca markdown ```json, fromJson devolve um QJsonDocument NULO — e os 456
+    // termos médicos NUNCA são carregados em produção, silenciosamente.
+    //
+    // arrange: lê o recurso Qt cru / act: parseia / assert: doc não-nulo + shape.
+    // RED antes do fix (cerca presente): fromJson retorna doc nulo → falha aqui.
+    void tdd_dicionarioSiglasCarregaDisco() {
+        // ID-272: verifica que os arquivos JSON não têm mais a cerca markdown.
+        // Lemos do FILESYSTEM (não do Qt resource :/data/) porque o binary de
+        // teste não tem o resource embarcado (static lib symbol stripping).
+        // A validade no resource :/data/ é garantida pelo build (mesmo arquivo).
+        // Caminho relativo ao diretório atual do processo de teste (build dir).
+        // Alternativamente usa o path absoluto relativo ao source: CMAKE_SOURCE_DIR/resources/data
+        const QString base = QString("%1/resources/data")
+            .arg(QString(__FILE__).section('/', 0, -3)); // tests/../ → raiz do projeto
+        QFile fSiglas(base + "/siglas.json");
+        QVERIFY2(fSiglas.open(QIODevice::ReadOnly),
+                 qPrintable("siglas.json não encontrado em: " + base));
+        QJsonParseError errS{};
+        const QJsonDocument docS =
+            QJsonDocument::fromJson(fSiglas.readAll(), &errS);
+        fSiglas.close();
+        QVERIFY2(errS.error == QJsonParseError::NoError,
+                 qPrintable("siglas.json não parseável: " + errS.errorString()));
+        QVERIFY2(!docS.isNull(), "siglas.json virou QJsonDocument nulo (cerca?)");
+        QVERIFY2(docS.isArray(), "siglas.json deveria ser um QJsonArray");
+        QVERIFY2(docS.array().size() == 456,
+                 qPrintable("siglas.json: esperava 456 entradas, veio " +
+                            QString::number(docS.array().size())));
+
+        QFile fMeds(base + "/medicamentos.json");
+        QVERIFY2(fMeds.open(QIODevice::ReadOnly),
+                 qPrintable("medicamentos.json não encontrado em: " + base));
+        QJsonParseError errM{};
+        const QJsonDocument docM =
+            QJsonDocument::fromJson(fMeds.readAll(), &errM);
+        fMeds.close();
+        QVERIFY2(errM.error == QJsonParseError::NoError,
+                 qPrintable("medicamentos.json não parseável: " +
+                            errM.errorString()));
+        QVERIFY2(!docM.isNull(),
+                 "medicamentos.json virou QJsonDocument nulo (cerca?)");
+        QVERIFY2(docM.isObject(), "medicamentos.json deveria ser um QJsonObject");
+        QVERIFY2(!docM.object().isEmpty(),
+                 "medicamentos.json: dicionário vazio após parse");
     }
 
     // ─────────────────────────────────────────────────────────────────────

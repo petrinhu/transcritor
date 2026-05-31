@@ -17,6 +17,15 @@
 #include <QDir>
 #include <QDebug>
 #include <QMap>
+#include <QTimer>
+#include <QAudioSource>
+#include <QAudioFormat>
+#include <QAudioDevice>
+#include <QMediaDevices>
+#include <QIODevice>
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
 
 /**
  * @file setup_wizard.cpp
@@ -125,6 +134,23 @@ bool WelcomePage::mostrarSempre() const {
 
 // ── AudioPage ─────────────────────────────────────────────────────────────────
 
+// ID-117: limiar de RMS (escala 0..1 sobre Int16 normalizado) abaixo do qual
+// consideramos que o microfone não captou sinal útil em ~2s. ~0.01 ≈ -40 dBFS:
+// distingue silêncio/mudo de fala/ruído ambiente real.
+static constexpr float kRmsSemSinal = 0.01f;
+static constexpr int kDuracaoTesteMs = 2000;
+static constexpr int kIntervaloAmostraMs = 100;
+
+// Formato do teste de microfone: 16 kHz mono Int16 — espelha o de captura real
+// (CapturadorAudio::formatoAudio) para validar exatamente o pipeline de produção.
+static QAudioFormat formatoTesteAudio() {
+    QAudioFormat fmt;
+    fmt.setSampleRate(16000);
+    fmt.setChannelCount(1);
+    fmt.setSampleFormat(QAudioFormat::Int16);
+    return fmt;
+}
+
 AudioPage::AudioPage(IDispositivosAudio* dispositivos, QWidget* parent)
     : QWizardPage(parent)
     , dispositivos_(dispositivos)
@@ -142,9 +168,157 @@ AudioPage::AudioPage(IDispositivosAudio* dispositivos, QWidget* parent)
     if (dispositivos_ != nullptr) {
         comboDispositivos_->addItems(dispositivos_->listaDispositivos());
     }
+    comboDispositivos_->setObjectName("comboDispositivos");
     layout->addWidget(comboDispositivos_);
 
+    // ID-117: botão de teste + medidor de nível ao vivo.
+    btnTestar_ = new QPushButton("Testar microfone", this);
+    btnTestar_->setObjectName("btnTestarMicrofone");
+    btnTestar_->setEnabled(comboDispositivos_->count() > 0);
+    layout->addWidget(btnTestar_);
+
+    barraNivel_ = new QProgressBar(this);
+    barraNivel_->setObjectName("barraNivelAudio");
+    barraNivel_->setRange(0, 100);
+    barraNivel_->setValue(0);
+    barraNivel_->setTextVisible(false);
+    // accessibleName: leitores de tela anunciam o propósito do medidor.
+    barraNivel_->setAccessibleName("Nível de áudio do microfone");
+    layout->addWidget(barraNivel_);
+
+    labelVeredito_ = new QLabel("", this);
+    labelVeredito_->setObjectName("labelVereditoAudio");
+    labelVeredito_->setWordWrap(true);
+    labelVeredito_->setTextFormat(Qt::RichText);
+    // role assertivo via accessibleDescription: o veredito é informação de status.
+    labelVeredito_->setAccessibleName("Resultado do teste de microfone");
+    layout->addWidget(labelVeredito_);
+
+    // Reabilita/recomeça o teste quando o usuário troca de dispositivo.
+    connect(comboDispositivos_, &QComboBox::currentTextChanged, this, [this] {
+        pararFonte();
+        barraNivel_->setValue(0);
+        labelVeredito_->clear();
+        btnTestar_->setEnabled(comboDispositivos_->count() > 0);
+        btnTestar_->setText("Testar microfone");
+    });
+
+    connect(btnTestar_, &QPushButton::clicked, this, &AudioPage::iniciarTeste);
+
     layout->addStretch();
+}
+
+AudioPage::~AudioPage() {
+    pararFonte();
+}
+
+void AudioPage::abrirFonteParaDispositivoSelecionado() {
+    // Mapeia a descrição escolhida no combo de volta ao QAudioDevice do sistema.
+    // A porta IDispositivosAudio entrega apenas descrições (string) — o tipo
+    // QAudioDevice é detalhe de Qt Multimedia que a Foundation não vaza. Aqui, na
+    // UI, refazemos o pareamento por descrição para abrir a fonte de teste.
+    const QString alvo = comboDispositivos_->currentText();
+    QAudioDevice escolhido;
+    for (const QAudioDevice& dev : QMediaDevices::audioInputs()) {
+        if (dev.description() == alvo) {
+            escolhido = dev;
+            break;
+        }
+    }
+
+    if (escolhido.isNull()) {
+        // Sem device correspondente (ex.: headless, lista vazia, ou device removido).
+        return;
+    }
+
+    QAudioFormat fmt = formatoTesteAudio();
+    if (!escolhido.isFormatSupported(fmt)) {
+        fmt = escolhido.preferredFormat();
+    }
+
+    fonteTeste_ = std::make_unique<QAudioSource>(escolhido, fmt, this);
+    ioTeste_ = fonteTeste_->start();  // modo pull: lemos do QIODevice periodicamente
+}
+
+void AudioPage::pararFonte() {
+    if (timerAmostra_ != nullptr) { timerAmostra_->stop(); }
+    if (timerFim_ != nullptr) { timerFim_->stop(); }
+    if (fonteTeste_ != nullptr) {
+        fonteTeste_->stop();
+        fonteTeste_.reset();
+    }
+    ioTeste_ = nullptr;
+}
+
+void AudioPage::iniciarTeste() {
+    pararFonte();
+    picoRms_ = 0.0f;
+    barraNivel_->setValue(0);
+    labelVeredito_->setText("Capturando… fale algo no microfone.");
+    labelVeredito_->setStyleSheet("color: palette(text);");
+    btnTestar_->setEnabled(false);
+    btnTestar_->setText("Testando…");
+
+    abrirFonteParaDispositivoSelecionado();
+
+    if (ioTeste_ == nullptr) {
+        // Não foi possível abrir a fonte: trata como ausência de dispositivo ativo.
+        finalizarTeste();
+        return;
+    }
+
+    if (timerAmostra_ == nullptr) {
+        timerAmostra_ = new QTimer(this);
+        connect(timerAmostra_, &QTimer::timeout, this, &AudioPage::medirNivel);
+    }
+    if (timerFim_ == nullptr) {
+        timerFim_ = new QTimer(this);
+        timerFim_->setSingleShot(true);
+        connect(timerFim_, &QTimer::timeout, this, &AudioPage::finalizarTeste);
+    }
+    timerAmostra_->start(kIntervaloAmostraMs);
+    timerFim_->start(kDuracaoTesteMs);
+}
+
+void AudioPage::medirNivel() {
+    if (ioTeste_ == nullptr) { return; }
+
+    const QByteArray bloco = ioTeste_->readAll();
+    if (bloco.isEmpty()) { return; }
+
+    // RMS sobre amostras Int16 normalizadas para [-1, 1].
+    const auto* amostras = reinterpret_cast<const int16_t*>(bloco.constData());
+    const int n = static_cast<int>(bloco.size() / sizeof(int16_t));
+    if (n <= 0) { return; }
+
+    double somaQuadrados = 0.0;
+    for (int i = 0; i < n; ++i) {
+        const double v = amostras[i] / 32768.0;
+        somaQuadrados += v * v;
+    }
+    const float rms = static_cast<float>(std::sqrt(somaQuadrados / n));
+    picoRms_ = std::max(picoRms_, rms);
+
+    // Mapeia RMS instantâneo para 0..100. 0.3 RMS ≈ topo prático de fala normal.
+    const int pct = std::clamp(static_cast<int>(rms / 0.3f * 100.0f), 0, 100);
+    barraNivel_->setValue(pct);
+}
+
+void AudioPage::finalizarTeste() {
+    pararFonte();
+    btnTestar_->setEnabled(comboDispositivos_->count() > 0);
+    btnTestar_->setText("Testar novamente");
+
+    if (picoRms_ >= kRmsSemSinal) {
+        labelVeredito_->setText("✅ <b>Sinal detectado</b> — microfone funcionando.");
+        labelVeredito_->setStyleSheet("color: #5cb85c; font-weight: bold;");
+    } else {
+        labelVeredito_->setText(
+            "⚠️ <b>Microfone sem sinal</b> — verifique as permissões de microfone "
+            "ou selecione outro dispositivo.");
+        labelVeredito_->setStyleSheet("color: #f0ad4e; font-weight: bold;");
+        barraNivel_->setValue(0);
+    }
 }
 
 bool AudioPage::validatePage() {
