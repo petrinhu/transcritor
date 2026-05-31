@@ -675,6 +675,82 @@ private slots:
                      "cauda removida deve ter sido zerada (OPENSSL_cleanse), não 0xFF residual");
     }
 
+    // ═══════════════════════════════════════════════════════════════════════
+    // ID-275 — anexar() cresce sem deixar PCM órfão no heap (bypass do insert)
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /**
+     * @brief TDD ID-275 — anexar() dentro da capacidade NÃO realoca o bloco
+     * subjacente (sem cópia órfã de PCM) e escreve direto na cauda.
+     *
+     * Cenário do bug: o pipeline acumulava áudio via
+     * `bufferAcumulado.vector().insert(end, ...)`. O insert() do std::vector
+     * realoca quando o tamanho excede a capacidade, libera o bloco antigo SEM
+     * OPENSSL_cleanse e deixa uma cópia decifrável do PCM órfã no heap — fora do
+     * alcance do SecureBuffer. anexar() roteia o crescimento por redimensionar(),
+     * que zera (cleanse) o bloco antigo antes de qualquer realloc.
+     *
+     * Prova sem UB: reservando capacidade suficiente, as adições subsequentes
+     * cabem no MESMO bloco — o ponteiro data() é estável (zero reallocs ⇒ zero
+     * blocos órfãos por este caminho) e o conteúdo anexado está íntegro.
+     */
+    void tdd_SecureBufferAnexarNaoRealloca() {
+        SecureBuffer<unsigned char> buf;
+        // Reserva folga via redimensionar (cresce 1×) e volta ao tamanho 0 lógico:
+        // garante capacity >= 256 sem reallocs nas adições abaixo.
+        buf.redimensionar(256);
+        buf.redimensionar(0);
+        const unsigned char* bloco = buf.vector().data();
+        const size_t capInicial = buf.vector().capacity();
+
+        // Três adições que, somadas, NÃO excedem a capacidade reservada (200<256).
+        std::vector<unsigned char> a(100, 0x11), b(50, 0x22), c(50, 0x33);
+        buf.anexar(a.begin(), a.end());
+        buf.anexar(b.begin(), b.end());
+        buf.anexar(c.begin(), c.end());
+
+        QCOMPARE(buf.tamanho(), static_cast<size_t>(200));
+        // (1) Sem realloc: capacidade e ponteiro do bloco preservados — nenhum
+        //     bloco antigo com PCM foi liberado sem cleanse por este caminho.
+        QVERIFY2(buf.vector().capacity() == capInicial,
+                 "adicoes dentro da capacidade nao devem realocar");
+        QVERIFY2(buf.vector().data() == bloco,
+                 "ponteiro do bloco deve ser estavel (sem realloc, sem orfao)");
+        // (2) Conteúdo anexado íntegro e na ordem correta.
+        for (size_t i = 0;   i < 100; ++i) QCOMPARE(buf.data()[i], static_cast<unsigned char>(0x11));
+        for (size_t i = 100; i < 150; ++i) QCOMPARE(buf.data()[i], static_cast<unsigned char>(0x22));
+        for (size_t i = 150; i < 200; ++i) QCOMPARE(buf.data()[i], static_cast<unsigned char>(0x33));
+    }
+
+    /**
+     * @brief TDD ID-275 — anexar() EXCEDENDO a capacidade cresce via
+     * redimensionar() (realloc controlado com cleanse) preservando o conteúdo.
+     *
+     * Quando a soma excede a capacidade, anexar() delega o crescimento a
+     * redimensionar() — que copia o vivo para um SecureVec autozerado, faz
+     * OPENSSL_cleanse da CAPACIDADE inteira do bloco antigo e só então realoca
+     * (ver tdd_SecureBufferRedimensionarReallocPreservaEZera, que prova a
+     * zeroização do bloco antigo). Aqui provamos a integridade observável do
+     * conteúdo vivo + recém-anexado após o realloc — sem reler memória liberada.
+     */
+    void tdd_SecureBufferAnexarReallocPreservaConteudo() {
+        SecureBuffer<unsigned char> buf(4);
+        std::fill(buf.vector().begin(), buf.vector().end(),
+                  static_cast<unsigned char>(0xAA));
+
+        // Excede largamente a capacidade típica de 4 → força realloc via redimensionar.
+        std::vector<unsigned char> grande(5000, 0xCC);
+        buf.anexar(grande.begin(), grande.end());
+
+        QCOMPARE(buf.tamanho(), static_cast<size_t>(4 + 5000));
+        // Os 4 bytes vivos originais foram preservados no bloco novo.
+        for (size_t i = 0; i < 4; ++i)
+            QCOMPARE(buf.data()[i], static_cast<unsigned char>(0xAA));
+        // Os 5000 anexados estão íntegros.
+        for (size_t i = 4; i < 5004; ++i)
+            QCOMPARE(buf.data()[i], static_cast<unsigned char>(0xCC));
+    }
+
     /**
      * @brief TDD ID-233 — SecureVec (vector + ZeroingAllocator) absorve muitos
      * reallocs sem perder integridade do conteúdo vivo.

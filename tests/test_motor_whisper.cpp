@@ -62,13 +62,13 @@ private slots:
     void tdd_TranscricaoSemModelo() {
         MotorWhisper motor;
         std::vector<float> audio(16000, 0.0f);
-        auto resultado = motor.transcrever(audio);
+        auto resultado = motor.transcrever(IAudioFrame(std::move(audio)));
         QVERIFY(!resultado.has_value());
     }
 
     void tdd_TranscricaoAudioVazioSemModelo() {
         MotorWhisper motor;
-        auto resultado = motor.transcrever({});
+        auto resultado = motor.transcrever(IAudioFrame{});
         QVERIFY(!resultado.has_value());
     }
 
@@ -145,7 +145,7 @@ private slots:
     void atdd_transcreverSemModeloRetornaNullopt() {
         MotorWhisper motor;
         std::vector<float> audio(16000, 0.0f);
-        auto res = motor.transcrever(audio, "pt");
+        auto res = motor.transcrever(IAudioFrame(std::move(audio)), "pt");
         QVERIFY(!res.has_value());
     }
 
@@ -181,7 +181,7 @@ private slots:
         MotorWhisper motor(&pool);
         QCOMPARE(pool.disponivel(), 1);
 
-        auto res = motor.transcrever({});     // vazio → acquire + early return
+        auto res = motor.transcrever(IAudioFrame{});  // vazio → acquire + early return
         QVERIFY(res.has_value());
         QCOMPARE(res->texto, QString(""));
         QCOMPARE(pool.disponivel(), 1);       // slot devolvido pelo guard
@@ -197,7 +197,7 @@ private slots:
             QCOMPARE(pool.disponivel(), 0);
 
             // pool esgotado → saudavel()==false → modeloCarregado()==false → nullopt imediato
-            auto res = motor.transcrever({1.0f});
+            auto res = motor.transcrever(IAudioFrame(std::vector<float>{1.0f}));
             QVERIFY(!res.has_value());
         } // guardExterno liberado aqui
         QCOMPARE(pool.disponivel(), 1);

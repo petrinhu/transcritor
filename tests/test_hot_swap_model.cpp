@@ -44,7 +44,7 @@ public:
     }
     bool modeloCarregado() const override { return true; }
     std::optional<ResultadoTranscricao> transcrever(
-        const std::vector<float>&, const QString&) override { return std::nullopt; }
+        IAudioFrame&&, const QString&) override { return std::nullopt; }
     void definirPromptInicial(const QString&) override {}
     QString backendAtivo() const override { return QStringLiteral("FAKE"); }
 };

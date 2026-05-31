@@ -25,7 +25,7 @@ public:
     bool carregarModelo(const QString&) override { return true; }
     bool modeloCarregado() const override { return true; }
     std::optional<ResultadoTranscricao> transcrever(
-        const std::vector<float>&, const QString&) override
+        IAudioFrame&&, const QString&) override
     {
         return ResultadoTranscricao{"transcrição teste", 0.85f};
     }
@@ -49,7 +49,7 @@ public:
 class MockMotorDiarizacao : public IMotorDiarizacao {
 public:
     bool inicializar() override { return true; }
-    std::vector<float> extrairEmbedding(const std::vector<float>&) override { return {}; }
+    std::vector<float> extrairEmbedding(const IAudioFrame&) override { return {}; }
     float compararEmbeddings(const std::vector<float>&, const std::vector<float>&) override { return 0.0f; }
     void registrarMedico(const std::vector<float>&) override {}
     QString identificarFalante(const std::vector<float>&) override { return "MEDICO"; }

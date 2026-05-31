@@ -101,9 +101,13 @@ bool MotorWhisper::modeloCarregado() const {
 // ── transcrever ───────────────────────────────────────────────────────────────
 
 std::optional<MotorWhisper::ResultadoTranscricao> MotorWhisper::transcrever(
-    const std::vector<float>& amostras,
+    IAudioFrame&& frame,
     const QString& idioma)
 {
+    // ID-13 (ADR-0004): a transcrição é dona temporária do quadro; ao retornar, o
+    // pcm (SecureVec) é zerado por RAII. Lemos as amostras direto do SecureVec.
+    const auto& amostras = frame.pcm;
+
     if (!modeloCarregado()) {
         qWarning() << "MotorWhisper: transcrever chamado sem modelo carregado";
         return std::nullopt;

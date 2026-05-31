@@ -577,6 +577,12 @@ void JanelaPrincipal::setupConexoes() {
     // ID-28: renomear falante na lista
     connect(pimpl_->listaFalantes, &ListaFalantes::falanteRenomeado,
             this, &JanelaPrincipal::onFalanteRenomeado);
+    // ID-30: aviso visual ao atingir o teto de pacientes (9). A ListaFalantes
+    // emite a mensagem pronta; a JanelaPrincipal apenas a exibe no labelStatus.
+    connect(pimpl_->listaFalantes, &ListaFalantes::limiteFalantesAtingido,
+            this, [this](const QString& aviso) {
+                pimpl_->labelStatus->setText(aviso);
+            });
     // ID-29: clique no histórico de sessões
     connect(pimpl_->listaHistorico, &QListWidget::itemClicked,
             this, &JanelaPrincipal::onHistoricoItemClicado);

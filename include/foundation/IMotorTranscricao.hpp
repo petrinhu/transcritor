@@ -1,7 +1,7 @@
 #pragma once
 
+#include "foundation/IAudioFrame.hpp"  // ID-13 (ADR-0004): quadro de áudio
 #include <QString>
-#include <vector>
 #include <optional>
 
 /**
@@ -23,8 +23,10 @@ public:
 
     virtual bool carregarModelo(const QString& caminho) = 0;
     virtual bool modeloCarregado() const = 0;
+    // ID-13 (ADR-0004): consome o quadro por move — o pcm (SecureVec) é zerado ao
+    // fim da chamada (RAII), inclusive em exceção; o move evita cópia do PCM.
     virtual std::optional<ResultadoTranscricao> transcrever(
-        const std::vector<float>& amostras,
+        IAudioFrame&& frame,
         const QString& idioma = "pt") = 0;
     virtual void definirPromptInicial(const QString& prompt) = 0;
     virtual QString backendAtivo() const = 0;

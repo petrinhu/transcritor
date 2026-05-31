@@ -47,12 +47,12 @@ private slots:
     void tdd_TranscreverSemModeloRetornaNullopt() {
         MotorFasterWhisper motor;
         std::vector<float> amostras(16000, 0.0f);
-        QVERIFY(!motor.transcrever(amostras).has_value());
+        QVERIFY(!motor.transcrever(IAudioFrame(std::move(amostras))).has_value());
     }
 
     void tdd_TranscreverAmostrasVazias() {
         MotorFasterWhisper motor;
-        QVERIFY(!motor.transcrever({}).has_value());
+        QVERIFY(!motor.transcrever(IAudioFrame{}).has_value());
     }
 
     // ─── prompt e idioma ─────────────────────────────────────────────────────
@@ -67,8 +67,8 @@ private slots:
         MotorFasterWhisper motor;
         std::vector<float> amostras(16000, 0.0f);
         // sem modelo, retorna nullopt — verifica que não crasha com idioma omitido
-        QVERIFY(!motor.transcrever(amostras).has_value());
-        QVERIFY(!motor.transcrever(amostras, "en").has_value());
+        QVERIFY(!motor.transcrever(IAudioFrame(amostras)).has_value());
+        QVERIFY(!motor.transcrever(IAudioFrame(std::move(amostras)), "en").has_value());
     }
 
     // ─── implementa IMotorTranscricao ────────────────────────────────────────

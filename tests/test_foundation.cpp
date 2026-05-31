@@ -6,6 +6,7 @@
 #include "foundation/IAudioCaptura.hpp"          // ID-230: porta QObject
 #include "foundation/IMotorTranscricao.hpp"      // ID-176: fakes de pipeline
 #include "foundation/IMotorDiarizacao.hpp"
+#include "foundation/IAudioFrame.hpp"            // ID-13: quadro de áudio (ADR-0004)
 #include "foundation/ICriptografia.hpp"
 #include "foundation/IProcessadorVAD.hpp"        // ID-229: porta de estágio de pipeline
 #include "foundation/ISupressorRuido.hpp"        // ID-229: porta de estágio de pipeline
@@ -59,7 +60,7 @@ public:
     bool carregarModelo(const QString&) override { return true; }
     bool modeloCarregado() const override { return true; }
     std::optional<ResultadoTranscricao>
-    transcrever(const std::vector<float>&, const QString&) override {
+    transcrever(IAudioFrame&&, const QString& = "pt") override {
         return ResultadoTranscricao{"transcricao teste", 0.9f};
     }
     void definirPromptInicial(const QString&) override {}
@@ -69,7 +70,7 @@ public:
 class FakeMotorDiarizacao : public IMotorDiarizacao {
 public:
     bool inicializar() override { return true; }
-    std::vector<float> extrairEmbedding(const std::vector<float>&) override {
+    std::vector<float> extrairEmbedding(const IAudioFrame&) override {
         return {1.0f, 0.0f, 0.0f};
     }
     float compararEmbeddings(const std::vector<float>&, const std::vector<float>&) override {
@@ -302,6 +303,26 @@ private slots:
         // não existe ainda → erro de compilação esperado. GREEN: implementar overload.
         f.inicializar(nullptr, &fakeRepo, &fakeAlias);
         QVERIFY(f.capturador() != nullptr);
+    }
+
+    // ID-13 TDD RED: as portas STT/diarização devem aceitar IAudioFrame, não
+    // vector<float> cru. Este teste FALHA EM COMPILAR enquanto IAudioFrame não
+    // existir e enquanto transcrever()/extrairEmbedding() usarem vector<float>.
+    void tdd_processamAudioAceitaIAudioFrame() {
+        IAudioFrame frame(std::vector<float>{0.1f, 0.2f, 0.3f}, 16000, 1);
+        QCOMPARE(frame.sampleRate, 16000);
+        QCOMPARE(frame.canais, 1);
+        QCOMPARE(static_cast<int>(frame.pcm.size()), 3);
+
+        FakeMotorTranscricao motor;
+        // RED: transcrever(IAudioFrame&&, ...) não existe ainda → erro de compilação.
+        auto res = motor.transcrever(IAudioFrame(std::vector<float>{0.1f, 0.2f, 0.3f}));
+        QVERIFY(res.has_value());
+
+        FakeMotorDiarizacao diar;
+        // RED: extrairEmbedding(const IAudioFrame&) não existe ainda.
+        auto emb = diar.extrairEmbedding(frame);
+        QVERIFY(!emb.empty());
     }
 
     void tdd_settersRemovidosAposInjetar() {

@@ -280,23 +280,36 @@ std::vector<float> Foundation::converterParaFloat(const std::vector<int16_t>& am
 
 void Foundation::adicionarAoBuffer(std::vector<float>& buffer,
                                    const std::vector<float>& novos) const {
-    // Append in-place. O limiar de despacho é avaliado pelo chamador.
+    // ID-275: append in-place sobre um std::vector CRU. O insert() abaixo realoca
+    // o buffer quando o tamanho excede a capacidade — liberando o bloco antigo SEM
+    // OPENSSL_cleanse. NÃO usar este helper para PCM sensível (LGPD): o acúmulo de
+    // áudio em processarAudio cresce via SecureBuffer::anexar() (que zera o bloco
+    // antigo). Mantido apenas para vetores não-sensíveis; o limiar de despacho é
+    // avaliado pelo chamador.
     buffer.insert(buffer.end(), novos.begin(), novos.end());
 }
 
 // ── ID-186: processarBufferCompleto (corpo do worker QtConcurrent) ────────────────
 
-void Foundation::processarBufferCompleto(std::vector<float> audioCompleto) {
-    // ID-176: o áudio acumulado é PCM de voz (dado biométrico/LGPD). Sob SecureBuffer
-    // local para que OPENSSL_cleanse zere o bloco quando este método retornar — no
-    // caminho normal E em exceção (RAII). O move adota o heap do vector recebido por
-    // valor; nenhuma cópia adicional do PCM persiste.
-    SecureBuffer<float> audioParaProcessar(std::move(audioCompleto));
+void Foundation::processarBufferCompleto(IAudioFrame frame) {
+    // ID-13/ID-176: frame.pcm é SecureVec (ZeroingAllocator) — o PCM de voz (dado
+    // biométrico/LGPD) é zerado ao fim deste método por TIPO, no caminho normal E em
+    // exceção (RAII). Nenhuma cópia adicional do PCM persiste fora dos buffers seguros.
+    //
+    // O VAD (porta IProcessadorVAD) consome const std::vector<float>& — fora do escopo
+    // do ID-13. Espelhamos o PCM num SecureBuffer local (cópia também auto-zerável) só
+    // para a chamada do VAD; o frame original segue para STT/diarização.
+    SecureBuffer<float> vadInput(std::vector<float>(frame.pcm.begin(), frame.pcm.end()));
 
-    if (pimpl_->vad->detectarVoz(audioParaProcessar.vector())) {
-        auto res = pimpl_->motor->transcrever(audioParaProcessar.vector());
+    if (pimpl_->vad->detectarVoz(vadInput.vector())) {
+        // transcrever() consome o quadro por move (ADR-0004); a diarização precisa do
+        // frame depois. Transcrevemos a partir de um quadro movível derivado do pcm e
+        // mantemos `frame` para extrairEmbedding(const IAudioFrame&).
+        IAudioFrame frameSTT(std::vector<float>(frame.pcm.begin(), frame.pcm.end()),
+                             frame.sampleRate, frame.canais);
+        auto res = pimpl_->motor->transcrever(std::move(frameSTT));
         if (res.has_value() && !res->texto.isEmpty()) {
-            auto embedding = pimpl_->diarizacao->extrairEmbedding(audioParaProcessar.vector());
+            auto embedding = pimpl_->diarizacao->extrairEmbedding(frame);
             SegmentoTranscricao seg;
             seg.ts_ms      = QDateTime::currentMSecsSinceEpoch();
             seg.falante_id = pimpl_->diarizacao->identificarFalante(embedding);
@@ -348,8 +361,17 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     // OPENSSL_cleanse zere o bloco ao sair de processarAudio (RAII), inclusive em
     // exceção. converterParaFloat produz os floats; o supressor opera in-place.
     SecureBuffer<float> samplesFloat(converterParaFloat(amostras));
+    // ID-229: o supressor opera in-place sobre o buffer (não realoca — escreve por
+    // índice no bloco existente, ver SupressorRuido::processar). Por isso expor o
+    // vector() mutável aqui é seguro: nenhum crescimento ocorre por este caminho.
     pimpl_->supressor->processar(samplesFloat.vector());
-    adicionarAoBuffer(pimpl_->bufferAcumulado.vector(), samplesFloat.vector());
+    // ID-275: o acúmulo cresce o bufferAcumulado, então NÃO pode ser feito via
+    // bufferAcumulado.vector().insert(...) — isso realocaria o std::vector interno
+    // por fora do SecureBuffer e liberaria o bloco antigo (PCM/LGPD) SEM cleanse.
+    // SecureBuffer::anexar() roteia o crescimento por redimensionar(), que zera
+    // (OPENSSL_cleanse) o bloco antigo antes do realloc.
+    pimpl_->bufferAcumulado.anexar(samplesFloat.vector().begin(),
+                                   samplesFloat.vector().end());
 
     if (pimpl_->bufferAcumulado.tamanho() < static_cast<size_t>(16000 * 3)) {
         return;  // abaixo do limiar de 3s: acumula, não dispara o worker
@@ -369,10 +391,12 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
                        [](const QFuture<void>& f) { return f.isFinished(); }),
         pimpl_->transcricoesEmProcesso.end());
 
+    // ID-13 (ADR-0004): empacota o PCM acumulado num IAudioFrame (16 kHz mono) —
+    // o ctor copia para o SecureVec interno (auto-zerável); o worker o consome por move.
     pimpl_->transcricoesEmProcesso.append(
         QtConcurrent::run(
-            [this, audio = std::move(audioParaProcessar)]() mutable {
-                processarBufferCompleto(std::move(audio));
+            [this, frame = IAudioFrame(std::move(audioParaProcessar))]() mutable {
+                processarBufferCompleto(std::move(frame));
             }));
 }
 

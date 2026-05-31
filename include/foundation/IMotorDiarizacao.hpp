@@ -1,5 +1,6 @@
 #pragma once
 
+#include "foundation/IAudioFrame.hpp"  // ID-13 (ADR-0004): quadro de áudio
 #include <QString>
 #include <vector>
 
@@ -15,7 +16,9 @@ public:
     virtual ~IMotorDiarizacao() = default;
 
     virtual bool inicializar() = 0;
-    virtual std::vector<float> extrairEmbedding(const std::vector<float>& amostras) = 0;
+    // ID-13 (ADR-0004): lê o quadro por referência const (não retém o áudio); o
+    // retorno é o vetor de características (embedding), não-PII.
+    virtual std::vector<float> extrairEmbedding(const IAudioFrame& frame) = 0;
     virtual float compararEmbeddings(
         const std::vector<float>& emb1,
         const std::vector<float>& emb2) = 0;

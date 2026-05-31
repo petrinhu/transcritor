@@ -143,12 +143,12 @@ private:
     /**
      * Corpo do worker QtConcurrent: VAD → STT → diarização → emit + persistência.
      *
-     * Recebe o áudio acumulado por valor (move) — é o dado biométrico que será
-     * zerado (OPENSSL_cleanse via SecureBuffer interno) ao fim do processamento,
-     * no caminho normal E em exceção. Executa em thread de worker; o emit e a
-     * persistência são reenfileirados na thread do objeto (QueuedConnection).
+     * ID-13 (ADR-0004): recebe um IAudioFrame por valor (move). O pcm é SecureVec
+     * (ZeroingAllocator) — zerado ao fim do processamento por TIPO, no caminho normal
+     * E em exceção (RAII). Executa em thread de worker; o emit e a persistência são
+     * reenfileirados na thread do objeto (QueuedConnection).
      */
-    void processarBufferCompleto(std::vector<float> audioCompleto);
+    void processarBufferCompleto(IAudioFrame frame);
 
 signals:
     // ID-158: novaTranscricao/falanteAtivoAlterado/ajudaSolicitada/sessaoCarregada

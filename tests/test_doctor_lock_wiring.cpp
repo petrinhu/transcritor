@@ -104,7 +104,7 @@ private slots:
         struct MockMotorSpy : public IMotorDiarizacao {
             bool extrairFoiChamado = false;
             bool inicializar() override { return true; }
-            std::vector<float> extrairEmbedding(const std::vector<float>&) override {
+            std::vector<float> extrairEmbedding(const IAudioFrame&) override {
                 extrairFoiChamado = true;
                 return std::vector<float>(192, 0.123f);
             }
@@ -156,7 +156,7 @@ private slots:
             bool registrarFoiChamado = false;
             std::vector<float> embeddingRegistrado;
             bool inicializar() override { return true; }
-            std::vector<float> extrairEmbedding(const std::vector<float>&) override { return {}; }
+            std::vector<float> extrairEmbedding(const IAudioFrame&) override { return {}; }
             float compararEmbeddings(const std::vector<float>&, const std::vector<float>&) override {
                 return 0.5f;
             }

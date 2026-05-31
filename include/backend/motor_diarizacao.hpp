@@ -18,7 +18,7 @@ public:
 
     // IMotorDiarizacao
     bool inicializar() override;
-    std::vector<float> extrairEmbedding(const std::vector<float>& amostras) override;
+    std::vector<float> extrairEmbedding(const IAudioFrame& frame) override;
     float compararEmbeddings(
         const std::vector<float>& emb1,
         const std::vector<float>& emb2) override;

@@ -119,7 +119,9 @@ bool MotorDiarizacao::inicializar() {
     }
 }
 
-std::vector<float> MotorDiarizacao::extrairEmbedding(const std::vector<float>& amostras) {
+std::vector<float> MotorDiarizacao::extrairEmbedding(const IAudioFrame& frame) {
+    // ID-13 (ADR-0004): lê o PCM direto do SecureVec do quadro (não retém o áudio).
+    const auto& amostras = frame.pcm;
     if (!pimpl_->inicializado || amostras.empty() || !pimpl_->session) return {};
 
     try {

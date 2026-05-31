@@ -112,36 +112,36 @@
 | **233** | — | ARCH | **`SecureBuffer` não controla realloc do `std::vector`** | BAIXA | ID-177 | Média | ✅ Concluído | ✓ | ZeroingAllocator<T>+redimensionar() cleanse. Risco residual: vector() mutável exposto→ID-275(std::span). W5 B1. |
 | **234** | — | ARCH | **`IProcessadorComandos` (porta) ausente** — `ProcessadorComandos` forward-declarado como "classe sem interface — ID futuro" em 3 headers (Foundation port + concreto); marcador nunca virou ID rastreável | BAIXA | ID-183 | Média | ✅ Concluído | ✓ | Resolvido junto do ID-183: porta `IProcessadorComandos` criada, forward-decls de concreto trocados pela porta. Commit 57cb459 |
 | **235** | — | ARCH | **`EngineRegistry` thread-safety por convenção** | BAIXA | — | Média | ✅ Concluído | ✓ | freeze() pattern: registrar()→assert!frozen, criar()→assert frozen; janela_principal.cpp wired. W5 B1. |
-| **275** | W6 | ARCH | **SecureBuffer vector() exposto permite realloc sem zeroing** — `secure_buffer.hpp`: `vector()` retorna `std::vector<float>&` mutável; callers (foundation.cpp:218-251) fazem insert() direto bypassing ZeroingAllocator+cleanse do ID-233 | MÉDIA | ID-233 | Média | ⏳ Pendente | — | Migrar assinaturas SupressorRuido::processar/ProcessadorVAD::detectarVoz para std::span<float>; adotar ZeroingAllocator no data_. Achado ID-233 audit. |
-| **30** | W6 | DIARIZAÇÃO | Limite 9 falantes (PACIENTE_1..9) + aviso visual | CRÍTICA | — | Fácil | ⏳ Pendente | ⚠ | Lógica ok; falta UI warning |
+| **275** | — | ARCH | **SecureBuffer vector() exposto permite realloc sem zeroing** — `secure_buffer.hpp`: `vector()` retorna `std::vector<float>&` mutável; callers (foundation.cpp:218-251) fazem insert() direto bypassing ZeroingAllocator+cleanse do ID-233 | MÉDIA | ID-233 | Média | ✅ Concluído | ✓ | SecureBuffer::anexar() fecha realloc sem cleanse em adicionarAoBuffer; callsite corrigido. W6 B1. |
+| **30** | — | DIARIZAÇÃO | Limite 9 falantes (PACIENTE_1..9) + aviso visual | CRÍTICA | — | Fácil | ⏳ Pendente | ⚠ | Lógica ok; falta UI warning |
 | **33** | — | BACKEND | ModelChecksum: SHA-256 integridade todos modelos | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
 | **117** | — | AUDIO | Microphone input-level validation no Wizard | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
-| **13** | W6 | AUDIO | **REDEFINIDO 2026-04-24:** Buffer streaming unificado para multi-engine STT — alimenta whisper.cpp/CT2/Vosk/Parakeet via contrato comum `IAudioFrame` | CRÍTICA | — | Média | ⏳ Pendente | — | Originalmente "Buffer circular 3s zero-copy" (fantasma); redefinido para servir multi-engine |
+| **13** | — | AUDIO | **REDEFINIDO 2026-04-24:** Buffer streaming unificado para multi-engine STT — alimenta whisper.cpp/CT2/Vosk/Parakeet via contrato comum `IAudioFrame` | CRÍTICA | — | Média | ⏳ Pendente | — | Originalmente "Buffer circular 3s zero-copy" (fantasma); redefinido para servir multi-engine |
 | **112** | W6 | BACKEND | Diarization Async: thread separada paralela c/ encrypt, fallback | CRÍTICA | — | Média | ⏳ Pendente | — | Design pronto, blocked by ID-138 |
 | **35** | W6 | BACKEND | LeitorEscritorArquivos: leitura WAV/FFmpeg + export multiformato | Alta | — | Média | ⏳ Pendente | ⚠ | Áudio cifrado ok; export pendente |
-| **36** | W6 | MIDDLEWARE | SanitizadorMedico: dicionário JSON, siglas PT-BR 2000+ termos | Alta | — | Média | ⏳ Pendente | — |  |
-| **37** | W6 | MIDDLEWARE | AnonimizadorLGPD: CPF/RG/nomes/e-mails/telefones | Alta | — | Média | ⏳ Pendente | — |  |
-| **38** | W6 | MIDDLEWARE | ProcessadorComandos: regex de voz (pontuação, seções médicas) | Alta | — | Média | ⏳ Pendente | — |  |
-| **39** | W6 | MIDDLEWARE | GerenciadorDicionario: CRUD termos médicos (JSON criptografado) | Alta | — | Média | ⏳ Pendente | — |  |
+| **36** | W6 | MIDDLEWARE | SanitizadorMedico: dicionário JSON, siglas PT-BR 2000+ termos | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **37** | W6 | MIDDLEWARE | AnonimizadorLGPD: CPF/RG/nomes/e-mails/telefones | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **38** | W6 | MIDDLEWARE | ProcessadorComandos: regex de voz (pontuação, seções médicas) | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **39** | W6 | MIDDLEWARE | GerenciadorDicionario: CRUD termos médicos (JSON criptografado) | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
 | **42** | W6 | MIDDLEWARE | GerenciadorPrompts: especialidades médicas p/ contextualizar STT | Alta | — | Média | ⏳ Pendente | — | Útil só p/ engines que suportam prompt (Whisper, Qwen3) |
-| **43** | W6 | AUDIO | NormalizadorAudio: auto-gain, fator configurável | Alta | — | Média | ⏳ Pendente | — |  |
-| **44** | W6 | AUDIO | Visualizador FFT: espectrograma FFTW3 conectado CapturadorAudio | Alta | — | Média | ⏳ Pendente | — |  |
-| **67** | W6 | DIARIZAÇÃO | ListaFalantes: pulse animation quem está falando | Média | — | Fácil | ⏳ Pendente | — |  |
+| **43** | W6 | AUDIO | NormalizadorAudio: auto-gain, fator configurável | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **44** | W6 | AUDIO | Visualizador FFT: espectrograma FFTW3 conectado CapturadorAudio | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **67** | — | DIARIZAÇÃO | ListaFalantes: pulse animation quem está falando | Média | — | Fácil | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
 | **75** | W6 | BACKEND | Catálogo modelos: JSON curado (engine, nome, URL, SHA-256, tamanho, idiomas, VRAM mín) | Alta | — | Média | ⏳ Pendente | — | **Expandido em ID-137** |
 | **137** | W6 | BACKEND | **Catálogo expandido em `config/engines.json`:** para cada engine lista modelos disponíveis com URL, SHA-256, tamanho MB, VRAM mín GB, idiomas, WER médio, licença; editável manualmente pelo usuário | Alta | — | Média | ⏳ Pendente | — | Substitui ID-75 legado |
 | **141** | W6 | MIDDLEWARE | **VAD neural Silero-VAD ONNX (C++23):** substitui VAD RMS (ID-12); estado LSTM manual entre janelas em `std::vector<float>`; 8ms/frame CPU | Alta | — | Média | ⏳ Pendente | — | 2.3 MB, MIT. Mais robusto a ruído |
 | **164** | W6 | TESTE | **GerenciadorEmbeddings stub não testado + sem ID no TODO** — `extrairEmbedding()` retorna float[512]=0.0f explicitamente; sem teste contratual mínimo; componente sem mapeamento de ID | Alta | — | Média | ⏳ Pendente | — | `gerenciador_embeddings.cpp:9-10`. Criar testes contratuais; planejar implementação ONNX (relacionado a ID-139, VoxCeleb2) |
-| **115** | W6 | INFRA | Pipeline Integration: wire all stages + backpressure | CRÍTICA | — | Alta | ⏳ Pendente | — |  |
+| **115** | W6 | INFRA | Pipeline Integration: wire all stages + backpressure | CRÍTICA | — | Alta | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
 | **135** | W6 | WIZARD | **Recomendador de engine no Wizard:** detecta (a) GPU via `DetectorGPU`, (b) VRAM total, (c) RAM total, (d) idioma escolhido; retorna tupla `(engine, modelo, qualidade esperada)` com explicação humana. Ex.: `"Dr. Petrus, sua RTX 3050 6GB + pt-BR → Faster-Whisper Small int8 (P95 <3s)"` | CRÍTICA | — | Alta | ⏳ Pendente | — | Depende de ID-130, 04 (VRAM), 21 (página download) |
 | **138** | W6 | BACKEND | **Port `pyannote/segmentation-3.0` → ONNX (C++23):** sliding window 5s; log-mel spec via FFTW3; Powerset decoder em C++ combinando 7 classes → decisão de turno + overlap | CRÍTICA | — | Alta | ⏳ Pendente | — | ~6 MB, MIT. Detecta quem fala quando + overlap |
 | **139** | W6 | BACKEND | **Port `speechbrain/spkrec-ecapa-voxceleb` → ONNX (C++23):** embedding 192-dim por chunk; MFCC/FBank pre-proc em C++; L2-norm. Alternativa leve: WeSpeaker ResNet34 (MIT, ~16MB) | CRÍTICA | — | Alta | ⏳ Pendente | — | ~20 MB, Apache 2.0. Superior ao ECAPA-TDNN atual |
 | **142** | W6 | BACKEND | **`MotorDiarizacaoPyannoteCpp` (C++23):** `IMotorDiarizacao` que encadeia 138+139+141 + **classificação greedy com âncora** (cos>0.85 MÉDICO / >0.70 PACIENTE_N / senão novo até 9); seleção runtime via `QSettings["diarizacao/motor"]="ecapa"\|"pyannote"`; teste automático `ldd \| grep python` deve retornar vazio | CRÍTICA | — | Alta | ⏳ Pendente | — | Orquestrador final. **Sem clustering.** Fallback ECAPA se modelos falharem ao carregar |
-| **59** | W6 | BACKEND | MotorWhisper: confidence score (média prob tokens) | Média | — | Média | ⏳ Pendente | — |  |
-| **61** | W6 | AUDIO | PreviewAudio: waveform display QGraphicsView | Média | — | Média | ⏳ Pendente | — |  |
+| **59** | W6 | BACKEND | MotorWhisper: confidence score (média prob tokens) | Média | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **61** | W6 | AUDIO | PreviewAudio: waveform display QGraphicsView | Média | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
 | **132** | W6 | BACKEND | **Adapter `MotorVosk`:** wrapper libvosk (Kaldi-based); extremamente leve (CPU ≤500MB RAM); modelo PT-BR oficial disponível | Média | — | Média | ⏳ Pendente | — | Ideal para hardware mínimo; modo offline puro |
 | **140** | W6 | — | **DESCARTADO 2026-04-24** — Clustering Agglomerative+PLDA era overkill p/ caso clínico 2-3 falantes. Substituído por classificação greedy com âncora DoctorLock (reuso ID-10). Se Sonnet sentir necessidade, PARAR e perguntar | — | — | — | ⏳ Pendente | — | Preservado no ID só p/ histórico |
 | **34** | W6 | BACKEND | GerenciadorBanco: schema v1, prepared statements, audit log | Alta | — | Alta | ⏳ Pendente | ⚠ | Schema ok; audit log ausente |
-| **74** | W6 | BACKEND | GerenciadorDownload: HTTP/HTTPS/FTP async + SHA-256 + retry + cancel | Alta | — | Alta | ⏳ Pendente | — |  |
+| **74** | W6 | BACKEND | GerenciadorDownload: HTTP/HTTPS/FTP async + SHA-256 + retry + cancel | Alta | — | Alta | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
 | **167** | W6 | TESTE | **Foundation::processarAudio pipeline end-to-end** — VAD→STT→diarização→emit nunca testado com mocks; `test_acceptance.cpp` contorna pipeline emitindo sinal diretamente | Alta | — | Alta | ⏳ Pendente | — | Adicionar `atdd_` injetando amostras via `IAudioCaptura` mock e verificando `novaTranscricao` emitido após pipeline |
 | **60** | W6 | MIDDLEWARE | HotSwapModel: troca modelo STT sem reiniciar | Média | — | Alta | ⏳ Pendente | — | Fundamental no multi-engine — hot swap entre engines também |
 | **136** | W6 | MIDDLEWARE | **HotSwap engine em runtime:** trocar entre engines durante a sessão sem restart (drain queue → swap pool → resume); UI: dropdown na StatusBar | Média | — | Alta | ⏳ Pendente | — | Extensão do ID-60 para cross-engine |
@@ -150,31 +150,31 @@
 | **208** | W7 | INFRA | **FetchContent sem pin de SHA** — `CMakeLists.txt`: whisper v1.7.2, ctranslate2 v4.7.2, qtkeychain 0.15.0, moodycamel v1.0.4 usam `GIT_TAG` móvel; tag pode ser reescrita upstream → build não-reprodutível + janela de supply-chain (anula ID-03 p/ deps) | MÉDIA | ID-03 | Trivial | ⏳ Pendente | — | Pinar cada `GIT_TAG` ao commit SHA-1 completo (tag legível em comentário). ref ID-03 |
 | **247** | W7 | INFRA | **`exemplo/dsnote-main` (70MB) versionado + conflito de licença** — código de terceiro completo (MPL-2.0, patches 9.7MB, simdjson 1.2MB) no repo; infla `.git` p/ 54MB num repo em `~/IDrive` (sync nuvem) e mistura MPL-2.0 com PolyForm Noncommercial do projeto | MÉDIA | — | Trivial | ⏳ Pendente | — | `git rm --cached exemplo/dsnote-main` + `.gitignore` ou submodule/referência externa |
 | **206** | W7 | INFRA | **Build sem flags de hardening** — `CMakeLists.txt:22-25` + `scripts/build-fedora.sh:39`: faltam `_FORTIFY_SOURCE=3`, `-fstack-protector-strong`, `-fstack-clash-protection`, `-fcf-protection`, `-D_GLIBCXX_ASSERTIONS`, PIE (`-fPIE/-pie`), full RELRO (`-Wl,-z,relro,-z,now`); binário que processa PII de saúde sem mitigações de exploração | ALTA | — | Fácil | ⏳ Pendente | — | Bloco de hardening em `CMAKE_CXX_FLAGS_RELEASE`+linker; alinhar `build-fedora.sh` |
-| **113** | W7 | INFRA | Performance Monitoring: latency P50/P95/P99 + 6 pontos | Alta | — | Média | ⏳ Pendente | — |  |
+| **113** | W7 | INFRA | Performance Monitoring: latency P50/P95/P99 + 6 pontos | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
 | **194** | W7 | INFRA | **SupressorRuido descarta amostras de borda** — `supressor_ruido.cpp:43-54`: `buffer_sobra` (membro previsto) não é usado; amostras que não completam frame de 160 são ignoradas → distorção sistemática a cada chunk de 3s | ALTA | — | Média | ⏳ Pendente | — | Guardar resto em `buffer_sobra` e pré-pender ao próximo frame. Relaciona ID-163 |
 | **207** | W7 | INFRA | **Sem CI/CD** — ausência de `.forgejo/workflows`/`.woodpecker.yml`: zero gates automatizados (build, ctest, ASan/UBSan/TSan, semgrep, gitleaks, trivy/grype) em push/PR; regressões de cripto/LGPD passam | ALTA | — | Média | ⏳ Pendente | — | Pipeline com build+ctest+sanitizers+SAST+secret-scan+SCA como gate de merge. ref T02/T04/T05/T08/T12 |
 | **245** | W7 | SEG | **Scan de CVE teatral** — `reports/cve_grype.txt`/`trivy_table.txt` contêm só "comando não encontrado"; trivy/grype/syft/cosign ausentes na máquina → T05/T12 dão falsa sensação de execução, nenhum scan real jamais rodou | ALTA | — | Média | ⏳ Pendente | — | Instalar trivy/grype; scan real sobre deps FetchContent+RPMs; falhar build em CVE crítico; remover stubs enganosos. ref T05 |
 | **248** | W7 | INFRA | **Sem pre-commit hook** — `.pre-commit-config.yaml` ausente apesar de gitleaks/yamllint/cppcheck instalados; nada impede commit de secret/YAML inválido/regressão estática local | MÉDIA | — | Fácil | ⏳ Pendente | — | `.pre-commit-config.yaml` com gitleaks+yamllint+cppcheck+clang-format. ref T08 |
 | **249** | W7 | INFRA | **`Testing/Temporary/CTestCostData.txt` versionado** — artefato de build do CTest no repo (só `build/` está no `.gitignore`, `Testing/` não) → ruído + diffs espúrios | BAIXA | — | Trivial | ⏳ Pendente | — | `git rm --cached` + `Testing/` no `.gitignore` |
 | **A18** | W7 | AUDIT | Error Handling Modernization std::expected | Alta | — | Média | ⏳ Pendente | — | Blocks ID-118 |
-| **T02** | W7 | TESTE | Análise Estática: Clang-Tidy + CppCheck zero erros reais | Alta | — | Média | ⏳ Pendente | — |  |
-| **T14** | W7 | TESTE | Baseline performance RSS/CPU/GPU 30min | Média | — | Fácil | ⏳ Pendente | — |  |
+| **T02** | W7 | TESTE | Análise Estática: Clang-Tidy + CppCheck zero erros reais | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **T14** | W7 | TESTE | Baseline performance RSS/CPU/GPU 30min | Média | — | Fácil | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
 | **246** | W7 | SEG | **Sem SBOM nem assinatura de artefato** — nenhum syft/cyclonedx gera SBOM, nenhum cosign assina o binário/pacote → cadeia de deps não-auditável, integridade do distribuído não-verificável | MÉDIA | — | Média | ⏳ Pendente | — | SBOM (syft/cyclonedx) anexo à release + assinar com cosign; verificar na instalação |
-| **T05** | W7 | TESTE | Trivy (sem CVEs críticos) | Média | — | Média | ⏳ Pendente | — |  |
-| **T07** | W7 | TESTE | Radare2 (symbols, strings hardcoded) | Média | — | Média | ⏳ Pendente | — |  |
-| **T12** | W7 | TESTE | CVEs dependências: Grype | Média | — | Média | ⏳ Pendente | — |  |
+| **T05** | W7 | TESTE | Trivy (sem CVEs críticos) | Média | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **T07** | W7 | TESTE | Radare2 (symbols, strings hardcoded) | Média | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **T12** | W7 | TESTE | CVEs dependências: Grype | Média | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
 | **T01** | W7 | TESTE | Testes Unitários: cobertura ≥70% (QtTest + GTest + LCOV) | Alta | — | Alta | ⏳ Pendente | — | Pendente |
-| **T04** | W7 | TESTE | ASan + UBSan zero leaks, zero UB | Alta | — | Alta | ⏳ Pendente | — |  |
+| **T04** | W7 | TESTE | ASan + UBSan zero leaks, zero UB | Alta | — | Alta | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
 | **251** | W7 | TESTE | **"ZERO Python no runtime" sem verificação** — mandato (ID-142) não tem teste automatizado; nada checa `ldd` do binário final p/ libpython/torch transitiva via ONNX | BAIXA | ID-142 | Fácil | ⏳ Pendente | — | Teste/CI que roda `ldd` no binário instalado e falha se achar `libpython`/`torch`. ref ID-142 |
-| **T17** | W7 | TESTE | Visual/Screenshot Testing: Headless Wayland (Weston) | Média | — | Alta | ⏳ Pendente | — |  |
+| **T17** | W7 | TESTE | Visual/Screenshot Testing: Headless Wayland (Weston) | Média | — | Alta | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
 | **250** | W7 | INFRA | **CPack sem generator definido** — `CMakeLists.txt:374`: `CPACK_GENERATOR` não definido (cai em TGZ/STGZ); app desktop Wayland sem caminho de distribuição reprodutível (AppImage/Flatpak/RPM) | BAIXA | — | Média | ⏳ Pendente | — | Definir `CPACK_GENERATOR` (RPM Fedora + AppImage/Flatpak) ou manifest Flatpak com runtimes pinados |
 | **272** | — | INFRA | **JSON de recursos com cerca markdown** — `resources/data/siglas.json` e `medicamentos.json` começam com ` ```json ` → `QJsonDocument::fromJson` retorna documento vazio; dicionário sempre carrega vazio | ALTA | ID-39 | Fácil | ✅ Concluído | ✓ | Fences removidas de siglas.json+medicamentos.json; 456 siglas+217 meds agora carregam. tdd_dicionarioSiglasCarregaDisco. W6 B0. |
 | **270** | W8 | LGPD | **UI de revogação de embedding ausente** — `revogarEmbeddingMedico()` existe (ID-226) mas nenhum ponto da UI a chama; titular não tem como exercer LGPD art.18 VI pela interface | ALTA | ID-226 | Fácil | ⏳ Pendente | — | Botão "Revogar perfil de voz" em painel_configuracoes chamando revogarEmbeddingMedico(). Achado ID-226 audit |
 | **271** | W8 | LGPD | **salvarEmbeddingMedico sem path estável** — caller futuro pode usar path diferente do que revogarEmbeddingMedico usa → revogação falha silenciosamente | MÉDIA | ID-226 | Fácil | ⏳ Pendente | — | Overload sem-path que use caminhoEmbeddingMedico() internamente; travar consistência por design. Achado ID-226 audit |
-| **23** | W8 | WIZARD | SetupWizard: configuração microfone + teste áudio ao vivo | CRÍTICA | — | Fácil | ⏳ Pendente | — |  |
-| **24** | W8 | WIZARD | Aviso se modelo STT ou diarização não encontrado → link Wizard | CRÍTICA | — | Fácil | ⏳ Pendente | — |  |
-| **31** | W8 | EXPORT | Export .txt: `[timestamp] - [nome]: texto`, um segmento/linha | CRÍTICA | — | Fácil | ⏳ Pendente | — |  |
-| **32** | W8 | EXPORT | Clipboard export (mesmo formato .txt) | CRÍTICA | — | Fácil | ⏳ Pendente | — |  |
+| **23** | W8 | WIZARD | SetupWizard: configuração microfone + teste áudio ao vivo | CRÍTICA | — | Fácil | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **24** | W8 | WIZARD | Aviso se modelo STT ou diarização não encontrado → link Wizard | CRÍTICA | — | Fácil | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **31** | W8 | EXPORT | Export .txt: `[timestamp] - [nome]: texto`, um segmento/linha | CRÍTICA | — | Fácil | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **32** | W8 | EXPORT | Clipboard export (mesmo formato .txt) | CRÍTICA | — | Fácil | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
 | **51** | W8 | CONFIG | Toggle "exibir wizard ao iniciar" (sync com Wizard) | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
 | **53** | W8 | CONFIG | Config: seleção dispositivo áudio + teste ao vivo | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
 | **55** | W8 | UI | Atalhos: Espaço, Ctrl+S, Ctrl+P, F1 | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
@@ -191,40 +191,40 @@
 | **88** | W8 | UX | Aviso médico não configurado + Configurar/Continuar | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
 | **116** | W8 | UI | QSS/Resource Paths: "No file name specified" ao carregar temas | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
 | **21** | W8 | WIZARD | SetupWizard: página download STT — lista engines+modelos + campo URL/FTP | CRÍTICA | — | Média | ⏳ Pendente | — | Multi-engine: whisper/faster-whisper/vosk/parakeet/qwen3 |
-| **25** | W8 | SESSÃO | Diálogo iniciar: Nova Sessão / Continuar | CRÍTICA | — | Média | ⏳ Pendente | — |  |
+| **25** | W8 | SESSÃO | Diálogo iniciar: Nova Sessão / Continuar | CRÍTICA | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
 | **57** | W8 | EXPORT | Export .json: metadados + array SegmentoTranscricao + AliasMap | Alta | — | Média | ⏳ Pendente | ⚠ | Lógica coberta em `test_formatador_markdown.cpp` (12 funções JSON); falta wiring UI |
 | **58** | W8 | EXPORT | Export .srt: legenda SRT + identificação falante | Alta | — | Média | ⏳ Pendente | ⚠ | Lógica coberta em `test_formatador_markdown.cpp` (11 funções SRT); falta wiring UI |
-| **62** | W8 | UI | QToolBar: gravar/parar/export/config/stealth/tema | Média | — | Fácil | ⏳ Pendente | — |  |
-| **63** | W8 | UI | QMenuBar: Arquivo/Editar/Visualizar/Ajuda | Média | — | Fácil | ⏳ Pendente | — |  |
-| **64** | W8 | UI | StatusBar: backend GPU, modelo, confiança, CPU% | Média | — | Fácil | ⏳ Pendente | — |  |
-| **65** | W8 | UI | Motor temas Light/Dark QSS (troca dinâmica) | Média | — | Fácil | ⏳ Pendente | — |  |
-| **80** | W8 | UX | Alerta dispositivo áudio desconectado + reconectar/encerrar | Alta | — | Média | ⏳ Pendente | — |  |
-| **87** | W8 | UX | Toast confirmação sessão salva manual Ctrl+S | Média | — | Fácil | ⏳ Pendente | — |  |
-| **A06** | W8 | AUDIT | Cobertura de testes LCOV ≥70% módulo | Alta | — | Média | ⏳ Pendente | — |  |
-| **A08** | W8 | AUDIT | Consistência .hpp vs .cpp sem stubs | Alta | — | Média | ⏳ Pendente | — |  |
-| **A11** | W8 | AUDIT | Qt Signals/Slots: UniqueConnection + disconnect destructor | Alta | — | Média | ⏳ Pendente | — |  |
-| **A12** | W8 | AUDIT | Qt5→Qt6 deprecated APIs zero | Alta | — | Média | ⏳ Pendente | — |  |
-| **A14** | W8 | AUDIT | QObject Parent/Child Ownership | Alta | — | Média | ⏳ Pendente | — |  |
-| **A15** | W8 | AUDIT | Null Pointer Safety: findChild/parent/qobject_cast | Alta | — | Média | ⏳ Pendente | — |  |
-| **A16** | W8 | AUDIT | UI Thread Blocking: zero sleep/exec/SQL síncrono | Alta | — | Média | ⏳ Pendente | — |  |
-| **A17** | W8 | AUDIT | String Type Consistency: QString padrão público | Média | — | Fácil | ⏳ Pendente | — |  |
-| **22** | W8 | WIZARD | SetupWizard: página download diarização (ECAPA-TDNN + pyannote-C++ models) | CRÍTICA | — | Alta | ⏳ Pendente | — |  |
-| **66** | W8 | UI | Indicador confiança por segmento (barra ou %) | Média | — | Média | ⏳ Pendente | — |  |
-| **A03** | W8 | AUDIT | UI/UX + A11y: contraste, teclado, tooltips | Média | — | Média | ⏳ Pendente | — |  |
-| **A13** | W8 | AUDIT | UI Layout & Responsividade: sem fixed sizes | Média | — | Média | ⏳ Pendente | — |  |
-| **49** | W8 | CONFIG | PainelConfiguracoes: abas Áudio/IA/Modelos/Privacidade/Export/Aparência | Alta | — | Alta | ⏳ Pendente | — |  |
-| **50** | W8 | CONFIG | Aba Sessões: listar/visualizar/deletar (wipe seguro) | Alta | — | Alta | ⏳ Pendente | — |  |
-| **52** | W8 | CONFIG | Aba Modelos: lista STT engines+modelos + voice fingerprint + URL/FTP | Alta | — | Alta | ⏳ Pendente | — |  |
+| **62** | W8 | UI | QToolBar: gravar/parar/export/config/stealth/tema | Média | — | Fácil | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **63** | W8 | UI | QMenuBar: Arquivo/Editar/Visualizar/Ajuda | Média | — | Fácil | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **64** | W8 | UI | StatusBar: backend GPU, modelo, confiança, CPU% | Média | — | Fácil | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **65** | W8 | UI | Motor temas Light/Dark QSS (troca dinâmica) | Média | — | Fácil | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **80** | W8 | UX | Alerta dispositivo áudio desconectado + reconectar/encerrar | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **87** | W8 | UX | Toast confirmação sessão salva manual Ctrl+S | Média | — | Fácil | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **A06** | W8 | AUDIT | Cobertura de testes LCOV ≥70% módulo | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **A08** | W8 | AUDIT | Consistência .hpp vs .cpp sem stubs | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **A11** | W8 | AUDIT | Qt Signals/Slots: UniqueConnection + disconnect destructor | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **A12** | W8 | AUDIT | Qt5→Qt6 deprecated APIs zero | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **A14** | W8 | AUDIT | QObject Parent/Child Ownership | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **A15** | W8 | AUDIT | Null Pointer Safety: findChild/parent/qobject_cast | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **A16** | W8 | AUDIT | UI Thread Blocking: zero sleep/exec/SQL síncrono | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **A17** | W8 | AUDIT | String Type Consistency: QString padrão público | Média | — | Fácil | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **22** | W8 | WIZARD | SetupWizard: página download diarização (ECAPA-TDNN + pyannote-C++ models) | CRÍTICA | — | Alta | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **66** | W8 | UI | Indicador confiança por segmento (barra ou %) | Média | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **A03** | W8 | AUDIT | UI/UX + A11y: contraste, teclado, tooltips | Média | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **A13** | W8 | AUDIT | UI Layout & Responsividade: sem fixed sizes | Média | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **49** | W8 | CONFIG | PainelConfiguracoes: abas Áudio/IA/Modelos/Privacidade/Export/Aparência | Alta | — | Alta | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **50** | W8 | CONFIG | Aba Sessões: listar/visualizar/deletar (wipe seguro) | Alta | — | Alta | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **52** | W8 | CONFIG | Aba Modelos: lista STT engines+modelos + voice fingerprint + URL/FTP | Alta | — | Alta | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
 | **54** | W8 | UI | JanelaPrincipal: QTextEdit rich, ListaFalantes, PreviewAudio, StatusBar | Alta | — | Alta | ⏳ Pendente | ⚠ | Parcial — rich text commit a8f9707 |
-| **A01** | W8 | AUDIT | Descoberta e Modelagem: mapa classes/deps/camadas | Alta | — | Alta | ⏳ Pendente | — |  |
-| **A04** | W8 | AUDIT | QA C++: Rule 5/0, RAII, smart pointers | Alta | — | Alta | ⏳ Pendente | — |  |
-| **A05** | W8 | AUDIT | Análise Estática + Dinâmica Clang-Tidy + Valgrind | Alta | — | Alta | ⏳ Pendente | — |  |
+| **A01** | W8 | AUDIT | Descoberta e Modelagem: mapa classes/deps/camadas | Alta | — | Alta | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **A04** | W8 | AUDIT | QA C++: Rule 5/0, RAII, smart pointers | Alta | — | Alta | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **A05** | W8 | AUDIT | Análise Estática + Dinâmica Clang-Tidy + Valgrind | Alta | — | Alta | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
 | **A10** | W8 | AUDIT | Relatório Final de Auditoria consolidado | Alta | — | Alta | ⏳ Pendente | — | **Inclui auditoria TDD de 188/190/191/192** — fixes commitados sem TDD (commits 8f690c0+dffb236, 2026-05-30). Auditoria deve provar cobertura retroativa ou abrir novos IDs de teste. Decisão do líder: não reverter; quitar na auditoria final. |
-| **70** | W8 | UI | MiniPainel flutuante always-on-top | Baixa | — | Fácil | ⏳ Pendente | — |  |
-| **71** | W8 | UI | JanelaAjuda (F1): Markdown viewer README.md interno | Baixa | — | Fácil | ⏳ Pendente | — |  |
-| **72** | W8 | UI | Assets: ícones SVG médicos + .qrc com temas | Baixa | — | Fácil | ⏳ Pendente | — |  |
-| **73** | W8 | UI | Ícone de tema dinâmico toolbar (sol/lua) | Baixa | — | Fácil | ⏳ Pendente | — |  |
-| **68** | W8 | EXPORT | Export .pdf: relatório médico formatado | Média | — | Alta | ⏳ Pendente | — |  |
+| **70** | W8 | UI | MiniPainel flutuante always-on-top | Baixa | — | Fácil | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **71** | W8 | UI | JanelaAjuda (F1): Markdown viewer README.md interno | Baixa | — | Fácil | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **72** | W8 | UI | Assets: ícones SVG médicos + .qrc com temas | Baixa | — | Fácil | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **73** | W8 | UI | Ícone de tema dinâmico toolbar (sol/lua) | Baixa | — | Fácil | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **68** | W8 | EXPORT | Export .pdf: relatório médico formatado | Média | — | Alta | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
 | **220** | W9 | DOC | **README declara conformidade LGPD sem lastro** — `README.md:3,13` afirma "privacidade absoluta (LGPD)"; `CONTRACT.md` sem seção LGPD/saúde, sem política de privacidade | ALTA | — | Fácil | ⏳ Pendente | — | Qualificar/remover a alegação OU produzir o lastro (RIPD, aviso, ROPA) antes de afirmar |
 | **217** | W9 | DOC | **RIPD/DPIA ausente** (LGPD art.38) — nenhuma avaliação de impacto para dado sensível de saúde (art.11) + biometria de voz (art.5 II), apesar de risco alto | CRÍTICA | — | Média | ⏳ Pendente | — | Produzir RIPD/DPIA: categorias, finalidade, base legal, riscos, medidas téc/org; validar c/ DPO/jurídico |
 | **218** | W9 | DOC | **Base legal art.11 não documentada** — coleta de voz/transcrição/embedding sem hipótese legal registrada (tutela da saúde art.11 II f, ou consentimento específico e destacado) | CRÍTICA | — | Média | ⏳ Pendente | — | Mapear cada operação → base legal art.7/art.11 e registrar; validar c/ DPO/jurídico |

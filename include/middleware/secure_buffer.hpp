@@ -2,6 +2,7 @@
 
 #include <vector>
 #include <algorithm>
+#include <iterator>
 #include <cstring>
 #include <limits>
 #include <new>
@@ -23,10 +24,13 @@
  *
  * ID-233: o crescimento via redimensionar() zera o bloco antigo ANTES do
  * realloc do std::vector, fechando a janela em que uma cópia do PCM ficaria
- * órfã no heap. Para o caminho de crescimento por `vector().insert(...)` (que
- * escapa do controle do SecureBuffer) ver a nota em ZeroingAllocator: a adoção
- * do allocator no `data_` depende de migrar as assinaturas dos consumidores
- * para `std::span` (follow-up arquitetural).
+ * órfã no heap.
+ *
+ * ID-275: o crescimento por acúmulo (antes feito via `vector().insert(...)`, que
+ * escapava do controle do SecureBuffer e liberava o bloco antigo sem cleanse)
+ * passou a usar anexar(), que roteia o realloc por redimensionar(). O acessor
+ * vector() mutável permanece para leitura e mutação IN-PLACE (sem mudar o
+ * tamanho); crescer por ele é o risco residual documentado naquele método.
  */
 template <typename T>
 class SecureBuffer {
@@ -86,10 +90,11 @@ public:
      *  - size <= capacity():        resize in-place, sem realloc → seguro (encolher zera a cauda).
      *  - size  > capacity():        realloc controlado com cleanse do bloco antigo.
      *
-     * Nota (ID-233): isto cobre o crescimento feito ATRAVÉS do SecureBuffer.
-     * Crescimento por `vector().insert(...)` direto realoca dentro do
-     * std::vector e NÃO passa por aqui — só o allocator (ver ZeroingAllocator)
-     * cobriria esse caso; ver nota de follow-up arquitetural.
+     * Nota (ID-233/ID-275): isto cobre o crescimento feito ATRAVÉS do
+     * SecureBuffer (redimensionar() e anexar(), que delega a redimensionar()).
+     * Crescer por `vector().insert(...)`/push_back direto NÃO passa por aqui e
+     * liberaria o bloco antigo sem cleanse — por isso o acúmulo do pipeline usa
+     * anexar(); ver o aviso no acessor vector().
      */
     void redimensionar(size_t size) {
         if (size > data_.capacity()) {
@@ -132,7 +137,38 @@ public:
     [[nodiscard]] size_t tamanho() const { return data_.size(); }
     [[nodiscard]] T* data() { return data_.data(); }
     [[nodiscard]] const T* data() const { return data_.data(); }
-    
+
+    /**
+     * @brief Anexa amostras ao fim do buffer SEM deixar PCM órfão no heap (ID-275).
+     *
+     * O `vector().insert(...)` direto cresceria o std::vector interno realocando
+     * fora do controle do SecureBuffer — o bloco antigo com PCM sensível seria
+     * liberado pelo std::vector SEM OPENSSL_cleanse. Aqui o crescimento é roteado
+     * por redimensionar(), que detecta o realloc, zera o bloco antigo (cobrindo
+     * toda a capacidade) e só então copia os dados vivos para o bloco novo.
+     *
+     * Caminho sem realloc (size+n <= capacity): redimensionar faz resize in-place
+     * e a cópia abaixo escreve direto na cauda — zero blocos órfãos.
+     */
+    template <typename It>
+    void anexar(It primeiro, It ultimo) {
+        const size_t antigo = data_.size();
+        const auto n = static_cast<size_t>(std::distance(primeiro, ultimo));
+        if (n == 0) return;
+        redimensionar(antigo + n);                 // cresce seguro (cleanse do bloco antigo)
+        std::copy(primeiro, ultimo, data_.begin() + static_cast<ptrdiff_t>(antigo));
+    }
+
+    /**
+     * @brief Acesso ao buffer subjacente como vetor mutável.
+     *
+     * @warning ID-275 — risco residual: escritas in-place (índice/iterador) são
+     * seguras, mas QUALQUER operação de crescimento por aqui (`insert`, `push_back`,
+     * `resize` aumentando, `reserve`) realoca o std::vector POR FORA do SecureBuffer
+     * e libera o bloco antigo SEM OPENSSL_cleanse, deixando PCM decifrável órfão no
+     * heap. Para crescer use `anexar()` / `redimensionar()`; este acessor é só para
+     * leitura e mutação in-place sem mudar o tamanho.
+     */
     std::vector<T>& vector() { return data_; }
     const std::vector<T>& vector() const { return data_; }
 

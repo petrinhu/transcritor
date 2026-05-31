@@ -78,6 +78,69 @@ private slots:
         lista.adicionarFalante("F6", "F6", paleta[0]);
         QCOMPARE(lista.corDoFalante("F6"), QColor(Qt::blue));
     }
+
+    // ID-30: ao adicionar o 9º paciente (teto), a lista emite o aviso de limite
+    // exatamente uma vez. O médico não conta para o teto.
+    void tdd_limiteFalantesAviso() {
+        ListaFalantes lista;
+        QSignalSpy spy(&lista, &ListaFalantes::limiteFalantesAtingido);
+
+        lista.adicionarFalante("MEDICO", "Dr. Silva", Qt::blue);
+        for (int i = 1; i <= 8; ++i)
+            lista.adicionarFalante(QString("PACIENTE %1").arg(i),
+                                   QString("PACIENTE %1").arg(i), Qt::green);
+
+        QCOMPARE(spy.count(), 0);                 // médico + 8 pacientes: ainda sob o teto
+        QVERIFY(!lista.limiteAtingido());
+
+        lista.adicionarFalante("PACIENTE 9", "PACIENTE 9", Qt::green);  // 9º paciente
+
+        QCOMPARE(lista.totalPacientes(), 9);
+        QVERIFY(lista.limiteAtingido());
+        QCOMPARE(spy.count(), 1);                 // disparou exatamente uma vez
+        const QString aviso = spy.takeFirst().at(0).toString();
+        QVERIFY(aviso.contains(QString::fromUtf8("Limite de pacientes")));
+        QVERIFY(aviso.contains("9"));
+
+        // 10ª adição não re-emite (avisoEmitido_ trava o spam)
+        lista.adicionarFalante("PACIENTE 10", "PACIENTE 10", Qt::green);
+        QSignalSpy spy2(&lista, &ListaFalantes::limiteFalantesAtingido);
+        lista.adicionarFalante("PACIENTE 11", "PACIENTE 11", Qt::green);
+        QCOMPARE(spy2.count(), 0);
+
+        // limpar() reseta o estado para a próxima sessão
+        lista.limpar();
+        QVERIFY(!lista.limiteAtingido());
+        QCOMPARE(lista.totalPacientes(), 0);
+    }
+
+    // ID-30: id "Desconhecido" (backend já estourou o teto) dispara o aviso
+    // mesmo sem a UI ter visto os 9 slots intermediários.
+    void tdd_limiteDesconhecidoTambemAvisa() {
+        ListaFalantes lista;
+        QSignalSpy spy(&lista, &ListaFalantes::limiteFalantesAtingido);
+        lista.adicionarFalante("Desconhecido", "Desconhecido", Qt::gray);
+        QCOMPARE(spy.count(), 1);
+    }
+
+    // ID-67: smoke test — setFalanteAtivo aplica/agenda o pulse sem crashar,
+    // inclusive em sequência rápida (troca de ativo antes do timeout).
+    void tdd_pulseAnimationNaoCrasha() {
+        ListaFalantes lista;
+        lista.adicionarFalante("MEDICO",     "Dr. Silva",     Qt::blue);
+        lista.adicionarFalante("PACIENTE 1", "João da Silva", Qt::green);
+
+        lista.setFalanteAtivo("MEDICO");
+        lista.setFalanteAtivo("PACIENTE 1");   // troca antes do timeout
+        lista.setFalanteAtivo("MEDICO");
+        lista.setFalanteAtivo("INEXISTENTE");  // id ausente: no-op seguro
+
+        QCOMPARE(lista.currentItem()->data(Qt::UserRole).toString(), QString("MEDICO"));
+
+        // deixa o timer de 500ms disparar e restaurar o fundo sem crash
+        QTest::qWait(ListaFalantes::PULSE_MS + 120);
+        QVERIFY(true);
+    }
 };
 
 QTEST_MAIN(TestListaFalantes)

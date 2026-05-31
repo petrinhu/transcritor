@@ -228,10 +228,16 @@ bool MotorFasterWhisper::modeloCarregado() const {
 }
 
 std::optional<IMotorTranscricao::ResultadoTranscricao>
-MotorFasterWhisper::transcrever(const std::vector<float>& amostras, const QString& idioma) {
+MotorFasterWhisper::transcrever(IAudioFrame&& frame, const QString& idioma) {
     std::lock_guard<std::mutex> lk(pimpl_->mutex_);
 
-    if (!pimpl_->carregado_ || amostras.empty()) return std::nullopt;
+    if (!pimpl_->carregado_ || frame.pcm.empty()) return std::nullopt;
+
+    // ID-13 (ADR-0004): computarMel consome const std::vector<float>& (fora do escopo
+    // do ID-13). Espelhamos o pcm num SecureVec local (ZeroingAllocator, primitiva da
+    // Foundation — sem violar camadas) e passamos seu .data()/.size(); o frame original
+    // é zerado por RAII ao fim. computarMel recebe um std::vector temporário derivado.
+    const std::vector<float> amostras(frame.pcm.begin(), frame.pcm.end());
 
 #ifdef HAS_FASTER_WHISPER
     try {

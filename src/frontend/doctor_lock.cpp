@@ -136,7 +136,8 @@ void DoctorLock::finalizar() {
     // ID-18: Extrair embedding ECAPA-TDNN do buffer de áudio do médico
     std::vector<float> embedding;
     if (motorDiarizacao_) {
-        embedding = motorDiarizacao_->extrairEmbedding(bufferAudio_);
+        // ID-13 (ADR-0004): empacota o buffer do médico num IAudioFrame (16 kHz mono).
+        embedding = motorDiarizacao_->extrairEmbedding(IAudioFrame(bufferAudio_));
     } else {
         // Fallback: embedding vazio (não deve ocorrer em uso normal)
         embedding.clear();
