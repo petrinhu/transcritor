@@ -20,6 +20,7 @@
 #include "middleware/gerenciador_embeddings.hpp"
 #include "utils/settings_keys.hpp"
 #include "foundation/ICriptografia.hpp"
+#include "foundation/IAudioFrame.hpp"  // ID-139: extrairEmbedding(const IAudioFrame&)
 #include <cmath>
 #include <thread>      // ID-239: teste de concorrência do mutexFalantes_ (ID-143)
 #include <atomic>
@@ -672,6 +673,68 @@ private slots:
         QVERIFY(!QFile::exists(caminho));
 
         QFile::remove(caminho); // cleanup defensivo
+    }
+
+    // ─── ID-139: extração real ECAPA-TDNN via ONNX (contrato de shape) ────────────
+    //
+    /**
+     * @brief ID-139 — extrairEmbedding(IAudioFrame) respeita o contrato de dimensão.
+     *
+     * RED/GREEN robusto-a-ambiente: o modelo ECAPA (.onnx) NÃO está presente na
+     * suite, portanto inicializarONNX() falha de forma não-fatal e o objeto fica
+     * em MODO STUB. Nesse modo extrairEmbedding devolve 512 zeros (contrato de
+     * ID-164 preservado). Quando o modelo real for instalado, a saída passa a ser
+     * o embedding L2-normalizado (192-dim ECAPA padrão, ou 512-dim de variantes),
+     * ou VAZIO se o áudio for menor que um frame de 25ms.
+     *
+     * O teste fixa o contrato OBSERVÁVEL aceito pela API: {empty | 192 | 512}.
+     * Qualquer outra dimensão quebraria similaridade() (exige a.size()==b.size())
+     * e o fluxo de diarização. Não depende de o modelo estar presente.
+     */
+    void tdd_gerenciadorEmbeddingsONNXExtraiEmbedding192dim() {
+        GerenciadorEmbeddings ge;
+
+        // Sem modelo presente: inicializarONNX é no-op não-fatal → permanece stub.
+        const QString modelo =
+            QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)
+            + "/models/ecapa-tdnn.onnx";
+        const bool carregado = ge.inicializarONNX(modelo);
+
+        // Frame de 1s @ 16kHz mono (não-silêncio para exercitar o front-end mel).
+        IAudioFrame frame{std::vector<float>(16000, 0.1f), 16000, 1};
+        auto v = ge.extrairEmbedding(frame);
+
+        // Contrato de dimensão observável: vazio, 192 (ECAPA) ou 512 (variante/stub).
+        QVERIFY(v.empty() || v.size() == 192 || v.size() == 512);
+
+        if (!carregado) {
+            // Modo stub determinístico: 512 zeros (compatível com ID-164).
+            QCOMPARE(v.size(), static_cast<size_t>(512));
+            QVERIFY(ge.similaridade(v, v) <= 1.0f + 1e-3f);  // não crasha
+        } else {
+            // Modelo real: embedding L2-normalizado → sim(v, v) ≈ 1 (vetor unitário).
+            QVERIFY(!v.empty());
+            QVERIFY(qAbs(ge.similaridade(v, v) - 1.0f) < 0.01f);
+        }
+    }
+
+    /**
+     * @brief ID-139 — inicializarONNX é não-fatal e idempotente sem modelo.
+     *
+     * Carregar um path inexistente NÃO deve crashar nem deixar o objeto num estado
+     * inconsistente: retorna false, onnxCarregado() == false e o objeto segue
+     * extraindo em modo stub. Garante que a ausência do modelo (estado normal da
+     * suite e de instalações antes do Wizard) é tratada como degradação graciosa.
+     */
+    void tdd_gerenciadorEmbeddingsONNXInicializarSemModeloNaoFatal() {
+        GerenciadorEmbeddings ge;
+        QVERIFY(!ge.inicializarONNX(QStringLiteral("/caminho/inexistente/ecapa.onnx")));
+        QVERIFY(!ge.onnxCarregado());
+        QVERIFY(!ge.inicializarONNX(QString()));  // path vazio também é não-fatal
+        QVERIFY(!ge.onnxCarregado());
+        // Em modo stub, extração continua respondendo o contrato de 512 zeros.
+        auto v = ge.extrairEmbedding(std::vector<float>(16000, 0.1f));
+        QCOMPARE(v.size(), static_cast<size_t>(512));
     }
 };
 

@@ -5,6 +5,7 @@
 #include <memory>
 #include <expected>
 #include "foundation/ICriptografia.hpp"
+#include "foundation/IAudioFrame.hpp"
 
 /**
  * @class GerenciadorEmbeddings
@@ -18,10 +19,51 @@ public:
     GerenciadorEmbeddings();
     // ID-175: destrutor definido no .cpp — zera (OPENSSL_cleanse) todos os embeddings
     // biométricos (médico + falantes) antes de liberar o heap (LGPD art. 11).
+    // ID-139: também precisa estar no .cpp por causa do unique_ptr<Impl> (tipo incompleto).
     ~GerenciadorEmbeddings();
 
+    // ─── ID-139: extração real de embedding via ECAPA-TDNN ONNX ───────────────
+
+    /**
+     * @brief Carrega o modelo ECAPA-TDNN (VoxCeleb, ONNX) para extração real.
+     *
+     * Inspeciona os nomes de tensor reais do grafo (GetInputNameAllocated /
+     * GetOutputNameAllocated) e a shape do output para auto-detectar a dimensão
+     * do embedding (192 do ECAPA padrão, ou 512 de variantes). Idempotente.
+     *
+     * Não-fatal: se o arquivo não existir ou o carregamento falhar, o objeto
+     * permanece em MODO STUB (extrairEmbedding devolve 512 zeros), preservando
+     * o contrato dos testes de ID-164 que rodam sem modelo presente.
+     *
+     * @param caminhoModelo path absoluto do .onnx (ex.: .../models/ecapa-tdnn.onnx).
+     * @return true se a sessão ONNX foi criada; false se ficou em modo stub.
+     */
+    [[nodiscard]] bool inicializarONNX(const QString& caminhoModelo);
+
+    /// @return true se uma sessão ONNX real está carregada (não-stub).
+    [[nodiscard]] bool onnxCarregado() const noexcept;
+
     // Embeddings
+    /**
+     * @brief Extrai o embedding de voz do áudio bruto (16 kHz mono PCM).
+     *
+     * MODO STUB (sem modelo): devolve std::vector<float>(512, 0.0f) — contrato
+     *   herdado de ID-164. MODO ONNX: log-mel (FFTW3F, 80 bins, hop 160, frame 400)
+     *   → inferência ECAPA → embedding L2-normalizado (192 ou 512-dim conforme o
+     *   modelo). Os buffers temporários de mel/áudio são zerados (OPENSSL_cleanse)
+     *   por serem dado biométrico (LGPD art. 11).
+     */
     [[nodiscard]] std::vector<float> extrairEmbedding(const std::vector<float>& audio) const;
+
+    /**
+     * @brief Sobrecarga que lê o PCM direto do quadro de áudio (ADR-0004).
+     *
+     * Usa frame.pcm (SecureVec, já zeroado no dtor). Ignora frame.sampleRate ≠ 16k:
+     * a reamostragem é responsabilidade do normalizador a montante (igual a
+     * SegmentadorPyannote::segmentar).
+     */
+    [[nodiscard]] std::vector<float> extrairEmbedding(const IAudioFrame& frame) const;
+
     [[nodiscard]] float similaridade(const std::vector<float>& a, const std::vector<float>& b) const;
 
     // ID-146: cripto obrigatório — dado biométrico não é salvo/lido em plaintext.
@@ -70,5 +112,10 @@ private:
     };
     std::vector<SpeakerData> falantes_;
     std::vector<float> embeddingMedico_;
+
+    // ID-139: estado ONNX (sessão, plano FFTW, filtros mel, nomes de tensor).
+    // PIMPL mantém ONNX/FFTW fora do header público (DIP/encapsulamento).
+    struct Impl;
+    std::unique_ptr<Impl> pimpl_;
 };
 

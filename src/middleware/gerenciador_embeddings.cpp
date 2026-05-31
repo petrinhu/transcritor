@@ -8,6 +8,25 @@
 #include <QStandardPaths>
 #include <QDebug>
 #include <openssl/crypto.h>  // ID-175: OPENSSL_cleanse de embeddings biométricos em RAM
+#include <onnxruntime/onnxruntime_cxx_api.h>  // ID-139: extração real ECAPA-TDNN
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <numeric>
+
+// ID-139: FFTW3 single-precision para o front-end log-mel (mesma pipeline do
+// SegmentadorPyannote). Fallback DFT O(n²) só para compilação sem FFTW3.
+#if __has_include(<fftw3.h>)
+#  include <fftw3.h>
+#  define TEM_FFTW3 1
+#else
+#  define TEM_FFTW3 0
+#endif
+
+#ifndef M_PI
+#  define M_PI 3.14159265358979323846
+#endif
 
 namespace {
 
@@ -50,9 +69,160 @@ void cleanseByteArray(QByteArray& b) {
         OPENSSL_cleanse(b.data(), static_cast<size_t>(b.size()));
     }
 }
+
+// ── ID-139: parâmetros do front-end acústico (alinhados com ECAPA/VoxCeleb) ─────
+// 16 kHz mono, 80 filtros mel, hop 10ms (160 samples), frame 25ms (400 samples).
+constexpr int   kSampleRate = 16000;
+constexpr int   kHopLen     = 160;                 // 10 ms @ 16 kHz
+constexpr int   kFrameLen   = 400;                 // 25 ms @ 16 kHz
+constexpr int   kNFft       = 512;                 // power-of-2 acima de 400
+constexpr int   kNFreqs     = kNFft / 2 + 1;       // 257
+constexpr int   kNMels      = 80;
+constexpr float kFMin       = 0.0f;
+constexpr float kFMax       = static_cast<float>(kSampleRate) / 2.0f;  // Nyquist 8000
+
+// ── Escala Mel (O'Shaughnessy, htk=False; idêntica ao SegmentadorPyannote) ──────
+float hzToMel(float hz)  { return 1127.0f * std::log(1.0f + hz / 700.0f); }
+float melToHz(float mel) { return 700.0f * (std::exp(mel / 1127.0f) - 1.0f); }
+
+std::vector<float> construirFiltrosMel() {
+    std::vector<float> filters(static_cast<size_t>(kNMels) * kNFreqs, 0.0f);
+    const float melMin = hzToMel(kFMin);
+    const float melMax = hzToMel(kFMax);
+
+    std::vector<float> melPts(kNMels + 2);
+    for (int i = 0; i < kNMels + 2; ++i)
+        melPts[i] = melMin + static_cast<float>(i) * (melMax - melMin) / (kNMels + 1);
+
+    std::vector<int> bins(kNMels + 2);
+    for (int i = 0; i < kNMels + 2; ++i)
+        bins[i] = static_cast<int>(
+            std::floor((kNFft + 1) * melToHz(melPts[i]) / kSampleRate));
+
+    for (int m = 0; m < kNMels; ++m) {
+        const int lo = bins[m], ctr = bins[m + 1], hi = bins[m + 2];
+        for (int k = lo; k < ctr && k < kNFreqs; ++k)
+            if (ctr != lo && k >= 0)
+                filters[static_cast<size_t>(m) * kNFreqs + k] =
+                    static_cast<float>(k - lo) / (ctr - lo);
+        for (int k = ctr; k < hi && k < kNFreqs; ++k)
+            if (hi != ctr && k >= 0)
+                filters[static_cast<size_t>(m) * kNFreqs + k] =
+                    static_cast<float>(hi - k) / (hi - ctr);
+    }
+    return filters;
+}
+
+// Janela de Hamming periódica: w[n] = 0.54 - 0.46*cos(2π n / N).
+std::vector<float> construirHamming(int n) {
+    std::vector<float> w(n);
+    for (int i = 0; i < n; ++i)
+        w[i] = 0.54f - 0.46f * std::cos(2.0f * static_cast<float>(M_PI) * i / n);
+    return w;
+}
 }  // namespace
 
-GerenciadorEmbeddings::GerenciadorEmbeddings() = default;
+// ─────────────────────────────────────────────────────────────────────────────
+// ID-139: estado ONNX + front-end log-mel encapsulado (PIMPL).
+struct GerenciadorEmbeddings::Impl {
+    Ort::Env env{ORT_LOGGING_LEVEL_WARNING, "Embeddings"};
+    std::unique_ptr<Ort::Session> session;
+    Ort::MemoryInfo memoryInfo =
+        Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
+
+    // Nomes reais dos tensores do grafo (descobertos em inicializarONNX) — o export
+    // ECAPA do speechbrain costuma usar "feats"/"embedding", mas variantes diferem.
+    std::string inputName;
+    std::string outputName;
+
+    // true se o input do modelo é log-mel [1, 80, T]; false se é waveform crua [1, T].
+    // Auto-detectado pela rank/dim do input tensor em inicializarONNX.
+    bool inputEhMel = true;
+    int  embeddingDim = 512;  // detectado da shape do output (192 ECAPA / 512 variantes)
+
+    std::vector<float> melFilters_;  // kNMels × kNFreqs
+    std::vector<float> hamming_;     // kFrameLen
+    std::vector<float> fftBuf_;      // kNFft (frame + zero-pad)
+#if TEM_FFTW3
+    fftwf_complex* fftOut_  = nullptr;
+    fftwf_plan     fftPlan_ = nullptr;
+#endif
+
+    Impl() {
+        melFilters_ = construirFiltrosMel();
+        hamming_    = construirHamming(kFrameLen);
+        fftBuf_.assign(kNFft, 0.0f);
+#if TEM_FFTW3
+        fftOut_  = static_cast<fftwf_complex*>(
+            fftwf_malloc(sizeof(fftwf_complex) * kNFreqs));
+        fftPlan_ = fftwf_plan_dft_r2c_1d(
+            kNFft, fftBuf_.data(), fftOut_, FFTW_ESTIMATE | FFTW_PRESERVE_INPUT);
+#endif
+    }
+
+    ~Impl() {
+#if TEM_FFTW3
+        if (fftPlan_) fftwf_destroy_plan(fftPlan_);
+        if (fftOut_)  fftwf_free(fftOut_);
+#endif
+        // ID-139/LGPD: zera buffers de trabalho que tocaram PCM/mel biométrico.
+        if (!fftBuf_.empty())
+            OPENSSL_cleanse(fftBuf_.data(), fftBuf_.size() * sizeof(float));
+    }
+
+    // Log-mel de TODO o áudio: [kNMels, T] em layout mel-major (linear). T = nFrames.
+    // Espelha SegmentadorPyannote::computarMel mas opera sobre o sinal completo.
+    std::vector<float> computarMel(const float* sinal, int nSamples, int& nFramesOut) {
+        const int nFrames = (nSamples - kFrameLen) / kHopLen + 1;
+        nFramesOut = nFrames > 0 ? nFrames : 0;
+        if (nFrames <= 0) return {};
+
+        std::vector<float> powerSpec(static_cast<size_t>(nFrames) * kNFreqs, 0.0f);
+        for (int t = 0; t < nFrames; ++t) {
+            const int offset = t * kHopLen;
+            for (int k = 0; k < kFrameLen; ++k)
+                fftBuf_[k] = sinal[offset + k] * hamming_[k];
+            for (int k = kFrameLen; k < kNFft; ++k)
+                fftBuf_[k] = 0.0f;
+#if TEM_FFTW3
+            fftwf_execute(fftPlan_);
+            for (int k = 0; k < kNFreqs; ++k) {
+                const float re = fftOut_[k][0];  // NOLINT
+                const float im = fftOut_[k][1];  // NOLINT
+                powerSpec[static_cast<size_t>(t) * kNFreqs + k] = re * re + im * im;
+            }
+#else
+            for (int k = 0; k < kNFreqs; ++k) {
+                float re = 0.0f, im = 0.0f;
+                for (int n = 0; n < kNFft; ++n) {
+                    const float ang = -2.0f * static_cast<float>(M_PI) * k * n / kNFft;
+                    re += fftBuf_[n] * std::cos(ang);
+                    im += fftBuf_[n] * std::sin(ang);
+                }
+                powerSpec[static_cast<size_t>(t) * kNFreqs + k] = re * re + im * im;
+            }
+#endif
+        }
+
+        std::vector<float> mel(static_cast<size_t>(kNMels) * nFrames, 0.0f);
+        for (int m = 0; m < kNMels; ++m) {
+            const float* filt = melFilters_.data() + static_cast<size_t>(m) * kNFreqs;
+            for (int t = 0; t < nFrames; ++t) {
+                float s = 0.0f;
+                const float* ps = powerSpec.data() + static_cast<size_t>(t) * kNFreqs;
+                for (int k = 0; k < kNFreqs; ++k) s += filt[k] * ps[k];
+                mel[static_cast<size_t>(m) * nFrames + t] = std::log(std::max(s, 1e-10f));
+            }
+        }
+        // ID-139/LGPD: powerSpec deriva do PCM de voz — zera antes de soltar.
+        if (!powerSpec.empty())
+            OPENSSL_cleanse(powerSpec.data(), powerSpec.size() * sizeof(float));
+        return mel;
+    }
+};
+
+GerenciadorEmbeddings::GerenciadorEmbeddings()
+    : pimpl_(std::make_unique<Impl>()) {}
 
 GerenciadorEmbeddings::~GerenciadorEmbeddings() {
     // ID-175: zeroing de TODO dado biométrico (voice fingerprint) antes de o heap
@@ -63,12 +233,146 @@ GerenciadorEmbeddings::~GerenciadorEmbeddings() {
         zeroarVetorFloat(s.embedding);
     }
     falantes_.clear();
+    // pimpl_ destruído aqui (tipo completo) → libera sessão ONNX + plano FFTW.
 }
 
-std::vector<float> GerenciadorEmbeddings::extrairEmbedding([[maybe_unused]] const std::vector<float>& audio) const {
-    // TODO: Implementar extração com modelo ONNX
-    qDebug() << "GerenciadorEmbeddings: Extraindo embedding (stub)";
-    return std::vector<float>(512, 0.0f);  // 512-dim embedding
+bool GerenciadorEmbeddings::inicializarONNX(const QString& caminhoModelo) {
+    // Não-fatal: ausência de modelo mantém o modo stub (contrato de ID-164).
+    if (caminhoModelo.isEmpty() || !QFile::exists(caminhoModelo)) {
+        qWarning() << "GerenciadorEmbeddings: modelo ECAPA não encontrado em"
+                   << caminhoModelo << "— mantendo modo stub.";
+        return false;
+    }
+    try {
+        Ort::SessionOptions opts;
+        opts.SetIntraOpNumThreads(1);
+        opts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
+        pimpl_->session = std::make_unique<Ort::Session>(
+            pimpl_->env, caminhoModelo.toUtf8().constData(), opts);
+
+        Ort::AllocatorWithDefaultOptions alloc;
+
+        // Nomes reais dos tensores (export ECAPA varia: "feats"/"input"/"wav" etc.).
+        auto inName  = pimpl_->session->GetInputNameAllocated(0, alloc);
+        auto outName = pimpl_->session->GetOutputNameAllocated(0, alloc);
+        pimpl_->inputName  = inName.get();
+        pimpl_->outputName = outName.get();
+
+        // Auto-detecção do tipo de input pela rank da shape:
+        //   rank 3 [1, 80, T] → log-mel ; rank 2 [1, T] → waveform crua.
+        auto inInfo  = pimpl_->session->GetInputTypeInfo(0);
+        auto inShape = inInfo.GetTensorTypeAndShapeInfo().GetShape();
+        pimpl_->inputEhMel = (inShape.size() >= 3);
+
+        // Auto-detecção da dimensão do embedding pela última dim do output
+        // (ECAPA padrão = 192; variantes resnet/xvector = 512). Dim dinâmica (-1)
+        // → fallback 192 (padrão speechbrain VoxCeleb).
+        auto outInfo  = pimpl_->session->GetOutputTypeInfo(0);
+        auto outShape = outInfo.GetTensorTypeAndShapeInfo().GetShape();
+        int dimDet = -1;
+        if (!outShape.empty()) {
+            const int64_t last = outShape.back();
+            if (last > 0) dimDet = static_cast<int>(last);
+            else if (outShape.size() >= 2 && outShape[outShape.size() - 2] > 0)
+                dimDet = static_cast<int>(outShape[outShape.size() - 2]);
+        }
+        pimpl_->embeddingDim = (dimDet > 0) ? dimDet : 192;
+
+        qDebug() << "GerenciadorEmbeddings: ECAPA-TDNN carregado. input="
+                 << QString::fromStdString(pimpl_->inputName)
+                 << (pimpl_->inputEhMel ? "(mel)" : "(waveform)")
+                 << "output=" << QString::fromStdString(pimpl_->outputName)
+                 << "dim=" << pimpl_->embeddingDim;
+        return true;
+    } catch (const std::exception& e) {
+        qCritical() << "GerenciadorEmbeddings: erro ao carregar ECAPA ONNX:" << e.what();
+        pimpl_->session.reset();
+        return false;
+    }
+}
+
+bool GerenciadorEmbeddings::onnxCarregado() const noexcept {
+    return pimpl_ && pimpl_->session != nullptr;
+}
+
+std::vector<float> GerenciadorEmbeddings::extrairEmbedding(const std::vector<float>& audio) const {
+    // MODO STUB: sem modelo → contrato de ID-164 (512 zeros). Não loga PCM (LGPD).
+    if (!pimpl_ || !pimpl_->session) {
+        qDebug() << "GerenciadorEmbeddings: extrairEmbedding (stub, sem modelo)";
+        return std::vector<float>(512, 0.0f);
+    }
+    if (audio.empty()) return {};
+
+    try {
+        Ort::Value inputTensor{nullptr};
+        std::vector<int64_t> inputShape;
+        std::vector<float>   mel;   // mantém vivo o buffer enquanto o tensor o referencia
+        int nFrames = 0;
+
+        if (pimpl_->inputEhMel) {
+            // Front-end log-mel [1, 80, T].
+            mel = pimpl_->computarMel(audio.data(),
+                                      static_cast<int>(audio.size()), nFrames);
+            if (mel.empty() || nFrames <= 0) {
+                // Áudio menor que um frame (25ms) → sem features. Devolve vazio.
+                return {};
+            }
+            inputShape = {1, kNMels, nFrames};
+            inputTensor = Ort::Value::CreateTensor<float>(
+                pimpl_->memoryInfo, mel.data(), mel.size(),
+                inputShape.data(), inputShape.size());
+        } else {
+            // Waveform crua [1, T_samples] — o modelo computa o front-end internamente.
+            inputShape = {1, static_cast<int64_t>(audio.size())};
+            inputTensor = Ort::Value::CreateTensor<float>(
+                pimpl_->memoryInfo, const_cast<float*>(audio.data()), audio.size(),
+                inputShape.data(), inputShape.size());
+        }
+
+        const char* inputNames[]  = {pimpl_->inputName.c_str()};
+        const char* outputNames[] = {pimpl_->outputName.c_str()};
+
+        auto outputs = pimpl_->session->Run(
+            Ort::RunOptions{nullptr}, inputNames, &inputTensor, 1, outputNames, 1);
+
+        // ID-139/LGPD: o mel deriva do PCM de voz — zera assim que a inferência o consumiu.
+        if (!mel.empty())
+            OPENSSL_cleanse(mel.data(), mel.size() * sizeof(float));
+
+        if (outputs.empty()) return {};
+
+        float* outData = outputs.front().GetTensorMutableData<float>();
+        const size_t outCount = outputs.front().GetTensorTypeAndShapeInfo().GetElementCount();
+        if (outCount == 0) return {};
+
+        std::vector<float> embedding(outData, outData + outCount);
+
+        // Normalização L2 → vetor unitário (cosine similarity vira produto interno).
+        const float normaSq = std::inner_product(
+            embedding.begin(), embedding.end(), embedding.begin(), 0.0f);
+        const float norma = std::sqrt(normaSq);
+        if (norma > 1e-6f) {
+            for (float& v : embedding) v /= norma;
+        }
+        return embedding;
+    } catch (const std::exception& e) {
+        qCritical() << "GerenciadorEmbeddings: erro na inferência ECAPA:" << e.what();
+        return {};
+    }
+}
+
+std::vector<float> GerenciadorEmbeddings::extrairEmbedding(const IAudioFrame& frame) const {
+    // ADR-0004: lê o PCM direto do SecureVec. Copia para vector<float> contíguo
+    // (a inferência precisa de buffer mutável/contíguo); a cópia é zerada no fim.
+    if (frame.pcm.empty()) {
+        // Mantém o contrato de modo stub mesmo para frame vazio sem modelo.
+        return extrairEmbedding(std::vector<float>{});
+    }
+    std::vector<float> copia(frame.pcm.begin(), frame.pcm.end());
+    std::vector<float> emb = extrairEmbedding(copia);
+    // ID-175/LGPD art.11: a cópia do PCM biométrico não pode sobreviver em heap.
+    OPENSSL_cleanse(copia.data(), copia.size() * sizeof(float));
+    return emb;
 }
 
 float GerenciadorEmbeddings::similaridade(const std::vector<float>& a, const std::vector<float>& b) const {
