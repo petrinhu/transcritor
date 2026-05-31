@@ -311,6 +311,14 @@ bool Foundation::iniciarSessao() {
         QString sessionSeed = QByteArray(reinterpret_cast<const char*>(rawKey), 32).toBase64();
         pimpl_->cripto->setChaveMestre(sessionSeed);
         OPENSSL_cleanse(rawKey, 32);
+        // ID-182: a seed de sessão em base64 é material de chave. setChaveMestre já
+        // copiou; zerar a QString (data() força detach → zera a instância própria) p/
+        // não deixar a seed residual no heap, espelhando o cleanse do rawKey acima.
+        if (!sessionSeed.isEmpty()) {
+            OPENSSL_cleanse(sessionSeed.data(),
+                            static_cast<size_t>(sessionSeed.size()) * sizeof(QChar));
+            sessionSeed.clear();
+        }
     }
 
     if (pimpl_->capturador->iniciar()) {

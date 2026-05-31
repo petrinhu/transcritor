@@ -53,6 +53,17 @@ GerenciadorBanco::~GerenciadorBanco() {
 
 // ── Helpers privados ──────────────────────────────────────────────────────────
 
+// ID-182: zera o buffer interno de uma QString que carregou material de chave
+// (KEK/DEK em base64). `data()` força detach → garante que zeramos a cópia única
+// que de fato será destruída; sem isso o base64 da chave fica residual no heap até
+// a realocação do allocator. Espelha o OPENSSL_cleanse já aplicado aos QByteArray.
+static void cleanseQString(QString& s) {
+    if (s.isEmpty()) return;
+    QChar* raw = s.data();  // detach: zera a instância própria, não um buffer COW partilhado
+    OPENSSL_cleanse(raw, static_cast<size_t>(s.size()) * sizeof(QChar));
+    s.clear();
+}
+
 // ID-216: checa se uma coluna existe (p/ migração additive idempotente via ALTER).
 static bool colunaExiste(QSqlDatabase& db, const QString& tabela, const QString& coluna) {
     QSqlQuery q(db);
@@ -223,7 +234,11 @@ std::expected<void, ErroDb> GerenciadorBanco::abrirBanco(const QString& caminho,
         db.close();
         return std::unexpected(ErroDb::CifraFalhou);
     }
-    criptoKek_->setChaveMestre(QString::fromLatin1(kek_.toBase64()));
+    // ID-182: a base64 da KEK é material de chave — nomear p/ zerar após o uso em vez
+    // de deixar o temporário anônimo residual no heap. setChaveMestre já copiou.
+    QString kekB64 = QString::fromLatin1(kek_.toBase64());
+    criptoKek_->setChaveMestre(kekB64);
+    cleanseQString(kekB64);
 
     // ── Verificar/registrar kek_check ─────────────────────────────────────────
     QString kekCheckB64 = lerConfig(db, "kek_check");
@@ -335,6 +350,7 @@ std::expected<void, ErroDb> GerenciadorBanco::salvarSessao(const QString& nomeSe
     currentSessaoId_ = q.lastInsertId().toInt();
     criptoDek_->setChaveMestre(dekB64);
     limparDek();
+    cleanseQString(dekB64);  // ID-182: base64 da DEK viveu todo o escopo — zerar antes de sair
     return {};
 }
 
@@ -356,6 +372,7 @@ std::expected<void, ErroDb> GerenciadorBanco::carregarSessao(int id) {
 
     currentSessaoId_ = id;
     criptoDek_->setChaveMestre(*dekB64);
+    cleanseQString(*dekB64);  // ID-182: DEK decifrada em base64 — zerar após repassar
     return {};
 }
 

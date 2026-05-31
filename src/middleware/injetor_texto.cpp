@@ -99,10 +99,20 @@ void InjetorTexto::colarViaClipboard(const QString& texto) {
 
 void InjetorTexto::restaurarClipboard() {
     if (QClipboard* clip = QGuiApplication::clipboard()) {
-        if (m_clipboardBackup.isEmpty())
+        if (m_clipboardBackup.isEmpty()) {
             clip->clear();
-        else
-            clip->setText(m_clipboardBackup);
+        } else {
+            // ID-182/LGPD: o conteúdo restaurado pode conter PII e, mesmo que não,
+            // o histórico do klipper não deve arquivar o que passou pela injeção.
+            // Repor com o mesmo hint "secret" da colagem (colarViaClipboard) mantém
+            // a marcação consistente — setText() cru perderia o hint e o klipper
+            // arquivaria o conteúdo restaurado no histórico persistente.
+            auto* mime = new QMimeData();
+            mime->setText(m_clipboardBackup);
+            mime->setData(QStringLiteral("x-kde-passwordManagerHint"),
+                          QByteArrayLiteral("secret"));
+            clip->setMimeData(mime);  // clipboard assume ownership
+        }
     }
     m_clipboardBackup.clear();  // remove a cópia da PII da memória do injetor
     m_restaurePendente = false;

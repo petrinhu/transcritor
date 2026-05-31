@@ -54,7 +54,9 @@ void GerenciadorDicionario::copiarRecursoSeNecessario(const QString& recurso, co
     if (!QFile::exists(destino)) {
         QFile::copy(recurso, destino);
         QFile::setPermissions(destino, QFile::ReadOwner | QFile::WriteOwner);
-        qDebug() << "GerenciadorDicionario: Arquivo copiado para" << destino;
+        // ID-214: log sem o caminho (não é PII, mas mantém o canal de log livre de
+        // valores variáveis — consistente com a política dos demais logs do módulo).
+        qDebug() << "GerenciadorDicionario: recurso local preparado";
     }
 }
 
@@ -99,8 +101,11 @@ bool GerenciadorDicionario::adicionarSigla(const QString& sigla, const QString& 
     file.resize(0);
     file.write(QJsonDocument(array).toJson());
     file.close();
-    
-    qDebug() << "GerenciadorDicionario: Sigla adicionada:" << sigla;
+
+    // ID-214: NÃO logar o valor (sigla/significado). Embora o dicionário seja base de
+    // termos genéricos, é canal de texto livre digitado pelo usuário — logar o conteúdo
+    // poderia vazar PII pro journald. Loga só a confirmação da operação.
+    qDebug() << "GerenciadorDicionario: sigla adicionada";
     return true;
 }
 
@@ -135,6 +140,8 @@ bool GerenciadorDicionario::adicionarMedicamento(const QString& nome) {
     file.write(QJsonDocument(root).toJson());
     file.close();
 
-    qDebug() << "GerenciadorDicionario: Medicamento adicionado:" << nome;
+    // ID-214: NÃO logar o nome do medicamento — canal de texto livre do usuário pode
+    // virar vetor de vazamento de PII no journald. Loga só a confirmação da operação.
+    qDebug() << "GerenciadorDicionario: medicamento adicionado";
     return true;
 }

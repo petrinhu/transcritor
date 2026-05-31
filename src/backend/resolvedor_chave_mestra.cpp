@@ -44,6 +44,9 @@ resolver(IArmazenamentoSeguro& store, QSettings& settings, const QString& chaveL
     if (!store.disponivel()) {
         const QString legado = settings.value(chaveLegada).toString();
         if (!legado.isEmpty())
+            // LGPD/ID-213: legado retornado ao chamador — caller responsável pelo zeroing.
+            // Limitação documentada: API retorna QString (COW, zeroing não garantido).
+            // Migração para QByteArray via ID-231 (W5) resolverá de forma definitiva.
             return legado;  // banco existente continua funcionando; não apagar
         return std::unexpected(ErroArmazenamento::Indisponivel);
     }
@@ -72,8 +75,16 @@ resolver(IArmazenamentoSeguro& store, QSettings& settings, const QString& chaveL
             return std::unexpected(ErroArmazenamento::FalhaBackend);  // read-after-write falhou → mantém legado
 
         expurgarLegado(settings, chaveLegada);  // só agora é seguro apagar
+        // resultado é cópia — zerando legado mas resultado persiste até o chamador descartar.
         const QString resultado = legado;
-        legado.fill(QChar(0));  // best-effort wipe da cópia em RAM
+        // LGPD/ID-213: wipe da cópia legada em RAM. QChar::fill NÃO garante COW detach;
+        // .data() (não-const) força o detach antes de zerar a instância real, não uma
+        // página compartilhada. Depois reatribui QString() para liberar a memória zerada.
+        {
+            QChar* raw = legado.data();  // força COW detach
+            OPENSSL_cleanse(raw, static_cast<size_t>(legado.size()) * sizeof(QChar));
+        }
+        legado = QString();  // libera a memória já zerada
         return resultado;
     }
 
@@ -94,6 +105,8 @@ QString doProcesso() {
         QSettings settings;
         auto r = resolver(store, settings, QString::fromLatin1(SK::kBackupChave));
         if (r) {
+            // cache estático: persiste toda a vida do processo (design intencional).
+            // Zeroing ocorre apenas no exit do processo (SO reclaimed). ID-231 (W5) migrará para QByteArray.
             cache = *r;
         } else {
             qWarning() << "ChaveMestra: keyring indisponível e sem legado —"

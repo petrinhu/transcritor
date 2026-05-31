@@ -83,6 +83,25 @@ private slots:
         QVERIFY(s.value(kLegada).toString().isEmpty());              // apagado do QSettings
     }
 
+    // LGPD/ID-213: após migração, a chave legada é EXPURGADA do QSettings (expurgarLegado).
+    // O wipe da cópia em RAM (OPENSSL_cleanse) não é observável de fora; o efeito de
+    // segurança verificável é a ausência da chave no .ini persistente após resolver().
+    void tdd_resolverZeraLegadoPosUso() {
+        const QString chaveLegada = "Qk9CTw==legado+a+expurgar";  // valor fixo arbitrário
+        { auto s = novoSettings(); s.setValue(kLegada, chaveLegada); s.sync(); }
+        QVERIFY(novoSettings().contains(kLegada));                   // pré-condição: legado presente
+
+        FakeArmazenamentoSeguro store;
+        auto s = novoSettings();
+        auto r = ChaveMestra::resolver(store, s, kLegada);
+        s.sync();
+
+        QVERIFY(r.has_value());
+        // Releitura de um QSettings novo confirma persistência (não só o cache em memória).
+        QVERIFY(!novoSettings().contains(kLegada));                  // chave legada removida do .ini
+        QVERIFY(novoSettings().value(kLegada).toString().isEmpty()); // e vazia ao reler
+    }
+
     // Instalação nova: gera chave, NUNCA toca QSettings com a chave.
     void tdd_instalacaoNova_geraEnaoGravaNoQSettings() {
         FakeArmazenamentoSeguro store;

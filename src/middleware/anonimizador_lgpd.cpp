@@ -59,8 +59,40 @@ void MascaradorPII::inicializarRegras() {
     m_regras.append({QRegularExpression(R"(\b\d{2}/\d{2}/\d{4}\b)"), "[DATA_OCULTA]"});
 
     // 8. Nomes após cabeçalhos comuns (Heurística de contexto médico).
+    //
+    // LIMITE DE COBERTURA (ID-225): masking por regex captura apenas nomes em
+    // contexto estruturado (cabeçalhos como 'Paciente:', 'Nome:'). Nomes citados
+    // solto no corpo clínico escapam — regex não substitui NLP real.
+    // Mitigação: o export é tratado como dado de saúde (ID-171) e a saída segue
+    // sob LGPD art.5 I (MascaradorPII é pseudonimizador, não anonimizador).
+    //
+    // Tentar desidentificar texto livre por capitalização geraria false positives
+    // massivos (toda palavra com Maiúscula no início de frase ou termo próprio
+    // viraria [NOME_OCULTO]) — pior que o limite atual, pois corromperia o laudo
+    // médico sem ganho de privacidade. Por isso NÃO se cobre o corpo livre.
     m_regras.append({QRegularExpression("(?:paciente|paciente:)\\s+([A-Z][a-z]+\\s*){2,}", QRegularExpression::CaseInsensitiveOption), "Paciente: [NOME_OCULTO]"});
     m_regras.append({QRegularExpression("(?:médico|doutor|doutora|médico:)\\s+([A-Z][a-z]+\\s*){2,}", QRegularExpression::CaseInsensitiveOption), "Médico: [NOME_OCULTO]"});
+
+    // 8b. Padrão COMPLEMENTAR (ID-225): nome próprio logo após os substantivos
+    //     de atendimento "paciente"/"prontuário" SEM dois-pontos (ex: "o paciente
+    //     João Silva foi atendido"). Complementa o item 8 — não o substitui.
+    //
+    //     Decisões de robustez (validadas empiricamente, ver relatório ID-225):
+    //     - Anti-ReDoS (ID-209): quantificador LIMITADO {0,2} (no máximo 3 palavras
+    //       no nome), SEM quantificadores aninhados com * ou + sobre o mesmo átomo.
+    //       O grupo interno é não-capturante e exige um espaço literal + palavra,
+    //       eliminando ambiguidade de backtracking.
+    //     - Grupo do nome é case-SENSITIVE de propósito (SEM CaseInsensitiveOption):
+    //       exigir Inicial Maiúscula real evita false-positive em verbos minúsculos
+    //       ("o paciente reportou dor" NÃO é mascarado). A âncora aceita maiúscula
+    //       inicial via [Pp] para casar tanto "paciente" quanto "Paciente".
+    //     - Classe com acentos latinos PT-BR ([A-ZÀ-Ý]/[a-zà-ÿ]): sem isso,
+    //       "João"/"Conceição" vazariam parcialmente (o acento quebra [A-Z][a-z]+ e
+    //       o sufixo do nome escaparia do masking — vazamento de PII).
+    //     A substituição preserva o contexto "paciente"/"prontuário" e oculta só o nome.
+    m_regras.append({QRegularExpression(
+                         R"(([Pp]aciente|[Pp]rontu[áa]rio)\s+([A-ZÀ-Ý][a-zà-ÿ]+(?: [A-ZÀ-Ý][a-zà-ÿ]+){0,2}))"),
+                     R"(\1 [NOME_OCULTO])"});
 
     // 9. E-mails.
     m_regras.append({QRegularExpression("\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b", QRegularExpression::CaseInsensitiveOption), "[EMAIL_OCULTO]"});
