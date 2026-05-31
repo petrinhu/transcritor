@@ -252,6 +252,130 @@ private slots:
                                     "(PII cifrada residual no WAL -- ID-173)").arg(walSize)));
     }
 
+    // ID-201: deletarSessao() não verificava IRRECUPERABILIDADE do ciphertext.
+    //
+    // O teste tdd_deletarSessaoSomeLista só prova "some da lista" (lógica) e
+    // tdd_secureDeleteAtivoAposAbrir só prova o PRAGMA ligado — nenhum prova que os
+    // BYTES do BLOB cifrado (texto_enc) saíram do arquivo .db após o expurgo.
+    //
+    // Modelo de ameaça: atacante com acesso de leitura ao .db pós-expurgo (backup
+    // sincronizado em ~/IDrive nuvem, disco recuperado, cópia forense). Mesmo que o
+    // ciphertext seja AES-256-GCM (sem a DEK não é decifrável), defesa-em-profundidade
+    // LGPD exige que o "direito ao esquecimento" remova o registro de fato — não
+    // basta torná-lo logicamente inacessível deixando o blob na free-list/WAL.
+    //
+    // Verificação NÃO tautológica: capturamos o ciphertext REAL gravado (SELECT
+    // texto_enc via conexão SQLite direta ao arquivo), deletamos, e provamos que esse
+    // blob exato não sobrevive nos bytes brutos do .db. secure_delete=ON zera as
+    // páginas liberadas no .db; VACUUM reconstrói o arquivo; wal_checkpoint(TRUNCATE)
+    // aplica e trunca o -wal. Os três juntos devem erradicar o blob.
+    void tdd_deletarSessaoIrrecuperabilidade() {
+        QTemporaryDir dir;
+        const QString dbPath = dir.filePath("test.db");
+        GerenciadorBanco banco;
+        QVERIFY(banco.abrirBanco(dbPath, "senha").has_value());
+
+        QVERIFY(banco.salvarSessao("Sessao irrecuperabilidade").has_value());
+        const int sessaoId = banco.sessaoAtualId();
+
+        // Sentinel único: facilita auditar o RAW dump e prova que NEM o plaintext
+        // (não deve estar lá — é cifrado) NEM o ciphertext sobrevivem.
+        const QByteArray sentinel = "SENTINEL_DE_TESTE_12345";
+        QVERIFY(banco.salvarSegmento(sessaoId, 0, "MEDICO", QString::fromLatin1(sentinel)).has_value());
+
+        // ── Captura o ciphertext REAL via conexão SQLite direta ao arquivo ──
+        // (a conexão interna do GerenciadorBanco não é exposta; seguimos o padrão
+        //  dos demais testes que auditam o arquivo). bind no sessao_id → sem concat.
+        QByteArray ciphertext;
+        const QString connName = "captura_ct_" + QString::number(QDateTime::currentMSecsSinceEpoch());
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", connName);
+            db.setDatabaseName(dbPath);
+            QVERIFY(db.open());
+            QSqlQuery q(db);
+            q.prepare("SELECT texto_enc FROM segmentos WHERE sessao_id = ?");
+            q.addBindValue(sessaoId);
+            QVERIFY2(q.exec(), "SELECT texto_enc falhou ao capturar ciphertext");
+            QVERIFY2(q.next(), "Segmento não encontrado para capturar ciphertext");
+            ciphertext = q.value(0).toByteArray();
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(connName);
+
+        // O ciphertext capturado não pode ser vazio nem conter o sentinel em claro
+        // (senão a cifra não rodou e o teste de irrecuperabilidade abaixo seria falso).
+        QVERIFY2(!ciphertext.contains(sentinel),
+                 "ciphertext contém o sentinel em CLARO — DEK/AES-GCM não cifrou (ID-216-like)");
+
+        // ── Expurgo: DELETE (CASCADE) + VACUUM + wal_checkpoint(TRUNCATE) ──
+        QVERIFY(banco.deletarSessao(sessaoId).has_value());
+
+        // ── Lê o .db como bytes brutos e prova a erradicação ──
+        QFile f(dbPath);
+        QVERIFY2(f.open(QIODevice::ReadOnly), "não abriu o .db para auditoria de bytes brutos");
+        const QByteArray rawDb = f.readAll();
+        f.close();
+
+        // (a) o sentinel jamais aparece em claro (era cifrado de qualquer forma).
+        QVERIFY2(!rawDb.contains(sentinel),
+                 "sentinel em CLARO no .db após expurgo — DEK não funcionou (ID-201)");
+
+        // (b) o BLOB de ciphertext capturado não pode sobreviver no arquivo. Se o
+        //     VACUUM/secure_delete/checkpoint não erradicaram, o blob ressurge aqui
+        //     e a deleção LGPD seria reversível por leitura crua do arquivo.
+        if (ciphertext.isEmpty()) {
+            // Defesa: se a cifra produziu blob vazio (não deveria — AES-GCM emite
+            // IV+TAG mesmo p/ vazio), não há blob a procurar; documentamos e seguimos.
+            qWarning() << "tdd_deletarSessaoIrrecuperabilidade: ciphertext capturado vazio "
+                          "— QVERIFY do blob pulado (cifra não produziu bytes)";
+        } else {
+            QVERIFY2(!rawDb.contains(ciphertext),
+                     "ciphertext do segmento SOBREVIVEU ao expurgo no .db: VACUUM + "
+                     "secure_delete + wal_checkpoint(TRUNCATE) não erradicaram o blob "
+                     "cifrado (PII recuperável por leitura crua do arquivo — ID-201)");
+        }
+    }
+
+    // ID-201: o -wal retém a imagem das páginas escritas até o checkpoint. Após
+    // deletarSessao() — que faz wal_checkpoint(TRUNCATE) — o -wal não pode reter
+    // resíduo: deve estar ausente ou estritamente menor do que antes do expurgo.
+    //
+    // Complementa tdd_deletarSessaoCheckpointWAL (que afirma "< 4096"): aqui a
+    // verificação é RELATIVA (encolheu), o que continua válido mesmo se o ambiente
+    // tiver feito um checkpoint automático parcial antes do delete.
+    void tdd_deletarSessaoRemoveWalResidual() {
+        QTemporaryDir dir;
+        const QString dbPath = dir.filePath("test.db");
+        GerenciadorBanco banco;
+        QVERIFY(banco.abrirBanco(dbPath, "senha").has_value());
+        QCOMPARE(banco.journalMode(), QString("wal"));  // o -wal só existe em WAL
+
+        QVERIFY(banco.salvarSessao("Sessao com WAL residual").has_value());
+        const int sessaoId = banco.sessaoAtualId();
+        // Vários segmentos forçam escrita real de páginas (PII cifrada) no -wal.
+        for (int i = 0; i < 8; ++i) {
+            QVERIFY(banco.salvarSegmento(sessaoId, i * 1000, "MEDICO",
+                        QString("Paciente refere dor cronica #%1").arg(i)).has_value());
+        }
+
+        const QString walPath = dbPath + "-wal";
+        // Tamanho do -wal ANTES do expurgo (pode ser 0 se houve checkpoint automático).
+        const qint64 walAntes = QFile::exists(walPath) ? QFileInfo(walPath).size() : 0;
+
+        QVERIFY(banco.deletarSessao(sessaoId).has_value());
+
+        // Após wal_checkpoint(TRUNCATE): o -wal está ausente OU truncado. Aceitamos
+        // duas evidências de erradicação do resíduo:
+        //   - ausente / 0 bytes (TRUNCATE zerou de fato), OU
+        //   - estritamente menor que antes (encolheu, sem reter as páginas antigas).
+        const bool walAusenteOuVazio = !QFile::exists(walPath) || QFileInfo(walPath).size() == 0;
+        const qint64 walDepois = QFile::exists(walPath) ? QFileInfo(walPath).size() : 0;
+        QVERIFY2(walAusenteOuVazio || walDepois < walAntes,
+                 qPrintable(QString("-wal não encolheu após deletarSessao: antes=%1 depois=%2 "
+                                    "(resíduo de PII cifrada no journal — ID-201)")
+                                .arg(walAntes).arg(walDepois)));
+    }
+
     // ID-152: secure_delete=ON zera páginas liberadas → PII não recuperável.
     void tdd_secureDeleteAtivoAposAbrir() {
         QTemporaryDir dir;

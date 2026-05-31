@@ -2,7 +2,7 @@
 
 > Schema canônico `/tab_pendencias` (9 col + Notas). Linhas em **ordem de execução** (topo = primeiro). Coluna **Onda** = passos paralelizáveis de igual valor. Ordenado por topological(deps)+WSJF(prio/dif), política de ondas consolidada por Cosmo/COO (arch+PM) em 2026-05-28.
 
-**Total:** 272 IDs — 163 abertos, 109 concluídos.
+**Total:** 272 IDs — 160 abertos, 112 concluídos.
 
 **Status:** ✅ Concluído · 🔄 Em andamento · 🟡 Parcial · ⏳ Pendente · 💡 Decisão · 🎨 Design · 🔍 Verificação. **Estado Auditado:** — não auditado · ✓ aprovado · ⚠ ressalvas.
 
@@ -11,7 +11,7 @@
 - **W1** (11 itens) — Estabilidade crítica + fundação cripto-de-disco (crash/race + KDF/auth one-way-door)
 - **W2** (5 itens) — ADRs de contrato + portas Foundation (assinaturas one-way-door)
 - **W3** (30 itens, **0 abertos** ✅ COMPLETA) — Cripto restante + LGPD proteção técnica do dado (PII/biometria) [231 rebaixado→W5]
-- **W4 (25 itens, **15 abertos**)) — Testes de regressão de W1-W3 (trava o investido)
+- **W4 (25 itens, **12 abertos**)) — Testes de regressão de W1-W3 (trava o investido)
 - **W5** (12 itens) — Arquitetura que destrava o resto (consumidores dos ADRs)
 - **W6** (34 itens) — Pipeline e motor core (multi-engine STT, diarização C++)
 - **W7** (21 itens) — Infra / CI / supply-chain (gate de processo p/ 1.0)
@@ -78,11 +78,11 @@
 | **199** | — | TESTE | **AnonimizadorLGPD 4/7 regras sem teste** — só CPF/email cobertos; RG, telefone, data, nome não testados | ALTA | — | Fácil | ✅ Concluído | ✓ | 5 testes boundary RG/tel/data/nome+acento/sem-false-positive. Limites documentados (RG9díg,ISO,extenso,internacional). W4 B3. |
 | **200** | — | TESTE | **gerenciador_dicionario sem suite** — 93 linhas de correção de termos clínicos (erro muda diagnóstico) sem teste | ALTA | — | Fácil | ✅ Concluído | ✓ | test_gerenciador_dicionario.cpp: 6 testes; GAP: sigla vazia aceita (não rejeita). W4 B3. |
 | **203** | — | TESTE | **formatador_pdf sem teste** — único formatador sem suite (export médico crítico) | ALTA | — | Fácil | ✅ Concluído | ✓ | test_formatador_pdf.cpp: 5 testes (HTML header, não-vazio, vazio, título, escape). Achado: output é HTML não bytes PDF. Batch2 W4. |
-| **204** | W4 | TESTE | **gerenciador_prompts sem teste** — prompts por especialidade afetam acurácia do Whisper | ALTA | — | Fácil | ⏳ Pendente | — | Por `Especialidade`: prompt não-vazio e estável; desconhecida → default determinístico |
+| **204** | — | TESTE | **gerenciador_prompts sem teste** — prompts por especialidade afetam acurácia do Whisper | ALTA | — | Fácil | ✅ Concluído | ✓ | test_gerenciador_prompts.cpp: 6 testes; GAP: Pneumologia ausente do enum; fallback Geral confirmado. W4 B4. |
 | **T08** | W4 | TESTE | Gitleaks (zero secrets git history) | Alta | — | Fácil | ⏳ Pendente | — |  |
 | **197** | — | TESTE | **thread_pool sem teste de concorrência** — `thread_pool.cpp` (77 linhas, mutex/cv/futures/workers) sem nenhuma suite | CRÍTICA | — | Média | ✅ Concluído | ✓ | test_thread_pool.cpp criado: 5 testes (única, N-paralelas, destrutor, future, capacidade-máxima). Comportamental sem TSan. W4 B1. |
-| **165** | W4 | TESTE | **Testes NormalizadorAudio AGC** — implementação AGC real (suavização exponencial, clamp ganho) existe; `calcularFatorGanho` possivelmente dead code; sem nenhum teste | Média | — | Fácil | ⏳ Pendente | — | `normalizador_audio.cpp`. Criar `test_normalizador_audio.cpp`; verificar se `calcularFatorGanho` é chamado |
-| **201** | W4 | TESTE | **deletarSessao não verifica irrecuperabilidade** — testado só por "some da lista" + `secureDeleteAtivo()` (lê PRAGMA); ninguém verifica PII irrecuperável pós-VACUUM | ALTA | — | Média | ⏳ Pendente | — | Varrer bytes do `.db` pós-delete e assertar ausência do ciphertext |
+| **165** | — | TESTE | **Testes NormalizadorAudio AGC** — implementação AGC real (suavização exponencial, clamp ganho) existe; `calcularFatorGanho` possivelmente dead code; sem nenhum teste | Média | — | Fácil | ✅ Concluído | ✓ | test_normalizador_audio.cpp: 6 testes; calcularFatorGanho = dead code CONFIRMADO (XFAIL documentado). W4 B4. |
+| **201** | — | TESTE | **deletarSessao não verifica irrecuperabilidade** — testado só por "some da lista" + `secureDeleteAtivo()` (lê PRAGMA); ninguém verifica PII irrecuperável pós-VACUUM | ALTA | — | Média | ✅ Concluído | ✓ | tdd_deletarSessaoIrrecuperabilidade: ciphertext não sobrevive ao VACUUM; tdd_deletarSessaoRemoveWalResidual. W4 B4. |
 | **209** | — | SEG | **ReDoS na regex de nome do AnonimizadorLGPD** — `anonimizador_lgpd.cpp:23-24` usa grupo aninhado com quantificador `([A-Z][a-z]+\s*){2,}` (catastrophic backtracking); texto longo sem match trava a thread de anonimização | MÉDIA | ID-199 | Fácil | ✅ Concluído | ✓ | {1,3}+espaço literal (anti-ReDoS); item 8 só cobre ':'formal; item 8b cobre corpo; 3 testes adversariais (<2s/<3s/<1s). W4 B1. |
 | **239** | — | TESTE | **Data race do ID-143 sem teste de regressão** — `test_motor_diarizacao.cpp` é single-thread; o `mutexFalantes_` (fix ID-143) não tem teste de concorrência → remoção futura do `lock_guard` passaria despercebida (regressão de UB) | ALTA | ID-143 | Média | ✅ Concluído | ✓ | tdd_concorrenciaIdentificarRegistrarReset: 8 threads×20 iter (identificar/registrar/reset). Ausência de crash = mutex validado. Comportamental sem TSan. W4 B1. |
 | **240** | — | TESTE | **Formatadores sem teste de injection** — `formatador_markdown.cpp:27` escreve nome/texto crus sem escapar (links `[..](javascript:..)`, `![](http://..)` exfiltrando ao renderizar, HTML embutido); 5 formatadores sem teste adversarial | ALTA | ID-203 | Média | ✅ Concluído | ✓ | Fix security real: markdown escapa < > [] () + bloqueia javascript:/data:/vbscript:; SRT escapa < >. Novos: test_formatador_srt.cpp + test_formatador_json.cpp. Batch2 W4. |

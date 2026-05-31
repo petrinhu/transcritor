@@ -46,6 +46,12 @@ add_test_exec(tests_supressor_ruido test_supressor_ruido.cpp)
 # Middleware: GerenciadorDicionario — CRUD de termos, dedup, case-handling (W4 ID-200)
 add_test_exec(tests_gerenciador_dicionario test_gerenciador_dicionario.cpp)
 
+# Middleware: GerenciadorPrompts — prompts contextuais por especialidade (W4 ID-204)
+add_test_exec(tests_gerenciador_prompts test_gerenciador_prompts.cpp)
+
+# Middleware: NormalizadorAudio — AGC com clamp anti-clipping e suavização (W4 ID-165)
+add_test_exec(tests_normalizador_audio test_normalizador_audio.cpp)
+
 # Middleware: SanitizadorMedico, ProcessadorComandos, MascaradorPII (ex-AnonimizadorLGPD, ID-224)
 add_test_exec(tests_middleware test_middleware.cpp)
 
