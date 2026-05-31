@@ -214,6 +214,7 @@ set(SOURCES
     src/middleware/anonimizador_lgpd.cpp
     src/middleware/gerenciador_prompts.cpp
     src/middleware/supressor_ruido.cpp
+    src/middleware/vad_silero.cpp
     src/middleware/gerenciador_dicionario.cpp
     src/middleware/alias_map_lru_cache.cpp
     src/middleware/processador_comandos.cpp
@@ -285,6 +286,7 @@ set(HEADERS
     include/middleware/anonimizador_lgpd.hpp
     include/middleware/gerenciador_prompts.hpp
     include/middleware/supressor_ruido.hpp
+    include/middleware/vad_silero.hpp
     include/middleware/gerenciador_dicionario.hpp
     include/middleware/processador_comandos.hpp
 

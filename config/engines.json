@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "engines": [
+    {
+      "id": "whisper",
+      "displayName": "Whisper.cpp",
+      "installed": true,
+      "idiomas": ["pt", "pt-BR", "*"],
+      "vramMinMB": 0,
+      "descricao": "OpenAI Whisper via whisper.cpp — engine padrão, suporte GPU/CPU",
+      "models": [
+        {
+          "id": "tiny",
+          "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin",
+          "sha256": "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
+          "sizeMB": 75,
+          "wer": "high"
+        },
+        {
+          "id": "base",
+          "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin",
+          "sha256": "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
+          "sizeMB": 142,
+          "wer": "medium-high"
+        },
+        {
+          "id": "small",
+          "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin",
+          "sha256": "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+          "sizeMB": 466,
+          "wer": "medium"
+        },
+        {
+          "id": "medium",
+          "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-medium.bin",
+          "sha256": "6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208",
+          "sizeMB": 1528,
+          "wer": "low"
+        },
+        {
+          "id": "large-v3",
+          "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3.bin",
+          "sha256": "64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2",
+          "sizeMB": 3094,
+          "wer": "lowest"
+        }
+      ]
+    },
+    {
+      "id": "faster-whisper",
+      "displayName": "Faster-Whisper (CTranslate2)",
+      "installed": true,
+      "idiomas": ["pt", "pt-BR", "*"],
+      "vramMinMB": 0,
+      "descricao": "Whisper via CTranslate2 — até 4× mais rápido, CPU-only INT8",
+      "models": [
+        {
+          "id": "tiny",
+          "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin",
+          "sha256": "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
+          "sizeMB": 75,
+          "wer": "high"
+        },
+        {
+          "id": "base",
+          "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin",
+          "sha256": "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
+          "sizeMB": 142,
+          "wer": "medium-high"
+        },
+        {
+          "id": "small",
+          "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin",
+          "sha256": "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+          "sizeMB": 466,
+          "wer": "medium"
+        },
+        {
+          "id": "medium",
+          "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-medium.bin",
+          "sha256": "6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208",
+          "sizeMB": 1528,
+          "wer": "low"
+        },
+        {
+          "id": "large-v3",
+          "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3.bin",
+          "sha256": "64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2",
+          "sizeMB": 3094,
+          "wer": "lowest"
+        }
+      ]
+    },
+    {
+      "id": "vosk",
+      "displayName": "Vosk (offline leve)",
+      "installed": false,
+      "idiomas": ["pt-BR"],
+      "vramMinMB": 0,
+      "ramMinMB": 500,
+      "descricao": "Kaldi-based, extremamente leve, pt-BR oficial",
+      "models": [
+        {
+          "id": "vosk-model-pt",
+          "url": "https://alphacephei.com/vosk/models/vosk-model-pt-fb-v0.1.1-20220516_2113.zip",
+          "sha256": "",
+          "sizeMB": 160,
+          "wer": "medium-high"
+        }
+      ]
+    },
+    {
+      "id": "parakeet",
+      "displayName": "Parakeet TDT (ONNX)",
+      "installed": false,
+      "idiomas": ["en", "pt"],
+      "vramMinMB": 2048,
+      "descricao": "NVIDIA Parakeet — só recomendado para idioma ≠ pt-BR",
+      "models": []
+    },
+    {
+      "id": "qwen3-asr",
+      "displayName": "Qwen3 ASR (ONNX)",
+      "installed": false,
+      "idiomas": ["*"],
+      "vramMinMB": 4096,
+      "descricao": "Qwen3 ASR 1.7B — 52 idiomas incluindo pt-BR, VRAM ≥4GB",
+      "models": []
+    }
+  ]
+}

@@ -76,6 +76,8 @@ add_test_exec(tests_frontend test_frontend.cpp)
 
 # ProcessadorVAD — detecção de voz (matemática pura, sem hardware)
 add_test_exec(tests_vad test_processador_vad.cpp)
+# Middleware: VadSilero — VAD neural ONNX com fallback RMS (W6 ID-141)
+add_test_exec(tests_vad_silero test_vad_silero.cpp)
 
 # MotorDiarizacao — lógica pura (compararEmbeddings, identificarFalante)
 add_test_exec(tests_diarizacao test_motor_diarizacao.cpp)

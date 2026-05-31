@@ -594,6 +594,85 @@ private slots:
         QVERIFY(r.has_value());
         QVERIFY(!QFile::exists(caminho));
     }
+
+    // ─── ID-164: contratos mínimos de GerenciadorEmbeddings (guarda p/ B4 ECAPA) ──
+    //
+    // extrairEmbedding() é hoje um stub (retorna 512 zeros). Estes testes fixam o
+    // CONTRATO observável da interface — dimensão de saída, propriedades de cosseno
+    // e robustez do salvar — para que a futura implementação ONNX (B4) não possa
+    // quebrar a forma da API sem que a suite acuse a regressão.
+
+    /**
+     * @brief ID-164 — extrairEmbedding() não crasha e respeita o contrato de dimensão.
+     *
+     * Hoje (stub) devolve {512 zeros}. A futura impl ONNX deve manter a saída
+     * 512-dim (ECAPA-TDNN) OU, num estado intermediário sem modelo, vazia. Qualquer
+     * outra dimensão quebraria similaridade() (que exige a.size()==b.size()) e o
+     * fluxo de diarização — por isso o contrato aceita só {empty | 512}.
+     */
+    void tdd_gerenciadorEmbeddingsStubNaoCrasha() {
+        GerenciadorEmbeddings ge;
+        auto v = ge.extrairEmbedding(std::vector<float>(512, 0.0f));
+        // Contrato de dimensão: vazio (sem modelo) ou 512-dim (ECAPA). Nada mais.
+        QVERIFY(v.empty() || v.size() == 512);
+    }
+
+    /**
+     * @brief ID-164 — Invariante de cosseno: sim(v, v) ≈ 1 para vetor unitário L2.
+     *
+     * similaridade() é cosseno (dot / (‖a‖·‖b‖)); para qualquer vetor não-nulo a
+     * similaridade consigo mesmo é exatamente 1. Usamos um vetor unitário L2 (cada
+     * componente = 1/√512) para também exercitar a normalização. Tolerância 0.01
+     * absorve erro de ponto flutuante acumulado na soma de 512 termos.
+     */
+    void tdd_gerenciadorEmbeddingsSimilaridadeVetoresIguais() {
+        GerenciadorEmbeddings ge;
+        const std::vector<float> v(512, 1.0f / std::sqrt(512.0f)); // unitário L2
+        const float sim = ge.similaridade(v, v);
+        QVERIFY(qAbs(sim - 1.0f) < 0.01f); // vetor igual a si mesmo → sim ≈ 1.0
+    }
+
+    /**
+     * @brief ID-164 — Invariante de cosseno: sim(a, b) ≈ 0 para vetores ortogonais.
+     *
+     * a = e0, b = e1 (bases canônicas distintas) → produto interno 0 → cosseno 0.
+     * Complementa o teste de vetores iguais: prova que similaridade não é "sempre 1".
+     */
+    void tdd_gerenciadorEmbeddingsSimilaridadeVetoresOrtoganais() {
+        GerenciadorEmbeddings ge;
+        std::vector<float> a(512, 0.0f), b(512, 0.0f);
+        a[0] = 1.0f; b[1] = 1.0f; // ortogonais
+        const float sim = ge.similaridade(a, b);
+        QVERIFY(qAbs(sim) < 0.01f); // ortogonais → sim ≈ 0
+    }
+
+    /**
+     * @brief ID-164 — salvarEmbeddingMedico() é robusto a embedding vazio (fail-safe).
+     *
+     * COMPORTAMENTO DOCUMENTADO: um GerenciadorEmbeddings recém-criado tem
+     * embeddingMedico_ VAZIO (extrairEmbedding apenas RETORNA o vetor; quem popula o
+     * membro é carregarEmbeddingMedico). salvarEmbeddingMedico() faz early-return em
+     * embeddingMedico_.empty() — portanto NÃO escreve arquivo e NÃO crasha. O teste
+     * afirma exatamente esse contrato: chamar salvar num objeto novo é seguro e não
+     * cria o arquivo cifrado (não há template a persistir). Quando B4 popular o
+     * embedding via fluxo real, o caminho de escrita já é coberto por tdd_revogarEmbedding.
+     */
+    void tdd_gerenciadorEmbeddingsSalvarCarregar() {
+        CriptoFakeIdentidade cripto; // mock reversível já existente no arquivo
+
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+        QDir().mkpath(dir);
+        const QString caminho = dir + "/embedding_medico_id164.enc";
+        QFile::remove(caminho); // estado limpo
+
+        GerenciadorEmbeddings ge; // embeddingMedico_ vazio (stub não popula o membro)
+        ge.salvarEmbeddingMedico(caminho, &cripto); // não deve crashar
+
+        // Contrato: sem embedding em RAM, salvar é no-op fail-safe → arquivo NÃO criado.
+        QVERIFY(!QFile::exists(caminho));
+
+        QFile::remove(caminho); // cleanup defensivo
+    }
 };
 
 QTEST_GUILESS_MAIN(TestMotorDiarizacao)

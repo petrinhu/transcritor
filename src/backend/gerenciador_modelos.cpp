@@ -12,6 +12,10 @@
 #include <QTimer>
 #include <QPointer>
 #include <QRegularExpression>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QCoreApplication>
 #include <algorithm>
 #include <optional>
 
@@ -238,6 +242,61 @@ GerenciadorModelos::~GerenciadorModelos() = default;
 
 std::vector<QString> GerenciadorModelos::catalogoModelos() {
     return {"tiny", "base", "small", "medium", "large-v3", "ecapa-tdnn"};
+}
+
+QJsonDocument GerenciadorModelos::carregarCatalogo() {
+    // ID-137: carrega o catálogo completo de engines. Tenta fontes em ordem de
+    // preferência; a primeira que produzir um JSON com objeto raiz contendo o
+    // array "engines" vence. JSON malformado é ignorado (qWarning) e a busca
+    // segue. Fail-safe: o resource embarcado (:/data/engines.json) é o último
+    // recurso e está sempre presente no binário.
+
+    // Lambda: lê um caminho e devolve QJsonDocument válido (com "engines") ou nulo.
+    const auto tentar = [](const QString& caminho) -> QJsonDocument {
+        QFile f(caminho);
+        if (!f.exists() || !f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            return {};
+        }
+        const QByteArray bruto = f.readAll();
+        f.close();
+
+        QJsonParseError perr{};
+        QJsonDocument doc = QJsonDocument::fromJson(bruto, &perr);
+        if (perr.error != QJsonParseError::NoError || !doc.isObject()) {
+            qWarning() << "GerenciadorModelos::carregarCatalogo: JSON inválido em"
+                       << caminho << "—" << perr.errorString();
+            return {};
+        }
+        if (!doc.object().value(QStringLiteral("engines")).isArray()) {
+            qWarning() << "GerenciadorModelos::carregarCatalogo: sem array 'engines' em"
+                       << caminho;
+            return {};
+        }
+        return doc;
+    };
+
+    // Fontes, em ordem de preferência.
+    const QStringList fontes = {
+        // 1. Override do usuário em AppConfigLocation (sem recompilar).
+        QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)
+            + "/engines.json",
+        // 2. config/ relativo ao binário (modo desenvolvimento).
+        QCoreApplication::applicationDirPath() + "/config/engines.json",
+        // 3. Resource embarcado (sempre presente no binário).
+        QStringLiteral(":/data/engines.json"),
+    };
+
+    for (const QString& fonte : fontes) {
+        QJsonDocument doc = tentar(fonte);
+        if (!doc.isNull()) {
+            qDebug() << "GerenciadorModelos::carregarCatalogo: catálogo carregado de" << fonte;
+            return doc;
+        }
+    }
+
+    qCritical() << "GerenciadorModelos::carregarCatalogo: nenhuma fonte de catálogo"
+                   " válida encontrada — retornando documento nulo";
+    return {};
 }
 
 QStringList GerenciadorModelos::listarModelosDisponiveis() const {

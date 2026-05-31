@@ -4,6 +4,7 @@
 #include "foundation/IDownloadModelos.hpp"
 #include <QString>
 #include <QStringList>
+#include <QJsonDocument>
 #include <vector>
 #include <memory>
 
@@ -39,6 +40,29 @@ public:
     /// liberar esse nome ao override virtual da porta IDownloadModelos (C++ proíbe
     /// membro static e não-static homônimos).
     [[nodiscard]] static std::vector<QString> catalogoModelos();
+
+    /**
+     * @brief Carrega o catálogo COMPLETO de engines STT (ID-137).
+     *
+     * Fonte da verdade do que a UI de configurações exibe: TODOS os 5 engines
+     * (whisper, faster-whisper, vosk, parakeet, qwen3-asr) aparecem; os marcados
+     * "installed": false são exibidos desativados (decisão do líder D3). Cada
+     * engine traz idiomas, vramMinMB, descrição e a lista de modelos (id/url/
+     * sha256/sizeMB).
+     *
+     * Estratégia de carga (fail-safe, ordem de preferência):
+     *   1. Disco: <AppConfigLocation>/engines.json — permite override pelo usuário
+     *      sem recompilar (ex.: marcar um engine como instalado após setup manual).
+     *   2. Disco: ./config/engines.json relativo ao binário (modo desenvolvimento).
+     *   3. Qt Resource embarcado: :/data/engines.json — sempre presente no binário.
+     *
+     * Estático e sem estado: não toca em pimpl_, pode ser chamado antes de
+     * instanciar o gerenciador. JSON malformado em qualquer fonte é ignorado
+     * (cai para a próxima); retorna QJsonDocument nulo só se NENHUMA fonte valer.
+     *
+     * @return QJsonDocument com objeto raiz {"engines": [...]} ou nulo se falhar.
+     */
+    [[nodiscard]] static QJsonDocument carregarCatalogo();
 
     /// IDownloadModelos: catálogo como QStringList (consumido pela ModelPage via porta).
     /// Delega a catalogoModelos() — DIP sem furar o tipo concreto na UI (ID-184).
