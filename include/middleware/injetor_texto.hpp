@@ -30,9 +30,15 @@ public:
 
     /**
      * @brief Injeta uma string no campo ativo (clipboard + Ctrl+V).
-     * @param texto Conteúdo a ser inserido. Vazio = no-op.
+     * @param texto Conteúdo a ser inserido. Vazio = no-op. Acima de
+     *        kTamanhoMaxTexto caracteres é rejeitado (CWE-770).
      */
     void injetarTexto(const QString& texto);
+
+    /// Teto de tamanho do texto injetável (CWE-770: Allocation of Resources
+    /// Without Limits). Acima disso a injeção é rejeitada com aviso, evitando
+    /// alocar/copiar payloads arbitrários no clipboard do SO.
+    static constexpr int kTamanhoMaxTexto = 100'000;
 
     /// @return true se o backend FakeInput foi detectado e autenticado.
     bool disponivel() const { return m_dbusDisponivel; }

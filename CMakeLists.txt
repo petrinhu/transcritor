@@ -206,7 +206,6 @@ set(SOURCES
     src/middleware/normalizador_audio.cpp
     src/middleware/gerenciador_embeddings.cpp
     src/middleware/hot_swap_model.cpp
-    src/middleware/thread_pool.cpp
     src/middleware/detector_gpu.cpp
     src/middleware/injetor_texto.cpp
     src/middleware/sanitizador_medico.cpp
@@ -276,7 +275,6 @@ set(HEADERS
     include/middleware/gerenciador_embeddings.hpp
     include/middleware/secure_buffer.hpp
     include/middleware/hot_swap_model.hpp
-    include/middleware/thread_pool.hpp
     include/middleware/detector_gpu.hpp
     include/middleware/injetor_texto.hpp
     include/middleware/sanitizador_medico.hpp

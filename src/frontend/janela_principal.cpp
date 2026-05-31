@@ -211,6 +211,10 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
         },
         []() { return std::make_unique<MotorFasterWhisper>(); }
     );
+    // ID-235: congela o registry apos o ultimo registrar(). A partir daqui
+    // entries_ e imutavel; criar() (disparado por inicializar()) pode ser lido
+    // com seguranca de qualquer thread sem lock.
+    pimpl_->engineRegistry_->freeze();
     pimpl_->foundation->setEngineFactory(pimpl_->engineRegistry_.get());
 
     pimpl_->foundation->inicializar();

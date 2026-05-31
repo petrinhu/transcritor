@@ -37,9 +37,6 @@ add_test_exec(tests_acceptance test_acceptance.cpp)
 # Utils: Criptografia AES-256-GCM e Logger
 add_test_exec(tests_utils test_utils.cpp)
 
-# Middleware: ThreadPool — concorrência comportamental, drain no destrutor (ID-197)
-add_test_exec(tests_thread_pool test_thread_pool.cpp)
-
 # Middleware: SupressorRuido — RNNoise denoise in-place @16kHz (ID-163)
 add_test_exec(tests_supressor_ruido test_supressor_ruido.cpp)
 

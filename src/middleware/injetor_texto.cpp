@@ -51,6 +51,13 @@ InjetorTexto::~InjetorTexto() {
 void InjetorTexto::injetarTexto(const QString& texto) {
     if (texto.isEmpty())
         return;
+    // CWE-770: rejeita payloads excessivos na borda, antes de alocar QMimeData
+    // ou tocar o clipboard do SO. Fail-fast e independente de backend.
+    if (texto.size() > kTamanhoMaxTexto) {
+        qWarning() << "InjetorTexto: texto rejeitado (tamanho" << texto.size()
+                   << "> 100000 — CWE-770)";
+        return;
+    }
     if (!m_dbusDisponivel) {
         qWarning() << "InjetorTexto: injeção indisponível (FakeInput ausente).";
         return;

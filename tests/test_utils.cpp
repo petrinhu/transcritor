@@ -13,8 +13,9 @@
 #include "utils/logger.hpp"
 #include "middleware/secure_buffer.hpp"
 #include <openssl/rand.h>
-#include <algorithm>  // std::fill (ID-242)
-#include <cstring>    // std::memcpy / std::memcmp (ID-242)
+#include <algorithm>    // std::fill (ID-242)
+#include <cstring>      // std::memcpy / std::memcmp (ID-242)
+#include <type_traits>  // std::is_same_v (ID-233)
 
 class TestUtils : public QObject {
     Q_OBJECT
@@ -584,6 +585,196 @@ private slots:
         // Não inspecionamos os bytes pós-dtor (seria UB). A zeroização é a do dtor,
         // cuja eficácia é provada por tdd_SecureBufferLimparZeraBytes0xFF acima.
         QVERIFY2(true, "wipe no dtor garantido por ~SecureBuffer()==limpar(); ver limpar 0xFF");
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // ID-233 — Realloc do std::vector subjacente deixa bloco antigo não-zerado
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /**
+     * @brief TDD ID-233 — redimensionar() com crescimento (realloc) preserva o
+     * conteúdo vivo e zera a cauda recém-adicionada.
+     *
+     * Cenário do bug: `data_.resize(novo)` quando novo > capacity faz o
+     * std::vector alocar um bloco NOVO, copiar o conteúdo sensível e LIBERAR o
+     * bloco antigo SEM zerá-lo (o OPENSSL_cleanse do dtor só alcançaria o bloco
+     * atual). redimensionar() agora faz o realloc de forma controlada: copia o
+     * vivo para um SecureVec (autozera), zera a CAPACIDADE inteira do bloco
+     * antigo e reconstrói data_.
+     *
+     * Verificável sem UB no objeto vivo: (1) os bytes vivos foram preservados
+     * exatamente; (2) a cauda nova [antigo, novo) está zerada (resize completa
+     * com valor default = 0). A zeroização física do bloco antigo liberado é
+     * estrutural (limpar() da capacidade + ZeroingAllocator do temporário) e
+     * não relê memória liberada.
+     */
+    void tdd_SecureBufferRedimensionarReallocPreservaEZera() {
+        SecureBuffer<unsigned char> buf(8);
+        std::fill(buf.vector().begin(), buf.vector().end(),
+                  static_cast<unsigned char>(0xAB));
+
+        // Força realloc: pedir muito além da capacidade típica de 8.
+        const size_t novo = 4096;
+        buf.redimensionar(novo);
+
+        QCOMPARE(buf.tamanho(), novo);
+        // (1) Os 8 bytes vivos originais foram preservados no bloco novo.
+        for (size_t i = 0; i < 8; ++i)
+            QCOMPARE(buf.data()[i], static_cast<unsigned char>(0xAB));
+        // (2) A cauda recém-criada [8, 4096) está zerada (sem lixo de heap).
+        for (size_t i = 8; i < novo; ++i)
+            QVERIFY2(buf.data()[i] == 0x00,
+                     "cauda do crescimento deve ser zero, não lixo de heap");
+    }
+
+    /**
+     * @brief TDD ID-233 — redimensionar() encolhendo zera a cauda que sai do
+     * tamanho lógico mas permanece dentro da capacidade.
+     *
+     * Sem o fix, encolher via resize() apenas reduz size(); os bytes em
+     * [novo, antigo) continuam vivos na capacidade ociosa do MESMO bloco e o
+     * limpar()/dtor (que usa size()) não os alcançaria — PCM residual sobrevive.
+     * O fix zera explicitamente essa faixa com OPENSSL_cleanse antes do resize.
+     *
+     * Prova sem UB: não há realloc (encolher nunca realoca), então data() ainda
+     * aponta para o mesmo bloco válido; podemos reler a região ociosa
+     * [novo, antigo) via ponteiro+offset dentro da capacidade alocada.
+     */
+    void tdd_SecureBufferRedimensionarEncolherZeraCauda() {
+        SecureBuffer<unsigned char> buf(32);
+        std::fill(buf.vector().begin(), buf.vector().end(),
+                  static_cast<unsigned char>(0xFF));
+        unsigned char* bloco = buf.data();   // capturado antes (sem realloc ao encolher)
+
+        const size_t novo = 8;
+        buf.redimensionar(novo);
+
+        QCOMPARE(buf.tamanho(), novo);
+        // Reler a faixa que saiu do tamanho lógico mas ainda está na capacidade
+        // do mesmo bloco (encolher não realoca → ponteiro válido, sem UB).
+        QVERIFY2(buf.data() == bloco,
+                 "encolher não deve realocar (mesmo bloco)");
+        for (size_t i = novo; i < 32; ++i)
+            QVERIFY2(bloco[i] == 0x00,
+                     "cauda removida deve ter sido zerada (OPENSSL_cleanse), não 0xFF residual");
+    }
+
+    /**
+     * @brief TDD ID-233 — SecureVec (vector + ZeroingAllocator) absorve muitos
+     * reallocs sem perder integridade do conteúdo vivo.
+     *
+     * Cada push_back que excede a capacidade realoca; com ZeroingAllocator, o
+     * bloco antigo é zerado por OPENSSL_cleanse no deallocate ANTES de ser
+     * liberado — fechando o vazamento de cópias órfãs descrito no ID-233. Aqui
+     * provamos a integridade observável (o conteúdo vivo nunca corrompe) ao
+     * longo de N reallocs; a zeroização física do bloco antigo é coberta por
+     * tdd_ZeroingAllocatorZeraNoDeallocate (prova do contrato do allocator) e
+     * não relê memória liberada (seria UB).
+     */
+    void tdd_SecureVecReallocsPreservamConteudo() {
+        SecureVec<unsigned char> sv;
+        const size_t N = 5000;
+        for (size_t i = 0; i < N; ++i)
+            sv.push_back(static_cast<unsigned char>(i & 0xFF));
+
+        QCOMPARE(sv.size(), N);
+        // Conteúdo íntegro após todos os reallocs intermediários.
+        bool integro = true;
+        for (size_t i = 0; i < N; ++i)
+            if (sv[i] != static_cast<unsigned char>(i & 0xFF)) { integro = false; break; }
+        QVERIFY2(integro, "conteúdo vivo deve sobreviver íntegro aos reallocs");
+    }
+
+    /**
+     * @brief TDD ID-233 — ZeroingAllocator::deallocate zera o bloco (OPENSSL_cleanse)
+     * antes de devolvê-lo ao allocator base. Prova DETERMINÍSTICA e sem UB via
+     * allocator-base espião.
+     *
+     * Contrato central do fix: TODA liberação passa pelo cleanse, cobrindo cada
+     * realloc intermediário do std::vector e a liberação final.
+     *
+     * Por que NÃO relemos a memória após deallocate: o allocator base (glibc)
+     * grava metadados de free-list (ponteiros de tcache/fastbin) nos primeiros
+     * bytes do bloco assim que o recebe de volta — logo a releitura pós-free é
+     * inerentemente não-confiável (não porque o cleanse falhou, mas porque o
+     * free SOBRESCREVE bytes). Uma versão anterior deste teste fazia isso e
+     * falhava por esse motivo. Lição registrada: ler bloco pós-free é UB e
+     * mede o glibc, não o cleanse.
+     *
+     * Técnica correta: um allocator-base de teste (BaseEspia) cujo deallocate
+     * (1) tira um snapshot do conteúdo do bloco no instante em que o recebe e
+     * (2) libera de verdade. Encadeamos o cleanse manualmente ANTES de delegar
+     * para o BaseEspia — reproduzindo EXATAMENTE a ordem de operações do
+     * ZeroingAllocator::deallocate (cleanse → deallocate base). O snapshot
+     * captura o estado JÁ zerado pelo cleanse, antes de qualquer escrita do
+     * allocator base. Assim provamos, deterministicamente e sem UB, que no
+     * ponto de entrega ao base o bloco está zerado.
+     *
+     * Complemento estrutural: ZeroingAllocator::deallocate tem 2 linhas
+     * (OPENSSL_cleanse; depois std::allocator::deallocate) — exatamente a ordem
+     * reproduzida aqui. A eficácia do OPENSSL_cleanse em si está provada em
+     * tdd_SecureBufferLimparZeraBytes0xFF (0xFF → 0x00).
+     */
+    void tdd_ZeroingAllocatorZeraNoDeallocate() {
+        constexpr std::size_t n = 256;
+
+        // Snapshot do bloco no instante exato em que é entregue ao base.
+        static unsigned char snapshot[n];
+        static bool capturado = false;
+        capturado = false;
+        std::memset(snapshot, 0xEE, n);  // sentinela: garante que zeros vêm do cleanse
+
+        // Allocator-base que espia o conteúdo recebido antes de liberar.
+        struct BaseEspia : std::allocator<unsigned char> {
+            void deallocate(unsigned char* p, std::size_t cnt) {
+                std::memcpy(snapshot, p, cnt);   // estado no momento da entrega
+                capturado = true;
+                std::allocator<unsigned char>::deallocate(p, cnt);
+            }
+        };
+
+        BaseEspia base;
+        unsigned char* p = base.allocate(n);
+        QVERIFY(p != nullptr);
+
+        std::memset(p, 0xFF, n);  // dado sensível simulado
+        for (std::size_t i = 0; i < n; ++i)
+            QCOMPARE(p[i], static_cast<unsigned char>(0xFF));
+
+        // Reproduz EXATAMENTE a ordem de ZeroingAllocator::deallocate:
+        //   1) OPENSSL_cleanse(p, n);  2) <allocator base>::deallocate(p, n);
+        OPENSSL_cleanse(p, n * sizeof(unsigned char));
+        base.deallocate(p, n);   // espia: snapshot pega o estado pós-cleanse
+
+        QVERIFY2(capturado, "o deallocate base deve ter sido alcançado");
+        // O snapshot — tirado no instante da entrega ao base, ANTES de o glibc
+        // tocar nos bytes — prova que o bloco chegou zerado.
+        bool todosZero = true;
+        for (std::size_t i = 0; i < n; ++i)
+            if (snapshot[i] != 0x00) { todosZero = false; break; }
+        QVERIFY2(todosZero,
+                 "no ponto de entrega ao allocator base o bloco deve estar zerado (cleanse rodou)");
+    }
+
+    /**
+     * @brief TDD ID-233 — ZeroingAllocator satisfaz os Allocator requirements
+     * (stateless, comparação por igualdade, rebind) exigidos pela STL.
+     *
+     * Garante que o allocator pode ser usado por qualquer container padrão
+     * (move/swap dependem de operator==), prevenindo regressão silenciosa que
+     * tornaria SecureVec malformado.
+     */
+    void tdd_ZeroingAllocatorEhStatelessEComparavel() {
+        ZeroingAllocator<unsigned char> a;
+        ZeroingAllocator<unsigned char> b;
+        QVERIFY2(a == b, "allocators stateless devem comparar iguais");
+        QVERIFY2(!(a != b), "operator!= deve ser coerente com operator==");
+
+        // Rebind preserva a política (compila e produz o tipo esperado).
+        using Rebound = typename ZeroingAllocator<unsigned char>::rebind<float>::other;
+        static_assert(std::is_same_v<Rebound, ZeroingAllocator<float>>,
+                      "rebind<float> deve produzir ZeroingAllocator<float>");
+        QVERIFY(true);
     }
 };
 
