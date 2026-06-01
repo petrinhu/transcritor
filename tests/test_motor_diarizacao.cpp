@@ -17,6 +17,7 @@
 #include <QDir>
 #include <QFile>
 #include "backend/motor_diarizacao.hpp"
+#include "backend/motor_diarizacao_pyannote.hpp"  // ID-142: orquestrador pyannote+ECAPA
 #include "middleware/gerenciador_embeddings.hpp"
 #include "utils/settings_keys.hpp"
 #include "foundation/ICriptografia.hpp"
@@ -735,6 +736,102 @@ private slots:
         // Em modo stub, extração continua respondendo o contrato de 512 zeros.
         auto v = ge.extrairEmbedding(std::vector<float>(16000, 0.1f));
         QCOMPARE(v.size(), static_cast<size_t>(512));
+    }
+
+    // ─── ID-142: MotorDiarizacaoPyannoteCpp (orquestrador pyannote + ECAPA) ────────
+    //
+    // O orquestrador combina SegmentadorPyannote + GerenciadorEmbeddings sob a porta
+    // IMotorDiarizacao. Sem os modelos .onnx presentes (estado da suite), inicializar()
+    // degrada graciosamente: o extrator fica em modo stub e a lógica de identificação
+    // (greedy com âncora no médico) opera sobre embeddings em RAM. Estes testes fixam
+    // o contrato observável: inicialização não-fatal, classificação por threshold e
+    // limite de 9 pacientes. Espelha a semântica de MotorDiarizacao (ID-10/ID-143),
+    // mas com os IDs no formato "PACIENTE_N" (underscore, ID-142).
+
+    /**
+     * @brief ID-142 — inicializar() é não-fatal mesmo sem nenhum .onnx presente.
+     *
+     * Diferente de MotorDiarizacao::inicializar() (que reprova a ausência do ECAPA com
+     * false), o orquestrador retorna true em modo degradado: o GerenciadorEmbeddings
+     * stub ainda responde e a identificação em RAM funciona. Garante que o pipeline
+     * (que injeta o modelo via Wizard) não trava sem o arquivo no disco de teste.
+     */
+    void tdd_motorPyannoteCppInicializaSemModelos() {
+        MotorDiarizacaoPyannoteCpp motor;
+        QVERIFY(motor.inicializar());  // fallback degradado, sem crash
+    }
+
+    /**
+     * @brief ID-142 — Classificação com âncora no médico: similaridade alta → "MEDICO",
+     * baixa → novo "PACIENTE_1".
+     *
+     * Usa embeddings 512-dim L2-normalizados manuais (não depende de modelo ONNX):
+     *   - e0 = {1,0,...} registrado como médico; sim(e0,e0)=1.0 > 0.85 → "MEDICO".
+     *   - v com cos ≈ 0.90 ao médico → ainda "MEDICO".
+     *   - w com cos ≈ 0.50 ao médico → abaixo de 0.70 → cria "PACIENTE_1".
+     */
+    void tdd_motorPyannoteCppIdentificaMediano() {
+        MotorDiarizacaoPyannoteCpp motor;
+        QVERIFY(motor.inicializar());
+
+        // Médico = base canônica e0 (512-dim, unitário L2).
+        std::vector<float> embMedico(512, 0.0f);
+        embMedico[0] = 1.0f;
+        motor.registrarMedico(embMedico);
+
+        // sim ≈ 0.90 com o médico: vetor unitário [0.90, sqrt(1-0.81), 0, ...].
+        std::vector<float> embAlto(512, 0.0f);
+        embAlto[0] = 0.90f;
+        embAlto[1] = std::sqrt(1.0f - 0.90f * 0.90f);  // norma L2 = 1
+        QCOMPARE(motor.identificarFalante(embAlto), QString("MEDICO"));
+
+        // sim ≈ 0.50 com o médico: unitário [0.50, sqrt(1-0.25), 0, ...] → abaixo de 0.70.
+        std::vector<float> embBaixo(512, 0.0f);
+        embBaixo[0] = 0.50f;
+        embBaixo[1] = std::sqrt(1.0f - 0.50f * 0.50f);
+        QCOMPARE(motor.identificarFalante(embBaixo), QString("PACIENTE_1"));
+    }
+
+    /**
+     * @brief ID-142 — Respeita o limite de 9 pacientes: o 10º falante distinto NÃO cria
+     * "PACIENTE_10"; recebe o slot existente mais próximo.
+     *
+     * 9 embeddings ortogonais (bases canônicas e0..e8, 512-dim) preenchem os 9 slots.
+     * A 10ª tentativa (e9, ortogonal a todos) não tem espaço → o orquestrador devolve o
+     * falante de maior similaridade (qualquer um dos 9, todos com sim 0), nunca um nome
+     * "PACIENTE_10". O contrato assertado: o retorno É um dos 9 já criados.
+     */
+    void tdd_motorPyannoteCppRespeitaLimite9Pacientes() {
+        MotorDiarizacaoPyannoteCpp motor;
+        QVERIFY(motor.inicializar());
+
+        // Sem médico registrado, o PRIMEIRO embedding seria assumido como "MEDICO".
+        // Registramos um médico ortogonal a todos os pacientes (e511) para que nenhum
+        // dos 10 falantes de teste seja confundido com ele e o caminho de criação de
+        // PACIENTE_N seja exercitado puro.
+        std::vector<float> embMedico(512, 0.0f);
+        embMedico[511] = 1.0f;
+        motor.registrarMedico(embMedico);
+
+        // 9 pacientes ortogonais entre si (e0..e8) → PACIENTE_1..PACIENTE_9.
+        for (int i = 0; i < 9; ++i) {
+            std::vector<float> emb(512, 0.0f);
+            emb[static_cast<size_t>(i)] = 1.0f;
+            QCOMPARE(motor.identificarFalante(emb), QString("PACIENTE_%1").arg(i + 1));
+        }
+
+        // 10ª tentativa ortogonal (e9): slots cheios → devolve um dos 9 existentes,
+        // NUNCA "PACIENTE_10".
+        std::vector<float> emb10(512, 0.0f);
+        emb10[9] = 1.0f;
+        const QString r = motor.identificarFalante(emb10);
+        QVERIFY(r != QString("PACIENTE_10"));
+        // Deve ser um dos PACIENTE_1..PACIENTE_9 já criados.
+        bool ehExistente = false;
+        for (int i = 1; i <= 9; ++i) {
+            if (r == QString("PACIENTE_%1").arg(i)) { ehExistente = true; break; }
+        }
+        QVERIFY2(ehExistente, "10º falante deve receber um slot de paciente existente");
     }
 };
 

@@ -10,6 +10,11 @@ namespace SK {
 // Doctor
 inline constexpr const char* kDoctorNomeMedico        = "doctor/nome_medico";
 
+// Diarização — seleção de motor em runtime (ID-142).
+//   "pyannote" = orquestrador pyannote+ECAPA (SegmentadorPyannote + GerenciadorEmbeddings);
+//   "ecapa" (default) / qualquer outro = modo legado (somente ECAPA via GerenciadorEmbeddings).
+inline constexpr const char* kDiarizacaoMotor          = "diarizacao/motor";
+
 // Geral
 inline constexpr const char* kGeralExibirWizard        = "geral/exibir_wizard_ao_iniciar";
 
