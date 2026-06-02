@@ -1,6 +1,8 @@
 # 🩺 Transcritor Médico (voice-medical-transcriber)
 
-O **Transcritor Médico** é uma solução de ponta para transcrição clínica local, desenvolvida para unir **privacidade absoluta (LGPD)**, **precisão técnica** e **produtividade extrema**. Projetado especificamente para o ecossistema **Fedora 43 + KDE Plasma 6 (Wayland)**.
+O **Transcritor Médico** é uma ferramenta de transcrição clínica que roda **100% localmente** no computador do médico, sem enviar áudio ou texto para a nuvem. Os dados são gravados em banco SQLite **cifrado com AES-256-GCM**, com a chave-mestra guardada no keystore do sistema operacional. Projetado especificamente para o ecossistema **Fedora 43 + KDE Plasma 6 (Wayland)**.
+
+> **Nota sobre proteção de dados:** o app foi desenhado com medidas técnicas de privacidade por padrão (processamento offline, criptografia em repouso, anonimização em logs). Isso descreve o que o software **faz tecnicamente** e **não constitui, por si só, uma declaração de conformidade com a LGPD**. A conformidade depende também de medidas organizacionais sob responsabilidade do controlador (o médico ou a clínica). Consulte [`docs/legal/`](docs/legal/) para a documentação de base legal, ROPA e orientações de uso conforme. Esses documentos são orientação técnica para alinhamento com advogado e não substituem aconselhamento jurídico.
 
 ---
 
@@ -10,7 +12,7 @@ O **Transcritor Médico** é uma solução de ponta para transcrição clínica 
 *   **Privacidade Stealth (Ctrl+P):** Filtro de desfoque neural instantâneo para ocultar dados sensíveis em ambientes compartilhados.
 *   **Comandos de Voz Estruturais:** Formatação de seções médicas (HDA, Conduta, Exame Físico) e listas inteligentes por voz.
 *   **Injeção Nativa Wayland:** Integração via DBus com o KWin para escrita direta em qualquer prontuário eletrônico.
-*   **Processamento 100% Offline:** Nenhuma amostra de áudio ou texto sai do seu computador.
+*   **Processamento 100% Offline:** Nenhuma amostra de áudio ou texto sai do seu computador. Persistência em SQLite cifrado (AES-256-GCM), chave no keystore do SO. Ver [`docs/legal/`](docs/legal/) para a documentação de proteção de dados.
 
 ---
 
