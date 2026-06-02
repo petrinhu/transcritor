@@ -480,6 +480,10 @@ target_link_libraries(${PROJECT_NAME} PRIVATE transcritor_core)
 include(GNUInstallDirs)
 install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(DIRECTORY resources/ DESTINATION ${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME}/resources)
+# engines.json: catálogo de engines STT (run-time, não embarcado via resource em modo dev)
+install(DIRECTORY config/ DESTINATION ${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME}/config)
+# Copia config/ ao lado do binário em build/ para facilitar execução sem install
+file(COPY ${CMAKE_SOURCE_DIR}/config/ DESTINATION ${CMAKE_BINARY_DIR}/config)
 
 # ── Tests ─────────────────────────────────────────────────────────────────────
 enable_testing()
