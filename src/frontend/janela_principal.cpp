@@ -578,9 +578,13 @@ void JanelaPrincipal::setupConexoes() {
         QDateTime dt = QDateTime::fromMSecsSinceEpoch(seg.ts_ms);
         cursor.insertText(dt.toString("[HH:mm:ss] - "), fmtTs);
 
+        // W8 ID-54: o nome do MÉDICO recebe peso bold; o paciente, peso normal.
+        // A cor já distingue cada falante (paleta); o bold passa a ser o marcador
+        // semântico exclusivo do médico ("MEDICO" = id sintético do MotorDiarizacao).
+        const bool ehMedico = seg.falante_id.compare("MEDICO", Qt::CaseInsensitive) == 0;
         QTextCharFormat fmtNome;
         fmtNome.setForeground(cor);
-        fmtNome.setFontWeight(QFont::Bold);
+        fmtNome.setFontWeight(ehMedico ? QFont::Bold : QFont::Normal);
         cursor.insertText("[" + displayName + "]: ", fmtNome);
 
         QTextCharFormat fmtTexto;
@@ -882,9 +886,11 @@ void JanelaPrincipal::_renderizarEditor() {
         QDateTime dt = QDateTime::fromMSecsSinceEpoch(seg.ts_ms);
         cursor.insertText(dt.toString("[HH:mm:ss] - "), fmtTs);
 
+        // W8 ID-54: bold só para o médico (mesma regra do append incremental).
+        const bool ehMedico = seg.falante_id.compare("MEDICO", Qt::CaseInsensitive) == 0;
         QTextCharFormat fmtNome;
         fmtNome.setForeground(cor);
-        fmtNome.setFontWeight(QFont::Bold);
+        fmtNome.setFontWeight(ehMedico ? QFont::Bold : QFont::Normal);
         cursor.insertText("[" + displayName + "]: ", fmtNome);
 
         QTextCharFormat fmtTexto;
@@ -1378,8 +1384,15 @@ void JanelaPrincipal::atualizarStatusHardware() {
         guard->pimpl_->cpuLastIdle    = s.idle;
 
         QString gpu = guard->pimpl_->foundation->infoHardware();
+        // W8 ID-54: engine STT ativo na StatusBar. A escolha vive em
+        // QSettings[kAiEngine] (gravada pela ModelPage do Wizard); config = infra,
+        // ler aqui não viola clean arch (mesmo padrão de ID-17/ID-10) nem incha a
+        // porta IFoundation com um getter de nome de engine (ISP).
+        const QString engine =
+            QSettings{}.value(SK::kAiEngine, QStringLiteral("whisper")).toString();
         guard->pimpl_->labelHardwareStatus->setText(
-            QString("💻 CPU: %1% | 🚀 GPU: %2  ")
+            QString("🧠 %1 | 💻 CPU: %2% | 🚀 GPU: %3  ")
+                .arg(engine)
                 .arg(static_cast<int>(s.cpuPercent))
                 .arg(gpu));
         watcher->deleteLater();

@@ -16,6 +16,7 @@
 #include <QProgressBar>
 #include <QFrame>
 #include <QAction>           // ID-69: regressão da config do actPrivacidade (Modo Stealth)
+#include <QFont>             // W8 ID-54: QFont::Bold/Normal — regra de peso do nome do médico
 #include <QKeySequence>
 #include <QTabWidget>          // ID-276: verificação da aba Dicionário
 #include <QStandardItemModel>  // W8 ID-21: inspeção de itens desabilitados do combo de engines
@@ -782,6 +783,67 @@ private slots:
         // Após gravação integral o flag é desarmado (volta a bloquear ticks ociosos).
         sessaoSuja = false;
         QVERIFY(!deveGravar(sessaoSuja));
+    }
+
+    // ── W8 ID-54: StatusBar (engine STT) + rich-text (bold do médico) ──────────
+    //
+    // NOTA DE TESTABILIDADE: instanciar JanelaPrincipal headless é inviável (o ctor
+    // exige Foundation completa + chave-mestra no keystore do SO + banco SQLite +
+    // backends de áudio vivos — ver notas dos blocos ID-45/ID-46 acima). Como nos
+    // demais testes deste arquivo, exercitamos a LÓGICA observável extraída do código
+    // de produção, não o widget: o predicado de peso do nome e o round-trip da chave
+    // de engine. Inspecionar QTextCharFormat do QTextDocument exigiria a janela viva
+    // e seria frágil/acoplado ao ambiente.
+
+    /**
+     * @brief W8 ID-54 — engine STT da StatusBar vem de QSettings[kAiEngine].
+     *
+     * atualizarStatusHardware() lê QSettings{}.value(SK::kAiEngine, "whisper") para
+     * compor o rótulo "🧠 <engine> | 💻 CPU... | 🚀 GPU...". Provamos o round-trip da
+     * chave (gravada pela ModelPage do Wizard) sem instanciar a janela.
+     */
+    void tdd_statusBarEngineDoQSettings() {
+        QSettings s;
+        s.setValue(SK::kAiEngine, "vosk");
+        s.sync();
+
+        const QString engine = s.value(SK::kAiEngine, QStringLiteral("whisper")).toString();
+        QCOMPARE(engine, QString("vosk"));
+    }
+
+    /**
+     * @brief W8 ID-54 — sem a chave, o engine exibido é "whisper" (default).
+     *
+     * Espelha o default de atualizarStatusHardware(): chave ausente → "whisper",
+     * coerente com o default documentado em settings_keys.hpp (kAiEngine).
+     */
+    void tdd_statusBarEngineDefaultWhisper() {
+        QSettings s;  // init() já fez clear() — chave ausente
+        const QString engine = s.value(SK::kAiEngine, QStringLiteral("whisper")).toString();
+        QCOMPARE(engine, QString("whisper"));
+    }
+
+    /**
+     * @brief W8 ID-54 — peso do nome no editor: bold só para o médico.
+     *
+     * onNovaTranscricao()/_renderizarEditor() escolhem o peso da fonte do rótulo do
+     * falante por `falante_id.compare("MEDICO", CaseInsensitive)==0 ? Bold : Normal`.
+     * A cor já distingue cada falante (paleta); o bold é o marcador semântico
+     * exclusivo do médico. Modelamos o predicado exato (mesmo padrão do
+     * tdd_dirtyFlagGuardaBackup) e cobrimos médico, paciente e a variação de caixa.
+     */
+    void tdd_pesoNomeBoldApenasMedico() {
+        // Retorna int (não QFont::Weight) para casar o tipo nos dois lados do QCOMPARE.
+        const auto pesoDoNome = [](const QString& falanteId) -> int {
+            return falanteId.compare("MEDICO", Qt::CaseInsensitive) == 0
+                       ? QFont::Bold : QFont::Normal;
+        };
+
+        QCOMPARE(pesoDoNome("MEDICO"),     static_cast<int>(QFont::Bold));
+        QCOMPARE(pesoDoNome("medico"),     static_cast<int>(QFont::Bold));   // case-insensitive
+        QCOMPARE(pesoDoNome("PACIENTE_1"), static_cast<int>(QFont::Normal));
+        QCOMPARE(pesoDoNome("PACIENTE_2"), static_cast<int>(QFont::Normal));
+        QCOMPARE(pesoDoNome("Desconhecido"), static_cast<int>(QFont::Normal)); // ID-30 overflow
     }
 
     // ── W4 ID-205: Smoke tests consolidados (parte B parcial — UI/config) ──────
