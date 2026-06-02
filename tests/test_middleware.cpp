@@ -114,6 +114,28 @@ private slots:
         QVERIFY(!segunda.contains("Pressão Arterial Pressão Arterial"));
     }
 
+    // W6 / ID-36: prova que o siglas.json (456 entradas, sem markdown fences
+    // após ID-272 do W6 B0) é carregado corretamente pelo construtor. "PA" só
+    // expande para "Pressão Arterial" se o JSON/fallback foi parseado — uma
+    // falha de carga (JSON inválido) faria o texto passar intacto.
+    void tdd_sanitizadorCarregaSiglasJSONPosB0() {
+        SanitizadorMedico s;
+        const QString r = s.processar("PA 120x80");
+        QVERIFY2(r.contains("Pressão Arterial"),
+                 qPrintable("Sigla PA não expandiu — siglas.json não carregou: " + r));
+    }
+
+    // W6 / ID-36: termos custom do médico (Wizard) não devem causar crash nem
+    // ser desfigurados pela expansão de siglas. Medicamentos são vocabulário
+    // técnico (PII-free) — apenas preservados verbatim.
+    void tdd_sanitizadorAceitaTermosCustom() {
+        SanitizadorMedico s;
+        s.carregarDicionarioCustom({"amoxicilina", "paracetamol"});
+        const QString r = s.processar("uso de amoxicilina");
+        QVERIFY(!r.isEmpty());
+        QVERIFY(r.contains("amoxicilina", Qt::CaseInsensitive));
+    }
+
     // ═══════════════════════════════════════════════════════════════════════
     // SanitizadorMedico — Property-Based Testing (W4 / T15)
     //

@@ -119,7 +119,7 @@
 | **13** | — | AUDIO | **REDEFINIDO 2026-04-24:** Buffer streaming unificado para multi-engine STT — alimenta whisper.cpp/CT2/Vosk/Parakeet via contrato comum `IAudioFrame` | CRÍTICA | — | Média | ⏳ Pendente | — | Originalmente "Buffer circular 3s zero-copy" (fantasma); redefinido para servir multi-engine |
 | **112** | — | BACKEND | Diarization Async: thread separada paralela c/ encrypt, fallback | CRÍTICA | — | Média | ✅ Concluído | ✓ | DiarizacaoAsync::iniciarAsync() QFuture<QString>; fallback MEDICO; OPENSSL_cleanse embedding; 2 TDD. W6 B6. |
 | **35** | W6 | BACKEND | LeitorEscritorArquivos: leitura WAV/FFmpeg + export multiformato | Alta | — | Média | ⏳ Pendente | ⚠ | Áudio cifrado ok; export pendente |
-| **36** | W6 | MIDDLEWARE | SanitizadorMedico: dicionário JSON, siglas PT-BR 2000+ termos | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **36** | — | MIDDLEWARE | SanitizadorMedico: dicionário JSON, siglas PT-BR 2000+ termos | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
 | **37** | W6 | MIDDLEWARE | AnonimizadorLGPD: CPF/RG/nomes/e-mails/telefones | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
 | **38** | W6 | MIDDLEWARE | ProcessadorComandos: regex de voz (pontuação, seções médicas) | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
 | **39** | W6 | MIDDLEWARE | GerenciadorDicionario: CRUD termos médicos (JSON criptografado) | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
