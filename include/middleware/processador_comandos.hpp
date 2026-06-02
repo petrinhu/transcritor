@@ -32,8 +32,15 @@ private:
     void inicializarDicionario();
     QString processarSecoes(const QString& texto);
     QString processarListas(const QString& texto);
+    QString processarNumeros(const QString& texto);
 
     QMap<QString, QString> m_comandosEstruturais;
+    // ID-38: números por extenso → dígito, mantidos em mapa SEPARADO e aplicados
+    // DEPOIS dos comandos estruturais. Motivo: se "dois"→"2" estivesse no mesmo
+    // QMap, a iteração alfabética substituiria "dois" antes de "dois pontos" ser
+    // avaliado, quebrando o comando de voz ":" (vira "2 pontos"). Separar o passo
+    // garante que comandos compostos são resolvidos antes de qualquer numeral.
+    QMap<QString, QString> m_numerosPorExtenso;
     bool m_emLista;
 };
 

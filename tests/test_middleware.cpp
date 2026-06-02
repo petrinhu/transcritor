@@ -501,6 +501,61 @@ private slots:
         QCOMPARE(proc.processar(""), QString(""));
     }
 
+    // ID-38: "nova linha" deve inserir uma quebra de linha. A limpeza final de
+    // processar() colapsa \s+ → " ", então um "nova linha" ISOLADO vira " "→trim
+    // = "". Por isso testamos no MEIO de texto, onde o \n persiste como separador
+    // (não fica adjacente a outro whitespace que o colapse a vazio).
+    void tdd_ComandoNovaLinha() {
+        ProcessadorComandos proc;
+        QString result = proc.processar("primeira nova linha segunda");
+        QVERIFY(result.contains("\n"));
+    }
+
+    // ID-38: "parágrafo" (alias de "novo parágrafo") → quebra dupla.
+    void tdd_ComandoParagrafo() {
+        ProcessadorComandos proc;
+        QString result = proc.processar("um texto parágrafo outro texto");
+        QVERIFY(result.contains("\n"));
+    }
+
+    // ID-38: "abre parênteses" / "fecha parênteses" → ( e ).
+    void tdd_ComandoParenteses() {
+        ProcessadorComandos proc;
+        QString result = proc.processar("dose abre parênteses oral fecha parênteses diária");
+        QVERIFY(result.contains("("));
+        QVERIFY(result.contains(")"));
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // ProcessadorComandos — Números por extenso (ID-38, dosagem ditada)
+    // ═══════════════════════════════════════════════════════════════════════
+
+    // "dois" no corpo do texto deve virar "2".
+    void tdd_NumeroPorExtenso() {
+        ProcessadorComandos proc;
+        QString result = proc.processar("tomar dois comprimidos");
+        QVERIFY(result.contains("2"));
+        QVERIFY(!result.contains("dois"));
+    }
+
+    // "dez" → "10" e não deve atingir substrings ("dezembro" intacto).
+    void tdd_NumeroDezNaoAtingeSubstring() {
+        ProcessadorComandos proc;
+        QString result = proc.processar("dez doses em dezembro");
+        QVERIFY(result.contains("10"));
+        QVERIFY(result.contains("dezembro")); // \b protege a substring
+    }
+
+    // REGRESSÃO crítica: o numeral "dois" NÃO pode quebrar o comando composto
+    // "dois pontos" (que deve continuar virando ":"). Prova que números rodam
+    // depois dos comandos estruturais.
+    void tdd_NumeroNaoQuebraDoisPontos() {
+        ProcessadorComandos proc;
+        QString result = proc.processar("dois pontos");
+        QVERIFY(result.contains(":"));
+        QVERIFY(!result.contains("2"));
+    }
+
     // ═══════════════════════════════════════════════════════════════════════
     // ProcessadorComandos — Seções Médicas
     // ═══════════════════════════════════════════════════════════════════════
@@ -527,6 +582,36 @@ private slots:
         ProcessadorComandos proc;
         QString result = proc.processar("hipótese diagnóstica");
         QVERIFY(result.contains("HIPÓTESE DIAGNÓSTICA"));
+    }
+
+    // ID-38: alias "hipótese diagnóstica" — confirma a seção via texto inserido.
+    void tdd_SecaoHipoteseDiagnostica() {
+        ProcessadorComandos proc;
+        QString result = proc.processar("hipótese diagnóstica");
+        // Aceita tanto o cabeçalho inserido quanto emissão de sinal (contrato
+        // atual = inserção de texto; o teste casa "Hipótese" case-insensitive).
+        QVERIFY(result.contains("HIPÓTESE", Qt::CaseInsensitive));
+    }
+
+    // ID-38: "plano de conduta" é alias de "conduta" → mesma seção CONDUTA.
+    void tdd_SecaoPlanoDeConduta() {
+        ProcessadorComandos proc;
+        QString result = proc.processar("plano de conduta");
+        QVERIFY(result.contains("CONDUTA"));
+    }
+
+    // ID-38 FIX: "evolução" (com til) estava morto no dicionário ("evoluçao").
+    void tdd_SecaoEvolucao() {
+        ProcessadorComandos proc;
+        QString result = proc.processar("evolução");
+        QVERIFY(result.contains("EVOLUÇÃO"));
+    }
+
+    // ID-38: "antecedentes" genérico (sem qualificador).
+    void tdd_SecaoAntecedentes() {
+        ProcessadorComandos proc;
+        QString result = proc.processar("antecedentes");
+        QVERIFY(result.contains("ANTECEDENTES"));
     }
 
     void tdd_SecaoDinamica() {
