@@ -233,6 +233,52 @@ private slots:
         QVERIFY2(cap->iniciarChamadas == 0,
                  "com o fix, DoctorLock não deve chamar iniciar() quando estaCapturando() (ID-189)");
     }
+
+    // ID-189: a fonte da verdade sobre "há sessão em andamento" é Foundation::estaAtiva(),
+    // não estaCapturando() do adapter de hardware. O DoctorLock compartilha o MESMO objeto
+    // IAudioCaptura que a Foundation usa na sessão ativa; se calibrar, o finalizar() chamaria
+    // capturador_->parar() e MATARIA a gravação da consulta em andamento, deixando a Foundation
+    // com ativa==true sobre hardware parado.
+    // Invariante: com sessão ativa (Foundation::estaAtiva()==true), iniciarCalibracao() deve
+    // RECUSAR (retornar false), emitir calibracaoIndisponivel e NÃO tocar o capturador.
+    void tdd_calibracaoRecusaSeGravacaoAtiva() {
+        // O capturador é compartilhado: Foundation o possui (unique_ptr); o DoctorLock recebe
+        // o mesmo ponteiro como raw não-owning — exatamente como em janela_principal.cpp.
+        auto capOwned = std::make_unique<FakeCapturador>();
+        FakeCapturador* cap = capOwned.get();
+
+        Foundation foundation(nullptr, nullptr, std::move(capOwned), nullptr);
+
+        // Inicia a sessão de gravação REAL: ativa==true e o capturador passa a capturar.
+        QVERIFY2(foundation.iniciarSessao(),
+                 "pré-condição: a sessão deve iniciar para o cenário do conflito");
+        QVERIFY2(foundation.estaAtiva(), "pré-condição: Foundation deve estar ativa");
+        const int iniciarAntes = cap->iniciarChamadas;  // 1 (da sessão)
+
+        // DoctorLock recebe a porta de Foundation + o MESMO capturador da sessão ativa.
+        DoctorLock lock(nullptr, cap, &foundation);
+
+        bool erroEmitido = false;
+        QObject::connect(&lock, &DoctorLock::calibracaoIndisponivel,
+                         [&](const QString&) { erroEmitido = true; });
+
+        bool retorno = true;
+        QMetaObject::invokeMethod(&lock, "iniciarCalibracao",
+                                  Qt::DirectConnection,
+                                  Q_RETURN_ARG(bool, retorno));
+
+        QVERIFY2(!retorno,
+                 "iniciarCalibracao() deve retornar false quando há sessão ativa (ID-189)");
+        QVERIFY2(erroEmitido,
+                 "deve emitir calibracaoIndisponivel quando há sessão ativa (ID-189)");
+        // Não pode ter chamado iniciar() de novo nem parado a captura da sessão:
+        QVERIFY2(cap->iniciarChamadas == iniciarAntes,
+                 "não deve chamar iniciar() do capturador da sessão ativa (ID-189)");
+        QVERIFY2(cap->estaCapturando(),
+                 "a gravação da sessão ativa NÃO pode ser interrompida pela calibração (ID-189)");
+        QVERIFY2(foundation.estaAtiva(),
+                 "a sessão deve permanecer ativa após a recusa de calibração (ID-189)");
+    }
 };
 
 QTEST_MAIN(DoctorLockWiringTest)

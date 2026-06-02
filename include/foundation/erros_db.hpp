@@ -18,11 +18,16 @@
  * uma sessão por id que não existe).
  */
 enum class ErroDb {
-    SenhaIncorreta,  ///< KEK derivada não decifra kek_check: senha/chave-mestra errada
-    SenhaVazia,      ///< senha em branco rejeitada antes de qualquer I/O (ID-172) — KEK fraca
-    BancoNaoAberto,  ///< operação exige conexão aberta (abrirBanco bem-sucedido) e não há
-    SessaoInvalida,  ///< sessaoId <= 0 (precondição de salvarSegmento) — id fora de contrato
-    CifraFalhou,     ///< criptografar/decifrar campo falhou (mapeado de ErroCripto) — fail-secure
-    IoFalhou,        ///< QSqlQuery::exec / db.open / RAND_bytes falhou — I/O ou entropia indisponível
-    NaoEncontrado    ///< registro pontual ausente (ex.: carregarSessao de id inexistente)
+    SenhaIncorreta,    ///< KEK derivada não decifra kek_check: senha/chave-mestra errada
+    SenhaVazia,        ///< senha em branco rejeitada antes de qualquer I/O (ID-172) — KEK fraca
+    BancoNaoAberto,    ///< operação exige conexão aberta (abrirBanco bem-sucedido) e não há
+    BancoSemMarcador,  ///< ID-172: banco com salt (KDF já inicializado) PORÉM sem kek_check —
+                       ///< estado inconsistente (corrupção/adulteração/legado). Fail-secure:
+                       ///< NÃO adotar com a senha atual (senão qualquer senha "abriria" o
+                       ///< arquivo e regravaria o marcador). Distinto de banco GENUINAMENTE
+                       ///< novo (sem salt E sem kek_check), que é inicializado normalmente.
+    SessaoInvalida,    ///< sessaoId <= 0 (precondição de salvarSegmento) — id fora de contrato
+    CifraFalhou,       ///< criptografar/decifrar campo falhou (mapeado de ErroCripto) — fail-secure
+    IoFalhou,          ///< QSqlQuery::exec / db.open / RAND_bytes falhou — I/O ou entropia indisponível
+    NaoEncontrado      ///< registro pontual ausente (ex.: carregarSessao de id inexistente)
 };

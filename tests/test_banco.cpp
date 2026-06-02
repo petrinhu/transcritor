@@ -149,6 +149,89 @@ private slots:
                  "Banco inicializado com senha-A deve rejeitar senha-B");
     }
 
+    // ID-172 (item A) — nome canônico do critério: senha vazia é rejeitada na abertura.
+    // Complementa tdd_senhaVaziaRejeitada/tdd_senhaVaziaRetornaErroSenhaVazia com o
+    // nome pedido no critério de aceitação. A guarda roda ANTES de qualquer I/O.
+    void tdd_abrirBancoSenhaVaziaRejeitada() {
+        QTemporaryDir dir;
+        GerenciadorBanco banco;
+        auto r = banco.abrirBanco(dir.filePath("test.db"), "");
+        QVERIFY2(!r.has_value(), "Senha vazia não deve abrir banco (ID-172, item A)");
+        QCOMPARE(r.error(), ErroDb::SenhaVazia);
+    }
+
+    // ID-172 (item B) — banco GENUINAMENTE novo deve ter kek_check persistido ao FINAL
+    // de abrirBanco bem-sucedido. Verificação não-tautológica: lê a coluna config via
+    // conexão SQLite direta ao arquivo (a conexão interna do GerenciadorBanco não é
+    // exposta — mesmo padrão dos demais testes que auditam o .db). Sem o marcador
+    // gravado, uma reabertura cairia no estado inconsistente (BancoSemMarcador).
+    void tdd_bancoNovoTemKekCheckAposAbrir() {
+        QTemporaryDir dir;
+        const QString dbPath = dir.filePath("test.db");
+        {
+            GerenciadorBanco banco;
+            QVERIFY(banco.abrirBanco(dbPath, "senha").has_value());
+        }  // fecha a conexão interna antes de auditar o arquivo
+
+        const QString connName = "kekcheck_" + QString::number(QDateTime::currentMSecsSinceEpoch());
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", connName);
+            db.setDatabaseName(dbPath);
+            QVERIFY(db.open());
+            QSqlQuery q(db);
+            q.prepare("SELECT valor FROM config WHERE chave = ?");
+            q.addBindValue("kek_check");  // bind → sem concatenação de string no SQL
+            QVERIFY2(q.exec(), "SELECT kek_check falhou");
+            QVERIFY2(q.next(),
+                     "kek_check AUSENTE após abrirBanco de banco novo (ID-172 item B): "
+                     "uma reabertura cairia em BancoSemMarcador (fail-secure)");
+            QVERIFY2(!q.value(0).toString().isEmpty(),
+                     "kek_check presente mas vazio — marcador inválido (ID-172)");
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(connName);
+    }
+
+    // ID-172 (item D) — CORREÇÃO CENTRAL. Banco com salt (KDF já inicializado) PORÉM com
+    // kek_check removido = estado inconsistente (corrupção/adulteração/legado). ANTES do
+    // fix, QUALQUER senha "abria" esse banco e regravava o marcador com ela (vetor: um
+    // atacante apaga só a linha kek_check de um backup sincronizado e passa a abri-lo com
+    // qualquer senha). Agora abrirBanco DEVE rejeitar com ErroDb::BancoSemMarcador —
+    // distinto de banco genuinamente novo (sem salt E sem kek_check), que é inicializado.
+    void tdd_bancoComSaltSemKekCheckRejeitado() {
+        QTemporaryDir dir;
+        const QString dbPath = dir.filePath("test.db");
+        // 1) Cria banco íntegro (gera salt + kek_check).
+        { GerenciadorBanco b; QVERIFY(b.abrirBanco(dbPath, "senha").has_value()); }
+
+        // 2) Adultera: remove SOMENTE a linha kek_check, preservando o salt (kdf_salt).
+        //    Simula corrupção/adulteração — não um banco novo (que não teria salt).
+        const QString connName = "adultera_" + QString::number(QDateTime::currentMSecsSinceEpoch());
+        {
+            QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", connName);
+            db.setDatabaseName(dbPath);
+            QVERIFY(db.open());
+            QSqlQuery del(db);
+            del.prepare("DELETE FROM config WHERE chave = ?");
+            del.addBindValue("kek_check");
+            QVERIFY2(del.exec(), "DELETE do kek_check (setup da adulteração) falhou");
+            // Sanidade do setup: salt permanece (senão viraria 'banco novo', não 'inconsistente').
+            QSqlQuery chk(db);
+            chk.prepare("SELECT valor FROM config WHERE chave = ?");
+            chk.addBindValue("kdf_salt");
+            QVERIFY(chk.exec() && chk.next() && !chk.value(0).toString().isEmpty());
+            db.close();
+        }
+        QSqlDatabase::removeDatabase(connName);
+
+        // 3) Reabrir com QUALQUER senha deve ser NEGADO — não adotado (fail-secure).
+        GerenciadorBanco banco2;
+        auto r = banco2.abrirBanco(dbPath, "qualquer-senha");
+        QVERIFY2(!r.has_value(),
+                 "Banco com salt mas sem kek_check NÃO pode ser aberto/adotado (ID-172 item D)");
+        QCOMPARE(r.error(), ErroDb::BancoSemMarcador);
+    }
+
     // --- TDD ID-07: WAL mode e DIP -------------------------------------------
 
     void tdd_walModeAtivado() {

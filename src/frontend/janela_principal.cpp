@@ -205,8 +205,11 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
     pimpl_->timerHardware = new QTimer(this);
     connect(pimpl_->timerHardware, &QTimer::timeout, this, &JanelaPrincipal::atualizarStatusHardware);
     pimpl_->timerHardware->start(2000);
+    // ID-189: passa a porta de Foundation para o DoctorLock recusar calibração quando
+    // estaAtiva()==true (sessão usando o mesmo capturador).
     pimpl_->doctorLock_ = new DoctorLock(pimpl_->foundation->diarizacao(),
-                                         pimpl_->foundation->capturador(), this);
+                                         pimpl_->foundation->capturador(),
+                                         pimpl_->foundation, this);
 
     setupActions();
     setupUI();
@@ -239,8 +242,11 @@ JanelaPrincipal::JanelaPrincipal(AppBootstrap* bootstrap, QWidget* parent)
     pimpl_->timerHardware = new QTimer(this);
     connect(pimpl_->timerHardware, &QTimer::timeout, this, &JanelaPrincipal::atualizarStatusHardware);
     pimpl_->timerHardware->start(2000);
+    // ID-189: passa a porta de Foundation para o DoctorLock recusar calibração quando
+    // estaAtiva()==true (sessão usando o mesmo capturador).
     pimpl_->doctorLock_ = new DoctorLock(pimpl_->foundation->diarizacao(),
-                                         pimpl_->foundation->capturador(), this);
+                                         pimpl_->foundation->capturador(),
+                                         pimpl_->foundation, this);
 
     setupActions();
     setupUI();

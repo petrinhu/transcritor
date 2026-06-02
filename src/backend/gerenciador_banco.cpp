@@ -291,7 +291,14 @@ std::expected<void, ErroDb> GerenciadorBanco::abrirBanco(const QString& caminho,
             inserirConfig(db, "kdf_salt", saltB64);
         }
     }
-    if (!saltB64.isEmpty()) {
+    // ID-172: o salt é o discriminante de "banco já inicializado" vs "banco genuinamente
+    // novo". Um banco com salt persistido JÁ passou por uma abertura que derivou a KEK e
+    // (no fluxo corrigido) gravou kek_check ATOMICAMENTE junto. Logo, salt-presente-MAS-
+    // kek_check-ausente = estado inconsistente (corrupção/adulteração/legado pré-marcador)
+    // → NÃO inicializar como novo (senão qualquer senha "adota" o arquivo). Capturamos o
+    // estado ANTES de gravar o salt do banco novo, para o ramo de verificação abaixo.
+    const bool bancoJaInicializado = !saltB64.isEmpty();
+    if (bancoJaInicializado) {
         salt = QByteArray::fromBase64(saltB64.toLatin1());
     } else {
         // Banco novo: gerar salt e gravar com nome canônico
@@ -327,34 +334,69 @@ std::expected<void, ErroDb> GerenciadorBanco::abrirBanco(const QString& caminho,
     cleanseQString(kekB64);
 
     // ── Verificar/registrar kek_check ─────────────────────────────────────────
+    // ID-172: o discriminante É bancoJaInicializado (presença de salt), NÃO a presença
+    // do kek_check. Antes, "kek_check ausente" caía direto no ramo "criar marcador",
+    // o que fazia QUALQUER senha inicializar — e adotar — um banco que já tinha salt
+    // mas perdeu o marcador (corrupção/adulteração). Agora os três estados são distintos:
+    //   (1) já inicializado + tem kek_check  → VERIFICAR a senha (como antes)
+    //   (2) já inicializado + SEM  kek_check → REJEITAR (BancoSemMarcador) — fail-secure
+    //   (3) genuinamente novo (sem salt)     → CRIAR o marcador IMEDIATAMENTE (item B)
     QString kekCheckB64 = lerConfig(db, "kek_check");
-    if (!kekCheckB64.isEmpty()) {
+
+    auto descartarKek = [&]() {  // higiene de chave em todos os ramos de saída por erro
+        OPENSSL_cleanse(kek_.data(), static_cast<size_t>(kek_.size()));
+        kek_.clear();
+    };
+
+    if (bancoJaInicializado) {
+        // (2) Banco com salt mas SEM marcador → estado inconsistente. NÃO adotar.
+        if (kekCheckB64.isEmpty()) {
+            descartarKek();
+            db.close();
+            qCritical() << "Banco: kek_check AUSENTE em banco já inicializado (salt presente) — "
+                           "acesso negado (estado inconsistente/adulterado, ID-172, fail-secure)";
+            return std::unexpected(ErroDb::BancoSemMarcador);
+        }
+        // (1) Banco íntegro → verificar a senha contra o marcador.
         QByteArray check = QByteArray::fromBase64(kekCheckB64.toLatin1());
         auto decrypted = criptoKek_->descriptografarTexto(check);
         // ID-118: senha errada → descriptografarTexto = unexpected(AutenticacaoFalhou);
         // só passa se decifrou E o conteúdo bate. has_value()==false (tamper/chave errada)
         // cai aqui também → SenhaIncorreta diz "re-pedir a senha", não "banco corrompido".
         if (!decrypted || *decrypted != "TRANSCRITOR_OK") {
-            OPENSSL_cleanse(kek_.data(), static_cast<size_t>(kek_.size()));
-            kek_.clear();
+            descartarKek();
             db.close();
             qWarning() << "Banco: senha incorreta -- acesso negado";
             return std::unexpected(ErroDb::SenhaIncorreta);
         }
     } else {
+        // (3) Banco GENUINAMENTE novo: grava o marcador AGORA — logo após a KEK ser
+        // derivada e ANTES de qualquer operação de negócio (item B do ID-172). Ao fim
+        // de abrirBanco, todo banco novo bem-sucedido tem kek_check persistido.
         auto kekCheck = criptoKek_->criptografarTexto("TRANSCRITOR_OK");
         // ID-237/118: cifra falhou → gravar kek_check vazio/ausente faria toda abertura
-        // futura pular a validação de senha (lerConfig vazio → recai neste else).
+        // futura recair no estado inconsistente (2). Abortar — fail-secure.
         if (!kekCheck) {
-            OPENSSL_cleanse(kek_.data(), static_cast<size_t>(kek_.size()));
-            kek_.clear();
+            descartarKek();
             db.close();
             qCritical() << "Banco: falha ao gerar kek_check — abortando (fail-secure)";
             return std::unexpected(ErroDb::CifraFalhou);
         }
         inserirConfig(db, "kek_check", QString::fromLatin1(kekCheck->toBase64()));
-        // ID-34: kek_check ausente ⇒ banco recém-criado (primeira abertura). Registrar a
-        // criação na trilha. Sem PII: apenas o algoritmo de KDF como metadado.
+
+        // ID-172: read-after-write — confirmar que o marcador FOI persistido antes de
+        // declarar o banco utilizável. Se o INSERT falhou silenciosamente (disco cheio,
+        // I/O), a próxima abertura veria salt-sem-marcador e cairia em BancoSemMarcador.
+        // Falhar agora (e não criar um banco meio-inicializado) é fail-secure.
+        if (lerConfig(db, "kek_check").isEmpty()) {
+            descartarKek();
+            db.close();
+            qCritical() << "Banco: kek_check não persistiu após gravação (I/O?) — "
+                           "abortando para não deixar banco meio-inicializado (ID-172)";
+            return std::unexpected(ErroDb::IoFalhou);
+        }
+        // ID-34: banco recém-criado (primeira abertura). Registrar a criação na trilha.
+        // Sem PII: apenas o algoritmo de KDF como metadado.
         registrarAudit("BANCO_CRIADO", -1, "kdf=argon2id");
     }
 

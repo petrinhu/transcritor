@@ -1,5 +1,6 @@
 #include "frontend/doctor_lock.hpp"
 #include "foundation/IAudioCaptura.hpp"
+#include "foundation/IFoundation.hpp"  // ID-189: estaAtiva() = fonte da verdade da sessão
 #include "backend/resolvedor_chave_mestra.hpp"
 #include "utils/settings_keys.hpp"
 #include "utils/criptografia.hpp"
@@ -15,8 +16,10 @@
 #include <cmath>
 #include <numeric>
 
-DoctorLock::DoctorLock(IMotorDiarizacao* motorDiarizacao, IAudioCaptura* capturador, QWidget* parent)
-    : QDialog(parent), capturador_(capturador), motorDiarizacao_(motorDiarizacao) {
+DoctorLock::DoctorLock(IMotorDiarizacao* motorDiarizacao, IAudioCaptura* capturador,
+                       IFoundation* foundation, QWidget* parent)
+    : QDialog(parent), capturador_(capturador), motorDiarizacao_(motorDiarizacao),
+      foundation_(foundation) {
     setupUi();
     // ID-230: IAudioCaptura é porta QObject — connect tipado direto (sem IQObjectAdapter).
     if (capturador_) {
@@ -82,32 +85,53 @@ void DoctorLock::setupUi() {
     connect(btnIniciar_, &QPushButton::clicked, this, &DoctorLock::iniciarCalibracao);
 }
 
-void DoctorLock::iniciarCalibracao() {
+bool DoctorLock::iniciarCalibracao() {
+    // ID-189: GUARDA ANTES de mexer em qualquer estado. O capturador é COMPARTILHADO
+    // com a Foundation; se houver sessão ativa e seguíssemos, o finalizar() chamaria
+    // capturador_->parar() e mataria a gravação da consulta em andamento, deixando a
+    // Foundation com estaAtiva()==true sobre hardware parado.
+    //
+    // Fonte da verdade = Foundation::estaAtiva() (estado da SESSÃO), não estaCapturando()
+    // (predicado do adapter de hardware — pode estar false entre blocos ou pausado mesmo
+    // com a sessão ativa). estaCapturando() permanece como defesa secundária para o caso
+    // de não termos a porta de Foundation injetada (foundation_ == nullptr).
+    const bool sessaoAtiva   = foundation_ && foundation_->estaAtiva();
+    const bool hwOcupado     = capturador_ && capturador_->estaCapturando();
+    if (sessaoAtiva || hwOcupado) {
+        const QString motivo = "Sessão em andamento — pare a gravação antes de calibrar.";
+        labelInstrucoes_->setText(motivo);
+        btnIniciar_->setEnabled(true);
+        emit calibracaoIndisponivel(motivo);
+        return false;
+    }
+
     btnIniciar_->setEnabled(false);
     bufferAudio_.clear();
     somaRMS_ = 0;
     contagemFrames_ = 0;
     progresso_->setValue(0);
 
-    // ID-189: verificar conflito de hardware ANTES de tentar iniciar.
-    // Sem isso, a mensagem seria "Erro ao acessar microfone" — enganosa para o médico.
-    if (capturador_ && capturador_->estaCapturando()) {
-        labelInstrucoes_->setText("Sessão em andamento — pare a gravação antes de calibrar.");
-        btnIniciar_->setEnabled(true);
-        return;
-    }
-
     if (capturador_ && capturador_->iniciar()) {
+        calibrando_ = true;  // ID-189: habilita o consumo de amostras a partir daqui
         labelInstrucoes_->setText("Gravando... Por favor, continue falando.");
         QTimer::singleShot(5000, this, &DoctorLock::finalizar);
-    } else {
-        labelInstrucoes_->setText(capturador_ ? "Erro ao acessar microfone."
-                                              : "Microfone não configurado.");
-        btnIniciar_->setEnabled(true);
+        return true;
     }
+
+    const QString motivo = capturador_ ? "Erro ao acessar microfone."
+                                       : "Microfone não configurado.";
+    labelInstrucoes_->setText(motivo);
+    btnIniciar_->setEnabled(true);
+    emit calibracaoIndisponivel(motivo);
+    return false;
 }
 
 void DoctorLock::processarAudio(const std::vector<int16_t>& amostrasInt) {
+    // ID-189: ignora amostras quando não há calibração em andamento. O capturador é
+    // compartilhado com a Foundation; durante a consulta este slot continua ligado a
+    // amostrasProntas, mas NÃO pode acumular o áudio da consulta (PII/LGPD).
+    if (!calibrando_) return;
+
     std::vector<float> amostrasFloat(amostrasInt.size());
     double somaQuad = 0;
     
@@ -126,7 +150,12 @@ void DoctorLock::processarAudio(const std::vector<int16_t>& amostrasInt) {
 }
 
 void DoctorLock::finalizar() {
-    if (capturador_) capturador_->parar();
+    // ID-189: só para o capturador se ESTE DoctorLock o iniciou (calibrando_). Caso
+    // contrário não toca o hardware — evita parar uma sessão da Foundation que use o
+    // mesmo capturador. Reseta o flag para cessar o consumo de amostras.
+    const bool eraCalibracao = calibrando_;
+    calibrando_ = false;
+    if (eraCalibracao && capturador_) capturador_->parar();
 
     float avgRMS = (contagemFrames_ > 0) ? (somaRMS_ / static_cast<float>(contagemFrames_)) : 0.05f;
 
