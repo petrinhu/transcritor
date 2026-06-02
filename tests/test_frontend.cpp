@@ -28,6 +28,8 @@
 #include <algorithm>                 // ID-45: std::max (espelha o clamp de iniciarGravacao)
 #include <vector>                    // W4 ID-205 smoke 2: buffer de áudio
 #include <cstdint>                   // W4 ID-205 smoke 2: int16_t
+#include <cstddef>                   // W6 ID-44/61: std::size_t
+#include <cmath>                     // W6 ID-44/61: std::sin / M_PI (bloco PCM senoidal)
 
 class TestFrontend : public QObject {
     Q_OBJECT
@@ -687,23 +689,53 @@ private slots:
     }
 
     /**
-     * @brief W4 ID-205 SMOKE 2 — PreviewAudio não é testável sem display: QSKIP.
+     * @brief W6 ID-44/ID-61 — PreviewAudio instancia e processa áudio sem crashar.
      *
-     * A API pública de PreviewAudio é toda acoplada à instância QWidget:
-     * appendAudioData(vector<int16_t>), atualizarFormaDeOnda(...), limpar(),
-     * setCor(). Não há setDados(vector<float>), tamanhoBuffer(), nem qualquer
-     * getter que exponha bufferAudio_ (membro privado, sem leitura observável).
-     * O construtor instancia QGraphicsScene/QGraphicsView e aloca um fftw_plan;
-     * sem método de consulta, chamar appendAudioData só provaria "não crashou" —
-     * e a tarefa proíbe instanciar o widget ("só API"). Não existe API estática
-     * nem lógica pura para exercitar. QSKIP honesto em vez de teste vazio que
-     * passa por inércia (anti-pattern recusado).
+     * Sob QT_QPA_PLATFORM=offscreen (forçado pelo ctest, ID-252) instanciar
+     * QWidget/QGraphicsView é seguro — o mesmo harness já cria ThemeManager e
+     * outros widgets. O componente agora expõe tamanhoBuffer() (getter
+     * observável), permitindo asserção real em vez de só "não crashou":
+     *  - buffer começa vazio;
+     *  - appendAudioData acumula amostras (sem redesenhar — throttle 100ms);
+     *  - limpar() zera o buffer;
+     *  - alternar para Espectrograma exercita o caminho FFTW (degrada para
+     *    waveform se a lib falhar — sem crash).
+     *
+     * Não há QSignalSpy de repaint (offscreen não pinta), mas a lógica de
+     * buffer/throttle/modo é toda exercitada de forma determinística.
      */
-    void tdd_previewAudioTamanhoBuffer() {
-        QSKIP("preview_audio nao expoe API headless (sem getter de buffer / sem "
-              "metodo estatico); toda a logica vive no QWidget + QGraphicsView + "
-              "FFTW. Tarefa proibe instanciar o widget. Cobertura real exige teste "
-              "de UI (QmlTest/offscreen com assercao visual), nao smoke.");
+    void tdd_previewAudioNaoCrasha() {
+        if (qApp->platformName() == "minimal") {
+            QSKIP("plataforma 'minimal' nao suporta QGraphicsView; offscreen requerido.");
+        }
+
+        PreviewAudio w;
+        QCOMPARE(w.tamanhoBuffer(), std::size_t{0});
+        QCOMPARE(w.modo(), PreviewAudio::Modo::Waveform);
+
+        // Bloco PCM simulado: senoide para ter conteúdo espectral real.
+        std::vector<int16_t> bloco(512);
+        for (std::size_t i = 0; i < bloco.size(); ++i) {
+            bloco[i] = static_cast<int16_t>(
+                12000.0 * std::sin(2.0 * M_PI * 440.0 * static_cast<double>(i) / 16000.0));
+        }
+        w.appendAudioData(bloco);
+        QCOMPARE(w.tamanhoBuffer(), bloco.size());
+
+        // append vazio é no-op seguro.
+        w.appendAudioData({});
+        QCOMPARE(w.tamanhoBuffer(), bloco.size());
+
+        // Caminho do espectrograma (FFTW) — não deve crashar.
+        w.setModo(PreviewAudio::Modo::Espectrograma);
+        QCOMPARE(w.modo(), PreviewAudio::Modo::Espectrograma);
+        w.appendAudioData(bloco);
+
+        // Deixa o throttle (100ms) disparar ao menos um flush de redesenho.
+        QTest::qWait(150);
+
+        w.limpar();
+        QCOMPARE(w.tamanhoBuffer(), std::size_t{0});
     }
 
     /**

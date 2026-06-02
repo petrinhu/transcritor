@@ -124,6 +124,20 @@ else()
     message(STATUS "MotorVosk: desativado (use -DWITH_VOSK=ON para habilitar).")
 endif()
 
+# ── Parakeet-TDT (NVIDIA, ONNX Runtime backend, ID-133) — opcional ───────────
+# Parakeet-TDT-0.6B-v3 exportado para ONNX, STT multilíngue 100% offline. Usa o
+# ONNX Runtime já requerido (PkgConfig::ONNXRUNTIME) — não precisa de lib extra,
+# só do define HAS_PARAKEET. Sem a flag (default), MotorParakeet compila em modo
+# stub: carregarModelo()→false, transcrever()→nullopt; o app não bloqueia.
+# ⚠️ Recomendado apenas para idioma ≠ pt-BR (sem modelo Parakeet oficial pt-BR).
+option(WITH_PARAKEET "Compilar MotorParakeet com ONNX Runtime (Parakeet-TDT)" OFF)
+if(WITH_PARAKEET)
+    add_compile_definitions(HAS_PARAKEET)
+    message(STATUS "MotorParakeet: habilitado via ONNX Runtime (Parakeet-TDT).")
+else()
+    message(STATUS "MotorParakeet: desativado (use -DWITH_PARAKEET=ON para habilitar).")
+endif()
+
 # ── QtKeychain (guarda da chave-mestra no keyring do SO, ID-169 / ADR-0002) ───
 # Abstrai Secret Service (ksecretd) e KWallet (kwalletd6). Preferimos o pacote do
 # sistema (qtkeychain-qt6) quando presente; caso contrário buildamos só a lib via
@@ -215,6 +229,7 @@ set(SOURCES
     src/backend/motor_whisper.cpp
     src/backend/motor_faster_whisper.cpp
     src/backend/motor_vosk.cpp
+    src/backend/motor_parakeet.cpp
     src/backend/motor_diarizacao.cpp
     src/backend/motor_diarizacao_pyannote.cpp
     src/backend/diarizacao_async.cpp
@@ -295,6 +310,7 @@ set(HEADERS
     include/backend/motor_whisper.hpp
     include/backend/motor_faster_whisper.hpp
     include/backend/motor_vosk.hpp
+    include/backend/motor_parakeet.hpp
     include/backend/motor_diarizacao.hpp
     include/backend/motor_diarizacao_pyannote.hpp
     include/backend/diarizacao_async.hpp

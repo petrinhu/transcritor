@@ -11,6 +11,7 @@
 #include <QtTest>
 #include "backend/motor_whisper.hpp"
 #include "backend/motor_vosk.hpp"
+#include "backend/motor_parakeet.hpp"
 #include "backend/whisper_context_pool.hpp"
 
 class TestMotorWhisper : public QObject {
@@ -265,6 +266,17 @@ private slots:
         mv.definirPromptInicial("consulta médica PT-BR");
         mv.definirPromptInicial("");
         QVERIFY(true);  // setter inócuo no Vosk; não deve crashar
+    }
+
+    // ─── MotorParakeet (W6 ID-133) ────────────────────────────────────────────
+    // Sem HAS_PARAKEET (modo stub, default) ou sem modelo .onnx, o adapter deve
+    // degradar graciosamente: carregarModelo()→false, transcrever()→nullopt, sem crash.
+    // Política líder: Parakeet só recomendado para idioma ≠ pt-BR (sem modelo oficial pt-BR).
+
+    void tdd_motorParakeetStubNaoFatal() {
+        MotorParakeet mp;
+        QVERIFY(!mp.carregarModelo("/nao/existe"));               // path inválido/stub → false
+        QVERIFY(!mp.transcrever(IAudioFrame{}).has_value());      // sem modelo/frame vazio → nullopt
     }
 };
 
