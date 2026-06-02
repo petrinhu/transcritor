@@ -91,6 +91,8 @@ private slots:
         // ID-226: isola as chaves de retenção do template biométrico entre testes.
         s.remove(SK::kEmbeddingDataCriacao);
         s.remove(SK::kEmbeddingRetencaoDias);
+        // ID-271: isola a âncora de migração de path legado entre testes.
+        s.remove(SK::kEmbeddingPathLegado);
         s.sync();
     }
 
@@ -616,6 +618,133 @@ private slots:
         auto r = ge.revogarEmbeddingMedico();
         QVERIFY(r.has_value());
         QVERIFY(!QFile::exists(caminho));
+    }
+
+    // ─── ID-271: overload sem-path canônico + migração de path legado ─────────────
+    //
+    // O bug original: salvarEmbeddingMedico(path) gravava num path arbitrário, mas
+    // revogarEmbeddingMedico() sempre apaga o path CANÔNICO (caminhoEmbeddingMedico()).
+    // Se o caller passasse path divergente, o template ficava órfão e a revogação não
+    // o atingia — violação de LGPD art. 18, VI. O overload sem-path elimina a divergência
+    // por construção (usa o mesmo path canônico) e migra um eventual legado órfão.
+
+    /**
+     * @brief ID-271 — O overload sem-path grava EXATAMENTE no path que a revogação
+     * consome, provando que salvar e revogar concordam sobre o local canônico.
+     *
+     * Carregamos o template via path canônico (round-trip honesto, como em ID-226),
+     * gravamos pelo overload sem-path e verificamos que o arquivo aparece no canônico;
+     * em seguida revogamos e confirmamos que o MESMO arquivo desaparece — fechando o
+     * ciclo salvar(canônico) → revogar(canônico) sem nenhum path explícito.
+     */
+    void tdd_salvarEmbeddingMedicoOVERL() {
+        CriptoFakeIdentidade cripto;
+
+        // Path canônico derivado da MESMA convenção interna (AppConfigLocation).
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+        QDir().mkpath(dir);
+        const QString canonico = dir + "/embedding_medico.enc";
+        QFile::remove(canonico); // estado limpo
+
+        // Popula embeddingMedico_ por round-trip honesto (floats → base64 → cifra).
+        {
+            std::vector<float> emb = {0.5f, 0.25f, 0.125f, 0.0625f};
+            QByteArray rawBytes(reinterpret_cast<const char*>(emb.data()),
+                                static_cast<int>(emb.size() * sizeof(float)));
+            auto enc = cripto.criptografarTexto(QString::fromLatin1(rawBytes.toBase64()));
+            QVERIFY(enc.has_value());
+            QFile f(canonico);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(*enc);
+            f.close();
+        }
+
+        GerenciadorEmbeddings ge;
+        QVERIFY(ge.carregarEmbeddingMedico(canonico, &cripto)); // embeddingMedico_ != vazio
+        QFile::remove(canonico); // remove o arquivo-semente; o salvar deve recriá-lo
+
+        // ── Ato sob teste: overload SEM path ──
+        auto r = ge.salvarEmbeddingMedico(&cripto);
+        QVERIFY(r.has_value());
+        // Gravou no path canônico (sem nunca passar path explícito).
+        QVERIFY(QFile::exists(canonico));
+
+        // Consistência salvar↔revogar: a revogação (que usa o canônico interno) apaga
+        // exatamente este arquivo — prova de que ambos concordam sobre o local.
+        auto rev = ge.revogarEmbeddingMedico();
+        QVERIFY(rev.has_value());
+        QVERIFY(!QFile::exists(canonico));
+    }
+
+    /**
+     * @brief ID-271 — Migração read-after-write de path legado para o canônico.
+     *
+     * Cenário: uma versão antiga gravou o template num path divergente e registrou-o
+     * em SK::kEmbeddingPathLegado. Ao chamar o overload sem-path, o componente deve:
+     *  (a) mover o arquivo cifrado do legado para o canônico (read-after-write);
+     *  (b) apagar o arquivo legado;
+     *  (c) remover a chave SK::kEmbeddingPathLegado (migração não recorrente).
+     *
+     * Importante: o template legado é movido VERBATIM (cópia byte-a-byte do arquivo
+     * cifrado), não regravado a partir de embeddingMedico_ — por isso o teste valida o
+     * caminho mesmo com o gerenciador SEM embedding carregado em RAM.
+     */
+    void tdd_migracaoPathLegado() {
+        CriptoFakeIdentidade cripto;
+
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+        QDir().mkpath(dir);
+        const QString canonico = dir + "/embedding_medico.enc";
+        const QString legado   = dir + "/embedding_medico_LEGADO.enc";
+        QFile::remove(canonico);
+        QFile::remove(legado);
+
+        // Cria um template cifrado APENAS no path legado e registra a âncora.
+        QByteArray blobCifrado;
+        {
+            std::vector<float> emb = {0.9f, 0.8f, 0.7f, 0.6f};
+            QByteArray rawBytes(reinterpret_cast<const char*>(emb.data()),
+                                static_cast<int>(emb.size() * sizeof(float)));
+            auto enc = cripto.criptografarTexto(QString::fromLatin1(rawBytes.toBase64()));
+            QVERIFY(enc.has_value());
+            blobCifrado = *enc;
+            QFile f(legado);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(blobCifrado);
+            f.close();
+        }
+        {
+            QSettings s;
+            s.setValue(SK::kEmbeddingPathLegado, legado);
+            s.sync();
+        }
+        QVERIFY(QFile::exists(legado));
+        QVERIFY(!QFile::exists(canonico));
+
+        // O gerenciador NÃO tem embedding em RAM — a migração move o arquivo legado
+        // verbatim; gravar embeddingMedico_ vazio depois é early-return inofensivo.
+        GerenciadorEmbeddings ge;
+
+        // ── Ato sob teste ──
+        auto r = ge.salvarEmbeddingMedico(&cripto);
+        QVERIFY(r.has_value());
+
+        // (a) o template existe agora no path canônico…
+        QVERIFY(QFile::exists(canonico));
+        // …com o conteúdo cifrado EXATO do legado (read-after-write verbatim).
+        {
+            QFile f(canonico);
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            QCOMPARE(f.readAll(), blobCifrado);
+            f.close();
+        }
+        // (b) o arquivo legado foi removido.
+        QVERIFY(!QFile::exists(legado));
+        // (c) a âncora de migração foi limpa (não recorre em chamadas futuras).
+        {
+            QSettings s;
+            QVERIFY(!s.contains(SK::kEmbeddingPathLegado));
+        }
     }
 
     // ─── ID-164: contratos mínimos de GerenciadorEmbeddings (guarda p/ B4 ECAPA) ──

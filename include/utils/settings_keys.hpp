@@ -100,4 +100,12 @@ inline constexpr const char* kEmbeddingRetencaoDias    = "lgpd/embedding_retenca
 //   NÃO é PII por si só (apenas um timestamp), por isso pode ficar em QSettings.
 inline constexpr const char* kEmbeddingDataCriacao     = "lgpd/embedding_data_criacao";
 
+// kEmbeddingPathLegado — path NÃO-canônico onde uma versão antiga gravou o template
+//   biométrico via salvarEmbeddingMedico(path, cripto) (ID-271). Existe apenas durante
+//   a migração: salvarEmbeddingMedico(cripto) detecta esta chave, move o arquivo cifrado
+//   para o path canônico (caminhoEmbeddingMedico()) com read-after-write, apaga o legado
+//   e remove a própria chave. Após a migração a chave nunca mais é gravada. NÃO é PII
+//   (apenas um caminho de arquivo), por isso pode ficar em QSettings.
+inline constexpr const char* kEmbeddingPathLegado      = "lgpd/embedding_path_legado";
+
 } // namespace SK

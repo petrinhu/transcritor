@@ -120,6 +120,64 @@ std::vector<float> construirHamming(int n) {
         w[i] = 0.54f - 0.46f * std::cos(2.0f * static_cast<float>(M_PI) * i / n);
     return w;
 }
+
+/**
+ * @brief ID-271: grava o blob biométrico (já em float) cifrado no path indicado.
+ *
+ * Núcleo de I/O compartilhado pelos dois overloads de salvarEmbeddingMedico — a
+ * lógica de cifra + permissões 0600 + carimbo de data de criação vive aqui uma só
+ * vez (DRY). Mantém o contrato fail-secure de ID-146 (sem cripto => não grava) e o
+ * zeroing de ID-175 (todo plaintext biométrico em RAM é zerado em todos os caminhos).
+ *
+ * @return Ok(void) em sucesso (inclui embedding vazio: nada a gravar, não é erro);
+ *         unexpected(motivo) se a cifra ou a abertura/escrita do arquivo falhou.
+ */
+std::expected<void, QString> gravarEmbeddingCifrado(const std::vector<float>& embedding,
+                                                    const QString& caminho,
+                                                    ICriptografia* cripto) {
+    // ID-146: dado biométrico (voice fingerprint) — cifra obrigatória.
+    if (!cripto) {
+        qCritical() << "GerenciadorEmbeddings: gravarEmbeddingCifrado sem cripto — abortando (fail-secure)";
+        return std::unexpected(QStringLiteral("cripto ausente (fail-secure)"));
+    }
+    if (embedding.empty()) {
+        return {};  // nada a persistir — não é erro.
+    }
+
+    QByteArray rawBytes(reinterpret_cast<const char*>(embedding.data()),
+                        static_cast<int>(embedding.size() * sizeof(float)));
+    // ID-175: rawBytes/base64 são cópias em claro do voice fingerprint (PII/biométrico).
+    // Zeramos ambos com OPENSSL_cleanse em todos os caminhos de saída — o blob cifrado
+    // (*enc) pode persistir, mas o plaintext nunca sobrevive em RAM.
+    QByteArray base64 = rawBytes.toBase64();
+    auto enc = cripto->criptografarTexto(QString::fromLatin1(base64));
+    cleanseByteArray(base64);
+    if (!enc) {
+        qCritical() << "GerenciadorEmbeddings: criptografia falhou";
+        cleanseByteArray(rawBytes);
+        return std::unexpected(QStringLiteral("criptografia do template biométrico falhou"));
+    }
+
+    QFile arquivo(caminho);
+    if (!arquivo.open(QIODevice::WriteOnly)) {
+        qWarning() << "GerenciadorEmbeddings: falha ao salvar embedding médico";
+        cleanseByteArray(rawBytes);
+        return std::unexpected(QStringLiteral("falha de I/O ao gravar template biométrico"));
+    }
+    // ID-274 (CWE-732): template biométrico LGPD art.11 — 0600 obrigatório.
+    arquivo.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+    arquivo.write(*enc);
+    arquivo.close();
+    // ID-226: carimba a data de criação do template biométrico — âncora do prazo
+    // de retenção (LGPD art. 16, I). Só gravamos APÓS persistir o template com
+    // sucesso, para não criar uma data órfã sem dado correspondente.
+    QSettings settings;
+    settings.setValue(SK::kEmbeddingDataCriacao,
+                      QDateTime::currentDateTime().toString(Qt::ISODate));
+
+    cleanseByteArray(rawBytes);
+    return {};
+}
 }  // namespace
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -389,45 +447,78 @@ float GerenciadorEmbeddings::similaridade(const std::vector<float>& a, const std
     return dot / (std::sqrt(normA) * std::sqrt(normB));
 }
 
-void GerenciadorEmbeddings::salvarEmbeddingMedico(const QString& caminho, ICriptografia* cripto) {
-    // ID-146: dado biométrico (voice fingerprint) — cifra obrigatória
-    if (!cripto) {
-        qCritical() << "GerenciadorEmbeddings: salvarEmbeddingMedico sem cripto — abortando (fail-secure)";
-        return;
-    }
-    if (embeddingMedico_.empty()) return;
+std::expected<void, QString> GerenciadorEmbeddings::salvarEmbeddingMedico(ICriptografia* cripto) {
+    // ID-271: overload CANÔNICO — usa o MESMO path que revogarEmbeddingMedico() consome,
+    // fechando a divergência salvar-aqui/revogar-ali. Antes de gravar, migra um eventual
+    // template em path legado (read-after-write, padrão ID-169).
+    const QString canonico = caminhoEmbeddingMedico();
 
-    QByteArray rawBytes(reinterpret_cast<const char*>(embeddingMedico_.data()),
-                        static_cast<int>(embeddingMedico_.size() * sizeof(float)));
-    // ID-175: rawBytes/base64 são cópias em claro do voice fingerprint (PII/biométrico).
-    // Zeramos ambos com OPENSSL_cleanse em todos os caminhos de saída — o blob cifrado
-    // (*enc) pode persistir, mas o plaintext nunca sobrevive em RAM.
-    QByteArray base64 = rawBytes.toBase64();
-    auto enc = cripto->criptografarTexto(QString::fromLatin1(base64));
-    cleanseByteArray(base64);
-    if (!enc) {
-        qCritical() << "GerenciadorEmbeddings: criptografia falhou";
-        cleanseByteArray(rawBytes);
-        return;
-    }
-
-    QFile arquivo(caminho);
-    if (!arquivo.open(QIODevice::WriteOnly)) {
-        qWarning() << "GerenciadorEmbeddings: falha ao salvar embedding médico";
-    } else {
-        // ID-274 (CWE-732): template biométrico LGPD art.11 — 0600 obrigatório.
-        arquivo.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-        arquivo.write(*enc);
-        arquivo.close();
-        // ID-226: carimba a data de criação do template biométrico — âncora do prazo
-        // de retenção (LGPD art. 16, I). Só gravamos APÓS persistir o template com
-        // sucesso, para não criar uma data órfã sem dado correspondente.
+    // ── Migração de path legado (ID-271, padrão read-after-write de ID-169) ──────────
+    // Se uma versão antiga gravou o template num caminho divergente (registrado em
+    // SK::kEmbeddingPathLegado), movemos para o canônico de forma idempotente e segura:
+    //   1. copia legado → canônico;
+    //   2. READ-AFTER-WRITE: relê o canônico e confirma byte-a-byte antes de apagar;
+    //   3. só então remove o legado e limpa a chave.
+    // Falha em qualquer etapa => preserva o legado (fail-secure: dado não é perdido).
+    {
         QSettings settings;
-        settings.setValue(SK::kEmbeddingDataCriacao,
-                          QDateTime::currentDateTime().toString(Qt::ISODate));
+        const QString legado = settings.value(SK::kEmbeddingPathLegado).toString();
+        if (!legado.isEmpty() && legado != canonico && QFile::exists(legado)) {
+            QFile origem(legado);
+            QByteArray blob;
+            if (origem.open(QIODevice::ReadOnly)) {
+                blob = origem.readAll();
+                origem.close();
+            }
+            if (blob.isEmpty()) {
+                qWarning() << "GerenciadorEmbeddings: template legado ilegível/vazio — migração ignorada";
+            } else {
+                QFile destino(canonico);
+                bool gravou = false;
+                if (destino.open(QIODevice::WriteOnly)) {
+                    // ID-274 (CWE-732): mesmo 0600 do template canônico.
+                    destino.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+                    gravou = (destino.write(blob) == blob.size());
+                    destino.close();
+                }
+
+                // READ-AFTER-WRITE: confirma que o canônico tem exatamente o blob legado.
+                bool confirmado = false;
+                if (gravou) {
+                    QFile verif(canonico);
+                    if (verif.open(QIODevice::ReadOnly)) {
+                        confirmado = (verif.readAll() == blob);
+                        verif.close();
+                    }
+                }
+
+                if (confirmado) {
+                    // Só agora é seguro apagar o legado e limpar a âncora de migração.
+                    if (!QFile::remove(legado)) {
+                        qWarning() << "GerenciadorEmbeddings: template migrado mas falha ao remover legado";
+                    }
+                    settings.remove(SK::kEmbeddingPathLegado);
+                    settings.sync();
+                    qInfo() << "GerenciadorEmbeddings: template biométrico migrado para path canônico (ID-271)";
+                } else {
+                    // Fail-secure: não removemos o legado se o canônico não confere.
+                    qCritical() << "GerenciadorEmbeddings: read-after-write da migração falhou — legado preservado";
+                }
+                // blob é o template CIFRADO (não é plaintext biométrico), mas zeramos
+                // por higiene defensiva já que é dado sensível em RAM.
+                cleanseByteArray(blob);
+            }
+        }
     }
 
-    cleanseByteArray(rawBytes);
+    // Grava o template atual em RAM no path canônico (núcleo compartilhado).
+    return gravarEmbeddingCifrado(embeddingMedico_, canonico, cripto);
+}
+
+void GerenciadorEmbeddings::salvarEmbeddingMedico(const QString& caminho, ICriptografia* cripto) {
+    // ID-271: overload DEPRECIADO mantido para compatibilidade. Delega ao núcleo
+    // compartilhado; o resultado é descartado para preservar a assinatura void original.
+    (void) gravarEmbeddingCifrado(embeddingMedico_, caminho, cripto);
 }
 
 bool GerenciadorEmbeddings::carregarEmbeddingMedico(const QString& caminho, ICriptografia* cripto) {

@@ -69,6 +69,18 @@ public:
     // ID-146: cripto obrigatório — dado biométrico não é salvo/lido em plaintext.
     // ID-226: salvar também carimba a data de criação (SK::kEmbeddingDataCriacao),
     // âncora do prazo de retenção LGPD (art. 16, I).
+    //
+    // ID-271: overload SEM path — usa caminhoEmbeddingMedico() (mesmo path canônico
+    // que revogarEmbeddingMedico() consome), eliminando a divergência de caminho
+    // entre salvar e revogar. É a forma CANÔNICA de persistir o template; faz também
+    // a migração read-after-write de um eventual template em path legado divergente
+    // (SK::kEmbeddingPathLegado) para o canônico.
+    [[nodiscard]] std::expected<void, QString> salvarEmbeddingMedico(ICriptografia* cripto);
+
+    // ID-271: versão com path explícito DEPRECIADA — o path divergente é justamente a
+    // fonte do bug (salvar num lugar, revogar noutro). Mantida só para compatibilidade
+    // de call sites antigos; novos chamadores devem usar o overload sem path.
+    [[deprecated("Use salvarEmbeddingMedico(cripto) — ID-271")]]
     void salvarEmbeddingMedico(const QString& caminho, ICriptografia* cripto);
     bool carregarEmbeddingMedico(const QString& caminho, ICriptografia* cripto);
     void adicionarFalante(const QString& nome, const std::vector<float>& embedding);
