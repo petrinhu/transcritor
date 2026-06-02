@@ -1,0 +1,94 @@
+# Pre-commit hooks — Transcritor Médico (C++23/Qt6)
+# ID-248 (W7) — gate de pre-commit: secrets, YAML, static analysis, estilo.
+#
+# Setup (uma vez):
+#   pipx install pre-commit        # ou: pip install --user pre-commit
+#   pre-commit install             # instala o git hook .git/hooks/pre-commit
+#
+# Rodar manualmente em tudo:
+#   pre-commit run --all-files
+#
+# NOTA: gitleaks, cppcheck e clang-format usam `repo: local` apontando para os
+# binários já instalados no sistema (Fedora 43). Isso evita download na primeira
+# execução, é determinístico e casa a versão exata da ferramenta da máquina.
+# Os utilitários genéricos (whitespace/EOF) e o yamllint vêm de repos pinados.
+
+minimum_pre_commit_version: "3.5.0"
+
+# Não escanear diretórios de build/artefatos.
+exclude: '^(build/|Testing/|reports/|resources/.*\.(png|jpg|ico|svg)$)'
+
+repos:
+  # ---------------------------------------------------------------------------
+  # Higiene básica de arquivos (repo oficial pinado).
+  # ---------------------------------------------------------------------------
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        # Markdown usa 2 espaços no fim de linha como quebra; preservar.
+        args: [--markdown-linebreak-ext=md]
+      - id: end-of-file-fixer
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=2048]
+      - id: check-case-conflict
+
+  # ---------------------------------------------------------------------------
+  # YAML lint (repo oficial pinado). Config em .yamllint.
+  # ---------------------------------------------------------------------------
+  - repo: https://github.com/adrienverge/yamllint
+    rev: v1.37.1
+    hooks:
+      - id: yamllint
+        args: [--strict, -c, .yamllint]
+
+  # ---------------------------------------------------------------------------
+  # gitleaks — secrets scan (binário do sistema: /usr/bin/gitleaks 8.30.0).
+  # Escaneia apenas o conteúdo staged; bloqueia commit se achar segredo.
+  # ---------------------------------------------------------------------------
+  - repo: local
+    hooks:
+      - id: gitleaks
+        name: gitleaks (secrets scan)
+        entry: /usr/bin/gitleaks git --staged --redact --no-banner --verbose
+        language: system
+        pass_filenames: false
+        always_run: true
+
+  # ---------------------------------------------------------------------------
+  # cppcheck — static analysis básico (binário do sistema, cppcheck 2.20).
+  # Falha em warning/error. C++23. Suprime missingInclude (sem build system).
+  # ---------------------------------------------------------------------------
+  - repo: local
+    hooks:
+      - id: cppcheck
+        name: cppcheck (static analysis)
+        entry: >-
+          cppcheck
+          --std=c++23
+          --language=c++
+          --enable=warning,performance,portability
+          --inline-suppr
+          --suppress=missingInclude
+          --suppress=missingIncludeSystem
+          --suppress=unmatchedSuppression
+          --suppress=checkersReport
+          --error-exitcode=1
+          --quiet
+        language: system
+        files: \.(cpp|cxx|cc|hpp|hxx|h)$
+        exclude: '^(tests/fuzz_|fuzz/)'
+
+  # ---------------------------------------------------------------------------
+  # clang-format — style CHECK apenas (binário do sistema, clang-format 22.1.6).
+  # --dry-run --Werror: falha se o arquivo não estiver formatado, sem reescrever.
+  # Estilo definido em .clang-format.
+  # ---------------------------------------------------------------------------
+  - repo: local
+    hooks:
+      - id: clang-format-check
+        name: clang-format (style check, no autofix)
+        entry: clang-format --dry-run --Werror --style=file
+        language: system
+        files: \.(cpp|cxx|cc|hpp|hxx|h)$

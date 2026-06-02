@@ -1,0 +1,26 @@
+# clang-format — Transcritor Médico (C++23/Qt6)
+# Base LLVM com ajustes para legibilidade Qt. clang-format >= 18.
+---
+Language: Cpp
+BasedOnStyle: LLVM
+Standard: c++20            # opção 'c++23' ainda não aceita por todos os builds; c++20 é seguro.
+ColumnLimit: 100
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+AccessModifierOffset: -4
+PointerAlignment: Left
+ReferenceAlignment: Left
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+BreakBeforeBraces: Attach
+NamespaceIndentation: None
+FixNamespaceComments: true
+IncludeBlocks: Preserve
+SortIncludes: CaseSensitive
+SpaceAfterCStyleCast: true
+AlignAfterOpenBracket: Align
+AlignTrailingComments: true
+EmptyLineBeforeAccessModifier: LogicalBlock
+SeparateDefinitionBlocks: Leave

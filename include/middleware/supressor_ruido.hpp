@@ -29,6 +29,15 @@ public:
      */
     void processar(std::vector<float>& amostras) override;
 
+    /**
+     * @brief Descarta amostras residuais pendentes (fim/limite de sessão)
+     *
+     * Zera com OPENSSL_cleanse o buffer de sobra de PCM biométrico. Deve ser
+     * chamado entre sessões para evitar que áudio de um paciente vaze para o
+     * processamento do próximo (LGPD).
+     */
+    void reset();
+
 private:
     struct Impl;
     std::unique_ptr<Impl> pimpl_;

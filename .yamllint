@@ -1,0 +1,29 @@
+# yamllint config — Transcritor Médico
+# Pragmático: foca em erros reais (sintaxe, duplicatas, tabs), relaxa cosmético.
+---
+extends: default
+
+rules:
+  line-length:
+    max: 120
+    level: warning
+  document-start: disable
+  truthy:
+    # Permite on:/off: de workflows CI (Forgejo/GitHub Actions).
+    allowed-values: ['true', 'false', 'on', 'off', 'yes', 'no']
+    check-keys: false
+  comments:
+    min-spaces-from-content: 1
+  comments-indentation: disable
+  braces:
+    max-spaces-inside: 1
+  brackets:
+    max-spaces-inside: 1
+  indentation:
+    spaces: consistent
+    indent-sequences: consistent
+
+ignore: |
+  build/
+  Testing/
+  reports/

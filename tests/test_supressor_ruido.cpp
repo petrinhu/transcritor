@@ -4,13 +4,17 @@
  *
  * Camada: Middleware. Componente: limpeza de áudio via RNNoise.
  *
- * Contrato público real (verificado no código, ID-14):
- *   - `void processar(std::vector<float>& amostras)` — IN-PLACE, assinatura void.
- *     NÃO retorna valor; modifica o vetor recebido por referência.
- *   - Processa em chunks de 160 amostras: `while (offset + 160 <= size())`.
- *     Resto (size % 160) fica INALTERADO — não há acúmulo em `buffer_sobra`.
- *   - O tamanho do vetor NUNCA muda (in-place 1:1). Nunca produz mais nem
- *     menos amostras do que a entrada.
+ * Contrato público real (verificado no código, ID-194 — streaming stateful):
+ *   - `void processar(std::vector<float>& amostras)` — modifica o vetor por
+ *     referência; NÃO retorna valor.
+ *   - Processa em frames de 160 amostras. As amostras de borda (size % 160) que
+ *     não completam um frame são RETIDAS em `buffer_sobra_` e pré-pendidas na
+ *     PRÓXIMA chamada — não são mais descartadas (correção da distorção ID-194).
+ *   - A SAÍDA contém apenas as amostras efetivamente processadas, ou seja, um
+ *     múltiplo de 160 = ((sobra_anterior + entrada) / 160) * 160. O tamanho de
+ *     saída pode diferir do de entrada por causa do atraso de borda (streaming).
+ *   - `reset()` zera (OPENSSL_cleanse) o resíduo pendente — vital entre sessões
+ *     (PCM biométrico, LGPD).
  *   - `processar()` checa `pimpl_->st` (criado no construtor), não um flag de
  *     `inicializar()`. Logo funciona mesmo sem `inicializar()` ter sido chamado.
  *
@@ -98,10 +102,11 @@ private slots:
         // act
         sup.processar(buf);
 
-        // assert — invariante central: NUNCA produz mais amostras que a entrada.
-        // Contrato real e in-place 1:1, entao o tamanho deve ser exatamente igual.
-        QVERIFY(buf.size() <= tamanhoEntrada); // nunca cresce
-        QCOMPARE(buf.size(), tamanhoEntrada);  // in-place: identidade de tamanho
+        // assert — streaming stateful (ID-194): 200 = 1 frame de 160 + 40 de
+        // borda. As 40 amostras residuais sao RETIDAS em buffer_sobra_ (nao
+        // descartadas), entao a saida contem so o frame processado (160).
+        QVERIFY(buf.size() <= tamanhoEntrada);              // nunca cresce
+        QCOMPARE(buf.size(), static_cast<size_t>(160));     // multiplo de 160
         // Sem crash com tamanho nao alinhado ao chunk de 160 (chega aqui = ok).
     }
 
@@ -122,6 +127,56 @@ private slots:
         // RNNoise pode suprimir o sinal (tratar senoide como ruído) → output pode ser
         // todo-zero; o contrato relevante é size preservado + ausência de UB/crash.
         QCOMPARE(buf.size(), static_cast<size_t>(160));
+    }
+
+    // ─── ID-194: amostras de borda sao retidas, nao descartadas ─────────────────
+
+    void tdd_supressorPreservaAmostrasResiduais() {
+        // arrange
+        SupressorRuido sup;
+        QVERIFY(sup.inicializar(16000));
+
+        // 1a chamada: 170 amostras = 1 frame de 160 + 10 de borda.
+        std::vector<float> buf1 = senoide(170, 0.3f, 8.0f);
+
+        // act 1
+        sup.processar(buf1);
+
+        // assert 1 — saida = 160 processadas; as 10 de borda foram RETIDAS em
+        // buffer_sobra_ (observavel pelo tamanho da saida, nao mais 170).
+        QCOMPARE(buf1.size(), static_cast<size_t>(160));
+
+        // 2a chamada: 150 amostras. Com as 10 retidas: 10 + 150 = 160 = 1 frame.
+        std::vector<float> buf2 = senoide(150, 0.3f, 7.0f);
+
+        // act 2
+        sup.processar(buf2);
+
+        // assert 2 — as 10 residuais foram pre-pendidas: 160 processadas, 0 sobra.
+        // Sem o buffer_sobra_, 150 < 160 nao formaria frame → saida vazia e as
+        // 150 amostras seriam descartadas (distorcao ID-194).
+        QCOMPARE(buf2.size(), static_cast<size_t>(160));
+    }
+
+    // ─── ID-194: reset() descarta o residuo pendente entre sessoes ──────────────
+
+    void tdd_resetDescartaResiduo() {
+        // arrange — deixa 10 amostras retidas em buffer_sobra_.
+        SupressorRuido sup;
+        QVERIFY(sup.inicializar(16000));
+        std::vector<float> buf1 = senoide(170, 0.3f, 8.0f);
+        sup.processar(buf1);
+        QCOMPARE(buf1.size(), static_cast<size_t>(160)); // 10 retidas
+
+        // act — reset zera o residuo (PCM biometrico, LGPD).
+        sup.reset();
+
+        // assert — apos reset, 150 amostras NAO completam frame (sem as 10
+        // antigas): 150 / 160 = 0 frames → saida vazia. Prova que o residuo da
+        // "sessao" anterior nao vazou para a nova.
+        std::vector<float> buf2 = senoide(150, 0.3f, 7.0f);
+        sup.processar(buf2);
+        QCOMPARE(buf2.size(), static_cast<size_t>(0));
     }
 
     // ─── Comportamento sem RNNoise / sem inicializar (documenta estado atual) ───

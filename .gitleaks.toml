@@ -1,0 +1,19 @@
+# gitleaks config — Transcritor Médico
+# Estende as regras padrão do gitleaks e adiciona allowlist para falsos-positivos
+# previsíveis num projeto cripto (chaves de TESTE em fixtures, não segredos reais).
+title = "Transcritor gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Falsos-positivos conhecidos: fixtures de teste e material cripto sintético."
+paths = [
+  '''tests/.*''',
+  '''docs/.*''',
+  '''(^|/)\.gitleaks\.toml$''',
+]
+# Marcadores explícitos de chave de teste no código.
+regexes = [
+  '''(?i)(fake|dummy|test|exemplo|sample)[-_]?(key|secret|token|dek|kek)''',
+]

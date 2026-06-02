@@ -1,17 +1,30 @@
 #include "middleware/supressor_ruido.hpp"
 #include <QDebug>
 #include <rnnoise.h>
+#include <openssl/crypto.h>
 
 struct SupressorRuido::Impl {
     DenoiseState* st = nullptr;
     int taxa = 16000;
-    std::vector<float> buffer_sobra;
+    // Amostras que sobraram da última chamada por não completarem um frame de
+    // 160. São PCM biométrico (voz) → devem ser zeradas com OPENSSL_cleanse
+    // antes de liberar a memória (reset/dtor).
+    std::vector<float> buffer_sobra_;
 
     Impl() {
         st = rnnoise_create(nullptr);
     }
 
+    void limparSobra() {
+        if (!buffer_sobra_.empty()) {
+            OPENSSL_cleanse(buffer_sobra_.data(),
+                            buffer_sobra_.size() * sizeof(float));
+            buffer_sobra_.clear();
+        }
+    }
+
     ~Impl() {
+        limparSobra();
         if (st) rnnoise_destroy(st);
     }
 };
@@ -27,29 +40,68 @@ bool SupressorRuido::inicializar(int taxaAmostragem) {
 }
 
 void SupressorRuido::processar(std::vector<float>& amostras) {
-    if (!pimpl_->st || amostras.empty()) return;
+    if (!pimpl_->st) return;
 
     // RNNoise espera frames de 480 amostras (float).
     // Para 16kHz, o equivalente de 10ms são 160 amostras.
-    const int frame_size = 480; 
-    
+    constexpr int frame_size = 480;
+    constexpr size_t kFrame = 160; // chunk nativo @16kHz (10ms)
+
     // Simplificação técnica: Como o RNNoise foi treinado para 48kHz,
     // o processamento direto em 16kHz funciona como um filtro passa-baixa agressivo,
     // o que é EXCELENTE para transcrição de voz (remove bipes de alta frequência).
-    
-    float frame[frame_size];
-    size_t offset = 0;
 
-    while (offset + 160 <= amostras.size()) {
-        // Preenche o frame do RNNoise (com padding se necessário, mas aqui mapeamos 1:1 10ms)
-        for (int i = 0; i < 160; ++i) frame[i] = amostras[offset + i] * 32768.0f;
-        for (int i = 160; i < 480; ++i) frame[i] = 0; // Padding
+    // Streaming stateful: pré-pende o resíduo da chamada anterior. Sem isso, as
+    // amostras de borda de cada chunk de ~3s eram silenciosamente descartadas
+    // (ID-194), introduzindo distorção/descontinuidade sistemática no áudio.
+    std::vector<float>& sobra = pimpl_->buffer_sobra_;
+    std::vector<float> entrada;
+    entrada.reserve(sobra.size() + amostras.size());
+    if (!sobra.empty()) {
+        entrada.insert(entrada.end(), sobra.begin(), sobra.end());
+    }
+    entrada.insert(entrada.end(), amostras.begin(), amostras.end());
+
+    // O resíduo prévio já foi consumido para `entrada`; zera o membro (PCM
+    // biométrico) antes de recomputá-lo abaixo.
+    pimpl_->limparSobra();
+
+    const size_t total = entrada.size();
+    const size_t nFrames = total / kFrame;          // frames completos
+    const size_t processadas = nFrames * kFrame;     // saída efetiva
+    const size_t resto = total - processadas;        // novo resíduo de borda
+
+    float frame[frame_size];
+
+    // Saída = somente as amostras processadas (múltiplo de 160). O resto é
+    // adiado para a próxima chamada, preservando continuidade entre chunks.
+    amostras.resize(processadas);
+
+    for (size_t f = 0; f < nFrames; ++f) {
+        const size_t offset = f * kFrame;
+        for (int i = 0; i < static_cast<int>(kFrame); ++i)
+            frame[i] = entrada[offset + static_cast<size_t>(i)] * 32768.0f;
+        for (int i = static_cast<int>(kFrame); i < frame_size; ++i)
+            frame[i] = 0.0f; // Padding até o frame nativo do RNNoise
 
         rnnoise_process_frame(pimpl_->st, frame, frame);
 
-        // Devolve para o vetor original (normalizado)
-        for (int i = 0; i < 160; ++i) amostras[offset + i] = frame[i] / 32768.0f;
-        
-        offset += 160;
+        for (int i = 0; i < static_cast<int>(kFrame); ++i)
+            amostras[offset + static_cast<size_t>(i)] = frame[i] / 32768.0f;
     }
+
+    // Guarda o resíduo de borda para a próxima chamada (sem completar frame).
+    if (resto > 0) {
+        pimpl_->buffer_sobra_.assign(entrada.end() - static_cast<long>(resto),
+                                     entrada.end());
+    }
+
+    // `entrada` contém cópia do PCM biométrico — zera antes de liberar.
+    if (!entrada.empty()) {
+        OPENSSL_cleanse(entrada.data(), entrada.size() * sizeof(float));
+    }
+}
+
+void SupressorRuido::reset() {
+    if (pimpl_) pimpl_->limparSobra();
 }

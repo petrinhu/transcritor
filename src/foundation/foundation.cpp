@@ -441,9 +441,12 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     // OPENSSL_cleanse zere o bloco ao sair de processarAudio (RAII), inclusive em
     // exceção. converterParaFloat produz os floats; o supressor opera in-place.
     SecureBuffer<float> samplesFloat(converterParaFloat(amostras));
-    // ID-229: o supressor opera in-place sobre o buffer (não realoca — escreve por
-    // índice no bloco existente, ver SupressorRuido::processar). Por isso expor o
-    // vector() mutável aqui é seguro: nenhum crescimento ocorre por este caminho.
+    // ID-229/ID-194: o supressor opera in-place sobre o buffer. Não cresce nunca —
+    // pode ENCOLHER: as amostras de borda que não completam um frame de 160 são
+    // retidas no buffer_sobra_ do supressor (streaming stateful) e pré-pendidas na
+    // próxima chamada. O resize(menor) preserva a capacidade do bloco do SecureBuffer
+    // (sem realloc), então as amostras "cortadas" continuam no bloco e são zeradas
+    // pelo cleanse do SecureBuffer no fim do escopo (LGPD).
     pimpl_->supressor->processar(samplesFloat.vector());
     // ID-275: o acúmulo cresce o bufferAcumulado, então NÃO pode ser feito via
     // bufferAcumulado.vector().insert(...) — isso realocaria o std::vector interno
