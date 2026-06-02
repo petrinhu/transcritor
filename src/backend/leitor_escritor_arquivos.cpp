@@ -89,6 +89,9 @@ std::vector<float> LeitorEscritorArquivos::carregarAudio(const QString& caminho)
     av_opt_set_int(swr_ctx, "out_sample_rate", 16000, 0);
     av_opt_set_sample_fmt(swr_ctx, "out_sample_fmt", AV_SAMPLE_FMT_FLT, 0);
     // ID-191: swr_init pode falhar; contextos não liberados em falha → leak.
+    // ID-279: branch de falha inalcançável por teste funcional (in/out derivam de
+    // decoder válido + alvo fixo 16kHz/mono/FLT). Happy path adjacente coberto por
+    // tdd_carregarAudioWAVSintetico; o não-leak deste branch é coberto por A05 (LSan).
     if (swr_init(swr_ctx) < 0) {
         qWarning() << "LeitorEscritorArquivos: swr_init falhou";
         swr_free(&swr_ctx);

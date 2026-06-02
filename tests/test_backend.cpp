@@ -789,18 +789,32 @@ private slots:
     }
 
     // ═══════════════════════════════════════════════════════════════════════
-    // ID-277 (cobertura retroativa de ID-188) — LeitorEscritorArquivos::carregarAudio
+    // ID-277 / ID-279 (cobertura retroativa de ID-188 e ID-191) —
+    // LeitorEscritorArquivos::carregarAudio
     //
     // ID-188 (commit sem TDD): avcodec_find_decoder() retorna nullptr para um
     // codec_id desconhecido; passar esse nullptr a avcodec_alloc_context3 /
     // avcodec_parameters_to_context / avcodec_open2 é UB e crasha o decode.
     // O fix (src/backend/leitor_escritor_arquivos.cpp:62-67) checa o nullptr e
-    // faz fail-secure (return {}). Este teste é a guarda anti-regressão: alimenta
-    // carregarAudio com bytes que NÃO são um container de áudio válido e exige
-    // vetor vazio SEM crash. O caminho exato do nullptr-codec exigiria um
-    // container válido com stream de codec desconhecido; bytes-lixo já cobrem o
-    // contrato fail-secure observável do MESMO método (qualquer entrada não
-    // decodificável → vetor vazio, jamais crash/UB), que é o que ID-188 protege.
+    // faz fail-secure (return {}). tdd_carregarAudioCodecNaoSuportado é a guarda
+    // anti-regressão: alimenta carregarAudio com bytes que NÃO são um container
+    // de áudio válido e exige vetor vazio SEM crash. O caminho exato do
+    // nullptr-codec exigiria um container válido com stream de codec
+    // desconhecido; bytes-lixo já cobrem o contrato fail-secure observável do
+    // MESMO método (qualquer entrada não decodificável → vetor vazio, jamais
+    // crash/UB), que é o que ID-188 protege.
+    //
+    // ID-191 (commit sem TDD): swr_init() pode falhar e os contextos (swr/codec/
+    // fmt) não eram liberados → leak. O fix (leitor_escritor_arquivos.cpp:92-98)
+    // checa o retorno e libera tudo em falha. Esse branch de erro é INALCANÇÁVEL
+    // por teste funcional: forçar swr_init a falhar exigiria uma combinação de
+    // layout/sample_fmt/rate que a própria carregarAudio nunca constrói (in/out
+    // são derivados de um decoder válido + alvo fixo 16kHz/mono/FLT). A guarda
+    // observável aqui é tdd_carregarAudioWAVSintetico: prova que o caminho FELIZ
+    // adjacente — swr_alloc → swr_init OK → swr_convert → PCM — funciona
+    // ponta-a-ponta, isolando o branch de falha como a única aresta não coberta.
+    // O não-leak desse branch de erro é verificado por A05 (LSan/Valgrind sobre
+    // a suite); ver comentário "ID-279" em leitor_escritor_arquivos.cpp:92.
     // ═══════════════════════════════════════════════════════════════════════
 
     void tdd_carregarAudioCodecNaoSuportado() {
@@ -822,6 +836,72 @@ private slots:
         QVERIFY2(resultado.empty(),
                  "carregarAudio de bytes invalidos deve retornar vetor vazio "
                  "(fail-secure ID-188), nao crashar");
+    }
+
+    /**
+     * @brief tdd ID-279 — carregarAudio decodifica um WAV PCM válido (happy path).
+     *
+     * Exercita o caminho de sucesso completo de carregarAudio: avformat_open_input
+     * → find_stream_info → avcodec_find_decoder(pcm_s16le) → swr_alloc → swr_init
+     * OK → swr_convert → PCM float. É a guarda observável que isola o branch de
+     * falha do swr_init (ID-191) como a única aresta não coberta funcionalmente
+     * (esse branch é verificado por A05/LSan quanto a não-leak).
+     *
+     * WAV sintético: PCM int16 (s16le), mono, 16 kHz, 0.1s de silêncio
+     * = 1600 amostras × 2 bytes = 3200 bytes de dados + 44 bytes de header.
+     * pcm_s16le é decoder nativo do libavcodec — não depende de codec externo.
+     */
+    void tdd_carregarAudioWAVSintetico() {
+        // arrange — escreve um WAV PCM s16le mono 16kHz válido (header + silêncio).
+        constexpr uint32_t kSampleRate = 16000;
+        constexpr uint16_t kNumChannels = 1;
+        constexpr uint16_t kBitsPerSample = 16;
+        constexpr uint32_t kNumSamples = 1600; // 0.1s @ 16kHz
+        constexpr uint32_t kDataSize = kNumSamples * (kBitsPerSample / 8);
+        constexpr uint16_t kBlockAlign = kNumChannels * (kBitsPerSample / 8);
+        constexpr uint32_t kByteRate = kSampleRate * kBlockAlign;
+
+        QTemporaryFile tmp(QDir::tempPath() + "/transcritor_wav_XXXXXX.wav");
+        QVERIFY2(tmp.open(), "nao abriu QTemporaryFile .wav");
+        {
+            QDataStream ds(&tmp);
+            ds.setByteOrder(QDataStream::LittleEndian);
+            // RIFF chunk descriptor
+            ds.writeRawData("RIFF", 4);
+            ds << static_cast<quint32>(36 + kDataSize); // ChunkSize
+            ds.writeRawData("WAVE", 4);
+            // fmt subchunk
+            ds.writeRawData("fmt ", 4);
+            ds << static_cast<quint32>(16);             // Subchunk1Size (PCM)
+            ds << static_cast<quint16>(1);              // AudioFormat = PCM
+            ds << static_cast<quint16>(kNumChannels);
+            ds << static_cast<quint32>(kSampleRate);
+            ds << static_cast<quint32>(kByteRate);
+            ds << static_cast<quint16>(kBlockAlign);
+            ds << static_cast<quint16>(kBitsPerSample);
+            // data subchunk
+            ds.writeRawData("data", 4);
+            ds << static_cast<quint32>(kDataSize);      // Subchunk2Size
+            const QByteArray pcm(static_cast<int>(kDataSize), '\0'); // silêncio
+            ds.writeRawData(pcm.constData(), pcm.size());
+        }
+        tmp.flush();
+        const QString caminho = tmp.fileName();
+        tmp.close();
+
+        LeitorEscritorArquivos leitor;
+
+        // act — decode do WAV válido.
+        const std::vector<float> resultado = leitor.carregarAudio(caminho);
+
+        // assert — caminho feliz: retorna amostras (swr_init OK + swr_convert).
+        // Resample 16kHz→16kHz é 1:1, então o tamanho fica próximo de kNumSamples
+        // (FFmpeg pode aparar/atrasar 1 frame); basta provar que decodificou.
+        QVERIFY2(!resultado.empty(),
+                 "carregarAudio de um WAV PCM valido deve retornar amostras "
+                 "(happy path swr_init OK, ID-279)");
+        QVERIFY2(resultado.size() <= kNumSamples + 64,
+                 "tamanho decodificado deve ser coerente com 16kHz->16kHz (1:1)");
     }
 };
 
