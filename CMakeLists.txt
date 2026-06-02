@@ -102,6 +102,28 @@ else()
     message(STATUS "MotorFasterWhisper: desativado (use -DWITH_FASTER_WHISPER=ON para habilitar).")
 endif()
 
+# ── libvosk (Vosk Kaldi-based backend, ID-132) — opcional ────────────────────
+# Vosk é leve (CPU ≤500MB RAM), pt-BR oficial, 100% offline. Distribuído como lib
+# pré-compilada (libvosk.so) + headers. Sem a flag (default), MotorVosk compila em
+# modo stub: carregarModelo()→false, transcrever()→nullopt; o app não bloqueia.
+# Habilite com -DWITH_VOSK=ON e aponte VOSK_ROOT (ou tenha libvosk no PATH do linker).
+option(WITH_VOSK "Compilar MotorVosk com libvosk (Kaldi)" OFF)
+if(WITH_VOSK)
+    find_path(VOSK_INCLUDE_DIR vosk_api.h
+        HINTS ${VOSK_ROOT} ${VOSK_ROOT}/include /usr/include /usr/local/include)
+    find_library(VOSK_LIBRARY NAMES vosk
+        HINTS ${VOSK_ROOT} ${VOSK_ROOT}/lib /usr/lib /usr/local/lib)
+    if(VOSK_INCLUDE_DIR AND VOSK_LIBRARY)
+        add_compile_definitions(HAS_VOSK)
+        message(STATUS "MotorVosk: libvosk habilitada (${VOSK_LIBRARY}).")
+    else()
+        message(WARNING "MotorVosk: WITH_VOSK=ON mas libvosk não encontrada "
+                        "(defina -DVOSK_ROOT=...). Compilando em modo stub.")
+    endif()
+else()
+    message(STATUS "MotorVosk: desativado (use -DWITH_VOSK=ON para habilitar).")
+endif()
+
 # ── QtKeychain (guarda da chave-mestra no keyring do SO, ID-169 / ADR-0002) ───
 # Abstrai Secret Service (ksecretd) e KWallet (kwalletd6). Preferimos o pacote do
 # sistema (qtkeychain-qt6) quando presente; caso contrário buildamos só a lib via
@@ -192,6 +214,7 @@ set(SOURCES
     src/backend/capturador_audio.cpp
     src/backend/motor_whisper.cpp
     src/backend/motor_faster_whisper.cpp
+    src/backend/motor_vosk.cpp
     src/backend/motor_diarizacao.cpp
     src/backend/motor_diarizacao_pyannote.cpp
     src/backend/diarizacao_async.cpp
@@ -271,6 +294,7 @@ set(HEADERS
     include/backend/capturador_audio.hpp
     include/backend/motor_whisper.hpp
     include/backend/motor_faster_whisper.hpp
+    include/backend/motor_vosk.hpp
     include/backend/motor_diarizacao.hpp
     include/backend/motor_diarizacao_pyannote.hpp
     include/backend/diarizacao_async.hpp
@@ -370,6 +394,11 @@ endif()
 if(WITH_FASTER_WHISPER)
     target_link_libraries(transcritor_core PUBLIC ctranslate2)
     target_include_directories(transcritor_core PRIVATE ${ctranslate2_SOURCE_DIR}/include)
+endif()
+
+if(WITH_VOSK AND VOSK_INCLUDE_DIR AND VOSK_LIBRARY)
+    target_link_libraries(transcritor_core PUBLIC ${VOSK_LIBRARY})
+    target_include_directories(transcritor_core PRIVATE ${VOSK_INCLUDE_DIR})
 endif()
 
 if(Vulkan_FOUND)

@@ -10,6 +10,7 @@
 
 #include <QtTest>
 #include "backend/motor_whisper.hpp"
+#include "backend/motor_vosk.hpp"
 #include "backend/whisper_context_pool.hpp"
 
 class TestMotorWhisper : public QObject {
@@ -222,6 +223,48 @@ private slots:
             QVERIFY(!motor.modeloCarregado());
         } // motor destruído — pool NÃO deve ser liberado aqui
         QCOMPARE(pool.disponivel(), 1); // pool intacto
+    }
+
+    // ─── MotorVosk (W6 ID-132) ────────────────────────────────────────────────
+    // Sem libvosk (modo stub, default) ou com path inválido, o adapter deve
+    // degradar graciosamente: carregarModelo()→false, transcrever()→nullopt, sem crash.
+
+    // TDD principal do ID-132: ausência da lib/modelo é não-fatal.
+    void tdd_motorVoskSemLibraryNaoFatal() {
+        MotorVosk mv;
+        QVERIFY(!mv.modeloCarregado());                 // estado inicial limpo
+        QVERIFY(!mv.carregarModelo("/nao/existe"));     // stub/path inválido → false, não crasha
+        QVERIFY(!mv.modeloCarregado());
+        std::vector<float> audio(16000, 0.0f);
+        QVERIFY(!mv.transcrever(IAudioFrame(std::move(audio))).has_value()); // nullopt
+        QVERIFY(!mv.transcrever(IAudioFrame{}).has_value());                 // vazio → nullopt
+    }
+
+    void tdd_motorVoskImplementaIMotorTranscricao() {
+        MotorVosk mv;
+        IMotorTranscricao* iface = &mv;  // compila → DIP satisfeito
+        QVERIFY(iface != nullptr);
+        QVERIFY(!iface->modeloCarregado());
+    }
+
+    void tdd_motorVoskCaminhoVazioRetornaFalse() {
+        MotorVosk mv;
+        QVERIFY(!mv.carregarModelo(""));
+        QVERIFY(!mv.modeloCarregado());
+    }
+
+    void tdd_motorVoskBackendNaoVazio() {
+        MotorVosk mv;
+        QString backend = mv.backendAtivo();
+        QVERIFY(!backend.isEmpty());
+        QVERIFY(backend.contains("vosk"));   // identifica o engine
+    }
+
+    void tdd_motorVoskDefinirPromptNaoCrasha() {
+        MotorVosk mv;
+        mv.definirPromptInicial("consulta médica PT-BR");
+        mv.definirPromptInicial("");
+        QVERIFY(true);  // setter inócuo no Vosk; não deve crashar
     }
 };
 
