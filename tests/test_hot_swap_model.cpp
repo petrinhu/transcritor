@@ -16,6 +16,7 @@
 
 #include "middleware/hot_swap_model.hpp"
 #include "foundation/IMotorTranscricao.hpp"
+#include "foundation/IEngineFactory.hpp"
 
 namespace {
 
@@ -47,6 +48,23 @@ public:
         IAudioFrame&&, const QString&) override { return std::nullopt; }
     void definirPromptInicial(const QString&) override {}
     QString backendAtivo() const override { return QStringLiteral("FAKE"); }
+};
+
+/// Fake de IEngineFactory: criar() devolve um FakeMotor novo ou nullptr (falha).
+class FakeEngineFactory : public IEngineFactory {
+public:
+    bool retornarNulo{false};      ///< true → criar() devolve nullptr (engine inválido)
+    int  chamadasCriar{0};
+    QString ultimaChave;
+
+    std::unique_ptr<IMotorTranscricao> criar(const QString& key) override {
+        ++chamadasCriar;
+        ultimaChave = key;
+        if (retornarNulo) return nullptr;
+        return std::make_unique<FakeMotor>();
+    }
+    bool temEngine(const QString&) const override { return !retornarNulo; }
+    std::vector<EngineMetadata> listarEngines() const override { return {}; }
 };
 
 }  // namespace
@@ -121,6 +139,57 @@ private slots:
         QCOMPARE(motor->chamadasCarregar.load(), kThreads);  // todas executaram
         QCOMPARE(motor->maxConcorrentes.load(), 1);           // nunca em paralelo
         QCOMPARE(swap.emTroca(), false);                      // flag limpo ao fim
+    }
+
+    // ── ID-136: troca de ENGINE em runtime (não só de modelo) ──────────────────
+
+    // Troca de engine via factory que devolve um FakeMotor: swap completa e o flag
+    // emTroca_ volta a false (resume).
+    void tdd_trocarEngineComFakeFactory() {
+        auto motorInicial = std::make_shared<FakeMotor>();
+        HotSwapModel swap(motorInicial);
+
+        FakeEngineFactory factory;
+        QVERIFY(swap.trocarEngine(QStringLiteral("fake"), factory, QString()));
+        QCOMPARE(factory.chamadasCriar, 1);
+        QCOMPARE(factory.ultimaChave, QStringLiteral("fake"));
+        QVERIFY(!swap.emTroca());  // swap completo: flag liberado
+    }
+
+    // Factory devolve nullptr (engine inválido): trocarEngine retorna false, o motor
+    // original permanece ativo e emTroca_ não trava.
+    void tdd_trocarEngineFactoryFalhaReverte() {
+        auto motorInicial = std::make_shared<FakeMotor>();
+        HotSwapModel swap(motorInicial);
+
+        FakeEngineFactory nullFactory;
+        nullFactory.retornarNulo = true;
+
+        QVERIFY(!swap.trocarEngine(QStringLiteral("invalido"), nullFactory, QString()));
+        QCOMPARE(nullFactory.chamadasCriar, 1);
+        QVERIFY(!swap.emTroca());  // flag não travou após falha
+
+        // Motor original ainda ativo: uma troca de MODELO subsequente o exercita
+        // (chamadasCarregar no FakeMotor original incrementa → prova que não foi trocado).
+        motorInicial->retornoCarregar = true;
+        QVERIFY(swap.trocarModelo(QStringLiteral("modelo.bin")));
+        QCOMPARE(motorInicial->chamadasCarregar.load(), 1);
+    }
+
+    // Troca de engine COM caminho de modelo: o novo motor recebe carregarModelo().
+    // Cobre o ramo de carregamento bem-sucedido antes do swap.
+    void tdd_trocarEngineCarregaModeloNoNovoMotor() {
+        auto motorInicial = std::make_shared<FakeMotor>();
+        HotSwapModel swap(motorInicial);
+
+        FakeEngineFactory factory;
+        QVERIFY(swap.trocarEngine(QStringLiteral("fake"),
+                                  factory,
+                                  QStringLiteral("modelo.bin")));
+        QVERIFY(!swap.emTroca());
+        // O motor INICIAL não deve ter recebido o carregarModelo — quem carrega é o
+        // NOVO motor criado pela factory (prova que o swap apontou para o novo).
+        QCOMPARE(motorInicial->chamadasCarregar.load(), 0);
     }
 };
 
