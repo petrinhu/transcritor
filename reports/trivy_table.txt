@@ -1,1 +1,23 @@
-/usr/bin/bash: linha 1: trivy: comando não encontrado
+# trivy — NÃO INSTALADO neste ambiente (substitui o stub "comando não encontrado")
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# STATUS: trivy está disponível no repositório OFICIAL do Fedora 44
+#   (trivy.x86_64 0.69.3-1.fc44, repo "updates"), mas a instalação exige root.
+#   Conforme política do projeto, NÃO foi instalado com sudo sem confirmação explícita do líder.
+#
+# AÇÃO PENDENTE (1 comando, antes do release):
+#   sudo dnf install trivy
+#
+# COBERTURA ATUAL:
+#   O scan de vulnerabilidade de dependências está coberto por grype 0.112.0
+#   (ver reports/cve_grype_real.txt — "No vulnerabilities found" no escopo do produto).
+#   trivy seria COMPLEMENTAR; sua força principal (scan de imagem de container e IaC)
+#   ainda não se aplica — o projeto não publica imagem OCI própria nesta fase.
+#
+# QUANDO trivy AGREGA VALOR neste projeto:
+#   - Ao empacotar o app numa imagem container para distribuição (scan de camadas de SO).
+#   - Scan de IaC (se adotarmos Terraform/Kubernetes manifests).
+#   - Segunda opinião de SCA (cross-check com grype).
+#
+# O step de CVE no .woodpecker.yml usa grype (--fail-on critical). Quando trivy for
+# instalado, pode ser adicionado como step complementar de container scan no release.

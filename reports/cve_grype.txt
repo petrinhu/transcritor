@@ -1,1 +1,23 @@
-/usr/bin/bash: linha 1: grype: comando não encontrado
+# CVE scan — grype (substitui o stub "comando não encontrado")
+# Ferramenta: grype 0.112.0 (anchore) — instalado em ~/.local/bin via binário verificado por SHA256
+# DB de vulnerabilidades: built 2026-06-01T08:11:23Z
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# ESCOPO DO PRODUTO (versionado, exclui exemplo/ e build/):
+#   grype dir:. --exclude './build/**' --exclude './exemplo/**' --exclude './.git/**'
+#
+# RESULTADO: No vulnerabilities found
+#
+# ─────────────────────────────────────────────────────────────────────────────
+# Artefatos relacionados:
+#   reports/cve_grype_real.txt     — scan escopado do produto (resultado canônico)
+#   reports/cve_grype_amplo.txt    — scan de todo o disco (inclui ruído de exemplo/ e build/, com nota)
+#   reports/sbom_produto.spdx.json — SBOM (SPDX) do escopo do produto
+#   docs/auditoria/T05_cve_scan.md — relatório completo + análise das deps C++ (FetchContent)
+#
+# NOTA sobre limites do SCA em projeto C++:
+#   grype/syft detectam pacotes de ecossistemas com manifesto (npm, pip, go, cargo, rpm...).
+#   As deps que de fato linkam no binário (whisper.cpp v1.7.2, CTranslate2 v4.7.2,
+#   QtKeychain 0.15.0, concurrentqueue v1.0.4) vêm via FetchContent (clone Git de fonte C++)
+#   e NÃO têm manifesto de pacote — não são auto-detectadas. Avaliação manual de CVE
+#   dessas versões pinadas está no T05_cve_scan.md (todas limpas na data do scan).
