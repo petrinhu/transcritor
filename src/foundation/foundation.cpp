@@ -7,6 +7,8 @@
 #include "backend/capturador_audio.hpp"
 #include "backend/motor_whisper.hpp"
 #include "backend/motor_diarizacao.hpp"
+#include "backend/motor_diarizacao_pyannote.hpp"  // ID-142: motor de diarização selecionável
+#include "backend/diarizacao_async.hpp"           // ID-112/ID-115: STT ∥ diarização
 #include "backend/gerenciador_modelos.hpp"
 #include "utils/criptografia.hpp"
 #include "middleware/processador_vad.hpp"
@@ -157,7 +159,17 @@ bool Foundation::inicializar() {
         }
 
         if (!pimpl_->diarizacao) {
-            pimpl_->diarizacao = std::make_unique<MotorDiarizacao>();
+            // ID-142: seleção do motor de diarização em runtime via QSettings.
+            //   "pyannote" = orquestrador pyannote+ECAPA (ONNX C++);
+            //   "ecapa" (default) / outro = modo legado (MotorDiarizacao).
+            const QString motorDiar =
+                QSettings().value(SK::kDiarizacaoMotor, "ecapa").toString();
+            if (motorDiar == "pyannote") {
+                pimpl_->diarizacao = std::make_unique<MotorDiarizacaoPyannoteCpp>(this);
+            } else {
+                pimpl_->diarizacao = std::make_unique<MotorDiarizacao>();
+            }
+            pimpl_->diarizacao->inicializar();
         }
 
         if (!pimpl_->cripto) {
@@ -304,15 +316,25 @@ void Foundation::processarBufferCompleto(IAudioFrame frame) {
     if (pimpl_->vad->detectarVoz(vadInput.vector())) {
         // transcrever() consome o quadro por move (ADR-0004); a diarização precisa do
         // frame depois. Transcrevemos a partir de um quadro movível derivado do pcm e
-        // mantemos `frame` para extrairEmbedding(const IAudioFrame&).
+        // mantemos `frame` para a diarização async (extrai embedding + identifica).
         IAudioFrame frameSTT(std::vector<float>(frame.pcm.begin(), frame.pcm.end()),
                              frame.sampleRate, frame.canais);
+        // ID-115 (ID-112): dispara a diarização ANTES do STT, em paralelo no thread
+        // pool. iniciarAsync recebe uma cópia do frame (pcm em SecureVec auto-zerável,
+        // lifetime garantido na tarefa) — sem UAF do `frame` local deste worker.
+        IAudioFrame frameParaDiarizacao(std::vector<float>(frame.pcm.begin(), frame.pcm.end()),
+                                        frame.sampleRate, frame.canais);
+        QFuture<QString> futFalante =
+            DiarizacaoAsync::iniciarAsync(pimpl_->diarizacao.get(),
+                                          std::move(frameParaDiarizacao));
+        // STT roda concorrentemente com a diarização (overlap real ID-112).
         auto res = pimpl_->motor->transcrever(std::move(frameSTT));
         if (res.has_value() && !res->texto.isEmpty()) {
-            auto embedding = pimpl_->diarizacao->extrairEmbedding(frame);
             SegmentoTranscricao seg;
             seg.ts_ms      = QDateTime::currentMSecsSinceEpoch();
-            seg.falante_id = pimpl_->diarizacao->identificarFalante(embedding);
+            // Join no resultado da diarização só agora — o STT já consumiu o tempo,
+            // então em geral o futuro já está pronto (overlap real, não espera dupla).
+            seg.falante_id = futFalante.result();
             seg.texto      = res->texto;
             seg.confianca  = res->confianca;
 
@@ -348,6 +370,13 @@ void Foundation::processarBufferCompleto(IAudioFrame frame) {
                                    << ", erro" << static_cast<int>(r.error()) << ")";
                 }
             }, Qt::QueuedConnection);
+        } else {
+            // ID-115: STT sem texto útil — descartamos o segmento, mas a tarefa de
+            // diarização ainda está rodando no thread pool e toca pimpl_->diarizacao.
+            // Drenar o futuro aqui garante que a tarefa async terminou antes de o
+            // QFuture sair de escopo (corretude de lifetime: o ponteiro da diarização
+            // só pode ser destruído/realocado quando nenhuma tarefa o referencia).
+            futFalante.waitForFinished();
         }
     }
 }
@@ -390,6 +419,24 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
                        pimpl_->transcricoesEmProcesso.end(),
                        [](const QFuture<void>& f) { return f.isFinished(); }),
         pimpl_->transcricoesEmProcesso.end());
+
+    // ID-115 backpressure: se já há workers de transcrição suficientes em voo,
+    // descarta este bloco em vez de enfileirar ilimitadamente. Invariante: nº de
+    // QtConcurrent::run pendentes ≤ 3 — limita uso de RAM (cada worker segura ~3s de
+    // PCM + buffers de STT/diarização) e evita o thread pool acumular trabalho mais
+    // rápido do que consome.
+    if (pimpl_->transcricoesEmProcesso.size() >= 3) {
+        qWarning() << "Foundation: backpressure — descartando bloco de áudio"
+                   << "(3 workers de transcrição ativos)";
+        // LGPD: audioParaProcessar é std::vector<float> CRU (não SecureVec). Neste
+        // caminho ele não chega a ser copiado para o IAudioFrame (que faria o cleanse),
+        // então zeramos o PCM biométrico manualmente antes do return — senão o bloco
+        // de heap seria liberado em claro.
+        if (!audioParaProcessar.empty())
+            OPENSSL_cleanse(audioParaProcessar.data(),
+                            audioParaProcessar.size() * sizeof(float));
+        return;
+    }
 
     // ID-13 (ADR-0004): empacota o PCM acumulado num IAudioFrame (16 kHz mono) —
     // o ctor copia para o SecureVec interno (auto-zerável); o worker o consome por move.
