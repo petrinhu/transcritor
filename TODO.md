@@ -178,7 +178,7 @@
 | **51** | W8 | CONFIG | Toggle "exibir wizard ao iniciar" (sync com Wizard) | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
 | **53** | W8 | CONFIG | Config: seleção dispositivo áudio + teste ao vivo | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
 | **55** | W8 | UI | Atalhos: Espaço, Ctrl+S, Ctrl+P, F1 | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
-| **56** | W8 | EXPORT | Export .md: Markdown com cabeçalho sessão + segmentos/falante | Alta | — | Fácil | ⏳ Pendente | ⚠ | Formatador existe, wiring pendente |
+| **56** | — | EXPORT | Export .md: Markdown com cabeçalho sessão + segmentos/falante | Alta | — | Fácil | ⏳ Pendente | ⚠ | Formatador existe, wiring pendente |
 | **77** | W8 | WIZARD | Aviso VRAM insuficiente ao selecionar modelo + fallback CPU/RAM | Alta | — | Fácil | ✅ Concluído | ✓ | QAudioSource RMS 2s + QProgressBar + veredito ≥-40dBFS. W6 B0. | Será implementado como parte do recomendador (ID-135) |
 | **78** | W8 | UI | Aviso senha incorreta: QMessageBox + 3 tentativas → close | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
 | **79** | W8 | UX | Aviso modelo diarização ausente | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
@@ -192,8 +192,8 @@
 | **116** | W8 | UI | QSS/Resource Paths: "No file name specified" ao carregar temas | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
 | **21** | W8 | WIZARD | SetupWizard: página download STT — lista engines+modelos + campo URL/FTP | CRÍTICA | — | Média | ⏳ Pendente | — | Multi-engine: whisper/faster-whisper/vosk/parakeet/qwen3 |
 | **25** | W8 | SESSÃO | Diálogo iniciar: Nova Sessão / Continuar | CRÍTICA | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
-| **57** | W8 | EXPORT | Export .json: metadados + array SegmentoTranscricao + AliasMap | Alta | — | Média | ⏳ Pendente | ⚠ | Lógica coberta em `test_formatador_markdown.cpp` (12 funções JSON); falta wiring UI |
-| **58** | W8 | EXPORT | Export .srt: legenda SRT + identificação falante | Alta | — | Média | ⏳ Pendente | ⚠ | Lógica coberta em `test_formatador_markdown.cpp` (11 funções SRT); falta wiring UI |
+| **57** | — | EXPORT | Export .json: metadados + array SegmentoTranscricao + AliasMap | Alta | — | Média | ✅ Concluído | ✓ | Wiring já feito: FormatadorJSON[3] registrado em app_bootstrap; exportarTranscricao funcional. W8 B0. |
+| **58** | — | EXPORT | Export .srt: legenda SRT + identificação falante | Alta | — | Média | ✅ Concluído | ✓ | Wiring já feito: FormatadorSRT[1] registrado; exportarTranscricao funcional. W8 B0. |
 | **62** | W8 | UI | QToolBar: gravar/parar/export/config/stealth/tema | Média | — | Fácil | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
 | **63** | W8 | UI | QMenuBar: Arquivo/Editar/Visualizar/Ajuda | Média | — | Fácil | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
 | **64** | W8 | UI | StatusBar: backend GPU, modelo, confiança, CPU% | Média | — | Fácil | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
