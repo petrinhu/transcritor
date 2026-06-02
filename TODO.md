@@ -232,7 +232,7 @@
 | **219** | — | DOC | **Sem consentimento/aviso de gravação ao paciente** — app grava voz + diarização biométrica + injeta em prontuário sem aviso/registro de ciência do titular | Alta | — | Média | ✅ Concluído | ✓ | docs/legal/consentimento.md: aviso verbal v1 + termo escrito + registro app + casos especiais. W9. |
 | **221** | — | DOC | **ROPA + Encarregado/DPO ausentes** (art.37/art.41) — sem registro de operações de tratamento nem identificação do Encarregado com canal de contato | Alta | — | Média | ✅ Concluído | ✓ | docs/legal/ropa.md: ROPA por categoria; placeholder controlador+DPO; compartilhamento=NENHUM. W9. |
 | **222** | — | DOC | **Política de retenção/expurgo ausente** — conflito não resolvido entre minimização (art.16 LGPD) e dever de guarda de prontuário (CFM ~20 anos); sem expurgo automático | Alta | — | Média | ✅ Concluído | ✓ | docs/legal/politica_retencao.md: CFM 20a × LGPD art.16; kRetencaoDias+kEmbeddingRetencaoDias mapeados. W9. |
-| **223** | W9 | DOC | **Direitos do titular + plano de breach ausentes** — sem procedimento p/ art.18 (acesso/correção/eliminação/portabilidade) nem runbook de incidente/notificação ANPD (art.48) | ALTA | — | Média | ⏳ Pendente | — | Documentar pipeline de atendimento ao titular (prazos) + runbook de breach + notificação ANPD |
+| **223** | — | DOC | **Direitos do titular + plano de breach ausentes** — sem procedimento p/ art.18 (acesso/correção/eliminação/portabilidade) nem runbook de incidente/notificação ANPD (art.48) | ALTA | — | Média | ✅ Concluído | ✓ | docs/legal/breach_runbook.md: 8 direitos titular art.18 + 7 etapas breach art.48; funções reais ancorando cada passo. W9. |
 
 ---
 
