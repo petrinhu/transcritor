@@ -14,7 +14,7 @@
 - **W2** (5 itens) ✅ COMPLETA — ADRs de contrato + portas Foundation (assinaturas one-way-door)
 - **W3** (30 itens) ✅ COMPLETA — Cripto restante + LGPD proteção técnica do dado (PII/biometria)
 - **W4** (25 itens) ✅ COMPLETA — Testes de regressão de W1-W3 (trava o investido)
-- **W5** (12 itens, **1 parcial** — 185 Fase 2) — Arquitetura que destrava o resto (consumidores dos ADRs)
+- **W5** (12 itens) ✅ COMPLETA — Arquitetura que destrava o resto (consumidores dos ADRs)
 - **W6** (34 itens) ✅ COMPLETA — Pipeline e motor core (multi-engine STT, diarização C++)
 - **W7** (21 itens) ✅ COMPLETA — Infra / CI / supply-chain (gate de processo p/ 1.0)
 - **W8** (54 itens, **3 abertos** — 21/54/A10) — Features de produto (wizard/export/UI/UX/config)
@@ -107,7 +107,7 @@
 | **232** | — | ARCH | **Acoplamento temporal em setters de wiring** | MÉDIA | ID-185 | Média | ✅ Concluído | ✓ | inicializar(factory,repo,alias) overload; setters deprecated [[deprecated]]; AppBootstrap usa overload. TDD RED→GREEN. W5 B4. |
 | **243** | — | ARCH | **`ThreadPool` é dead code** | MÉDIA | ID-197 | Média | ✅ Concluído | ✓ | REMOVIDO: thread_pool.{cpp,hpp}+test_thread_pool.cpp enviados para lixeira; CMakeLists limpos. Decisão do líder 2026-05-30. W5 B1. |
 | **A07** | — | AUDIT | Dependências/Acoplamento CA/CE/instabilidade | Média | — | Média | ✅ Concluído | ✓ | Foundation I=0.21 ✅; JanelaPrincipal CE=30 = alvo W6. docs/auditoria/A07_acoplamento.md |
-| **185** | W5 | ARCH | **Composition root na UI + God object** — `janela_principal.cpp:181-251` (~1094 linhas) constrói Foundation/EngineRegistry/Banco/AliasLRU/formatadores e acumula UI+gravação+persistência+export+tema; `main.cpp` não injeta nada | ALTA | ID-158 | Alta | 🟡 Parcial | ✓ | Fase 1 ✅ (AppBootstrap composition root, commit 8ad457e): wiring fora da UI, ctor por injeção, viol. Frontend→Backend eliminada. Fase 2 (extrair Controlador Gravacao/Sessao/Export) adiada — janela ainda 1384L. W5 B3 |
+| **185** | — | ARCH | **Composition root na UI + God object** — `janela_principal.cpp:181-251` (~1094 linhas) constrói Foundation/EngineRegistry/Banco/AliasLRU/formatadores e acumula UI+gravação+persistência+export+tema; `main.cpp` não injeta nada | ALTA | ID-158 | Alta | ✅ Concluído | ✓ | Fase 2 ✅: ControladorExport extraído; main.cpp usa ctor injeção; 9 TDD test_controlador_export.cpp. janela -25L lógica. Commit f94bb12+. |
 | **229** | — | ARCH | **Foundation (core) instancia concretos Middleware** — `foundation.hpp:49-54`+`foundation.cpp:166-175`: `Impl` detém `unique_ptr` de VAD/Supressor/Sanitizador/Anonimizador/Comandos concretos e os cria em `inicializar()`; core acoplado a Middleware concreto sem porta (distinto do 183, que é só a assinatura de `comandos()`) | ALTA | ID-183 | Alta | ✅ Concluído | ✓ | IProcessadorVAD+ISupressorRuido portas; Foundation::inicializar(5p) overload; owned/non-owned pattern; TDD RED→GREEN. W5 B5. |
 | **A02** | — | AUDIT | Auditoria arquitetura: Clean Arch/DIP/SRP | Alta | — | Alta | ✅ Concluído | ✓ | PARTIAL: 5 includes mortos removidos; SanitizadorMedico/MascaradorPII sem porta (W6); JanelaPrincipal Fase2 adiada. docs/auditoria/A02_clean_arch.md |
 | **A09** | — | AUDIT | Arquitetural Geral por camada (Front/Mid/End) | Alta | — | Alta | ✅ Concluído | ✓ | Middleware PASS, Backend PASS; Foundation.cpp 11 includes (wiring default, two-way door); W5 removeu 3 violações de janela. docs/auditoria/A09_camadas.md |

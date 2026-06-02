@@ -265,6 +265,7 @@ include_directories(
 set(SOURCES
     src/main.cpp
     src/app/app_bootstrap.cpp
+    src/app/controlador_export.cpp
     src/foundation/foundation.cpp
     src/foundation/IDownloadModelos.cpp
     src/foundation/IFoundation.cpp
@@ -333,6 +334,7 @@ set(SOURCES
 
 set(HEADERS
     include/app/app_bootstrap.hpp
+    include/app/controlador_export.hpp
     include/foundation/foundation.hpp
     include/foundation/IMotorTranscricao.hpp
     include/foundation/IMotorDiarizacao.hpp

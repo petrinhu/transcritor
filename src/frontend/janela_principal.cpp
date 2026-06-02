@@ -55,6 +55,7 @@
 // middleware/processador_comandos.hpp — removido (A02: dead include, usa IProcessadorComandos)
 // middleware/sanitizador_medico.hpp — removido (A02: dead include, usado via Foundation)
 #include "middleware/anonimizador_lgpd.hpp"
+#include "app/controlador_export.hpp"  // W5 ID-185 Fase 2: lógica de export extraída
 #include "utils/logger.hpp"
 #include "frontend/doctor_lock.hpp"
 #include "frontend/dialogo_sessao.hpp"
@@ -178,6 +179,12 @@ struct JanelaPrincipal::Impl {
     // W5 ID-185: composition root owned apenas pelo ctor legado JanelaPrincipal().
     // O ctor por injeção deixa isto nulo (o bootstrap externo é o dono).
     std::unique_ptr<AppBootstrap> bootstrapOwned_;
+
+    // W5 ID-185 Fase 2: lógica de export (formatar→mascarar PII→gravar) extraída de
+    // exportarTranscricao(). Owned aqui; aponta para `formatadores` (o membro acima,
+    // dono efetivo após o std::move do bootstrap). Construído nos ctors APÓS
+    // `formatadores` estar populado. Os diálogos LGPD/QFileDialog seguem na janela.
+    std::unique_ptr<ControladorExport> controladorExport_;
 };
 
 
@@ -197,6 +204,9 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
     pimpl_->aliasCache_ = pimpl_->bootstrapOwned_->aliasCache();
     pimpl_->dicionario_ = pimpl_->bootstrapOwned_->dicionario();
     pimpl_->formatadores = std::move(pimpl_->bootstrapOwned_->formatadores());
+
+    // W5 ID-185 Fase 2: aponta para o mapa já movido para a janela (dono efetivo).
+    pimpl_->controladorExport_ = std::make_unique<ControladorExport>(&pimpl_->formatadores);
 
     pimpl_->gravando = false;
     pimpl_->themeMgr = new ThemeManager(this);
@@ -234,6 +244,9 @@ JanelaPrincipal::JanelaPrincipal(AppBootstrap* bootstrap, QWidget* parent)
     pimpl_->aliasCache_ = bootstrap->aliasCache();
     pimpl_->dicionario_ = bootstrap->dicionario();
     pimpl_->formatadores = std::move(bootstrap->formatadores());
+
+    // W5 ID-185 Fase 2: aponta para o mapa já movido para a janela (dono efetivo).
+    pimpl_->controladorExport_ = std::make_unique<ControladorExport>(&pimpl_->formatadores);
 
     pimpl_->gravando = false;
     pimpl_->themeMgr = new ThemeManager(this);
@@ -1279,32 +1292,29 @@ void JanelaPrincipal::exportarTranscricao() {
     QString fileName = QString("Transcricao_%1.%2").arg(timestamp, extension);
     QString filePath = QDir(pasta).filePath(fileName);
 
-    QString conteudo;
-    if (pimpl_->formatadores.count(idFormato) && !pimpl_->segmentosExibidos_.isEmpty()) {
-        conteudo = pimpl_->formatadores.at(idFormato)->formatar(
-            pimpl_->segmentosExibidos_, pimpl_->aliasesAtuais_);
-    } else {
-        conteudo = pimpl_->editorTranscricao->toPlainText();
+    // W5 ID-185 Fase 2: formatação + mascaramento de PII (ID-145) + escrita movidos
+    // para o ControladorExport. A janela só extrai o estado da UI (segmentos, aliases,
+    // formato escolhido, texto livre do editor) e traduz o resultado em feedback.
+    auto resultado = pimpl_->controladorExport_->exportar(
+        pimpl_->segmentosExibidos_,
+        pimpl_->aliasesAtuais_,
+        idFormato,
+        pimpl_->editorTranscricao->toPlainText(),
+        filePath);
+
+    if (resultado) {
+        QMessageBox::information(this, "Sucesso",
+                                 "Arquivo exportado com sucesso em:\n" + resultado.value());
+        return;
     }
 
-    // ID-145: anonimizar PII estruturado (CPF, tel, datas) antes de gravar em disco
-    MascaradorPII anon;
-    QString conteudoExport = anon.anonimizar(conteudo);
-
-    QFile file(filePath);
-    if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        QTextStream out(&file);
-        out << conteudoExport;
-        file.close();
-        // ID-145: audit log LGPD — sem PII, apenas metadados da operação
-        LOG_INFO(QString("LGPD_AUDIT export: formato=%1 segmentos=%2 arquivo=%3")
-            .arg(extension)
-            .arg(pimpl_->segmentosExibidos_.size())
-            .arg(QFileInfo(filePath).fileName()));
-        QMessageBox::information(this, "Sucesso", "Arquivo exportado com sucesso em:\n" + filePath);
-    } else {
-        QMessageBox::critical(this, "Erro", "Falha ao criar o arquivo em:\n" + filePath);
+    QString erro;
+    switch (resultado.error()) {
+        case ErroExport::PathVazio:    erro = "Destino do arquivo não definido."; break;
+        case ErroExport::SemConteudo:  erro = "Não há texto para exportar.";       break;
+        case ErroExport::FalhaEscrita: erro = "Falha ao criar o arquivo em:\n" + filePath; break;
     }
+    QMessageBox::critical(this, "Erro", erro);
 }
 
 void JanelaPrincipal::abrirAjuda() {

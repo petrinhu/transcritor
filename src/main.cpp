@@ -1,5 +1,6 @@
 #include "frontend/janela_principal.hpp"
 #include "frontend/setup_wizard.hpp"
+#include "app/app_bootstrap.hpp"
 #include "utils/logger.hpp"
 #include "middleware/anonimizador_lgpd.hpp"
 #include <QApplication>
@@ -82,8 +83,16 @@ int main(int argc, char *argv[]) {
         }
     }
     
-    // Cria janela principal
-    JanelaPrincipal janela;
+    // W5 ID-185 Fase 2: monta a infraestrutura no composition root e INJETA na janela.
+    // O bootstrap é declarado ANTES da janela → vive mais que ela (acessores
+    // devolvem ponteiros não-owning; o bootstrap continua dono). Em modo degradado
+    // (keyring inacessível) montar() retorna false, mas a UI ainda abre (decisão do
+    // líder, W5): Foundation/formatadores/dicionário ficam montados.
+    AppBootstrap bootstrap;
+    if (!bootstrap.montar())
+        LOG_WARNING("Infraestrutura em modo degradado (keyring inacessível) — banco indisponível");
+
+    JanelaPrincipal janela(&bootstrap);
     janela.show();
     
     LOG_INFO("Janela principal exibida");
