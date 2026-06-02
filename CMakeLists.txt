@@ -102,7 +102,7 @@ include(FetchContent)
 FetchContent_Declare(
     whisper
     GIT_REPOSITORY https://github.com/ggerganov/whisper.cpp.git
-    GIT_TAG v1.7.2
+    GIT_TAG 6266a9f9e56a5b925e9892acf650f3eb1245814d # tag: v1.7.2
 )
 set(WHISPER_BUILD_TESTS       OFF CACHE BOOL "" FORCE)
 set(WHISPER_BUILD_EXAMPLES    OFF CACHE BOOL "" FORCE)
@@ -125,8 +125,7 @@ if(WITH_FASTER_WHISPER)
     FetchContent_Declare(
         ctranslate2
         GIT_REPOSITORY https://github.com/OpenNMT/CTranslate2.git
-        GIT_TAG        v4.7.2
-        GIT_SHALLOW    TRUE
+        GIT_TAG        452375eb9ff0ee10dd2886af903efc4dd188aabf # tag: v4.7.2
         GIT_SUBMODULES "third_party/cpu_features;third_party/spdlog"
     )
     FetchContent_MakeAvailable(ctranslate2)
@@ -211,8 +210,7 @@ else()
     FetchContent_Declare(
         qtkeychain
         GIT_REPOSITORY https://github.com/frankosterfeld/qtkeychain.git
-        GIT_TAG        0.15.0
-        GIT_SHALLOW    TRUE
+        GIT_TAG        ad7344c45a86a4f66cbafc4b081b5f7b876cb0b7 # tag: 0.15.0
     )
     FetchContent_MakeAvailable(qtkeychain)
 endif()
@@ -221,7 +219,7 @@ endif()
 FetchContent_Declare(
     moodycamel
     GIT_REPOSITORY https://github.com/cameron314/concurrentqueue.git
-    GIT_TAG        v1.0.4
+    GIT_TAG        6dd38b8a1dbaa7863aa907045f32308a56a6ff5d # tag: v1.0.4
 )
 FetchContent_MakeAvailable(moodycamel)
 # Header-only: adiciona diretório de include diretamente
@@ -477,15 +475,19 @@ add_executable(${PROJECT_NAME} src/main.cpp)
 target_link_libraries(${PROJECT_NAME} PRIVATE transcritor_core)
 
 # ── Install ───────────────────────────────────────────────────────────────────
-install(TARGETS ${PROJECT_NAME} DESTINATION bin)
-install(DIRECTORY resources/ DESTINATION share/${PROJECT_NAME}/resources)
+include(GNUInstallDirs)
+install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(DIRECTORY resources/ DESTINATION ${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME}/resources)
 
 # ── Tests ─────────────────────────────────────────────────────────────────────
 enable_testing()
 add_subdirectory(tests)
 
-# ── CPack ─────────────────────────────────────────────────────────────────────
-set(CPACK_PACKAGE_NAME "voice-medical-transcriber")
-set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
+# ── CPack (ID-250) — distribuição reprodutível para Fedora ────────────────────
+set(CPACK_GENERATOR "RPM;TGZ")
+set(CPACK_PACKAGE_NAME "transcritor-medico")
+set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
 set(CPACK_PACKAGE_VENDOR "Dr. Petrus Silva Costa")
+set(CPACK_PACKAGE_CONTACT "petrus@transcritor")
+set(CPACK_RPM_PACKAGE_REQUIRES "qt6-qtbase >= 6.4, qt6-qtmultimedia >= 6.4, libonnxruntime")
 include(CPack)
