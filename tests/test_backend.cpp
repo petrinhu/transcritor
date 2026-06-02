@@ -20,6 +20,7 @@
 #include <QJsonArray>
 #include <cmath>
 #include "backend/gerenciador_modelos.hpp"
+#include "backend/gerenciador_download.hpp"
 #include "backend/model_checksum.hpp"
 #include "foundation/erros_modelo.hpp"
 #include "backend/leitor_escritor_arquivos.hpp"
@@ -754,6 +755,37 @@ private slots:
         QVERIFY(leitor.salvarAudioCriptografado(caminho, amostras, 16000, cripto1));
         auto loaded = leitor.carregarAudioCriptografado(caminho, cripto2);
         QVERIFY2(loaded.empty(), "Chave errada não deve recuperar amostras de áudio");
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // GerenciadorDownload (ID-74) — HTTPS-only + retry + cancel
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /**
+     * @brief tdd ID-74 — cancelar() sem download ativo é seguro (no-op).
+     *
+     * Não deve crashar e estaEmAndamento() deve permanecer false. Cobre a guarda
+     * RAII: reply_ nulo + remoção idempotente do .part.
+     */
+    void tdd_gerenciadorDownloadCancelarNaoEstaEmAndamento() {
+        GerenciadorDownload gd;
+        gd.cancelar(); // sem download ativo — não pode crashar
+        QVERIFY(!gd.estaEmAndamento());
+    }
+
+    /**
+     * @brief tdd ID-74 — URL http:// é rejeitada imediatamente (HTTPS-only, ID-179).
+     *
+     * Fail-secure ANTES de qualquer I/O de rede: o sinal erro() deve ser emitido
+     * exatamente uma vez e nenhum download fica em andamento.
+     */
+    void tdd_gerenciadorDownloadURLHttpRejeitada() {
+        GerenciadorDownload gd;
+        QSignalSpy spyErro(&gd, &GerenciadorDownload::erro);
+        gd.iniciarDownload(QUrl("http://inseguro.com/file"), "/tmp/test");
+        QVERIFY(spyErro.wait(500));
+        QCOMPARE(spyErro.count(), 1);
+        QVERIFY(!gd.estaEmAndamento());
     }
 };
 
