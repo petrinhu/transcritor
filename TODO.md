@@ -192,7 +192,7 @@
 | **86** | W8 | UX | Alerta falha auto-save na StatusBar | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
 | **88** | W8 | UX | Aviso médico não configurado + Configurar/Continuar | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
 | **116** | W8 | UI | QSS/Resource Paths: "No file name specified" ao carregar temas | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
-| **21** | W8 | WIZARD | SetupWizard: página download STT — lista engines+modelos + campo URL/FTP | CRÍTICA | — | Média | ⏳ Pendente | — | Multi-engine: whisper/faster-whisper/vosk/parakeet/qwen3 |
+| **21** | — | WIZARD | SetupWizard: página download STT — lista engines+modelos + campo URL/FTP | CRÍTICA | — | Média | ✅ Concluído | ✓ | ComboBox 5 engines + D3 desabilitados + repovoa lista; fallback whisper quando catálogo indisponível; 3 TDD. W8. |
 | **25** | W8 | SESSÃO | Diálogo iniciar: Nova Sessão / Continuar | CRÍTICA | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
 | **57** | — | EXPORT | Export .json: metadados + array SegmentoTranscricao + AliasMap | Alta | — | Média | ✅ Concluído | ✓ | Wiring já feito: FormatadorJSON[3] registrado em app_bootstrap; exportarTranscricao funcional. W8 B0. |
 | **58** | — | EXPORT | Export .srt: legenda SRT + identificação falante | Alta | — | Média | ✅ Concluído | ✓ | Wiring já feito: FormatadorSRT[1] registrado; exportarTranscricao funcional. W8 B0. |

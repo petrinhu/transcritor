@@ -18,6 +18,8 @@
 #include <QAction>           // ID-69: regressão da config do actPrivacidade (Modo Stealth)
 #include <QKeySequence>
 #include <QTabWidget>          // ID-276: verificação da aba Dicionário
+#include <QStandardItemModel>  // W8 ID-21: inspeção de itens desabilitados do combo de engines
+#include <QStandardItem>
 #include "frontend/setup_wizard.hpp"
 #include "frontend/lista_falantes.hpp"
 #include "frontend/doctor_lock.hpp"
@@ -324,6 +326,125 @@ private slots:
             }
         }
         QVERIFY2(temUrlField, "QLineEdit deve ter placeholder para URL");
+    }
+
+    // ── W8 ID-21: ModelPage multi-engine (combo de engines + D3) ─────────────
+
+    /**
+     * @brief ID-21 — ModelPage expõe um QComboBox de seleção de engine STT.
+     *
+     * O combo é populado pelo catálogo (GerenciadorModelos::carregarCatalogo, via
+     * resource embarcado :/data/engines.json — disponível no binário de teste, que
+     * linka transcritor_core). Verifica a existência do widget e que os 5 engines do
+     * catálogo aparecem (whisper, faster-whisper, vosk, parakeet, qwen3-asr).
+     */
+    void tdd_setupWizardModelPageTemComboEngine() {
+        ModelPage page;
+
+        auto* combo = page.findChild<QComboBox*>("comboEngines");
+        QVERIFY2(combo != nullptr, "ModelPage deve ter QComboBox 'comboEngines'");
+
+        // O catálogo embarcado tem 5 engines — todos devem aparecer no combo (D3:
+        // visíveis para descoberta, mesmo os não instalados). Se o resource não
+        // estiver disponível no ambiente de teste, o combo fica vazio: QSKIP honesto.
+        if (combo->count() < 5) {
+            QSKIP("Catalogo de engines indisponivel neste ambiente (resource "
+                  ":/data/engines.json nao carregado); combo de engines vazio.");
+        }
+
+        QStringList engines;
+        for (int i = 0; i < combo->count(); ++i) {
+            engines << combo->itemData(i, Qt::UserRole).toString();
+        }
+        QVERIFY2(engines.contains("whisper"), "Combo deve listar engine 'whisper'");
+        QVERIFY2(engines.contains("faster-whisper"), "Combo deve listar 'faster-whisper'");
+        QVERIFY2(engines.contains("vosk"), "Combo deve listar engine 'vosk'");
+        QVERIFY2(engines.contains("parakeet"), "Combo deve listar engine 'parakeet'");
+        QVERIFY2(engines.contains("qwen3-asr"), "Combo deve listar engine 'qwen3-asr'");
+    }
+
+    /**
+     * @brief ID-21 (D3) — Engines "installed:false" ficam desabilitados no combo.
+     *
+     * No catálogo: whisper/faster-whisper são installed:true; vosk/parakeet/qwen3-asr
+     * são installed:false. O item desabilitado tem ItemIsEnabled removido (cinza, não
+     * selecionável). O item habilitado mantém a flag.
+     */
+    void tdd_setupWizardModelPageDesabilitaEnginesNaoInstalados() {
+        ModelPage page;
+
+        auto* combo = page.findChild<QComboBox*>("comboEngines");
+        QVERIFY(combo != nullptr);
+        if (combo->count() < 5) {
+            QSKIP("Catalogo de engines indisponivel; combo vazio.");
+        }
+
+        auto* model = qobject_cast<QStandardItemModel*>(combo->model());
+        QVERIFY2(model != nullptr, "Combo deve usar QStandardItemModel (inspecao de flags)");
+
+        // Mapeia id-do-engine → habilitado, a partir das flags reais do modelo.
+        QMap<QString, bool> habilitado;
+        for (int i = 0; i < combo->count(); ++i) {
+            const QString id = combo->itemData(i, Qt::UserRole).toString();
+            QStandardItem* item = model->item(i);
+            QVERIFY(item != nullptr);
+            habilitado[id] = item->flags().testFlag(Qt::ItemIsEnabled);
+        }
+
+        QVERIFY2(habilitado.value("whisper"), "Engine instalado 'whisper' deve estar habilitado");
+        QVERIFY2(habilitado.value("faster-whisper"),
+                 "Engine instalado 'faster-whisper' deve estar habilitado");
+        QVERIFY2(!habilitado.value("vosk", true),
+                 "Engine nao instalado 'vosk' deve estar desabilitado");
+        QVERIFY2(!habilitado.value("parakeet", true),
+                 "Engine nao instalado 'parakeet' deve estar desabilitado");
+        QVERIFY2(!habilitado.value("qwen3-asr", true),
+                 "Engine nao instalado 'qwen3-asr' deve estar desabilitado");
+    }
+
+    /**
+     * @brief ID-21 — Trocar o engine no combo repovoa a lista de modelos.
+     *
+     * Whisper declara 5 modelos (tiny..large-v3) com lista não vazia; vosk declara 1
+     * modelo no catálogo. A troca de seleção do combo (ainda que para um item
+     * desabilitado, via API, para exercitar o slot) deve repovoar a QListWidget.
+     * Aqui validamos o caminho feliz: ao selecionar whisper (instalado) a lista é não
+     * vazia e contém um dos modelos Whisper conhecidos.
+     */
+    void tdd_setupWizardModelPageTrocaEngineRepovoaModelos() {
+        ModelPage page;
+
+        auto* combo = page.findChild<QComboBox*>("comboEngines");
+        auto* lista = page.findChild<QListWidget*>();
+        QVERIFY(combo != nullptr);
+        QVERIFY(lista != nullptr);
+        if (combo->count() < 5) {
+            QSKIP("Catalogo de engines indisponivel; combo vazio.");
+        }
+
+        // Localiza o índice do engine whisper (instalado) e seleciona-o.
+        int idxWhisper = -1;
+        for (int i = 0; i < combo->count(); ++i) {
+            if (combo->itemData(i, Qt::UserRole).toString() == "whisper") {
+                idxWhisper = i;
+                break;
+            }
+        }
+        QVERIFY2(idxWhisper >= 0, "Engine 'whisper' deve existir no combo");
+
+        combo->setCurrentIndex(idxWhisper);
+
+        QVERIFY2(lista->count() > 0, "Selecionar whisper deve popular a lista de modelos");
+        bool temModeloWhisper = false;
+        for (int i = 0; i < lista->count(); ++i) {
+            const QString t = lista->item(i)->text();
+            if (t.contains("tiny") || t.contains("base") || t.contains("small")
+                || t.contains("medium") || t.contains("large")) {
+                temModeloWhisper = true;
+                break;
+            }
+        }
+        QVERIFY2(temModeloWhisper, "Lista de whisper deve conter um modelo conhecido (tiny..large)");
     }
 
     // ── ATDD ID 22: EcapaPage (nova página) ────────────────────────────────

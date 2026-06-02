@@ -3,6 +3,7 @@
 #include "foundation/IDownloadModelos.hpp"
 #include "foundation/IDispositivosAudio.hpp"
 #include <QWizard>
+#include <QJsonDocument>
 #include <memory>
 
 class QCheckBox;
@@ -190,6 +191,18 @@ private slots:
     void aoMarcarUrlCustomizada(bool marcado);
 };
 
+/**
+ * @class ModelPage
+ * @brief Página de escolha/baixa do modelo de transcrição (STT) — ID-21.
+ *
+ * Multi-engine (W8 ID-21, decisão D3 do líder): um QComboBox lista TODOS os engines
+ * do catálogo (engines.json via GerenciadorModelos::carregarCatalogo): whisper,
+ * faster-whisper, vosk, parakeet, qwen3-asr. Engines com "installed": false aparecem
+ * desabilitados (cinza + "(não instalado)") — visíveis para descoberta, mas não
+ * selecionáveis. Ao trocar o engine selecionado, a lista de modelos abaixo é
+ * repovoada com os modelos daquele engine, mantendo as tags de compatibilidade
+ * VRAM/RAM e a marcação de recomendado.
+ */
 class ModelPage : public ModelDownloadPage {
     Q_OBJECT
 public:
@@ -203,8 +216,21 @@ protected:
     void aoIniciarDownload() override;
     void aoFalharDownload() override;
 
+private slots:
+    /// Repovoa a lista de modelos com os do engine recém-selecionado no combo.
+    void aoTrocarEngine(int index);
+
 private:
+    /// Popula comboEngines_ a partir do catálogo (carregarCatalogo); engines não
+    /// instalados ficam desabilitados. Seleciona o primeiro engine instalado.
+    void popularEngines();
+    /// (Re)popula listaModelos_ com os modelos do engine `idEngine`, com tags de
+    /// compatibilidade dinâmica e marcação do recomendado.
+    void popularModelosDoEngine(const QString& idEngine);
+
+    QComboBox* comboEngines_ = nullptr;
     QListWidget* listaModelos_ = nullptr;
+    QJsonDocument catalogo_;  // carregado 1x no construtor (carregarCatalogo)
 };
 
 class EcapaPage : public ModelDownloadPage {

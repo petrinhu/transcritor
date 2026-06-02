@@ -9,15 +9,20 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QListWidget>
+#include <QListWidgetItem>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QLineEdit>
 #include <QFrame>
+#include <QStandardItemModel>
+#include <QPalette>
 #include <QSettings>
 #include <QDir>
 #include <QDebug>
 #include <QMap>
 #include <QTimer>
+#include <QJsonObject>
+#include <QJsonArray>
 #include <QAudioSource>
 #include <QAudioFormat>
 #include <QAudioDevice>
@@ -485,7 +490,12 @@ ModelPage::ModelPage(IDownloadModelos* download, QWidget* parent)
     : ModelDownloadPage(download, parent)
 {
     setTitle("Modelos de Inteligência Artificial");
-    setSubTitle("O sistema precisa de um modelo Whisper para converter voz em texto.");
+    setSubTitle("Escolha o engine de transcrição (STT) e o modelo para converter voz em texto.");
+
+    // Catálogo completo dos engines (engines.json). Carregado 1x: estático e sem
+    // estado, funciona mesmo sem porta injetada (testes de widget puro). Se nulo
+    // (nenhuma fonte válida), os helpers degradam para combo/lista vazios.
+    catalogo_ = GerenciadorModelos::carregarCatalogo();
 
     auto* layout = new QVBoxLayout(this);
     montarConteudoEspecifico(layout);
@@ -493,56 +503,188 @@ ModelPage::ModelPage(IDownloadModelos* download, QWidget* parent)
 }
 
 void ModelPage::montarConteudoEspecifico(QVBoxLayout* layout) {
-    // Detecta VRAM/RAM disponível para recomendações dinâmicas
-    DetectorGPU gpu;
-    qint64 vramMb = gpu.getVramDisponivel();
-    qint64 ramMb = gpu.getRamDisponivel();
-    qDebug() << "ModelPage: VRAM =" << vramMb << "MB, RAM =" << ramMb << "MB";
+    layout->addWidget(new QLabel("Engine de transcrição:", this));
 
-    // Monta lista de modelos com tags de compatibilidade dinâmica
+    // Combo de engines: TODOS os engines do catálogo aparecem (D3); os não
+    // instalados ficam desabilitados. objectName explícito para os testes.
+    comboEngines_ = new QComboBox(this);
+    comboEngines_->setObjectName("comboEngines");
+    comboEngines_->setAccessibleName("Engine de transcrição de voz");
+    layout->addWidget(comboEngines_);
+
+    layout->addWidget(new QLabel("Modelo:", this));
+
+    // Lista de modelos com tags de compatibilidade dinâmica do engine selecionado.
     listaModelos_ = new QListWidget(this);
-    QString modeloRecomendado = "base";  // padrão
+    listaModelos_->setAccessibleName("Modelos disponíveis para o engine selecionado");
+    layout->addWidget(listaModelos_);
+
+    popularEngines();
+
+    // Conectado após popularEngines() para não disparar durante a montagem inicial
+    // (popularEngines já chama popularModelosDoEngine para o engine pré-selecionado).
+    connect(comboEngines_, qOverload<int>(&QComboBox::currentIndexChanged),
+            this, &ModelPage::aoTrocarEngine);
+}
+
+void ModelPage::popularEngines() {
+    const QJsonArray engines = catalogo_.object().value(QStringLiteral("engines")).toArray();
+
+    // Fallback: catálogo nulo → adiciona "whisper" como entrada e popula modelos.
+    if (catalogo_.isNull()) {
+        comboEngines_->addItem("Whisper.cpp");
+        comboEngines_->setItemData(0, QStringLiteral("whisper"), Qt::UserRole);
+        comboEngines_->setCurrentIndex(0);
+        popularModelosDoEngine(QStringLiteral("whisper"));
+        return;
+    }
+
+    int primeiroInstalado = -1;
+    for (const QJsonValue& v : engines) {
+        const QJsonObject eng = v.toObject();
+        const QString id = eng.value(QStringLiteral("id")).toString();
+        const QString displayName = eng.value(QStringLiteral("displayName")).toString(id);
+        const bool instalado = eng.value(QStringLiteral("installed")).toBool();
+
+        const QString rotulo = instalado
+            ? displayName
+            : displayName + " (não instalado)";
+        comboEngines_->addItem(rotulo);
+
+        const int idx = comboEngines_->count() - 1;
+        // UserRole guarda o id puro do engine (whisper, vosk, …) — independente do
+        // rótulo localizado; é o que popularModelosDoEngine/QSettings consomem.
+        comboEngines_->setItemData(idx, id, Qt::UserRole);
+
+        if (!instalado) {
+            // D3: engine não instalado fica desabilitado (cinza, não selecionável).
+            // ItemIsSelectable removido + cor de texto desabilitada via UserRole-1.
+            auto* model = qobject_cast<QStandardItemModel*>(comboEngines_->model());
+            if (model != nullptr) {
+                QStandardItem* item = model->item(idx);
+                if (item != nullptr) {
+                    item->setFlags(item->flags() & ~Qt::ItemIsEnabled);
+                    item->setData(comboEngines_->palette().color(QPalette::Disabled, QPalette::Text),
+                                  Qt::ForegroundRole);
+                }
+            }
+        } else if (primeiroInstalado < 0) {
+            primeiroInstalado = idx;
+        }
+    }
+
+    // Seleciona o primeiro engine instalado; dispara o povoamento da lista de
+    // modelos. setCurrentIndex aqui ocorre ANTES do connect (no chamador), então
+    // chamamos popularModelosDoEngine explicitamente para o estado inicial.
+    if (primeiroInstalado >= 0) {
+        comboEngines_->setCurrentIndex(primeiroInstalado);
+        const QString idEngine = comboEngines_->itemData(primeiroInstalado, Qt::UserRole).toString();
+        popularModelosDoEngine(idEngine);
+    }
+}
+
+void ModelPage::aoTrocarEngine(int index) {
+    if (index < 0) return;
+    const QString idEngine = comboEngines_->itemData(index, Qt::UserRole).toString();
+    popularModelosDoEngine(idEngine);
+}
+
+void ModelPage::popularModelosDoEngine(const QString& idEngine) {
+    listaModelos_->clear();
+    if (idEngine.isEmpty()) return;
+
+    // Fallback: catálogo indisponível (resource stripping em testes, ou arquivo ausente).
+    if (catalogo_.isNull()) {
+        // Tenta via porta de download se disponível.
+        QStringList modelos = download_ ? download_->listarModelosDisponiveis()
+                                        : QStringList{"tiny","base","small","medium","large-v3"};
+        static const QMap<QString,QString> tagsFallback = {
+            {"tiny",     "[CPU ✅]"}, {"base", "[CPU ✅]"},
+            {"small",    "[CPU ✅]"}, {"medium","[CPU ⚠️ Lento]"},
+            {"large-v3", "[GPU ✅]"}
+        };
+        for (const QString& m : modelos) {
+            if (m == "ecapa-tdnn") continue;
+            const QString tag = tagsFallback.value(m, "[CPU]");
+            const bool recomendado = (m == "small");
+            const QString texto = recomendado ? ("★ Recomendado: " + m + " " + tag)
+                                              : (m + " " + tag);
+            auto* item = new QListWidgetItem(texto, listaModelos_);
+            item->setData(Qt::UserRole, m);
+        }
+        return;
+    }
+
+    // Localiza o engine no catálogo e extrai a lista de modelos + piso de VRAM.
+    const QJsonArray engines = catalogo_.object().value(QStringLiteral("engines")).toArray();
+    QJsonArray modelosJson;
+    qint64 vramMinEngineMb = 0;  // piso de VRAM declarado pelo engine (0 = sem piso)
+    for (const QJsonValue& v : engines) {
+        const QJsonObject eng = v.toObject();
+        if (eng.value(QStringLiteral("id")).toString() == idEngine) {
+            modelosJson = eng.value(QStringLiteral("models")).toArray();
+            vramMinEngineMb = eng.value(QStringLiteral("vramMinMB")).toInteger();
+            break;
+        }
+    }
+
+    if (modelosJson.isEmpty()) {
+        // Engine sem modelos declarados (ex.: parakeet/qwen3 no catálogo atual):
+        // só URL customizada serve. Sinaliza ao usuário sem travar a página.
+        auto* aviso = new QListWidgetItem(
+            "Nenhum modelo pré-listado para este engine — use URL customizada abaixo.");
+        aviso->setFlags(aviso->flags() & ~Qt::ItemIsSelectable);
+        listaModelos_->addItem(aviso);
+        return;
+    }
+
+    // Detecta VRAM/RAM disponível para recomendações dinâmicas.
+    DetectorGPU gpu;
+    const qint64 vramMb = gpu.getVramDisponivel();
+    const qint64 ramMb = gpu.getRamDisponivel();
+    const bool temGpu = gpu.temSuporteGpu();
+    qDebug() << "ModelPage: engine =" << idEngine << "VRAM =" << vramMb
+             << "MB, RAM =" << ramMb << "MB";
+
+    QString modeloRecomendado;
     int maiorQualidadeCompativel = -1;
 
-    // ID-184: catálogo via porta IDownloadModelos (DIP). Caminho de produção usa a
-    // porta injetada. Fallback ao catálogo estático SÓ quando nenhuma porta foi
-    // injetada (testes de widget puro que constroem `ModelPage page;`) — confina o
-    // acoplamento residual a um branch de borda, fora do caminho real.
-    const QStringList modelos = (download_ != nullptr)
-        ? download_->listarModelosDisponiveis()
-        : [] { QStringList l; for (const auto& m : GerenciadorModelos::catalogoModelos()) l << m; return l; }();
+    for (const QJsonValue& mv : modelosJson) {
+        const QJsonObject mod = mv.toObject();
+        const QString modelo = mod.value(QStringLiteral("id")).toString();
+        if (modelo.isEmpty() || modelo == "ecapa-tdnn") continue;  // ECAPA é página separada
 
-    for (const auto& modelo : modelos) {
-        if (modelo == "ecapa-tdnn") continue;  // ECAPA é em página separada
+        // VRAM requerida: tabela Whisper conhecida ou estimativa por tamanho do
+        // arquivo (sizeMB do catálogo) para engines novos. Fallback 2048 MB. O piso
+        // de VRAM do engine (vramMinMB) prevalece quando maior (ex.: qwen3 ≥4 GB).
+        qint64 vramRequerida = VRAM_WHISPER_MB.value(modelo, 0);
+        if (vramRequerida == 0) {
+            const qint64 sizeMb = mod.value(QStringLiteral("sizeMB")).toInteger();
+            vramRequerida = (sizeMb > 0) ? sizeMb * 2 : 2048;
+        }
+        vramRequerida = std::max(vramRequerida, vramMinEngineMb);
 
-        qint64 vramRequerida = VRAM_WHISPER_MB.value(modelo, 2048);
-        bool temGpu = gpu.temSuporteGpu();
         bool compativel = false;
         QString tag;
-
         if (temGpu && vramMb >= vramRequerida) {
-            // GPU com VRAM suficiente
             tag = "[GPU ✅]";
             compativel = true;
-        } else if (!temGpu && ramMb >= vramRequerida * 2) {
-            // CPU com RAM suficiente (double)
+        } else if (ramMb >= vramRequerida * 2) {
             tag = "[CPU ✅]";
             compativel = true;
-        } else if (!temGpu && ramMb >= vramRequerida) {
-            // CPU com RAM borderline
+        } else if (ramMb >= vramRequerida) {
             tag = "[CPU ⚠️ Lento]";
             compativel = true;
         } else {
-            // Incompatível
             tag = "[Lento ⚠️]";
         }
 
-        QString display = QString("%1 %2").arg(modelo, tag);
-        listaModelos_->addItem(display);
+        listaModelos_->addItem(QString("%1 %2").arg(modelo, tag));
 
-        // Encontra modelo compatível de melhor qualidade
+        // Recomendado = melhor qualidade compatível. Ordem por posição no catálogo
+        // (modelos vêm do menor/mais rápido ao maior/melhor WER).
         if (compativel) {
-            int qIdx = (modelo == "tiny") ? 0 : (modelo == "base") ? 1 : (modelo == "small") ? 2 : (modelo == "medium") ? 3 : 4;
+            const int qIdx = listaModelos_->count();
             if (qIdx > maiorQualidadeCompativel) {
                 maiorQualidadeCompativel = qIdx;
                 modeloRecomendado = modelo;
@@ -550,18 +692,20 @@ void ModelPage::montarConteudoEspecifico(QVBoxLayout* layout) {
         }
     }
 
-    // Marca recomendado (melhor qualidade compatível)
-    for (int i = 0; i < listaModelos_->count(); ++i) {
-        auto item = listaModelos_->item(i);
-        QString texto = item->text();
-        if (texto.startsWith(modeloRecomendado)) {
-            item->setText("★ Recomendado — " + texto);
-            listaModelos_->setCurrentItem(item);
-            break;
+    // Marca recomendado e o pré-seleciona.
+    if (!modeloRecomendado.isEmpty()) {
+        for (int i = 0; i < listaModelos_->count(); ++i) {
+            QListWidgetItem* item = listaModelos_->item(i);
+            if (item->text().startsWith(modeloRecomendado)) {
+                item->setText("★ Recomendado — " + item->text());
+                listaModelos_->setCurrentItem(item);
+                break;
+            }
         }
+    } else if (listaModelos_->count() > 0) {
+        // Nenhum compatível: ao menos seleciona o primeiro para permitir download.
+        listaModelos_->setCurrentRow(0);
     }
-
-    layout->addWidget(listaModelos_);
 }
 
 QString ModelPage::textoBotaoDownload() const {
@@ -571,6 +715,9 @@ QString ModelPage::textoBotaoDownload() const {
 QString ModelPage::modeloAlvo() const {
     auto* item = listaModelos_->currentItem();
     if (item == nullptr) return {};
+
+    // Itens informativos (sem modelo real) não são selecionáveis — guarda extra.
+    if (!(item->flags() & Qt::ItemIsSelectable)) return {};
 
     // Extrai nome do modelo (remove tags, recomendação, etc.)
     QString itemTexto = item->text();
@@ -594,6 +741,15 @@ void ModelPage::aoConcluir(const QString& nome) {
 
     QSettings settings;
     settings.setValue(SK::kAiModeloPadrao, nome);
+
+    // Persiste também o engine escolhido (id puro do UserRole, não o rótulo). Default
+    // "whisper" se o combo estiver vazio (catálogo nulo em teste de widget puro).
+    if (comboEngines_ != nullptr && comboEngines_->currentIndex() >= 0) {
+        const QString idEngine = comboEngines_->currentData(Qt::UserRole).toString();
+        if (!idEngine.isEmpty()) {
+            settings.setValue(SK::kAiEngine, idEngine);
+        }
+    }
 }
 
 // ── EcapaPage ─────────────────────────────────────────────────────────────────
