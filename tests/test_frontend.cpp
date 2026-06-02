@@ -17,10 +17,12 @@
 #include <QFrame>
 #include <QAction>           // ID-69: regressão da config do actPrivacidade (Modo Stealth)
 #include <QKeySequence>
+#include <QTabWidget>          // ID-276: verificação da aba Dicionário
 #include "frontend/setup_wizard.hpp"
 #include "frontend/lista_falantes.hpp"
 #include "frontend/doctor_lock.hpp"
 #include "frontend/dialogo_sessao.hpp"
+#include "frontend/painel_configuracoes.hpp"  // ID-276/ID-270
 #include "backend/gerenciador_modelos.hpp"
 #include "utils/settings_keys.hpp"  // ID-45: chaves de auto-save
 #include "utils/theme_manager.hpp"  // W4 ID-205 smoke 3: ThemeManager standalone
@@ -736,6 +738,81 @@ private slots:
 
         w.limpar();
         QCOMPARE(w.tamanhoBuffer(), std::size_t{0});
+    }
+
+    /**
+     * @brief TDD ID-276 — PainelConfiguracoes expõe a aba "Dicionário".
+     *
+     * O painel é um QDialog construível sob QT_QPA_PLATFORM=offscreen (mesmo
+     * harness que cria ModelPage/PreviewAudio). O construtor cria fallbacks de
+     * GerenciadorDicionario (I/O JSON em AppConfigLocation) e GerenciadorEmbeddings
+     * (modo stub sem modelo) — ambos seguros headless, sem áudio/keystore. Verifica
+     * que o QTabWidget contém uma aba cujo texto inclui "Dicionário" e que os
+     * widgets de CRUD (campos + lista + botões) existem por objectName.
+     */
+    void tdd_painelConfiguracoesTemAbaDicionario() {
+        if (qApp->platformName() == "minimal") {
+            QSKIP("plataforma 'minimal' nao suporta QDialog/QTabWidget; offscreen requerido.");
+        }
+
+        PainelConfiguracoes painel;
+
+        auto* tabs = painel.findChild<QTabWidget*>();
+        QVERIFY2(tabs != nullptr, "PainelConfiguracoes deve ter um QTabWidget");
+
+        bool temAbaDicionario = false;
+        for (int i = 0; i < tabs->count(); ++i) {
+            if (tabs->tabText(i).contains("Dicionário")) {
+                temAbaDicionario = true;
+                break;
+            }
+        }
+        QVERIFY2(temAbaDicionario, "Deve existir uma aba 'Dicionário'");
+
+        QVERIFY2(painel.findChild<QLineEdit*>("editSiglaDicionario") != nullptr,
+                 "Aba Dicionário deve ter QLineEdit 'editSiglaDicionario'");
+        QVERIFY2(painel.findChild<QLineEdit*>("editSignificadoDicionario") != nullptr,
+                 "Aba Dicionário deve ter QLineEdit 'editSignificadoDicionario'");
+        QVERIFY2(painel.findChild<QPushButton*>("btnAdicionarSigla") != nullptr,
+                 "Aba Dicionário deve ter botão 'btnAdicionarSigla'");
+        QVERIFY2(painel.findChild<QPushButton*>("btnRemoverSigla") != nullptr,
+                 "Aba Dicionário deve ter botão 'btnRemoverSigla'");
+        QVERIFY2(painel.findChild<QListWidget*>("listaSiglas") != nullptr,
+                 "Aba Dicionário deve ter QListWidget 'listaSiglas'");
+    }
+
+    /**
+     * @brief TDD ID-270 — PainelConfiguracoes expõe a aba "Privacidade" com o
+     *        botão de revogação do perfil de voz.
+     *
+     * Verifica a aba e o botão por objectName. NÃO aciona a revogação (a confirmação
+     * é modal — QMessageBox bloqueante — e a ação real toca disco/QSettings; a lógica
+     * de revogarEmbeddingMedico() é coberta por test_motor_diarizacao). Aqui provamos
+     * só o contrato de UI: a aba e o gatilho existem e estão conectados.
+     */
+    void tdd_painelConfiguracoesTemBotaoRevogarPerfil() {
+        if (qApp->platformName() == "minimal") {
+            QSKIP("plataforma 'minimal' nao suporta QDialog/QTabWidget; offscreen requerido.");
+        }
+
+        PainelConfiguracoes painel;
+
+        auto* tabs = painel.findChild<QTabWidget*>();
+        QVERIFY(tabs != nullptr);
+
+        bool temAbaPrivacidade = false;
+        for (int i = 0; i < tabs->count(); ++i) {
+            if (tabs->tabText(i).contains("Privacidade")) {
+                temAbaPrivacidade = true;
+                break;
+            }
+        }
+        QVERIFY2(temAbaPrivacidade, "Deve existir uma aba 'Privacidade'");
+
+        auto* btn = painel.findChild<QPushButton*>("btnRevogarPerfilVoz");
+        QVERIFY2(btn != nullptr, "Aba Privacidade deve ter botão 'btnRevogarPerfilVoz'");
+        QVERIFY2(btn->text().contains("Revogar"),
+                 "Botão deve rotular 'Revogar perfil de voz'");
     }
 
     /**

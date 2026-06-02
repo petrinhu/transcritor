@@ -1,4 +1,6 @@
 #include "frontend/painel_configuracoes.hpp"
+#include "middleware/gerenciador_dicionario.hpp"
+#include "middleware/gerenciador_embeddings.hpp"
 #include "utils/settings_keys.hpp"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -13,6 +15,7 @@
 #include <QTabWidget>
 #include <QCheckBox>
 #include <QGroupBox>
+#include <QListWidget>
 #include <QDir>
 #include <QSettings>
 
@@ -20,12 +23,26 @@
 #include <QButtonGroup>
 #include <QStandardPaths>
 
-PainelConfiguracoes::PainelConfiguracoes(QWidget* parent)
-    : QDialog(parent) {
+PainelConfiguracoes::PainelConfiguracoes(QWidget* parent,
+                                         GerenciadorDicionario* dicionario,
+                                         GerenciadorEmbeddings* embeddings)
+    : QDialog(parent), dicionario_(dicionario), embeddings_(embeddings) {
+    // Fallback de composição: se a UI-mãe não injetou, criamos instâncias próprias.
+    // dicionario_/embeddings_ sempre apontam para o objeto efetivamente usado.
+    if (!dicionario_) {
+        ownedDicionario_ = std::make_unique<GerenciadorDicionario>();
+        dicionario_ = ownedDicionario_.get();
+    }
+    if (!embeddings_) {
+        ownedEmbeddings_ = std::make_unique<GerenciadorEmbeddings>();
+        embeddings_ = ownedEmbeddings_.get();
+    }
+
     setupUi();
     carregarConfiguracoes();
     detectarMicrofones();
     detectarModelos();
+    recarregarListaSiglas();
 }
 
 PainelConfiguracoes::~PainelConfiguracoes() = default;
@@ -41,6 +58,8 @@ void PainelConfiguracoes::setupUi() {
     tabs_->addTab(createHardwareTab(), "💻 Hardware");
     tabs_->addTab(createIATab(), "🧠 Inteligência");
     tabs_->addTab(createUITab(), "🎨 Interface");
+    tabs_->addTab(createDicionarioTab(), "📖 Dicionário");
+    tabs_->addTab(createPrivacidadeTab(), "🔒 Privacidade");
     
     mainLayout->addWidget(tabs_);
     
@@ -155,6 +174,146 @@ QWidget* PainelConfiguracoes::createUITab() {
     connect(btnSelecionarPasta_, &QPushButton::clicked, this, &PainelConfiguracoes::selecionarPasta);
     
     return tab;
+}
+
+// ─── ID-276: aba Dicionário ────────────────────────────────────────────────
+QWidget* PainelConfiguracoes::createDicionarioTab() {
+    auto* tab = new QWidget();
+    auto* layout = new QVBoxLayout(tab);
+
+    auto* form = new QHBoxLayout();
+    editSigla_ = new QLineEdit(this);
+    editSigla_->setObjectName("editSiglaDicionario");
+    editSigla_->setPlaceholderText("Sigla (ex: PA)");
+    editSigla_->setToolTip("Abreviação técnica a expandir na transcrição");
+
+    editSignificado_ = new QLineEdit(this);
+    editSignificado_->setObjectName("editSignificadoDicionario");
+    editSignificado_->setPlaceholderText("Significado (ex: Pressão Arterial)");
+    editSignificado_->setToolTip("Forma por extenso da sigla");
+
+    btnAdicionarSigla_ = new QPushButton("Adicionar", this);
+    btnAdicionarSigla_->setObjectName("btnAdicionarSigla");
+
+    form->addWidget(editSigla_, 1);
+    form->addWidget(editSignificado_, 2);
+    form->addWidget(btnAdicionarSigla_);
+    layout->addLayout(form);
+
+    listaSiglas_ = new QListWidget(this);
+    listaSiglas_->setObjectName("listaSiglas");
+    listaSiglas_->setToolTip("Siglas cadastradas no dicionário médico");
+    layout->addWidget(listaSiglas_, 1);
+
+    btnRemoverSigla_ = new QPushButton("Remover Selecionada", this);
+    btnRemoverSigla_->setObjectName("btnRemoverSigla");
+    layout->addWidget(btnRemoverSigla_);
+
+    connect(btnAdicionarSigla_, &QPushButton::clicked,
+            this, &PainelConfiguracoes::adicionarSiglaDicionario);
+    connect(btnRemoverSigla_, &QPushButton::clicked,
+            this, &PainelConfiguracoes::removerSiglaDicionario);
+
+    return tab;
+}
+
+// ─── ID-270: aba Privacidade (revogação do perfil de voz) ───────────────────
+QWidget* PainelConfiguracoes::createPrivacidadeTab() {
+    auto* tab = new QWidget();
+    auto* layout = new QVBoxLayout(tab);
+
+    auto* group = new QGroupBox("Dado Biométrico (LGPD art. 11/18)", tab);
+    auto* groupLayout = new QVBoxLayout(group);
+
+    auto* aviso = new QLabel(
+        "O perfil de voz do médico é dado biométrico sensível. Você pode "
+        "revogá-lo a qualquer momento (direito de eliminação, LGPD art. 18, VI).",
+        group);
+    aviso->setWordWrap(true);
+    groupLayout->addWidget(aviso);
+
+    btnRevogarPerfil_ = new QPushButton("Revogar perfil de voz", group);
+    btnRevogarPerfil_->setObjectName("btnRevogarPerfilVoz");
+    btnRevogarPerfil_->setToolTip(
+        "Apaga permanentemente o template biométrico (RAM + disco). Irreversível.");
+    btnRevogarPerfil_->setStyleSheet(
+        "background-color: #da4453; color: white; padding: 8px 16px; font-weight: bold;");
+    groupLayout->addWidget(btnRevogarPerfil_);
+
+    connect(btnRevogarPerfil_, &QPushButton::clicked,
+            this, &PainelConfiguracoes::revogarPerfilVoz);
+
+    layout->addWidget(group);
+    layout->addStretch();
+    return tab;
+}
+
+void PainelConfiguracoes::recarregarListaSiglas() {
+    if (!listaSiglas_ || !dicionario_) return;
+    listaSiglas_->clear();
+    // listarSiglas() devolve só as chaves (a porta não expõe o significado);
+    // exibimos a chave — o significado é aplicado internamente pelo motor STT.
+    listaSiglas_->addItems(dicionario_->listarSiglas());
+}
+
+void PainelConfiguracoes::adicionarSiglaDicionario() {
+    const QString sigla = editSigla_->text().trimmed();
+    const QString significado = editSignificado_->text().trimmed();
+    if (sigla.isEmpty() || significado.isEmpty()) {
+        QMessageBox::warning(this, "Campos obrigatórios",
+                             "Informe a sigla e o significado.");
+        return;
+    }
+
+    if (dicionario_->adicionarSigla(sigla, significado)) {
+        editSigla_->clear();
+        editSignificado_->clear();
+        recarregarListaSiglas();
+    } else {
+        QMessageBox::warning(this, "Não foi possível adicionar",
+                             "A sigla foi rejeitada (possível identificador pessoal ou "
+                             "falha de escrita). Verifique e tente novamente.");
+    }
+}
+
+void PainelConfiguracoes::removerSiglaDicionario() {
+    auto* item = listaSiglas_->currentItem();
+    if (!item) {
+        QMessageBox::information(this, "Nenhuma seleção",
+                                 "Selecione uma sigla na lista para remover.");
+        return;
+    }
+    if (dicionario_->removerSigla(item->text())) {
+        recarregarListaSiglas();
+    } else {
+        QMessageBox::warning(this, "Falha ao remover",
+                             "Não foi possível remover a sigla selecionada.");
+    }
+}
+
+void PainelConfiguracoes::revogarPerfilVoz() {
+    // Dupla confirmação — mesmo padrão do wipe de sessões (ação irreversível).
+    const auto r1 = QMessageBox::question(
+        this, "Revogar perfil de voz",
+        "Tem certeza? O perfil biométrico será permanentemente revogado.",
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (r1 != QMessageBox::Yes) return;
+
+    const auto r2 = QMessageBox::warning(
+        this, "Confirmação final",
+        "Esta ação é irreversível. Confirmar revogação?",
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (r2 != QMessageBox::Yes) return;
+
+    const auto resultado = embeddings_->revogarEmbeddingMedico();
+    if (resultado) {
+        QMessageBox::information(this, "Perfil revogado",
+                                 "O perfil de voz foi permanentemente removido.");
+    } else {
+        QMessageBox::warning(this, "Falha na revogação",
+                             "Não foi possível revogar o perfil de voz:\n" +
+                                 resultado.error());
+    }
 }
 
 void PainelConfiguracoes::carregarConfiguracoes() {
