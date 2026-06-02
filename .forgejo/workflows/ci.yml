@@ -1,0 +1,82 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Forgejo Actions — Transcritor Médico (C++23 / Qt6 / Fedora)  — ID-207 (W7)
+# Espelho do .woodpecker.yml (canônico). Use UM dos dois conforme o runner ativo.
+#
+# Cache de FetchContent: actions/cache em ~/.cache/transcritor-deps, mapeado a
+# FETCHCONTENT_BASE_DIR. Chave versionada por whisper tag (v1.7.2) — invalida o
+# cache só quando a tag muda, não a cada commit.
+# ─────────────────────────────────────────────────────────────────────────────
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  # ── Build + testes + static (container Fedora com todas as deps de sistema) ──
+  build-test:
+    runs-on: docker
+    container:
+      image: registry.fedoraproject.org/fedora:44
+    steps:
+      - name: Instalar dependências de sistema
+        run: |
+          dnf -y install dnf-plugins-core
+          dnf -y install "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm"
+          dnf -y install \
+            gcc-c++ cmake ninja-build pkgconf-pkg-config git \
+            qt6-qtbase-devel qt6-qtmultimedia-devel qt6-qttools-devel \
+            qt6-qtwayland-devel qtkeychain-qt6-devel \
+            openssl-devel rnnoise-devel onnxruntime-devel fftw-devel \
+            ffmpeg-devel vulkan-loader-devel vulkan-headers glslc \
+            cppcheck clang-tools-extra
+
+      - uses: actions/checkout@v4
+
+      # Cache do FetchContent: chaveado pela tag whisper p/ reuso entre commits.
+      - name: Cache FetchContent (_deps)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/transcritor-deps
+          key: deps-whisper-v1.7.2-qtkeychain-0.15.0-${{ runner.os }}
+          restore-keys: |
+            deps-whisper-
+
+      - name: Configure
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DFETCHCONTENT_BASE_DIR="$HOME/.cache/transcritor-deps" \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+
+      - name: Build
+        run: cmake --build build -j4
+
+      - name: Test (ctest)
+        env:
+          QT_QPA_PLATFORM: offscreen   # headless: sem display nem áudio real (ID-252)
+        run: ctest --test-dir build --output-on-failure --no-tests=error
+
+      - name: Static analysis (cppcheck)
+        run: |
+          cppcheck \
+            --enable=warning,performance,portability \
+            --std=c++23 --language=c++ \
+            --inline-suppr --suppress=missingIncludeSystem \
+            --error-exitcode=1 \
+            -I include -I include/foundation -I include/backend \
+            -I include/middleware -I include/frontend -I include/utils -I include/app \
+            src/
+
+  # ── Scan de secrets (job independente, leve, sem deps de build) ──────────────
+  secrets:
+    runs-on: docker
+    container:
+      image: zricethezav/gitleaks:latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # histórico completo p/ gitleaks varrer commits
+      - name: gitleaks detect
+        run: gitleaks detect --source . --redact --verbose --no-banner --exit-code 1

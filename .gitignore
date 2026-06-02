@@ -165,3 +165,7 @@ Thumbs.db
 compile_commands.json
 .superpowers/
 exemplo/
+
+# CTest artefatos de build (ID-249)
+Testing/
+exemplo/

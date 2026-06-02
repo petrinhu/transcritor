@@ -1,0 +1,131 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Woodpecker CI — Transcritor Médico (C++23 / Qt6 / Fedora)
+# Repo: codeberg.org/petrinhu/transcritor   |   ID-207 (W7)
+#
+# Por que Woodpecker (e não Forgejo Actions): runner self-hosted já apontado pra
+# Codeberg (memória cross-project woodpecker-ci), modelo de steps + volume de
+# cache nomeado encaixa no problema central deste repo — FetchContent pesado
+# (whisper.cpp v1.7.2 + GGML_VULKAN, qtkeychain) que NÃO pode ser re-clonado a
+# cada run. Espelho em Forgejo Actions disponível em .forgejo/workflows/ci.yml.
+#
+# Estratégia de cache:
+#   FETCHCONTENT_BASE_DIR=/cache/_deps num volume host persistente (transcritor_deps).
+#   whisper/qtkeychain/moodycamel são clonados/buildados 1× e reaproveitados.
+#   Sem isso, cada run baixaria whisper.cpp + compilaria GGML do zero (~minutos).
+# ─────────────────────────────────────────────────────────────────────────────
+
+when:
+  - event: push
+    branch: main
+  - event: pull_request
+
+# Container Fedora 44: paridade com o ambiente de dev (Fedora 43/44 + Qt6.11).
+# ffmpeg-devel vem do RPM Fusion free — habilitado no step de deps.
+labels:
+  platform: linux/amd64
+
+variables:
+  - &fedora_image registry.fedoraproject.org/fedora:44
+  # CMake compartilha o mesmo build dir entre steps via workspace; o cache de
+  # dependências FetchContent vive num volume host nomeado, fora do workspace.
+  - &deps_cache /cache/_deps
+
+steps:
+  # ── 1. Dependências de sistema + warm-up do cache FetchContent ──────────────
+  # Roda 1× por pipeline; os steps seguintes reaproveitam o workspace já configurado.
+  configure:
+    image: *fedora_image
+    pull: true
+    volumes:
+      - transcritor_deps:/cache
+    commands:
+      - dnf -y install dnf-plugins-core
+      # RPM Fusion free (ffmpeg-devel com codecs)
+      - dnf -y install "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm"
+      - dnf -y install
+          gcc-c++ cmake ninja-build pkgconf-pkg-config git
+          qt6-qtbase-devel qt6-qtmultimedia-devel qt6-qttools-devel
+          qt6-qtwayland-devel qtkeychain-qt6-devel
+          openssl-devel rnnoise-devel onnxruntime-devel fftw-devel
+          ffmpeg-devel
+          vulkan-loader-devel vulkan-headers glslc
+          cppcheck clang-tools-extra
+      # Cache de FetchContent: vive no volume, persiste entre runs.
+      - mkdir -p /cache/_deps
+      - cmake -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DFETCHCONTENT_BASE_DIR=/cache/_deps
+          -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+
+  # ── 2. Build (paralelo lógico após configure) ───────────────────────────────
+  build:
+    image: *fedora_image
+    volumes:
+      - transcritor_deps:/cache
+    depends_on:
+      - configure
+    commands:
+      # Reinstala toolchain (cada step é um container limpo; só o workspace e o
+      # volume /cache persistem). dnf usa cache de metadados do volume se quente.
+      - dnf -y install dnf-plugins-core
+      - dnf -y install "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm"
+      - dnf -y install gcc-c++ cmake ninja-build pkgconf-pkg-config git
+          qt6-qtbase-devel qt6-qtmultimedia-devel qt6-qttools-devel
+          qt6-qtwayland-devel qtkeychain-qt6-devel openssl-devel rnnoise-devel
+          onnxruntime-devel fftw-devel ffmpeg-devel vulkan-loader-devel
+          vulkan-headers glslc
+      - cmake --build build -j4
+
+  # ── 3. Testes (ctest) — depende do build ────────────────────────────────────
+  test:
+    image: *fedora_image
+    volumes:
+      - transcritor_deps:/cache
+    depends_on:
+      - build
+    environment:
+      # Headless: QtTest sem servidor gráfico nem áudio real (ID-252).
+      QT_QPA_PLATFORM: offscreen
+    commands:
+      - dnf -y install dnf-plugins-core
+      - dnf -y install "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm"
+      - dnf -y install gcc-c++ cmake ninja-build pkgconf-pkg-config git
+          qt6-qtbase-devel qt6-qtmultimedia-devel qt6-qttools-devel
+          qt6-qtwayland-devel qtkeychain-qt6-devel openssl-devel rnnoise-devel
+          onnxruntime-devel fftw-devel ffmpeg-devel vulkan-loader-devel
+          vulkan-headers glslc
+      - ctest --test-dir build --output-on-failure --no-tests=error
+
+  # ── 4. Análise estática (cppcheck) — paralela ao build, não bloqueia ─────────
+  # Só código próprio (src/ + include/); _deps/ é excluído. Roda em paralelo:
+  # depende só de configure (precisa do compile_commands.json p/ contexto de include).
+  static:
+    image: *fedora_image
+    volumes:
+      - transcritor_deps:/cache
+    depends_on:
+      - configure
+    commands:
+      - dnf -y install cppcheck
+      - cppcheck
+          --enable=warning,performance,portability
+          --std=c++23 --language=c++
+          --inline-suppr
+          --suppress=missingIncludeSystem
+          --error-exitcode=1
+          -I include -I include/foundation -I include/backend
+          -I include/middleware -I include/frontend -I include/utils -I include/app
+          src/
+
+  # ── 5. Scan de secrets (gitleaks) — independente, paralelo ───────────────────
+  secrets:
+    image: zricethezav/gitleaks:latest
+    depends_on:
+      - configure
+    commands:
+      # detect varre o histórico git; --no-banner p/ log limpo, exit!=0 se vazar.
+      - gitleaks detect --source . --redact --verbose --no-banner --exit-code 1
+
+# Volume host persistente p/ o cache de FetchContent. Declarado no docker-compose
+# do agent Woodpecker OU criado com `docker volume create transcritor_deps`.
+# (Em runners docker, volumes nomeados sobrevivem entre pipelines.)
