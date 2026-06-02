@@ -13,8 +13,13 @@
 #include "foundation/IMotorDiarizacao.hpp"
 #include "foundation/IAudioCaptura.hpp"
 #include "foundation/ICriptografia.hpp"
+#include "foundation/IProcessadorVAD.hpp"        // ID-167: FakeVAD injetável (pipeline E2E)
+#include "foundation/IAudioFrame.hpp"            // ID-167: porta STT/diarização (ADR-0004)
+#include "foundation/segmento_transcricao.hpp"   // ID-167: verificação do SegmentoTranscricao emitido
+#include <QSignalSpy>                            // ID-167: aguardar novaTranscricao do pipeline
 #include <vector>    // ID-231: historicoChaves agora é std::vector<SecureString>
 #include <utility>   // ID-231: std::move da SecureString no spy
+#include <cmath>     // ID-167: std::sin / M_PI para gerar PCM sintético de teste
 
 // ── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -66,6 +71,44 @@ public:
     float compararEmbeddings(const std::vector<float>&, const std::vector<float>&) override { return 0.0f; }
     void registrarMedico(const std::vector<float>&) override {}
     QString identificarFalante(const std::vector<float>&) override { return "médico"; }
+};
+
+// ── ID-167: mocks dedicados ao pipeline E2E (VAD→STT→diarização→emit) ──────────
+// Diferem dos mocks acima por declararem critérios EXATOS e verificáveis:
+// texto "teste E2E" e falante_id "MEDICO" (maiúsculo, igual ao contrato de produção).
+
+class FakeMotorTranscricaoE2E : public IMotorTranscricao {
+public:
+    bool carregarModelo(const QString&) override { return true; }
+    bool modeloCarregado() const override { return true; }
+    std::optional<ResultadoTranscricao>
+    transcrever(IAudioFrame&&, const QString& = "pt") override {
+        // Critério: texto conhecido e confiança 0.9 chegam intactos ao SegmentoTranscricao emitido.
+        return ResultadoTranscricao{"teste E2E", 0.9f};
+    }
+    void definirPromptInicial(const QString&) override {}
+    QString backendAtivo() const override { return "FakeE2E"; }
+};
+
+class FakeMotorDiarizacaoE2E : public IMotorDiarizacao {
+public:
+    bool inicializar() override { return true; }
+    // Vetor conhecido e unitário (L2-norm já satisfeita — ver aprendizado ID-10).
+    std::vector<float> extrairEmbedding(const IAudioFrame&) override { return {1.0f, 0.0f, 0.0f}; }
+    float compararEmbeddings(const std::vector<float>&, const std::vector<float>&) override { return 1.0f; }
+    void registrarMedico(const std::vector<float>&) override {}
+    // Critério: o falante identificado vira SegmentoTranscricao.falante_id == "MEDICO".
+    QString identificarFalante(const std::vector<float>&) override { return "MEDICO"; }
+};
+
+// FakeVAD injetável via inicializar(...,vad,...). O comportamento (true/false) é
+// parametrizável no ctor — um único fake serve aos dois cenários E2E.
+class FakeVADE2E : public IProcessadorVAD {
+public:
+    explicit FakeVADE2E(bool detecta) : detecta_(detecta) {}
+    bool detectarVoz(const std::vector<float>&) override { return detecta_; }
+private:
+    bool detecta_;
 };
 
 // ── Suite ATDD ───────────────────────────────────────────────────────────────
@@ -151,6 +194,100 @@ private slots:
         QVERIFY2(!spy->historicoChaves[2].empty(), "seed2 não pode ser vazio");
         QVERIFY2(spy->historicoChaves[0] != spy->historicoChaves[2],
                  "Sessões diferentes devem ter seeds criptográficos distintos");
+    }
+
+    // ── ID-167: pipeline E2E real (VAD→STT→diarização→emit) ────────────────────
+    //
+    // GAP que estes testes fecham: as suites existentes contornam o pipeline —
+    // ou emitem novaTranscricao manualmente (não há), ou param abaixo do limiar
+    // de 3s (test_foundation.cpp::tdd_processarAudio_AbaixoDoLimiarNaoEmite).
+    // Nenhuma injeta amostras via IAudioCaptura E aguarda o sinal emitido pelo
+    // pipeline COMPLETO. Estes dois exercitam:
+    //   amostrasProntas → processarAudio (converte+supressor+acumula) → limiar →
+    //   worker QtConcurrent → processarBufferCompleto (VAD→STT→diarização) →
+    //   QMetaObject::invokeMethod(QueuedConnection) → emit novaTranscricao.
+    //
+    // DI usada (toda existente, sem API nova):
+    //   • ctor de teste: injeta motor/diarização/captura/cripto (move).
+    //   • inicializar(nullptr,nullptr,nullptr,&vad,nullptr): injeta o FakeVAD (ID-229).
+    //     supressor=nullptr → Foundation cria o SupressorRuido concreto; ele opera
+    //     in-place (não muda o tamanho do buffer, ver foundation.cpp l.367) e por
+    //     isso NÃO altera o disparo do limiar — só a amplitude. O VAD (fake) decide.
+    //
+    // Limiar: processarAudio só despacha o worker com ≥ 16000*3 amostras (3s @ 16kHz).
+    // Por isso injetamos 48000 amostras de uma vez — caso contrário o worker nunca
+    // dispara e o teste seria um falso-positivo silencioso (acumularia para sempre).
+
+    void tdd_pipelineE2E_AmostrasProntasEmiteNovaTranscricao() {
+        FakeVADE2E fakeVAD(/*detecta=*/true);  // sempre detecta voz → força a transcrição
+
+        Foundation f(
+            std::make_unique<FakeMotorTranscricaoE2E>(),
+            std::make_unique<FakeMotorDiarizacaoE2E>(),
+            std::make_unique<MockAudioCaptura>(),
+            std::make_unique<MockCriptografia>());
+        // Injeta o VAD via ID-229; mocks de motor/captura já presentes não são recriados.
+        QVERIFY(f.inicializar(nullptr, nullptr, nullptr, &fakeVAD, nullptr));
+        QVERIFY(f.iniciarSessao());  // arma pimpl_->ativa; sem isso processarAudio retorna cedo
+
+        QSignalSpy spy(&f, &Foundation::novaTranscricao);
+        QVERIFY(spy.isValid());
+
+        // 48000 amostras = exatamente o limiar de 3s → dispara o worker em um único bloco.
+        // Onda senoidal de 220 Hz (igual ao teste de test_foundation.cpp); o conteúdo é
+        // irrelevante aqui pois o FakeVAD ignora o sinal e sempre retorna true.
+        std::vector<int16_t> pcm(48000);
+        for (int i = 0; i < 48000; ++i) {
+            double t = static_cast<double>(i) / 16000.0;
+            pcm[i] = static_cast<int16_t>(8000.0 * std::sin(2.0 * M_PI * 220.0 * t));
+        }
+        emit f.capturador()->amostrasProntas(pcm);
+
+        // O worker roda em thread QtConcurrent; o emit volta à thread do objeto via
+        // QueuedConnection. spy.wait roda o event loop até o sinal chegar (≤2s).
+        QVERIFY2(spy.wait(2000), "Pipeline E2E não emitiu novaTranscricao em 2s");
+        QVERIFY(spy.count() >= 1);
+
+        // Critérios de aceitação: o texto e o falante atravessam o pipeline intactos.
+        auto seg = spy.takeFirst()[0].value<SegmentoTranscricao>();
+        QCOMPARE(seg.texto, QString("teste E2E"));
+        QCOMPARE(seg.falante_id, QString("MEDICO"));
+
+        f.pararSessao();
+        QVERIFY(!f.estaAtiva());
+    }
+
+    void tdd_pipelineE2E_SemVadNaoEmite() {
+        FakeVADE2E fakeVAD(/*detecta=*/false);  // nunca detecta voz → STT não é chamado
+
+        Foundation f(
+            std::make_unique<FakeMotorTranscricaoE2E>(),
+            std::make_unique<FakeMotorDiarizacaoE2E>(),
+            std::make_unique<MockAudioCaptura>(),
+            std::make_unique<MockCriptografia>());
+        QVERIFY(f.inicializar(nullptr, nullptr, nullptr, &fakeVAD, nullptr));
+        QVERIFY(f.iniciarSessao());
+
+        QSignalSpy spy(&f, &Foundation::novaTranscricao);
+        QVERIFY(spy.isValid());
+
+        // Mesmo volume de amostras (≥ limiar) → o worker DISPARA, mas o FakeVAD retorna
+        // false: detectarVoz==false em processarBufferCompleto curto-circuita antes do
+        // STT. Logo nenhum SegmentoTranscricao é emitido.
+        std::vector<int16_t> pcm(48000);
+        for (int i = 0; i < 48000; ++i) {
+            double t = static_cast<double>(i) / 16000.0;
+            pcm[i] = static_cast<int16_t>(8000.0 * std::sin(2.0 * M_PI * 220.0 * t));
+        }
+        emit f.capturador()->amostrasProntas(pcm);
+
+        // spy.wait roda o event loop por 500ms: tempo de sobra para o worker concluir.
+        // Sem voz detectada, nenhum sinal deve chegar. wait() retorna false (timeout).
+        QVERIFY(!spy.wait(500));
+        QCOMPARE(spy.count(), 0);
+
+        f.pararSessao();
+        QVERIFY(!f.estaAtiva());
     }
 };
 
