@@ -145,22 +145,32 @@ std::optional<MotorWhisper::ResultadoTranscricao> MotorWhisper::transcrever(
         return std::nullopt;
     }
 
-    // Coleta resultados do contexto local ao slot
+    // Coleta resultados do contexto local ao slot.
+    // ID-59: a confiança é a MÉDIA das probabilidades de TODOS os tokens não-especiais
+    // de toda a transcrição (acumulação global, não média-de-médias por segmento — esta
+    // última enviesa segmentos curtos). Probabilidade do token j no segmento i via
+    // whisper_full_get_token_p (esta versão do whisper.cpp não expõe ...token_prob).
+    // Tokens especiais (timestamp/SOT/EOT/idioma) têm id < 0 ou id > 50256 nos modelos
+    // multilíngues (vocab base = índices 0..50256) e são excluídos para não diluir a média.
+    constexpr int TOKEN_ESPECIAL_MAX = 50256;  // último token "normal" do vocabulário Whisper
+
     std::vector<std::pair<int64_t, QString>> segmentosLocais;
     QString textoCompleto;
-    float   somaProbabilidade      = 0.0f;
-    int     totalSegmentosComTexto = 0;
+    float   somaProbabilidade = 0.0f;
+    int     totalTokensValidos = 0;
 
     const int n_segmentos = whisper_full_n_segments(ctx);
     for (int i = 0; i < n_segmentos; ++i) {
         const char* texto = whisper_full_get_segment_text(ctx, i);
 
-        float probAcumulada = 0.0f;
         const int n_tokens = whisper_full_n_tokens(ctx, i);
-        for (int j = 0; j < n_tokens; ++j)
-            probAcumulada += whisper_full_get_token_p(ctx, i, j);
-        const float prob = (n_tokens > 0)
-            ? (probAcumulada / static_cast<float>(n_tokens)) : 0.0f;
+        for (int j = 0; j < n_tokens; ++j) {
+            const whisper_token id = whisper_full_get_token_id(ctx, i, j);
+            if (id < 0 || id > TOKEN_ESPECIAL_MAX)  // pula tokens especiais
+                continue;
+            somaProbabilidade += whisper_full_get_token_p(ctx, i, j);
+            ++totalTokensValidos;
+        }
 
         const int64_t t0  = whisper_full_get_segment_t0(ctx, i) * 10;
         QString       seg = QString::fromUtf8(texto).trimmed();
@@ -168,15 +178,14 @@ std::optional<MotorWhisper::ResultadoTranscricao> MotorWhisper::transcrever(
 
         if (!seg.isEmpty()) {
             if (!textoCompleto.isEmpty()) textoCompleto += " ";
-            textoCompleto     += seg;
-            somaProbabilidade += prob;
-            ++totalSegmentosComTexto;
+            textoCompleto += seg;
         }
     }
 
-    const float confiancaMedia = (totalSegmentosComTexto > 0)
-        ? (somaProbabilidade / static_cast<float>(totalSegmentosComTexto))
-        : 1.0f;
+    // Sem nenhum token válido → fallback neutro 0.5 (nem confiante, nem descartável).
+    const float confiancaMedia = (totalTokensValidos > 0)
+        ? (somaProbabilidade / static_cast<float>(totalTokensValidos))
+        : 0.5f;
 
     {
         std::lock_guard lock(pimpl_->segmentos_mutex);

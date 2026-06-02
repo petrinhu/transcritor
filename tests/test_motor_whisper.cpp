@@ -226,6 +226,19 @@ private slots:
         QCOMPARE(pool.disponivel(), 1); // pool intacto
     }
 
+    // ─── Confidence score (W6 ID-59) ──────────────────────────────────────────
+    // Sem modelo real, transcrever() retorna nullopt e o corpo do if não roda — o
+    // teste documenta o contrato: SE houver resultado, a confiança é normalizada [0,1].
+    // Com modelo real (integração), exercita o cálculo de média de prob de tokens.
+    void tdd_confidenceScoreEntre0e1() {
+        MotorWhisper mw;
+        mw.carregarModelo("");
+        IAudioFrame frame{std::vector<float>(16000 * 3, 0.0f), 16000, 1};
+        auto r = mw.transcrever(std::move(frame));
+        if (r)
+            QVERIFY(r->confianca >= 0.0f && r->confianca <= 1.0f);
+    }
+
     // ─── MotorVosk (W6 ID-132) ────────────────────────────────────────────────
     // Sem libvosk (modo stub, default) ou com path inválido, o adapter deve
     // degradar graciosamente: carregarModelo()→false, transcrever()→nullopt, sem crash.
