@@ -26,6 +26,14 @@ inline constexpr const char* kAiModeloPadrao           = "ai/modelo_padrao";
 inline constexpr const char* kAiModeloEcapa            = "ai/modelo_ecapa";
 inline constexpr const char* kAiEngine                 = "ai/engine";  // default: "whisper"
 
+// AI / Especialidade médica (ID-42): seleciona o initial prompt contextual do
+// GerenciadorPrompts aplicado ao motor STT (melhora precisão do vocabulário).
+// Default "geral" (Especialidade::Geral). Valores aceitos (case-insensitive):
+// "geral", "cardiologia", "neurologia", "psiquiatria", "ortopedia", "pediatria",
+// "cirurgia", "ginecologia", "dermatologia", "oftalmologia". Valor desconhecido =>
+// fallback "geral" (fail-safe: prompt genérico em vez de nenhum).
+inline constexpr const char* kEspecialidadeMedica      = "ai/especialidade";
+
 // Sessão
 inline constexpr const char* kSessaoUltimaDescricao    = "sessao/ultima_descricao";
 inline constexpr const char* kSessaoUltimaId           = "sessao/ultima_id";

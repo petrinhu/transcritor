@@ -14,6 +14,7 @@
 #include "middleware/processador_vad.hpp"
 #include "middleware/supressor_ruido.hpp"
 #include "middleware/processador_comandos.hpp"
+#include "middleware/gerenciador_prompts.hpp"  // ID-42: initial prompt por especialidade
 #include "middleware/sanitizador_medico.hpp"
 #include "middleware/anonimizador_lgpd.hpp"
 #include "middleware/detector_gpu.hpp"
@@ -39,6 +40,42 @@
  * construtor de teste.
  */
 
+namespace {
+
+// ID-42: mapeia o valor de QSettings (SK::kEspecialidadeMedica) para o enum do
+// GerenciadorPrompts. Case-insensitive; valor desconhecido/ausente => Geral
+// (fail-safe: prompt genérico em vez de nenhum). Tabela alinhada com listarEspecialidades().
+GerenciadorPrompts::Especialidade especialidadeDeTexto(const QString& valor) {
+    const QString v = valor.trimmed().toLower();
+    using E = GerenciadorPrompts::Especialidade;
+    if (v == "cardiologia")  return E::Cardiologia;
+    if (v == "neurologia")   return E::Neurologia;
+    if (v == "psiquiatria")  return E::Psiquiatria;
+    if (v == "ortopedia")    return E::Ortopedia;
+    if (v == "pediatria")    return E::Pediatria;
+    if (v == "cirurgia")     return E::Cirurgia;
+    if (v == "ginecologia")  return E::Ginecologia;
+    if (v == "dermatologia") return E::Dermatologia;
+    if (v == "oftalmologia") return E::Oftalmologia;
+    return E::Geral;  // "geral" e qualquer desconhecido
+}
+
+// ID-42: lê SK::kEspecialidadeMedica e aplica o initial prompt correspondente ao
+// motor STT. Idempotente e barato (string lookup); seguro de chamar tanto em
+// inicializar() quanto a cada iniciarSessao(). Sem PII no log (só o nome da
+// especialidade, que é metadado de configuração, não dado médico).
+void aplicarPromptEspecialidade(IMotorTranscricao* motor, GerenciadorPrompts* gp) {
+    if (!motor || !gp) return;
+    const QString especialidadeStr =
+        QSettings().value(SK::kEspecialidadeMedica, "geral").toString();
+    const auto esp = especialidadeDeTexto(especialidadeStr);
+    motor->definirPromptInicial(gp->obterPrompt(esp));
+    qDebug() << "Foundation: initial prompt aplicado para especialidade"
+             << especialidadeStr;
+}
+
+} // namespace
+
 struct Foundation::Impl {
     // Ports — armazenados como abstrações (DIP)
     std::unique_ptr<IMotorTranscricao> motor;
@@ -60,6 +97,13 @@ struct Foundation::Impl {
     std::unique_ptr<SanitizadorMedico>  sanitizador;
     std::unique_ptr<MascaradorPII>      lgpd;
     std::unique_ptr<GerenciadorModelos> gerenciadorModelos;
+
+    // ID-42: GerenciadorPrompts cacheado (construção popula um QMap de 10 strings —
+    // não é caro, mas criá-lo por frame seria desperdício). O prompt é aplicado ao
+    // motor em inicializar() e reaplicado em iniciarSessao() (caso a especialidade
+    // tenha mudado entre sessões), NÃO por frame: o initial prompt do Whisper é
+    // estado do contexto de decode, persiste entre chamadas a transcrever().
+    std::unique_ptr<GerenciadorPrompts> gerenciadorPrompts;
 
     // Raw non-owning ports para carregar sessão (ownership na JanelaPrincipal)
     IRepositorioSegmentos* repositorioSegmentos_ = nullptr;
@@ -195,6 +239,7 @@ bool Foundation::inicializar() {
         pimpl_->sanitizador = std::make_unique<SanitizadorMedico>();
         pimpl_->lgpd = std::make_unique<MascaradorPII>();
         pimpl_->gerenciadorModelos = std::make_unique<GerenciadorModelos>(this);
+        pimpl_->gerenciadorPrompts = std::make_unique<GerenciadorPrompts>();  // ID-42
 
         connect(pimpl_->comandos.get(), &IProcessadorComandos::ajudaSolicitada,
                 this, &Foundation::ajudaSolicitada);
@@ -216,6 +261,12 @@ bool Foundation::inicializar() {
             qWarning() << "Foundation: Arquivo do modelo não encontrado em:" << path;
             qWarning() << "Foundation: Execute o Assistente de Configuração ou baixe o modelo.";
         }
+
+        // ID-42: aplica o initial prompt da especialidade configurada ao motor.
+        // Feito aqui (uma vez na inicialização) e reaplicado em iniciarSessao()
+        // — não por frame: o initial prompt é estado do contexto de decode do
+        // Whisper, persiste entre chamadas a transcrever().
+        aplicarPromptEspecialidade(pimpl_->motor.get(), pimpl_->gerenciadorPrompts.get());
 
         // Registrar SegmentoTranscricao (outros metatypes já registrados nos construtores)
         qRegisterMetaType<SegmentoTranscricao>("SegmentoTranscricao");
@@ -471,6 +522,12 @@ bool Foundation::iniciarSessao() {
         if (!seedB64.isEmpty())
             OPENSSL_cleanse(seedB64.data(), static_cast<size_t>(seedB64.size()));
     }
+
+    // ID-42: reaplica o initial prompt — capta troca de especialidade no painel de
+    // configurações entre o inicializar() e o início desta sessão, sem reinstanciar
+    // a Foundation. Barato (lookup em QMap); a especialidade default "geral" mantém
+    // o prompt genérico já setado em inicializar().
+    aplicarPromptEspecialidade(pimpl_->motor.get(), pimpl_->gerenciadorPrompts.get());
 
     if (pimpl_->capturador->iniciar()) {
         pimpl_->ativa = true;

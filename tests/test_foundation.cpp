@@ -11,7 +11,9 @@
 #include "foundation/IProcessadorVAD.hpp"        // ID-229: porta de estágio de pipeline
 #include "foundation/ISupressorRuido.hpp"        // ID-229: porta de estágio de pipeline
 #include "foundation/segmento_transcricao.hpp"
+#include "utils/settings_keys.hpp"                // ID-42: SK::kEspecialidadeMedica
 #include <QSignalSpy>
+#include <QSettings>
 #include <QVector>
 #include <QMap>
 #include <type_traits>
@@ -365,6 +367,89 @@ private slots:
     }
 };
 
+// W6 ID-42: GerenciadorPrompts wired ao pipeline. A Foundation deve ler
+// SK::kEspecialidadeMedica e aplicar o initial prompt correspondente ao motor STT
+// via definirPromptInicial(). Ponto de aplicação determinístico e testável headless:
+// inicializar() + iniciarSessao() (main thread, síncrono) — NÃO o worker
+// QtConcurrent (que depende de VAD/RNNoise reais com áudio sintético, flaky).
+class TestFoundationPromptEspecialidade : public QObject {
+    Q_OBJECT
+
+    // FakeMotor que registra o último prompt recebido num QString externo
+    // (sobrevive ao std::move do unique_ptr para dentro da Foundation).
+    class FakeMotorComPrompt : public IMotorTranscricao {
+    public:
+        explicit FakeMotorComPrompt(QString* sink) : sink_(sink) {}
+        bool carregarModelo(const QString&) override { return true; }
+        bool modeloCarregado() const override { return true; }
+        std::optional<ResultadoTranscricao>
+        transcrever(IAudioFrame&&, const QString& = "pt") override {
+            return ResultadoTranscricao{"x", 0.9f};
+        }
+        void definirPromptInicial(const QString& p) override { if (sink_) *sink_ = p; }
+        QString backendAtivo() const override { return "Fake"; }
+    private:
+        QString* sink_;
+    };
+
+private slots:
+    void initTestCase() {
+        QCoreApplication::setOrganizationName("TranscritorTest");
+        QCoreApplication::setApplicationName("test_foundation_prompt");
+    }
+    void init() { QSettings().remove(SK::kEspecialidadeMedica); }
+    void cleanup() { QSettings().remove(SK::kEspecialidadeMedica); }
+
+    // Especialidade configurada => prompt da especialidade aplicado ao motor.
+    void tdd_promptEspecialidadeAplicadoAoMotor() {
+        QString promptRecebido;
+        QSettings().setValue(SK::kEspecialidadeMedica, "cardiologia");
+        QSettings().sync();
+
+        Foundation f(
+            std::make_unique<FakeMotorComPrompt>(&promptRecebido),
+            std::make_unique<FakeMotorDiarizacao>(),
+            std::make_unique<FakeAudioCaptura>(),
+            std::make_unique<FakeCriptografia>());
+        QVERIFY(f.inicializar());
+
+        // inicializar() já deve ter aplicado o prompt da especialidade.
+        QVERIFY2(!promptRecebido.isEmpty(), "definirPromptInicial nao foi chamado");
+        QVERIFY2(promptRecebido.contains("cardio", Qt::CaseInsensitive),
+                 qPrintable("prompt nao corresponde a cardiologia: " + promptRecebido));
+    }
+
+    // Sem especialidade configurada => prompt geral (fail-safe), nunca vazio.
+    void tdd_promptGeralQuandoNaoConfigurado() {
+        QString promptRecebido;
+        // SK::kEspecialidadeMedica removido em init()
+        Foundation f(
+            std::make_unique<FakeMotorComPrompt>(&promptRecebido),
+            std::make_unique<FakeMotorDiarizacao>(),
+            std::make_unique<FakeAudioCaptura>(),
+            std::make_unique<FakeCriptografia>());
+        QVERIFY(f.inicializar());
+
+        QVERIFY2(!promptRecebido.isEmpty(),
+                 "prompt geral deve ser aplicado mesmo sem especialidade configurada");
+    }
+
+    // Valor desconhecido => fallback geral (sem crash, prompt nao vazio).
+    void tdd_promptEspecialidadeDesconhecidaCaiNoGeral() {
+        QString promptRecebido;
+        QSettings().setValue(SK::kEspecialidadeMedica, "xpto_inexistente");
+        QSettings().sync();
+
+        Foundation f(
+            std::make_unique<FakeMotorComPrompt>(&promptRecebido),
+            std::make_unique<FakeMotorDiarizacao>(),
+            std::make_unique<FakeAudioCaptura>(),
+            std::make_unique<FakeCriptografia>());
+        QVERIFY(f.inicializar());
+        QVERIFY(!promptRecebido.isEmpty());  // fallback geral, sem crash
+    }
+};
+
 // Registra AMBAS as classes no mesmo binário de teste.
 // QTEST_GUILESS_MAIN não aceita múltiplas classes; usamos QTest::qExec manual.
 int main(int argc, char* argv[]) {
@@ -381,6 +466,10 @@ int main(int argc, char* argv[]) {
     {
         TestFoundationPipelineInjecion t3;
         result |= QTest::qExec(&t3, argc, argv);
+    }
+    {
+        TestFoundationPromptEspecialidade t4;
+        result |= QTest::qExec(&t4, argc, argv);
     }
     return result;
 }

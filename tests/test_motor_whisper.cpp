@@ -12,6 +12,7 @@
 #include "backend/motor_whisper.hpp"
 #include "backend/motor_vosk.hpp"
 #include "backend/motor_parakeet.hpp"
+#include "backend/motor_qwen3_asr.hpp"
 #include "backend/whisper_context_pool.hpp"
 
 class TestMotorWhisper : public QObject {
@@ -290,6 +291,17 @@ private slots:
         MotorParakeet mp;
         QVERIFY(!mp.carregarModelo("/nao/existe"));               // path inválido/stub → false
         QVERIFY(!mp.transcrever(IAudioFrame{}).has_value());      // sem modelo/frame vazio → nullopt
+    }
+
+    // ─── MotorQwen3ASR (W6 ID-134) ────────────────────────────────────────────
+    // Sem HAS_QWEN3 (modo stub, default) ou sem modelo .onnx, o adapter deve
+    // degradar graciosamente: carregarModelo()→false, transcrever()→nullopt, sem crash.
+    // Qwen3-ASR cobre 52 idiomas incluindo pt-BR (Apache 2.0); requer VRAM ≥4GB.
+
+    void tdd_motorQwen3StubNaoFatal() {
+        MotorQwen3ASR mq;
+        QVERIFY(!mq.carregarModelo("/nao/existe"));               // path inválido/stub → false
+        QVERIFY(!mq.transcrever(IAudioFrame{}).has_value());      // sem modelo/frame vazio → nullopt
     }
 };
 

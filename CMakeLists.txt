@@ -138,6 +138,21 @@ else()
     message(STATUS "MotorParakeet: desativado (use -DWITH_PARAKEET=ON para habilitar).")
 endif()
 
+# ── Qwen3-ASR (Alibaba, ONNX Runtime backend, ID-134) — opcional ─────────────
+# Qwen3-ASR-1.7B exportado para ONNX, STT multilíngue (52 idiomas incl. pt-BR,
+# Apache 2.0) 100% offline. Usa o ONNX Runtime já requerido (PkgConfig::ONNXRUNTIME)
+# — não precisa de lib extra, só do define HAS_QWEN3. Sem a flag (default),
+# MotorQwen3ASR compila em modo stub: carregarModelo()→false, transcrever()→nullopt;
+# o app não bloqueia.
+# ⚠️ Modelo 1.7B requer VRAM ≥4GB para inferência fluida em GPU.
+option(WITH_QWEN3 "Compilar MotorQwen3ASR com ONNX Runtime (Qwen3-ASR-1.7B)" OFF)
+if(WITH_QWEN3)
+    add_compile_definitions(HAS_QWEN3)
+    message(STATUS "MotorQwen3ASR: habilitado via ONNX Runtime (Qwen3-ASR-1.7B).")
+else()
+    message(STATUS "MotorQwen3ASR: desativado (use -DWITH_QWEN3=ON para habilitar).")
+endif()
+
 # ── QtKeychain (guarda da chave-mestra no keyring do SO, ID-169 / ADR-0002) ───
 # Abstrai Secret Service (ksecretd) e KWallet (kwalletd6). Preferimos o pacote do
 # sistema (qtkeychain-qt6) quando presente; caso contrário buildamos só a lib via
@@ -230,6 +245,7 @@ set(SOURCES
     src/backend/motor_faster_whisper.cpp
     src/backend/motor_vosk.cpp
     src/backend/motor_parakeet.cpp
+    src/backend/motor_qwen3_asr.cpp
     src/backend/motor_diarizacao.cpp
     src/backend/motor_diarizacao_pyannote.cpp
     src/backend/diarizacao_async.cpp
@@ -311,6 +327,7 @@ set(HEADERS
     include/backend/motor_faster_whisper.hpp
     include/backend/motor_vosk.hpp
     include/backend/motor_parakeet.hpp
+    include/backend/motor_qwen3_asr.hpp
     include/backend/motor_diarizacao.hpp
     include/backend/motor_diarizacao_pyannote.hpp
     include/backend/diarizacao_async.hpp
