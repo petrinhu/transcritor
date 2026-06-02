@@ -24,6 +24,40 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Wextra -Wpedantic")
 set(CMAKE_CXX_FLAGS_DEBUG "-g -O0")
 set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG")
 
+# ── Hardening (ID-206) — mitigações de exploração p/ binário médico (PII saúde) ─
+# Aplicado SÓ em Release: _FORTIFY_SOURCE e _GLIBCXX_ASSERTIONS exigem otimização
+# (-O1+) p/ efeito; em Debug (-O0) viram ruído/warnings sem proteção real.
+#   _FORTIFY_SOURCE=3   : checa overflow em libc (memcpy/strcpy/sprintf...) em runtime
+#   stack-protector-strong : canário de pilha em funções com arrays/refs a locais
+#   stack-clash-protection : impede salto sobre a guard page (stack-clash attacks)
+#   cf-protection=full     : CET (IBT+SHSTK) contra ROP/JOP — x86 apenas
+#   _GLIBCXX_ASSERTIONS    : bounds-check em std::vector/string/etc (libstdc++)
+#   PIE + full RELRO       : ASLR do executável + GOT read-only (anti GOT-overwrite)
+if(CMAKE_BUILD_TYPE STREQUAL "Release")
+    # PIE pelo mecanismo nativo do CMake (policy CMP0083) — propaga -fPIE p/ a lib
+    # estática transcritor_core E -pie p/ o executável, de forma portável por target.
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+    add_compile_options(
+        # -U antes de -D evita "warning: _FORTIFY_SOURCE redefined": o spec
+        # redhat-hardened-cc1 do Fedora já injeta =3 por padrão.
+        -U_FORTIFY_SOURCE
+        -D_FORTIFY_SOURCE=3
+        -fstack-protector-strong
+        -fstack-clash-protection
+        -D_GLIBCXX_ASSERTIONS
+    )
+    add_link_options(
+        # full RELRO: relocations resolvidas no load (now) e GOT marcado read-only.
+        -Wl,-z,relro,-z,now
+    )
+
+    # CET (cf-protection) é específico de x86/x86_64; em aarch64 o GCC rejeita a flag.
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|i[3-6]86")
+        add_compile_options(-fcf-protection=full)
+    endif()
+endif()
+
 # ── Qt6 ──────────────────────────────────────────────────────────────────────
 # Qt6WaylandClient obrigatório: CLAUDE.md global mandato Wayland-native
 find_package(Qt6 COMPONENTS
