@@ -6,6 +6,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <QMap>
 #include <QDebug>
 
 namespace {
@@ -144,4 +145,131 @@ bool GerenciadorDicionario::adicionarMedicamento(const QString& nome) {
     // virar vetor de vazamento de PII no journald. Loga só a confirmação da operação.
     qDebug() << "GerenciadorDicionario: medicamento adicionado";
     return true;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ID-39 — Leitura (porta): listagem de termos cadastrados
+// ─────────────────────────────────────────────────────────────────────────────
+
+QStringList GerenciadorDicionario::listarMedicamentos() const {
+    // medicamentos.json = QJsonObject cujas CHAVES são os nomes (lower-case).
+    // Listar = devolver as chaves do objeto raiz. Arquivo ausente → lista vazia
+    // (não é erro: estado "dicionário sem medicamentos do usuário").
+    QFile file(getCaminhoMedicamentos());
+    if (!file.open(QIODevice::ReadOnly)) return {};
+
+    const QByteArray data = file.readAll();
+    file.close();
+
+    const QJsonObject root = QJsonDocument::fromJson(data).object();
+    return root.keys();
+}
+
+QStringList GerenciadorDicionario::listarSiglas() const {
+    // siglas.json = QJsonArray de objetos { "chave", "significado", "categoria" }.
+    // Listar = devolver o campo "chave" de cada objeto. Arquivo ausente → vazia.
+    QFile file(getCaminhoSiglas());
+    if (!file.open(QIODevice::ReadOnly)) return {};
+
+    const QByteArray data = file.readAll();
+    file.close();
+
+    const QJsonArray array = QJsonDocument::fromJson(data).array();
+    QStringList chaves;
+    chaves.reserve(array.size());
+    for (const auto& val : array) {
+        const QString chave = val.toObject()["chave"].toString();
+        if (!chave.isEmpty()) chaves << chave;
+    }
+    return chaves;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ID-39 — Remoção (fora da porta, só no concreto)
+// ─────────────────────────────────────────────────────────────────────────────
+
+bool GerenciadorDicionario::removerMedicamento(const QString& nome) {
+    // Chave normalizada em lower-case na inserção → remover pela mesma normalização.
+    QFile file(getCaminhoMedicamentos());
+    if (!file.open(QIODevice::ReadWrite)) return false;
+
+    const QByteArray data = file.readAll();
+    QJsonObject root = QJsonDocument::fromJson(data).object();
+
+    const QString chave = nome.toLower();
+    if (!root.contains(chave)) {
+        file.close();
+        return false;  // não existia: nada a remover
+    }
+
+    root.remove(chave);
+
+    file.resize(0);
+    file.write(QJsonDocument(root).toJson());
+    file.close();
+
+    // ID-214: não logar o nome — só a confirmação da operação.
+    qDebug() << "GerenciadorDicionario: medicamento removido";
+    return true;
+}
+
+bool GerenciadorDicionario::removerSigla(const QString& sigla) {
+    // Dedup/armazenamento de sigla é case-insensitive (compara toLower, grava
+    // toUpper). Remover compara toLower contra cada "chave" e reescreve o array
+    // sem a entrada casada.
+    QFile file(getCaminhoSiglas());
+    if (!file.open(QIODevice::ReadWrite)) return false;
+
+    const QByteArray data = file.readAll();
+    const QJsonArray array = QJsonDocument::fromJson(data).array();
+
+    const QString alvo = sigla.toLower();
+    QJsonArray restante;
+    bool removeu = false;
+    for (const auto& val : array) {
+        const QJsonObject obj = val.toObject();
+        if (obj["chave"].toString().toLower() == alvo) {
+            removeu = true;  // pula esta entrada
+            continue;
+        }
+        restante.append(obj);
+    }
+
+    if (!removeu) {
+        file.close();
+        return false;  // não existia
+    }
+
+    file.resize(0);
+    file.write(QJsonDocument(restante).toJson());
+    file.close();
+
+    // ID-214: não logar o valor — só a confirmação da operação.
+    qDebug() << "GerenciadorDicionario: sigla removida";
+    return true;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ID-39 — Importação em lote (fora da porta, só no concreto)
+// ─────────────────────────────────────────────────────────────────────────────
+
+int GerenciadorDicionario::importarMedicamentos(const QStringList& nomes) {
+    // Reaproveita adicionarMedicamento (que já aplica o guarda anti-PII e a
+    // deduplicação). Conta apenas os efetivamente adicionados — duplicatas e
+    // termos rejeitados por PII NÃO entram na contagem.
+    int adicionados = 0;
+    for (const QString& nome : nomes) {
+        if (adicionarMedicamento(nome)) ++adicionados;
+    }
+    return adicionados;
+}
+
+int GerenciadorDicionario::importarSiglas(const QMap<QString, QString>& siglasSignificado) {
+    // Reaproveita adicionarSigla (guarda anti-PII + dedup case-insensitive).
+    // Conta só as efetivamente adicionadas.
+    int adicionadas = 0;
+    for (auto it = siglasSignificado.constBegin(); it != siglasSignificado.constEnd(); ++it) {
+        if (adicionarSigla(it.key(), it.value())) ++adicionadas;
+    }
+    return adicionadas;
 }

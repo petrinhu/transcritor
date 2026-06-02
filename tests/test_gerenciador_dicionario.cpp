@@ -256,6 +256,79 @@ private slots:
                      qPrintable("Chave ausente após lote: " + nome.toLower()));
         }
     }
+
+    // ─────────────────────────────────────────────────────────────────────
+    // ID-39 — Listagem / remoção / importação em lote (CRUD)
+    // ─────────────────────────────────────────────────────────────────────
+
+    // arrange: adiciona 2 medicamentos distintos / act: lista / assert: ambos
+    // presentes na listagem (chaves normalizadas em lower-case).
+    void tdd_listarMedicamentosRetornaAdicionados() {
+        GerenciadorDicionario dic;
+
+        QVERIFY(dic.adicionarMedicamento("dipirona"));
+        QVERIFY(dic.adicionarMedicamento("ibuprofeno"));
+
+        const QStringList lista = dic.listarMedicamentos();
+        QCOMPARE(lista.size(), 2);
+        QVERIFY2(lista.contains("dipirona"),
+                 "listarMedicamentos() deveria conter 'dipirona'");
+        QVERIFY2(lista.contains("ibuprofeno"),
+                 "listarMedicamentos() deveria conter 'ibuprofeno'");
+    }
+
+    // arrange: adiciona siglas / act: lista chaves / assert: lista não-vazia e
+    // contém a chave em CAIXA-ALTA (gravada via toUpper na inserção).
+    void tdd_listarSiglasRetornaChaves() {
+        GerenciadorDicionario dic;
+
+        QVERIFY(dic.adicionarSigla("iam", "Infarto Agudo do Miocárdio"));
+
+        const QStringList chaves = dic.listarSiglas();
+        QVERIFY2(!chaves.isEmpty(), "listarSiglas() não deveria ser vazia");
+        QVERIFY2(chaves.contains("IAM"),
+                 "listarSiglas() deveria conter a chave normalizada 'IAM'");
+    }
+
+    // arrange: adiciona + confirma presença / act: remove / assert: ausente na
+    // listagem e remover de termo inexistente retorna false.
+    void tdd_removerMedicamento() {
+        GerenciadorDicionario dic;
+
+        QVERIFY(dic.adicionarMedicamento("losartana"));
+        QVERIFY(dic.listarMedicamentos().contains("losartana"));
+
+        // Remoção case-insensitive: chave foi gravada como "losartana".
+        QVERIFY2(dic.removerMedicamento("LOSARTANA"),
+                 "removerMedicamento deveria casar a chave case-insensitive");
+        QVERIFY2(!dic.listarMedicamentos().contains("losartana"),
+                 "medicamento deveria estar ausente após remoção");
+
+        // Remover algo que não existe → false (sem crash, sem escrita espúria).
+        QVERIFY2(!dic.removerMedicamento("inexistente"),
+                 "remover termo inexistente deveria retornar false");
+    }
+
+    // arrange: lista de 3 distintos / act: importa em lote / assert: count == 3
+    // e todos persistidos. Importar duplicata na sequência não recoincide a
+    // contagem (idempotência preservada via adicionarMedicamento).
+    void tdd_importarMedicamentosEmLote() {
+        GerenciadorDicionario dic;
+
+        const QStringList lote{"enalapril", "captopril", "atenolol"};
+        const int adicionados = dic.importarMedicamentos(lote);
+        QCOMPARE(adicionados, 3);
+
+        const QStringList lista = dic.listarMedicamentos();
+        QCOMPARE(lista.size(), 3);
+        for (const QString& n : lote) {
+            QVERIFY2(lista.contains(n),
+                     qPrintable("Importado ausente na listagem: " + n));
+        }
+
+        // Reimportar o mesmo lote: nenhum adicionado (duplicatas rejeitadas).
+        QCOMPARE(dic.importarMedicamentos(lote), 0);
+    }
 };
 
 QTEST_MAIN(TestGerenciadorDicionario)

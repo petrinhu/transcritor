@@ -122,7 +122,7 @@
 | **36** | — | MIDDLEWARE | SanitizadorMedico: dicionário JSON, siglas PT-BR 2000+ termos | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
 | **37** | W6 | MIDDLEWARE | AnonimizadorLGPD: CPF/RG/nomes/e-mails/telefones | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
 | **38** | — | MIDDLEWARE | ProcessadorComandos: regex de voz (pontuação, seções médicas) | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
-| **39** | W6 | MIDDLEWARE | GerenciadorDicionario: CRUD termos médicos (JSON criptografado) | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
+| **39** | — | MIDDLEWARE | GerenciadorDicionario: CRUD termos médicos (JSON criptografado) | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
 | **42** | W6 | MIDDLEWARE | GerenciadorPrompts: especialidades médicas p/ contextualizar STT | Alta | — | Média | ⏳ Pendente | — | Útil só p/ engines que suportam prompt (Whisper, Qwen3) |
 | **43** | W6 | AUDIO | NormalizadorAudio: auto-gain, fator configurável | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |
 | **44** | W6 | AUDIO | Visualizador FFT: espectrograma FFTW3 conectado CapturadorAudio | Alta | — | Média | ✅ Concluído | ✓ | pulse animation 500ms no falante ativo (QTimer single-shot + highlight). W6 B1. |

@@ -2,6 +2,7 @@
 
 #include <QObject>
 #include <QStringList>
+#include <QMap>
 #include <QVariantMap>
 #include "foundation/IGerenciadorDicionario.hpp"
 
@@ -31,6 +32,26 @@ public:
      * @param nome Nome do medicamento
      */
     bool adicionarMedicamento(const QString& nome) override;
+
+    /// @brief Lista os nomes de medicamentos cadastrados (porta IGerenciadorDicionario).
+    QStringList listarMedicamentos() const override;
+
+    /// @brief Lista as chaves de siglas cadastradas (porta IGerenciadorDicionario).
+    QStringList listarSiglas() const override;
+
+    // ── Operações fora da porta (só no concreto) — ID-39 ────────────────────
+
+    /// @brief Remove um medicamento pelo nome (case-insensitive). @return true se existia.
+    bool removerMedicamento(const QString& nome);
+
+    /// @brief Remove uma sigla pela chave (case-insensitive). @return true se existia.
+    bool removerSigla(const QString& sigla);
+
+    /// @brief Importa medicamentos em lote. @return quantos foram efetivamente adicionados.
+    int importarMedicamentos(const QStringList& nomes);
+
+    /// @brief Importa siglas em lote (chave→significado). @return quantas adicionadas.
+    int importarSiglas(const QMap<QString, QString>& siglasSignificado);
 
     /**
      * @brief Garante que os arquivos JSON existam no diretório de escrita
