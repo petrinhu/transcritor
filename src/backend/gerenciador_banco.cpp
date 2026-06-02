@@ -134,6 +134,22 @@ void GerenciadorBanco::criarTabelas() {
     q.prepare(sql3);
     q.exec();
 
+    // Audit log table (ID-34) — trilha de conformidade LGPD.
+    // INVARIANTE DE PRIVACIDADE: nenhuma coluna armazena PII. `detalhes` recebe apenas
+    // metadados (IDs, contadores, política). Sem PII → não precisa de cifra (e cifrar
+    // impediria consulta/ordenação por timestamp da própria trilha de auditoria).
+    // sessao_id é nullable (NULL para operações não atreladas a sessão, ex.: BANCO_CRIADO);
+    // SEM FK para sessoes: a trilha deve sobreviver à deleção da sessão que registrou
+    // (o evento DELETAR_SESSAO referencia um id que, por design, não existe mais).
+    QString sqlAudit = "CREATE TABLE IF NOT EXISTS audit_log ("
+                       "id        INTEGER PRIMARY KEY AUTOINCREMENT,"
+                       "timestamp TEXT    NOT NULL DEFAULT (datetime('now','localtime')),"
+                       "operacao  TEXT    NOT NULL,"
+                       "sessao_id INTEGER,"
+                       "detalhes  TEXT)";
+    q.prepare(sqlAudit);
+    q.exec();
+
     // AliasMap table
     QString sql4 = "CREATE TABLE IF NOT EXISTS alias_map ("
                    "id               INTEGER PRIMARY KEY AUTOINCREMENT,"
@@ -162,6 +178,63 @@ static QString lerConfig(QSqlDatabase& db, const QString& chave) {
     q.addBindValue(chave);
     if (q.exec() && q.next()) return q.value(0).toString();
     return {};
+}
+
+// ── Audit log (ID-34) ──────────────────────────────────────────────────────────
+
+void GerenciadorBanco::registrarAudit(const QString& operacao, int sessaoId,
+                                      const QString& detalhes) {
+    QSqlDatabase db = QSqlDatabase::database(connectionName_);
+    // Best-effort: banco fechado/inválido não deve fazer a operação de negócio explodir.
+    if (!db.isValid() || !db.isOpen()) {
+        qWarning() << "Banco: audit_log não gravado (banco indisponível) op=" << operacao;
+        return;
+    }
+
+    QSqlQuery q(db);
+    // timestamp omitido de propósito → usa DEFAULT (datetime('now','localtime')) do schema.
+    q.prepare("INSERT INTO audit_log (operacao, sessao_id, detalhes) VALUES (?, ?, ?)");
+    q.addBindValue(operacao);
+    // sessaoId <= 0 → NULL (operação sem sessão associada, ex.: BANCO_CRIADO).
+    q.addBindValue(sessaoId > 0 ? QVariant(sessaoId) : QVariant());
+    q.addBindValue(detalhes.isEmpty() ? QVariant() : detalhes);
+
+    // ID-34: falha de gravação do audit NÃO é fatal — log e segue. A trilha de
+    // auditoria é defense-in-depth; não pode reverter nem bloquear o negócio.
+    if (!q.exec())
+        qWarning() << "Banco: falha ao gravar audit_log (não fatal) op=" << operacao
+                   << ":" << q.lastError().text();
+}
+
+QList<AuditEntry> GerenciadorBanco::listarAuditLog(int limiteRegistros) const {
+    QList<AuditEntry> entradas;
+    QSqlDatabase db = QSqlDatabase::database(connectionName_);
+    // Não falível: banco indisponível → lista vazia (auditoria nunca derruba o chamador).
+    if (!db.isValid() || !db.isOpen()) return entradas;
+
+    // Limite não-positivo seria SQL inválido; normaliza para o default de contrato.
+    const int limite = limiteRegistros > 0 ? limiteRegistros : 100;
+
+    QSqlQuery q(db);
+    // Mais recentes primeiro: id desc empata o timestamp de mesma granularidade (segundo).
+    // Limite via bind value — parameterized query, zero concatenação de inteiro no SQL.
+    q.prepare("SELECT timestamp, operacao, sessao_id, detalhes FROM audit_log "
+              "ORDER BY id DESC LIMIT ?");
+    q.addBindValue(limite);
+    if (!q.exec()) {
+        qWarning() << "Banco: falha ao ler audit_log:" << q.lastError().text();
+        return entradas;
+    }
+    while (q.next()) {
+        AuditEntry e;
+        e.timestamp = q.value(0).toString();
+        e.operacao  = q.value(1).toString();
+        // sessao_id NULL → isNull() true → mantém o default -1 (operação sem sessão).
+        e.sessaoId  = q.value(2).isNull() ? -1 : q.value(2).toInt();
+        e.detalhes  = q.value(3).toString();
+        entradas.append(e);
+    }
+    return entradas;
 }
 
 // ── IRepositorioSessao ────────────────────────────────────────────────────────
@@ -280,6 +353,9 @@ std::expected<void, ErroDb> GerenciadorBanco::abrirBanco(const QString& caminho,
             return std::unexpected(ErroDb::CifraFalhou);
         }
         inserirConfig(db, "kek_check", QString::fromLatin1(kekCheck->toBase64()));
+        // ID-34: kek_check ausente ⇒ banco recém-criado (primeira abertura). Registrar a
+        // criação na trilha. Sem PII: apenas o algoritmo de KDF como metadado.
+        registrarAudit("BANCO_CRIADO", -1, "kdf=argon2id");
     }
 
     qDebug() << "Banco: aberto em" << caminho << "(WAL, Argon2id KEK ativo)";
@@ -365,6 +441,11 @@ std::expected<void, ErroDb> GerenciadorBanco::salvarSessao(const QString& nomeSe
     criptoDek_->setChaveMestre(secureFromQString(dekB64));
     limparDek();
     cleanseQString(dekB64);  // ID-182: base64 da DEK (QString) viveu todo o escopo — zerar
+
+    // ID-34: trilha LGPD — só o id da sessão e a flag de presença do nome médico
+    // (metadado booleano, NÃO o nome em si). nomeSessao/nomeMedico NUNCA entram aqui.
+    registrarAudit("CRIAR_SESSAO", currentSessaoId_,
+                   QString("com_medico=%1").arg(nomeMedico.isEmpty() ? "nao" : "sim"));
     return {};
 }
 
@@ -441,6 +522,11 @@ std::expected<void, ErroDb> GerenciadorBanco::deletarSessao(int id) {
     // pouco volume. wal_checkpoint(TRUNCATE) aplica o WAL ao .db e trunca o -wal a 0,
     // fechando o vazamento de PII residual no journal.
     QSqlQuery wcp(db);
+    // ID-34: registrar ANTES do wal_checkpoint para que o audit INSERT seja
+    // incluído no TRUNCATE — caso contrário cria novo WAL após o truncate e
+    // quebra tdd_deletarSessaoCheckpointWAL (ID-173).
+    registrarAudit("DELETAR_SESSAO", id, QString());
+
     wcp.exec("PRAGMA wal_checkpoint(TRUNCATE)");
     return {};
 }

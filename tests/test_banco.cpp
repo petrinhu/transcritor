@@ -775,6 +775,59 @@ private slots:
         // init() do próximo teste limpa kRetencaoDias; limpamos aqui também por higiene.
         QSettings().remove(SK::kRetencaoDias);
     }
+
+    // --- TDD ID-34: audit log -------------------------------------------------
+
+    /**
+     * @brief TDD -- salvarSessao() registra entrada CRIAR_SESSAO no audit_log.
+     *
+     * Verifica a trilha de conformidade LGPD: criar uma sessão deve deixar rastro
+     * auditável com a operação correta e o id da sessão criada.
+     */
+    void tdd_auditLogSalvarSessaoCria() {
+        QTemporaryDir dir;
+        GerenciadorBanco banco;
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        QVERIFY(banco.salvarSessao("Sessao de teste").has_value());
+        const int idSessao = banco.sessaoAtualId();
+
+        const QList<AuditEntry> log = banco.listarAuditLog();
+        QVERIFY2(log.size() >= 1, "audit_log deveria ter ao menos 1 entrada");
+
+        bool achou = false;
+        for (const AuditEntry& e : log) {
+            if (e.operacao == "CRIAR_SESSAO" && e.sessaoId == idSessao) {
+                achou = true;
+                break;
+            }
+        }
+        QVERIFY2(achou, "entrada CRIAR_SESSAO com o id da sessão não encontrada");
+    }
+
+    /**
+     * @brief TDD -- deletarSessao() registra entrada DELETAR_SESSAO no audit_log.
+     *
+     * A trilha sobrevive à deleção da sessão (audit_log sem FK para sessoes): o
+     * evento DELETAR_SESSAO referencia um id que já não existe na tabela sessoes.
+     */
+    void tdd_auditLogDeletarSessaoRegistra() {
+        QTemporaryDir dir;
+        GerenciadorBanco banco;
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        QVERIFY(banco.salvarSessao("Sessao p/ deletar").has_value());
+        const int idSessao = banco.sessaoAtualId();
+        QVERIFY(banco.deletarSessao(idSessao).has_value());
+
+        const QList<AuditEntry> log = banco.listarAuditLog();
+        bool achou = false;
+        for (const AuditEntry& e : log) {
+            if (e.operacao == "DELETAR_SESSAO" && e.sessaoId == idSessao) {
+                achou = true;
+                break;
+            }
+        }
+        QVERIFY2(achou, "entrada DELETAR_SESSAO com o id da sessão não encontrada");
+    }
 };
 
 QTEST_GUILESS_MAIN(TestBanco)

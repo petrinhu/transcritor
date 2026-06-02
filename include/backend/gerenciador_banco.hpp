@@ -22,6 +22,22 @@
 // onde os headers concretos (e o OpenSSL) ficam confinados.
 
 /**
+ * @struct AuditEntry
+ * @brief Entrada de leitura do audit log (ID-34) — trilha de conformidade LGPD.
+ *
+ * Tipo valor puro (sem QObject) para transporte da consulta listarAuditLog() à UI.
+ * IMPORTANTE: NÃO carrega PII. `detalhes` contém apenas metadados (IDs, contadores,
+ * políticas) — nunca nome de paciente, título de sessão nem texto de transcrição.
+ * @c sessaoId == -1 sinaliza operação não atrelada a uma sessão (ex.: BANCO_CRIADO).
+ */
+struct AuditEntry {
+    QString timestamp;  ///< datetime('now','localtime') gravado pelo SQLite
+    QString operacao;   ///< CRIAR_SESSAO | DELETAR_SESSAO | BANCO_CRIADO | ...
+    QString detalhes;   ///< metadados livres SEM PII (IDs/contadores)
+    int     sessaoId = -1;  ///< id da sessão; -1 = operação sem sessão associada
+};
+
+/**
  * @class GerenciadorBanco
  * @brief Persistência SQLite criptografada com Argon2id KEK/DEK (ID-07, ID-90)
  *
@@ -112,8 +128,37 @@ public:
     std::expected<QMap<QString, QString>, ErroDb>
         carregarAliasMap(int sessaoId) override;
 
+    // ── Audit log (ID-34) — trilha de conformidade LGPD ────────────────────────
+    /**
+     * @brief Lê as entradas mais recentes do audit log (para futura UI de auditoria).
+     *
+     * Operação de LEITURA administrativa (fora das portas de repositório): expõe a
+     * trilha de operações sensíveis (criação/deleção de sessão, criação de banco) em
+     * ordem cronológica decrescente. Não falível por contrato — banco fechado ou erro
+     * de leitura retorna lista vazia (a auditoria nunca derruba o chamador).
+     *
+     * @param limiteRegistros Máximo de entradas retornadas (mais recentes primeiro).
+     * @return Lista de AuditEntry, possivelmente vazia. NUNCA contém PII.
+     */
+    [[nodiscard]] QList<AuditEntry> listarAuditLog(int limiteRegistros = 100) const;
+
 private:
     void criarTabelas();
+
+    /**
+     * @brief Registra uma operação sensível no audit_log (ID-34 — LGPD).
+     *
+     * Best-effort, NÃO fatal: falha de gravação gera qWarning e prossegue — a trilha
+     * de auditoria não pode bloquear a operação de negócio que a originou.
+     * INVARIANTE DE PRIVACIDADE: `detalhes` recebe somente metadados (IDs, contadores,
+     * nome de política). NUNCA passar nome de paciente, título de sessão ou transcrição.
+     *
+     * @param operacao  Verbo do evento (CRIAR_SESSAO, DELETAR_SESSAO, BANCO_CRIADO).
+     * @param sessaoId  id da sessão envolvida; <= 0 grava NULL (operação sem sessão).
+     * @param detalhes  Metadados livres SEM PII (default vazio).
+     */
+    void registrarAudit(const QString& operacao, int sessaoId = -1,
+                        const QString& detalhes = {});
 
     QString      connectionName_;
     QByteArray   kek_;
