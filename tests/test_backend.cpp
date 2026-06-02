@@ -787,6 +787,42 @@ private slots:
         QCOMPARE(spyErro.count(), 1);
         QVERIFY(!gd.estaEmAndamento());
     }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // ID-277 (cobertura retroativa de ID-188) — LeitorEscritorArquivos::carregarAudio
+    //
+    // ID-188 (commit sem TDD): avcodec_find_decoder() retorna nullptr para um
+    // codec_id desconhecido; passar esse nullptr a avcodec_alloc_context3 /
+    // avcodec_parameters_to_context / avcodec_open2 é UB e crasha o decode.
+    // O fix (src/backend/leitor_escritor_arquivos.cpp:62-67) checa o nullptr e
+    // faz fail-secure (return {}). Este teste é a guarda anti-regressão: alimenta
+    // carregarAudio com bytes que NÃO são um container de áudio válido e exige
+    // vetor vazio SEM crash. O caminho exato do nullptr-codec exigiria um
+    // container válido com stream de codec desconhecido; bytes-lixo já cobrem o
+    // contrato fail-secure observável do MESMO método (qualquer entrada não
+    // decodificável → vetor vazio, jamais crash/UB), que é o que ID-188 protege.
+    // ═══════════════════════════════════════════════════════════════════════
+
+    void tdd_carregarAudioCodecNaoSuportado() {
+        // arrange — arquivo temporário com bytes inválidos (não-áudio).
+        // Conteúdo arbitrário sem assinatura de container reconhecível pelo FFmpeg.
+        QTemporaryFile tmp;
+        QVERIFY2(tmp.open(), "nao abriu QTemporaryFile para bytes invalidos");
+        tmp.write(QByteArray("ISTO-NAO-E-AUDIO \x00\x01\x02\x03 codec desconhecido", 48));
+        tmp.flush();
+        const QString caminho = tmp.fileName();
+        tmp.close();
+
+        LeitorEscritorArquivos leitor;
+
+        // act — decode de entrada não-decodificável.
+        const std::vector<float> resultado = leitor.carregarAudio(caminho);
+
+        // assert — fail-secure: vetor vazio, sem crash/UB (ID-188).
+        QVERIFY2(resultado.empty(),
+                 "carregarAudio de bytes invalidos deve retornar vetor vazio "
+                 "(fail-secure ID-188), nao crashar");
+    }
 };
 
 QTEST_GUILESS_MAIN(TestBackend)

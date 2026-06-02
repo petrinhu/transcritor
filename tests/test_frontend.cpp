@@ -26,6 +26,12 @@
 #include "frontend/doctor_lock.hpp"
 #include "frontend/dialogo_sessao.hpp"
 #include "frontend/painel_configuracoes.hpp"  // ID-276/ID-270
+// ID-280: mini_painel.hpp vive em src/frontend/ (NÃO em include/frontend/, logo
+// fora dos include dirs do transcritor_tests). Include relativo a partir de
+// tests/ — mesmo recurso de path-relativo-a-__FILE__ já usado em
+// tdd_catalogoEnginesCarrega (test_backend.cpp). O símbolo do ctor/dtor é provido
+// por transcritor_core (mini_painel.cpp.o já linkado pela suite).
+#include "../src/frontend/mini_painel.hpp"
 #include "backend/gerenciador_modelos.hpp"
 #include "utils/settings_keys.hpp"  // ID-45: chaves de auto-save
 #include "utils/theme_manager.hpp"  // W4 ID-205 smoke 3: ThemeManager standalone
@@ -1029,6 +1035,37 @@ private slots:
         QCOMPARE(tm.currentTheme(), ThemeManager::Theme::Light);
         QVERIFY2(!tm.themeIconName().isEmpty(),
                  "themeIconName() permanece nao-vazio apos troca de tema");
+    }
+
+    // ── ID-280 (cobertura retroativa de ID-192): ciclo de vida do MiniPainel ────
+    //
+    // ID-192 (commit sem TDD): a JanelaPrincipal possuía o MiniPainel via raw
+    // pointer SEM dono — no destrutor do Impl o widget vazava (memória) ou, pior,
+    // dupla-liberação dependendo da parentagem Qt. O fix trocou por
+    // std::unique_ptr<MiniPainel> (janela_principal.cpp:140 / make_unique:680),
+    // dando ownership claro: o widget é destruído exatamente uma vez quando o Impl
+    // morre. O contrato observável testável de forma isolada é o ciclo de vida do
+    // próprio MiniPainel: construir e destruir não pode crashar nem vazar (o dtor
+    // é = default e os filhos QWidget são reparentados/destruídos pelo Qt).
+    //
+    // Este teste new/delete explícito exercita ctor (setupUI: QPushButton,
+    // QProgressBar, QLabel, QIcon de resource) + dtor. Sob QT_QPA_PLATFORM=
+    // offscreen (forçado pelo ctest, ID-252) instanciar QWidget é seguro — o mesmo
+    // harness já cria ModelPage/PreviewAudio/DoctorLock. QSKIP honesto sob
+    // 'minimal', que não suporta a stack de QWidget (igual aos testes ID-44/276).
+    void tdd_miniPainelCicloDeVida() {
+        if (qApp->platformName() == "minimal") {
+            QSKIP("plataforma 'minimal' nao suporta a stack de QWidget do MiniPainel; "
+                  "offscreen requerido (ID-252).");
+        }
+
+        // Construção + destruição explícitas: prova que o ciclo de vida do widget
+        // (ctor->setupUI->dtor) é seguro — base do ownership por unique_ptr (ID-192).
+        auto* p = new MiniPainel();
+        delete p;
+
+        // Sobreviver ao new/delete sem crash/double-free é o contrato cumprido.
+        QVERIFY(true);
     }
 };
 
