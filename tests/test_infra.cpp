@@ -29,6 +29,8 @@
 #include <QCoreApplication>
 #include <QProcess>
 #include <QStandardPaths>
+#include <QFileInfo>
+#include <QDir>
 
 // Qt modules — se não estiverem no CMakeLists.txt, não linkam
 #include <QAudioDevice>        // Qt6::Multimedia
@@ -50,6 +52,30 @@
 
 class TestInfra : public QObject {
     Q_OBJECT
+
+    /**
+     * @brief Localiza o binário `transcritor` relativo ao binário de teste.
+     *
+     * O binário de teste roda em build/tests/tests_infra; o transcritor fica em
+     * build/transcritor. Tenta os candidatos plausíveis (sibling do test dir,
+     * cwd e build/) e retorna o 1º existente; QString() se nenhum existir.
+     * Não é slot — método auxiliar comum, invisível ao test runner.
+     */
+    static QString localizarBinarioTranscritor() {
+        const QString dirTeste = QCoreApplication::applicationDirPath();
+        const QStringList candidatos = {
+            QDir(dirTeste).filePath("../transcritor"),   // build/tests/.. -> build/
+            QDir(dirTeste).filePath("transcritor"),      // mesmo dir do teste
+            QDir::current().filePath("build/transcritor"),
+            QDir::current().filePath("transcritor"),
+        };
+        for (const QString& c : candidatos) {
+            const QFileInfo fi(c);
+            if (fi.exists() && fi.isFile())
+                return fi.absoluteFilePath();
+        }
+        return QString();
+    }
 
 private slots:
 
@@ -279,6 +305,72 @@ private slots:
 #else
         QFAIL("INSTALL_RPATH_HAS_ORIGIN não definido — CMAKE_INSTALL_RPATH não usa $ORIGIN");
 #endif
+    }
+
+    // ── ATDD ID 251: Zero Python no runtime ──────────────────────────────────
+
+    /**
+     * @brief ATDD ID 251 — binário final não pode carregar libpython/libtorch.
+     *
+     * Mandato Zero-Cloud / single-binary: o pipeline STT roda 100% em C++
+     * (whisper.cpp + ONNX Runtime nativo). Nenhuma dependência de runtime Python
+     * (libpython*) ou PyTorch (libtorch*) pode ser arrastada para o binário final.
+     * Validado manualmente em W6 B5 (ID-142); este teste torna a garantia
+     * automática e regressão-proof.
+     *
+     * Estratégia: QProcess roda `ldd <transcritor>` e inspeciona o grafo completo
+     * de libs compartilhadas (transitivo). QSKIP honesto se o binário ainda não
+     * foi compilado (ex.: CI roda só a suite de testes sem o alvo principal).
+     */
+    void tdd_zeroPythonNoRuntime() {
+        const QString bin = localizarBinarioTranscritor();
+        if (bin.isEmpty())
+            QSKIP("binário 'transcritor' não encontrado em build/ — pule até compilar o alvo principal");
+
+        const QString ldd = QStandardPaths::findExecutable("ldd");
+        if (ldd.isEmpty())
+            QSKIP("ldd não disponível no PATH — ambiente de teste sem ldd");
+
+        QProcess proc;
+        proc.start(ldd, {bin});
+        QVERIFY2(proc.waitForFinished(10000), "ldd não respondeu em 10s");
+
+        // ldd escreve o grafo de libs em stdout; capturar ambos por robustez.
+        const QString output = QString::fromUtf8(proc.readAllStandardOutput())
+                             + QString::fromUtf8(proc.readAllStandardError());
+
+        QVERIFY2(!output.contains("libpython", Qt::CaseInsensitive),
+                 qPrintable("Binário arrasta libpython em runtime — viola Zero-Python:\n" + output));
+        QVERIFY2(!output.contains("libtorch", Qt::CaseInsensitive),
+                 qPrintable("Binário arrasta libtorch (PyTorch) em runtime — viola Zero-Python:\n" + output));
+    }
+
+    /**
+     * @brief ATDD ID 251 — nenhuma dependência compartilhada do binário fica
+     * "not found".
+     *
+     * Critério: `ldd` não deve listar nenhuma lib como "not found". Uma lib
+     * faltante indica deploy quebrado (RPATH errado, dep ausente no sistema).
+     * QSKIP honesto se o binário ainda não foi compilado.
+     */
+    void tdd_zerolddErros() {
+        const QString bin = localizarBinarioTranscritor();
+        if (bin.isEmpty())
+            QSKIP("binário 'transcritor' não encontrado em build/ — pule até compilar o alvo principal");
+
+        const QString ldd = QStandardPaths::findExecutable("ldd");
+        if (ldd.isEmpty())
+            QSKIP("ldd não disponível no PATH — ambiente de teste sem ldd");
+
+        QProcess proc;
+        proc.start(ldd, {bin});
+        QVERIFY2(proc.waitForFinished(10000), "ldd não respondeu em 10s");
+
+        const QString output = QString::fromUtf8(proc.readAllStandardOutput())
+                             + QString::fromUtf8(proc.readAllStandardError());
+
+        QVERIFY2(!output.contains("not found", Qt::CaseInsensitive),
+                 qPrintable("ldd reporta lib(s) ausente(s) — deploy quebrado:\n" + output));
     }
 };
 
