@@ -220,6 +220,16 @@ private slots:
     void atdd_DetectorGpuIdentificaVendorVulkan() {
         DetectorGPU detector;
         const QString nome = detector.getNomeBackend();
+        // Em CI/headless (container sem GPU de hardware) o Mesa expõe um device
+        // Vulkan de SOFTWARE — llvmpipe/lavapipe, vendor 0x10005 — que não é
+        // NVIDIA/AMD/Intel. Este teste valida o mapeamento de vendor de HARDWARE;
+        // pula quando só há rasterizador software (mesmo padrão de skip-por-ambiente
+        // já usado em atdd_DetectorGpuPreferenceGpuDiscreta e nos testes de FakeInput).
+        if (nome.contains("llvmpipe", Qt::CaseInsensitive)
+            || nome.contains("lavapipe", Qt::CaseInsensitive)) {
+            QSKIP("Vulkan via renderizador de software (llvmpipe) — sem GPU de hardware; "
+                  "teste de identificação de vendor ignorado");
+        }
         bool valido = nome.contains("NVIDIA") || nome.contains("AMD")
                    || nome.contains("Intel") || nome.contains("CPU");
         QVERIFY2(valido,
@@ -237,6 +247,13 @@ private slots:
         DetectorGPU detector;
         if (detector.getBackend() == DetectorGPU::Backend::Vulkan) {
             const QString nome = detector.getNomeBackend();
+            // CI/headless: llvmpipe/lavapipe é Vulkan de SOFTWARE (passa do guard
+            // acima por ser backend Vulkan), mas não é GPU discreta — pula.
+            if (nome.contains("llvmpipe", Qt::CaseInsensitive)
+                || nome.contains("lavapipe", Qt::CaseInsensitive)) {
+                QSKIP("Vulkan via software (llvmpipe) — sem GPU discreta de hardware; "
+                      "teste de preferência ignorado");
+            }
             // Neste sistema, GPU discreta é NVIDIA — integrada é Intel
             QVERIFY2(nome.contains("NVIDIA"),
                      qPrintable("DetectorGPU deve preferir GPU discreta NVIDIA: " + nome));
