@@ -28,6 +28,7 @@
 #include <QAudioDevice>
 #include <QMediaDevices>
 #include <QIODevice>
+#include <QCloseEvent>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -86,6 +87,49 @@ SetupWizard::SetupWizard(QWidget* parent,
 
     // Salva preferência SOMENTE ao aceitar — nunca ao cancelar
     connect(this, &QWizard::accepted, this, &SetupWizard::salvarPreferencia);
+
+    // Wizard OBRIGATÓRIO no primeiro uso (decisão do líder): enquanto o setup
+    // nunca foi concluído, o usuário não pode cancelar, fechar (X) ou sair por Esc.
+    // O bloqueio efetivo de reject()/closeEvent() recomputa cancelamentoBloqueado()
+    // via jaConcluiuSetup() (estado em QSettings) — aqui só ajustamos a UI inicial.
+    const bool primeiroUso = !jaConcluiuSetup();
+    if (primeiroUso) {
+        if (auto* cancel = button(QWizard::CancelButton)) {
+            cancel->setEnabled(false);
+            cancel->setToolTip("A configuração inicial é obrigatória no primeiro uso.");
+        }
+        if (auto* welcome = qobject_cast<WelcomePage*>(page(0))) {
+            welcome->mostrarAvisoObrigatorio();
+        }
+    }
+}
+
+bool SetupWizard::jaConcluiuSetup() {
+    QSettings settings;
+    return settings.value(SK::kGeralSetupConcluido, false).toBool();
+}
+
+bool SetupWizard::cancelamentoBloqueado() const {
+    return !jaConcluiuSetup();
+}
+
+void SetupWizard::reject() {
+    // Primeiro uso: Esc / Cancelar não podem contornar a obrigatoriedade. Ignora
+    // silenciosamente. Após a 1ª conclusão, cancelamento segue o fluxo normal.
+    if (cancelamentoBloqueado()) {
+        return;
+    }
+    QWizard::reject();
+}
+
+void SetupWizard::closeEvent(QCloseEvent* event) {
+    // Fechar a janela pelo botão da barra de título (X) também não pode contornar
+    // a obrigatoriedade no primeiro uso.
+    if (cancelamentoBloqueado()) {
+        event->ignore();
+        return;
+    }
+    QWizard::closeEvent(event);
 }
 
 SetupWizard::~SetupWizard() = default;
@@ -102,7 +146,11 @@ void SetupWizard::salvarPreferencia() {
 
     QSettings settings;
     settings.setValue(SK::kGeralExibirWizard, mostrar);
-    qDebug() << "SetupWizard: preferência salva — exibir_ao_iniciar =" << mostrar;
+    // Marca o setup como concluído: a partir daqui o wizard deixa de ser
+    // obrigatório (cancelar liberado nas próximas execuções).
+    settings.setValue(SK::kGeralSetupConcluido, true);
+    qDebug() << "SetupWizard: preferência salva — exibir_ao_iniciar =" << mostrar
+             << "; setup_concluido = true";
 }
 
 // ── WelcomePage ───────────────────────────────────────────────────────────────
@@ -125,6 +173,20 @@ WelcomePage::WelcomePage(QWidget* parent)
     label->setWordWrap(true);
     layout->addWidget(label);
 
+    // Aviso de obrigatoriedade (primeiro uso) — oculto por padrão; o SetupWizard
+    // o revela via mostrarAvisoObrigatorio() somente quando o setup nunca foi
+    // concluído. objectName explícito para inspeção em teste (findChild).
+    avisoObrigatorio_ = new QLabel(
+        "⚠️ <b>A configuração inicial é OBRIGATÓRIA no primeiro uso e não pode "
+        "ser cancelada.</b>",
+        this);
+    avisoObrigatorio_->setObjectName("avisoObrigatorio");
+    avisoObrigatorio_->setTextFormat(Qt::RichText);
+    avisoObrigatorio_->setWordWrap(true);
+    avisoObrigatorio_->setStyleSheet("color: #f0ad4e; font-weight: bold;");
+    avisoObrigatorio_->hide();
+    layout->addWidget(avisoObrigatorio_);
+
     layout->addStretch();
 
     // Checkbox "Exibir ao iniciar" — padrão: marcado (true)
@@ -135,6 +197,12 @@ WelcomePage::WelcomePage(QWidget* parent)
 
 bool WelcomePage::mostrarSempre() const {
     return checkMostrar_ != nullptr && checkMostrar_->isChecked();
+}
+
+void WelcomePage::mostrarAvisoObrigatorio() {
+    if (avisoObrigatorio_ != nullptr) {
+        avisoObrigatorio_->setVisible(true);
+    }
 }
 
 // ── AudioPage ─────────────────────────────────────────────────────────────────

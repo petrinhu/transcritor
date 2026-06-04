@@ -18,6 +18,7 @@ class QVBoxLayout;
 class QTimer;
 class QAudioSource;
 class QIODevice;
+class QCloseEvent;
 
 /**
  * @class SetupWizard
@@ -56,6 +57,29 @@ public:
     /** Retorna true se o wizard deve ser exibido ao iniciar (lê QSettings). */
     static bool deveExibir();
 
+    /**
+     * @brief Retorna true se a configuração inicial JÁ foi concluída ao menos uma vez.
+     *
+     * Lê SK::kGeralSetupConcluido (default false). Enquanto false, o wizard é
+     * OBRIGATÓRIO: não pode ser cancelado, fechado (X) ou descartado por Esc.
+     */
+    static bool jaConcluiuSetup();
+
+    /**
+     * @brief Retorna true quando o cancelamento está bloqueado (primeiro uso).
+     *
+     * Equivalente a !jaConcluiuSetup() — exposto para a UI e os testes.
+     */
+    [[nodiscard]] bool cancelamentoBloqueado() const;
+
+protected:
+    /// No primeiro uso (cancelamentoBloqueado()) ignora o reject (não chama a base);
+    /// após a 1ª conclusão delega a QWizard::reject() normalmente.
+    void reject() override;
+
+    /// No primeiro uso ignora o fechamento pela barra de título (X); depois, base.
+    void closeEvent(QCloseEvent* event) override;
+
 private slots:
     void salvarPreferencia();
 
@@ -74,8 +98,17 @@ public:
     /** Retorna o estado atual do checkbox "Exibir ao iniciar". */
     bool mostrarSempre() const;
 
+    /**
+     * @brief Revela o aviso de que a configuração inicial é OBRIGATÓRIA.
+     *
+     * Chamado pelo SetupWizard apenas no primeiro uso. Por padrão o aviso fica
+     * oculto (consultas posteriores ao wizard não devem reexibi-lo).
+     */
+    void mostrarAvisoObrigatorio();
+
 private:
     QCheckBox* checkMostrar_ = nullptr;
+    QLabel* avisoObrigatorio_ = nullptr;
 };
 
 class AudioPage : public QWizardPage {

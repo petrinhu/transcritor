@@ -133,6 +133,97 @@ private slots:
         QVERIFY(wizard.page(4) != nullptr);  // FinishPage
     }
 
+    // ── Wizard OBRIGATÓRIO no primeiro uso (decisão do líder) ──────────────────
+    // Primeira vez (setup nunca concluído): Cancelar desabilitado + tooltip +
+    // aviso visível na WelcomePage; reject()/closeEvent() bloqueados. Após a 1ª
+    // conclusão (kGeralSetupConcluido=true): cancelar liberado, app abre normal.
+
+    void tdd_jaConcluiuSetupFalsoSemSettings() {
+        // Sem qualquer setting salvo, o setup nunca foi concluído.
+        QVERIFY2(!SetupWizard::jaConcluiuSetup(),
+                 "jaConcluiuSetup() deve ser false sem settings (primeiro uso)");
+    }
+
+    void tdd_jaConcluiuSetupLeQSettings() {
+        QSettings s;
+        s.setValue(SK::kGeralSetupConcluido, true);
+        s.sync();
+        QVERIFY2(SetupWizard::jaConcluiuSetup(),
+                 "jaConcluiuSetup() deve ler kGeralSetupConcluido=true");
+    }
+
+    void tdd_wizardPrimeiroUsoDesabilitaCancel() {
+        SetupWizard w;  // sem settings → primeiro uso
+        auto* cancel = w.button(QWizard::CancelButton);
+        QVERIFY2(cancel != nullptr, "QWizard deve ter CancelButton");
+        QVERIFY2(!cancel->isEnabled(),
+                 "No primeiro uso o botão Cancelar deve estar desabilitado");
+    }
+
+    void tdd_wizardPrimeiroUsoCancelTemTooltip() {
+        SetupWizard w;
+        auto* cancel = w.button(QWizard::CancelButton);
+        QVERIFY(cancel != nullptr);
+        QVERIFY2(cancel->toolTip().toLower().contains("obrigatória"),
+                 "Tooltip do Cancelar no primeiro uso deve avisar que é obrigatória");
+    }
+
+    void tdd_wizardConcluidoHabilitaCancel() {
+        QSettings s;
+        s.setValue(SK::kGeralSetupConcluido, true);
+        s.sync();
+        SetupWizard w;  // setup já concluído → cancelar liberado
+        auto* cancel = w.button(QWizard::CancelButton);
+        QVERIFY(cancel != nullptr);
+        QVERIFY2(cancel->isEnabled(),
+                 "Após a 1ª conclusão o botão Cancelar deve estar habilitado");
+    }
+
+    void tdd_wizardPrimeiroUsoCancelamentoBloqueado() {
+        {
+            SetupWizard w;  // sem settings → primeiro uso
+            QVERIFY2(w.cancelamentoBloqueado(),
+                     "No primeiro uso o cancelamento deve estar bloqueado");
+        }
+        QSettings s;
+        s.setValue(SK::kGeralSetupConcluido, true);
+        s.sync();
+        {
+            SetupWizard w2;  // já concluído → cancelamento liberado
+            QVERIFY2(!w2.cancelamentoBloqueado(),
+                     "Após conclusão o cancelamento NÃO deve estar bloqueado");
+        }
+    }
+
+    void tdd_wizardPrimeiroUsoExibeAvisoObrigatorio() {
+        SetupWizard w;  // primeiro uso
+        auto* lbl = w.page(0)->findChild<QLabel*>("avisoObrigatorio");
+        QVERIFY2(lbl != nullptr,
+                 "WelcomePage deve ter QLabel 'avisoObrigatorio'");
+        QVERIFY2(!lbl->isHidden(),
+                 "Aviso de obrigatoriedade deve estar VISÍVEL no primeiro uso");
+    }
+
+    void tdd_wizardConcluidoNaoExibeAviso() {
+        QSettings s;
+        s.setValue(SK::kGeralSetupConcluido, true);
+        s.sync();
+        SetupWizard w;  // já concluído
+        auto* lbl = w.page(0)->findChild<QLabel*>("avisoObrigatorio");
+        QVERIFY(lbl != nullptr);
+        QVERIFY2(lbl->isHidden(),
+                 "Aviso de obrigatoriedade deve ficar oculto após conclusão");
+    }
+
+    void tdd_salvarPreferenciaMarcaConcluido() {
+        SetupWizard w;
+        QVERIFY(!SetupWizard::jaConcluiuSetup());
+        // salvarPreferencia é private slot — invocável por nome via metaobject.
+        QVERIFY(QMetaObject::invokeMethod(&w, "salvarPreferencia"));
+        QVERIFY2(SetupWizard::jaConcluiuSetup(),
+                 "Concluir o wizard (salvarPreferencia) deve marcar setup_concluido");
+    }
+
     // ── ID-117: validação de nível de microfone na AudioPage ──────────────────
 
     /**

@@ -77,8 +77,12 @@ int main(int argc, char *argv[]) {
     if (SetupWizard::deveExibir()) {
         LOG_INFO("Exibindo Wizard de configuração...");
         SetupWizard wizard;
-        if (wizard.exec() == QDialog::Rejected) {
-            LOG_INFO("Wizard cancelado pelo usuário. Encerrando.");
+        // Wizard OBRIGATÓRIO no primeiro uso: o cancelamento está bloqueado dentro
+        // do próprio wizard (reject()/closeEvent() ignorados enquanto !jaConcluiuSetup).
+        // Defensivo: se ainda assim o exec() retornar Rejected sem o setup ter sido
+        // concluído, encerramos. Após a 1ª conclusão, cancelar segue e o app abre.
+        if (wizard.exec() == QDialog::Rejected && !SetupWizard::jaConcluiuSetup()) {
+            LOG_INFO("Wizard cancelado no primeiro uso. Encerrando.");
             return 0;
         }
     }

@@ -18,6 +18,13 @@ inline constexpr const char* kDiarizacaoMotor          = "diarizacao/motor";
 // Geral
 inline constexpr const char* kGeralExibirWizard        = "geral/exibir_wizard_ao_iniciar";
 
+// Geral — setup inicial concluído (wizard OBRIGATÓRIO no primeiro uso).
+// Semântica: ausente/false (default) = setup NUNCA concluído => wizard obrigatório
+// (Cancelar desabilitado, Esc e fechar janela bloqueados). Gravado true por
+// SetupWizard::salvarPreferencia() ao aceitar (Finish). Uma vez true, cancelar é
+// permitido e o app abre normalmente.
+inline constexpr const char* kGeralSetupConcluido      = "geral/setup_concluido";
+
 // Audio
 inline constexpr const char* kAudioDispositivoPadrao   = "audio/dispositivo_padrao";
 
