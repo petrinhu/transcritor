@@ -72,7 +72,7 @@ WhisperContextPool::WhisperContextPool(
 }
 
 WhisperContextPool::WhisperContextPool(
-    std::vector<whisper_context*> contextos_injetados)
+    const std::vector<whisper_context*>& contextos_injetados)
 // modelo_path_ vazio: liberarSlot nao tentara recriar contextos injetados.
 {
     use_gpu_ = false;

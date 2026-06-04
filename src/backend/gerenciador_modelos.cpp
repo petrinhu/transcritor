@@ -63,9 +63,12 @@ struct GerenciadorModelos::Impl {
     // Bandwidth global (KB/s, 0 = ilimitado)
     int bandwidthGlobalKbps = 0;
 
-    Impl() {
-        diretorioModelos = QStandardPaths::writableLocation(
-            QStandardPaths::AppConfigLocation) + "/models";
+    // diretorioModelos na init list (useInitializationList): é o 1º membro declarado;
+    // arquivoHashesLocais depende dele e fica no corpo (declarado depois, ordem segura).
+    Impl()
+        : diretorioModelos(QStandardPaths::writableLocation(
+              QStandardPaths::AppConfigLocation) + "/models")
+    {
         arquivoHashesLocais = diretorioModelos + "/.hashes";
 
         QDir().mkpath(diretorioModelos);
@@ -735,7 +738,7 @@ int GerenciadorModelos::getBandwidthLimit() const {
     return pimpl_->bandwidthGlobalKbps;
 }
 
-QString GerenciadorModelos::getDiretorioModelos() const {
+const QString& GerenciadorModelos::getDiretorioModelos() const {
     return pimpl_->diretorioModelos;
 }
 

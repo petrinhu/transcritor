@@ -142,7 +142,7 @@ public:
 
     [[nodiscard]] int getBandwidthLimit() const;
 
-    [[nodiscard]] QString getDiretorioModelos() const;
+    [[nodiscard]] const QString& getDiretorioModelos() const;
 
 signals:
     // ID-155: downloadProgresso/Concluido/Erro herdados de IDownloadModelos.

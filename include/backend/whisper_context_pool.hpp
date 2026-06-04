@@ -26,8 +26,10 @@ public:
     // Produção — cria contextos reais via whisper_init_from_file
     WhisperContextPool(const std::string& modelo_path, int vram_mb, int modelo_mb);
 
-    // Testes — aceita contextos pré-alocados (nullptr válido para testes sem modelo)
-    explicit WhisperContextPool(std::vector<whisper_context*> contextos_injetados);
+    // Testes — aceita contextos pré-alocados (nullptr válido para testes sem modelo).
+    // const ref (passedByValue): o ctor só copia os ponteiros para slots_, não move
+    // nem armazena o vetor — não há ganho em receber por valor.
+    explicit WhisperContextPool(const std::vector<whisper_context*>& contextos_injetados);
 
     ~WhisperContextPool() override;
 
@@ -47,4 +49,3 @@ private:
     moodycamel::BlockingConcurrentQueue<int> fila_;
     std::atomic<int> disponivel_{0};
 };
-

@@ -206,9 +206,13 @@ struct GerenciadorEmbeddings::Impl {
     fftwf_plan     fftPlan_ = nullptr;
 #endif
 
-    Impl() {
-        melFilters_ = construirFiltrosMel();
-        hamming_    = construirHamming(kFrameLen);
+    // melFilters_/hamming_ na init list (useInitializationList): construirFiltrosMel()
+    // e construirHamming() são funções livres que só usam constantes — não dependem de
+    // outros membros. Ordem da lista segue a ordem de declaração (melFilters_, hamming_).
+    Impl()
+        : melFilters_(construirFiltrosMel())
+        , hamming_(construirHamming(kFrameLen))
+    {
         fftBuf_.assign(kNFft, 0.0f);
 #if TEM_FFTW3
         fftOut_  = static_cast<fftwf_complex*>(
@@ -435,14 +439,14 @@ std::vector<float> GerenciadorEmbeddings::extrairEmbedding(const IAudioFrame& fr
 
 float GerenciadorEmbeddings::similaridade(const std::vector<float>& a, const std::vector<float>& b) const {
     if (a.size() != b.size()) return 0.0f;
-    
+
     float dot = 0.0f, normA = 0.0f, normB = 0.0f;
     for (size_t i = 0; i < a.size(); ++i) {
         dot += a[i] * b[i];
         normA += a[i] * a[i];
         normB += b[i] * b[i];
     }
-    
+
     if (normA < 1e-9f || normB < 1e-9f) return 0.0f;
     return dot / (std::sqrt(normA) * std::sqrt(normB));
 }

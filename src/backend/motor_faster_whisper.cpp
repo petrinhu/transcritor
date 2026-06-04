@@ -91,9 +91,11 @@ struct MotorFasterWhisper::Impl {
     std::unique_ptr<ctranslate2::models::Whisper> modelo_;
 #endif
 
-    Impl() {
-        melFilters_ = construirFiltrosMel();
-
+    // melFilters_ na init list (useInitializationList): construirFiltrosMel() é
+    // função livre que só usa constantes do pipeline — não depende de outros membros.
+    Impl()
+        : melFilters_(construirFiltrosMel())
+    {
         // Janela de Hann periódica: w[n] = 0.5*(1 - cos(2π*n/N))
         hannWin_.resize(kNFft);
         for (int n = 0; n < kNFft; ++n)

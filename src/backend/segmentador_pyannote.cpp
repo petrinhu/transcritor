@@ -140,9 +140,13 @@ struct SegmentadorPyannote::Impl {
     fftwf_plan     fftPlan_ = nullptr;
 #endif
 
-    Impl() {
-        melFilters_ = construirFiltrosMel();
-        hamming_    = construirHamming(kFrameLen);
+    // melFilters_/hamming_ na init list (useInitializationList): construirFiltrosMel()
+    // e construirHamming() são funções livres que só usam constantes — não dependem de
+    // outros membros. Ordem da lista segue a ordem de declaração (melFilters_, hamming_).
+    Impl()
+        : melFilters_(construirFiltrosMel())
+        , hamming_(construirHamming(kFrameLen))
+    {
         fftBuf_.assign(kNFft, 0.0f);
 #if TEM_FFTW3
         fftOut_ = static_cast<fftwf_complex*>(fftwf_malloc(sizeof(fftwf_complex) * kNFreqs));

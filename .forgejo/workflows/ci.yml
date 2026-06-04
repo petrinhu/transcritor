@@ -63,11 +63,15 @@ jobs:
         run: ctest --test-dir build --output-on-failure --no-tests=error
 
       - name: Static analysis (cppcheck)
+        # --library=qt ensina os macros Qt (slots/signals/Q_OBJECT); o resíduo
+        # (Q_DECLARE_METATYPE/Q_UNUSED — macros de header sem corpo visível ao
+        # parser sem o moc) é falso-positivo → --suppress=unknownMacro.
         run: |
           cppcheck \
+            --library=qt \
             --enable=warning,performance,portability \
             --std=c++23 --language=c++ \
-            --inline-suppr --suppress=missingIncludeSystem \
+            --inline-suppr --suppress=missingIncludeSystem --suppress=unknownMacro \
             --error-exitcode=1 \
             -I include -I include/foundation -I include/backend \
             -I include/middleware -I include/frontend -I include/utils -I include/app \

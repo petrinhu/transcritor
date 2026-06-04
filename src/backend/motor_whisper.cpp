@@ -20,8 +20,11 @@ struct MotorWhisper::Impl {
     std::mutex                             config_mutex;
     QString                                backend = "CPU";
 
-    Impl() {
-        params_ = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
+    // params_ na init list (useInitializationList): defaults greedy do whisper.cpp;
+    // os campos abaixo sobrescrevem pontos específicos do template.
+    Impl()
+        : params_(whisper_full_default_params(WHISPER_SAMPLING_GREEDY))
+    {
         params_.print_progress   = false;
         params_.print_special    = false;
         params_.print_realtime   = false;
