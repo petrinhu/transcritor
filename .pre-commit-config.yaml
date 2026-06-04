@@ -92,3 +92,19 @@ repos:
         entry: clang-format --dry-run --Werror --style=file
         language: system
         files: \.(cpp|cxx|cc|hpp|hxx|h)$
+
+  # ---------------------------------------------------------------------------
+  # TODO header sync (ID-282) — recomputa o cabeçalho "**Total:**" do TODO.md a
+  # partir da contagem REAL de status na tabela (fonte da verdade). Anti-drift do
+  # contador stale. Se o cabeçalho divergir, o script o corrige in-place e FALHA o
+  # commit (padrão pre-commit): re-adicione o TODO.md e commite de novo.
+  # Conta por padrão de status (`| <emoji> <Label>`), imune a `|` embutido em código.
+  # ---------------------------------------------------------------------------
+  - repo: local
+    hooks:
+      - id: sync-todo-header
+        name: TODO header sync (contador derivado da tabela)
+        entry: scripts/sync_todo_header.sh
+        language: script
+        files: ^TODO\.md$
+        pass_filenames: false
