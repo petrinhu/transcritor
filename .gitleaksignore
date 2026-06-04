@@ -1,0 +1,8 @@
+# Falsos-positivos auditados do gitleaks. Formato: <fingerprint> (um por linha).
+#
+# docs/CONTRACT.md:509 — placeholder DIDÁTICO num anti-exemplo ("INCORRECT — NEVER
+# commit this"). A string é uma chave fake usada só pra ensinar o que NÃO fazer
+# (valor literal omitido aqui de propósito). Confirmado 2026-06-04; ver
+# docs/auditoria/T08_gitleaks.md.
+# gitleaks dedup por diff de introdução → 1 fingerprint cobre todo o histórico.
+edfed0216ef03d8aeee39bbd35cbf568d3e0d2a1:CONTRACT.md:generic-api-key:509

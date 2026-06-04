@@ -30,8 +30,12 @@ jobs:
             qt6-qtwayland-devel qtkeychain-qt6-devel \
             openssl-devel rnnoise-devel onnxruntime-devel fftw-devel \
             ffmpeg-devel vulkan-loader-devel vulkan-headers glslc \
-            cppcheck clang-tools-extra
+            cppcheck clang-tools-extra \
+            nodejs
 
+      # nodejs (acima) é runtime exigido por actions/checkout@v4: a imagem
+      # fedora:44 pura não traz Node → checkout falhava com
+      # 'exec: "node": executable file not found in $PATH' (exit 127).
       - uses: actions/checkout@v4
 
       # Cache do FetchContent: chaveado pela tag whisper p/ reuso entre commits.
@@ -72,11 +76,17 @@ jobs:
   # ── Scan de secrets (job independente, leve, sem deps de build) ──────────────
   secrets:
     runs-on: docker
+    # fedora:44 (não zricethezav/gitleaks:latest): aquela imagem não traz Node, e
+    # actions/checkout@v4 exige Node em runtime. fedora:44 empacota gitleaks no repo
+    # e reusa a imagem já baixada pelo job build-test.
     container:
-      image: zricethezav/gitleaks:latest
+      image: registry.fedoraproject.org/fedora:44
     steps:
+      - name: Instalar gitleaks + node (p/ checkout)
+        run: dnf -y install gitleaks nodejs git
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0          # histórico completo p/ gitleaks varrer commits
       - name: gitleaks detect
+        # .gitleaksignore (raiz) suprime o placeholder didático de docs/CONTRACT.md.
         run: gitleaks detect --source . --redact --verbose --no-banner --exit-code 1
