@@ -2,7 +2,7 @@
 
 > Schema canônico `/tab_pendencias` (9 col + Notas). Linhas em **ordem de execução** (topo = primeiro). Coluna **Onda** = passos paralelizáveis de igual valor. Ordenado por topological(deps)+WSJF(prio/dif), política de ondas consolidada por Cosmo/COO (arch+PM) em 2026-05-28.
 
-**Total:** 285 IDs — 2 não-concluídos (2 ⏳), 283 ✅ concluídos (99.3%). Sincronizado automaticamente em 2026-06-04 por `scripts/sync_todo_header.sh`.
+**Total:** 286 IDs — 3 não-concluídos (2 ⏳ 1 🟡), 283 ✅ concluídos (99.0%). Sincronizado automaticamente em 2026-06-04 por `scripts/sync_todo_header.sh`.
 
 **Não-concluídos restantes:** W1 crash/segurança (189 DoctorLock-calibração, 172 banco-senha-vazia, 195 singleShot-dangling, 196 msleep-UI) · W8 features (21 wizard-download-STT, 54 JanelaPrincipal-rich, A10 relatório-auditoria-final) · Parciais (158 Foundation-SRP-Fase2, 185 AppBootstrap-Fase2-controladores).
 
@@ -320,6 +320,7 @@
 | **236** | — | SEG | **`RAND_bytes` não checado em material de chave** — `gerenciador_banco.cpp:191` (DEK), `:150` (salt Argon2id), `resolvedor_chave_mestra.cpp:18` (chave-mestra), `foundation.cpp:296-300` (session seed): falha silenciosa de entropia → DEK/salt/chave previsível protegendo TODA a base. Mais severo e distinto do IV do ID-170 | CRÍTICA | ID-170 | Fácil | ✅ Concluído | ✓ | Checa `!=1` nos 4 sítios → fail-secure (aborta abertura/sessão; `gerarChaveNova` retorna vazio → resolver `unexpected`). Commit a7b4719. ref ID-170 (IV ainda pendente) |
 | **237** | — | SEG | **`salvarSegmento` grava BLOB vazio como sucesso** — `gerenciador_banco.cpp:273-287` ignora retorno de `criptoDek_->criptografarTexto`; se a cifra falha (fail-secure → vazio) grava BLOB vazio e `q.exec()` retorna true → perda silenciosa de PII disfarçada de sucesso | ALTA | — | Fácil | ✅ Concluído | ✓ | Check `isEmpty()` pós-cifra em **7 sítios**: segmento, DEK/título/nome-médico (salvarSessao), salvarAlias/atualizarAlias, kek_check, salvarAudioCriptografado, doctor_lock. Os 4 últimos achados na **verificação adversarial** (3 céticos). Commits a7b4719 + 3466b2b |
 | **A19** | — | AUDIT | Follow-up 2026-04-23: 22 achados → IDs 119-129 | Alta | — | — | ✅ Concluído | — | Catalogado |
+| **285** | — | DOCS | **Wiki do repo + guia do iniciante** (item fixo de fim-de-tabela, regra global) — Wiki nativa Codeberg (8 páginas Diátaxis em `wiki/`) + `docs/GUIA_INICIANTE.md` (registro leigo, ~6k palavras), ambos derivados de `docs/` (resumir+linkar) | BAIXA | tag v1.0.0 | Média | 🟡 Parcial | — | Rascunhado 2026-06-04 em paralelo via `technical-writer` (wiki/, 8 págs, 3 Mermaid) + `ux-writer` (guia leigo + glossário), 0 travessões. FALTA: publicar no Wiki Codeberg (`.wiki.git`, has_wiki=true) + resolver `[CONFIRMAR]` de instalação/acesso DoctorLock + finalizar pós teste prático/tag 1.0. |
 
 ---
 
