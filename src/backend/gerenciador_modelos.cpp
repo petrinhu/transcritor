@@ -343,6 +343,16 @@ GerenciadorModelos::verificarIntegridadePreCarga(const QString& nomeModelo) cons
         : IntegridadeModelo::HashDivergente;
 }
 
+bool GerenciadorModelos::modeloPresente(const QString& nomeModelo) const {
+    // ID-289: checagem LEVE — só existência e tamanho > 0, SEM recalcular sha256
+    // (large-v3 tem 2,9 GB; hashear na thread da UI a cada abertura travaria o
+    // wizard). A integridade contra o hash é revalidada quando o motor carrega.
+    const QString caminho = pimpl_->caminhoFinal(nomeModelo);
+    if (caminho.isEmpty()) return false;
+    const QFileInfo fi(caminho);
+    return fi.exists() && fi.size() > 0;
+}
+
 bool GerenciadorModelos::modeloDisponivel(const QString& nomeModelo) const {
     // Política da MUDANÇA 3 (ID-178): "disponível" = existe e NÃO está com a
     // integridade comprometida. Verificada e SemReferencia contam como disponível

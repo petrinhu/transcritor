@@ -178,8 +178,16 @@ public:
 
     bool isComplete() const override;
     bool validatePage() override;
+    /// ID-289: ao (re)entrar na página, pré-detecta um modelo já baixado (consulta
+    /// LEVE via porta) e não exige novo download.
+    void initializePage() override;
 
 protected:
+    /// ID-289: (re)avalia se o modeloAlvo() atual está presente no disco e ajusta o
+    /// estado (baixado_, botão, status). Chamada na entrada e ao trocar a seleção —
+    /// marca E desmarca, para não avançar com um modelo ausente selecionado.
+    void reavaliarPresenca();
+
     /** Monta o conteúdo específico da subclasse no topo do layout (lista/tabela, badge). */
     virtual void montarConteudoEspecifico(QVBoxLayout* layout) = 0;
 

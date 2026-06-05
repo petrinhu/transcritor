@@ -24,6 +24,7 @@
 #include <QFile>               // ID-286: planta engines.json de teste p/ branch principal
 #include <QDir>                // ID-286: mkpath do config dir
 #include <QCoreApplication>    // ID-286: applicationDirPath()
+#include <QSet>                // ID-289: presença simulada no FakeDownload
 #include "frontend/setup_wizard.hpp"
 #include "foundation/IDownloadModelos.hpp"   // ID-287: FakeDownload p/ testar sinais
 #include "frontend/lista_falantes.hpp"
@@ -66,6 +67,13 @@ public:
     std::expected<void, ErroModelo> baixarModeloDeUrl(const QString&, const QString&) override {
         return {};
     }
+    // ID-289: presença simulada (sem disco real).
+    bool modeloPresente(const QString& nome) const override {
+        return todosPresentes || presentes.contains(nome);
+    }
+    QSet<QString> presentes;
+    bool todosPresentes = false;
+
     void emitirProgresso(const QString& n, float p) { emit downloadProgresso(n, p); }
     void emitirErro(const QString& n, const QString& e) { emit downloadErro(n, e); }
     void emitirConcluido(const QString& n) { emit downloadConcluido(n); }
@@ -701,6 +709,89 @@ private slots:
         QVERIFY2(!page.isComplete(), "antes de baixar/pular, bloqueia (mantém ID-22)");
         page.pular();
         QVERIFY2(page.isComplete(), "após pular, o wizard pode avançar");
+    }
+
+    void tdd_paginaPreDetectaModeloJaPresente() {
+        // ID-289: ao (re)entrar na página, um modelo já no disco deve ser detectado
+        // sem exigir novo download. Lógica na base (initializePage + modeloPresente),
+        // exercida via EcapaPage (modeloAlvo determinístico = "ecapa-tdnn").
+        FakeDownload fake;
+        fake.presentes = {"ecapa-tdnn"};
+        EcapaPage page(&fake);
+        page.show();
+        QVERIFY2(!page.isComplete(), "antes de initializePage, ainda não detectou");
+        page.initializePage();
+        QVERIFY2(page.isComplete(), "modelo presente → completo, sem baixar nem pular");
+    }
+
+    void tdd_paginaNaoMarcaSeModeloAusente() {
+        // ID-289: sem o arquivo, a página continua exigindo download (ou pular).
+        FakeDownload fake;   // presentes vazio
+        EcapaPage page(&fake);
+        page.show();
+        page.initializePage();
+        QVERIFY2(!page.isComplete(), "modelo ausente → não pode marcar como baixado");
+    }
+
+    void tdd_modelPagePreDetectaWhisperBaixado() {
+        // ID-289 (caso real do usuário): reabrir o wizard com o whisper recomendado
+        // já no disco não pode exigir novo download. Planta o catálogo (fonte 2) p/
+        // a branch de produção pré-selecionar o recomendado.
+        const QString cfgDir = QCoreApplication::applicationDirPath() + "/config";
+        QDir().mkpath(cfgDir);
+        const QString cfgPath = cfgDir + "/engines.json";
+        {
+            QFile f(cfgPath);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Text));
+            f.write(R"({"engines":[{"id":"whisper","displayName":"Whisper.cpp","installed":true,)"
+                    R"("models":[{"id":"tiny"},{"id":"base"},{"id":"small"},)"
+                    R"({"id":"medium"},{"id":"large-v3"}]}]})");
+            f.close();
+        }
+        struct LimpaCfg { QString p; ~LimpaCfg() { QFile::remove(p); } } limpa{cfgPath};
+
+        FakeDownload fake;
+        fake.todosPresentes = true;          // simula todos os modelos no disco
+        ModelPageProbe page(&fake);
+        page.show();
+        QVERIFY2(!page.modeloAlvo().isEmpty(), "deve haver um modelo recomendado selecionado");
+        page.initializePage();
+        QVERIFY2(page.isComplete(), "whisper recomendado já baixado → não exige novo download");
+    }
+
+    void tdd_modelPageReavaliaAoTrocarParaModeloAusente() {
+        // ID-289: marcar não pode "grudar" — se o usuário troca para um modelo que
+        // NÃO está no disco, a página volta a exigir download (evita avançar sem o
+        // modelo certo).
+        const QString cfgDir = QCoreApplication::applicationDirPath() + "/config";
+        QDir().mkpath(cfgDir);
+        const QString cfgPath = cfgDir + "/engines.json";
+        {
+            QFile f(cfgPath);
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Text));
+            f.write(R"({"engines":[{"id":"whisper","displayName":"Whisper.cpp","installed":true,)"
+                    R"("models":[{"id":"tiny"},{"id":"large-v3"}]}]})");
+            f.close();
+        }
+        struct LimpaCfg { QString p; ~LimpaCfg() { QFile::remove(p); } } limpa{cfgPath};
+
+        FakeDownload fake;
+        fake.presentes = {"large-v3"};       // só o large-v3 no disco
+        ModelPageProbe page(&fake);
+        page.show();
+        page.initializePage();
+
+        auto* lista = page.findChild<QListWidget*>();
+        QVERIFY(lista != nullptr && lista->count() >= 2);
+        // Seleciona explicitamente o modelo AUSENTE (tiny) e confere que des-marca.
+        for (int i = 0; i < lista->count(); ++i) {
+            if (lista->item(i)->data(Qt::UserRole).toString() == "tiny") {
+                lista->setCurrentItem(lista->item(i));
+                break;
+            }
+        }
+        QCOMPARE(page.modeloAlvo(), QString("tiny"));
+        QVERIFY2(!page.isComplete(), "trocou p/ modelo ausente → deve exigir download");
     }
 
     void tdd_ecapaPageValidaSaidaAposPular() {

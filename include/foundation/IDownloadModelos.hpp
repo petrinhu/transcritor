@@ -30,6 +30,11 @@ public:
     /// (furava o DIP). Coeso com a porta: "o que dá pra baixar daqui".
     [[nodiscard]] virtual QStringList listarModelosDisponiveis() const = 0;
 
+    /// ID-289: consulta LEVE de presença em disco (arquivo final existe e não-vazio),
+    /// SEM recalcular hash. Permite ao SetupWizard pré-detectar um modelo já baixado
+    /// e não exigir novo download. A integridade (hash) é revalidada no load do motor.
+    [[nodiscard]] virtual bool modeloPresente(const QString& nomeModelo) const = 0;
+
     /// Inicia o download de um modelo conhecido. ID-118c: expected — distingue a
     /// causa de falha de INÍCIO (ModeloDesconhecido/JaEmAndamento). Falhas durante
     /// o download seguem via sinal downloadErro.

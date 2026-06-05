@@ -74,6 +74,10 @@ public:
     [[nodiscard]] bool modeloDisponivel(const QString& nomeModelo) const override;
     [[nodiscard]] QString caminhoModelo(const QString& nomeModelo) const override;
 
+    /// ID-289: presença LEVE (arquivo final existe e não-vazio), SEM hash.
+    /// Override da porta IDownloadModelos — pré-detecção rápida no SetupWizard.
+    [[nodiscard]] bool modeloPresente(const QString& nomeModelo) const override;
+
     /**
      * @brief Resultado da verificação de integridade pré-carga de um modelo.
      * @see verificarIntegridadePreCarga (ID-178).

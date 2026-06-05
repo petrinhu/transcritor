@@ -470,6 +470,29 @@ bool ModelDownloadPage::validatePage() {
     return baixado_;
 }
 
+void ModelDownloadPage::initializePage() {
+    QWizardPage::initializePage();
+    reavaliarPresenca();
+}
+
+void ModelDownloadPage::reavaliarPresenca() {
+    // ID-289: a porta responde por presença em disco (consulta LEVE, sem hash). Se o
+    // modelo selecionado já existe, marca baixado_ e libera o Próximo sem download;
+    // se trocaram para um modelo ausente, desmarca (não avançar sem o modelo certo).
+    if (download_ == nullptr) return;
+    const QString modelo = modeloAlvo();
+    const bool presente = !modelo.isEmpty() && download_->modeloPresente(modelo);
+    baixado_ = presente;
+    if (barraProgresso_ != nullptr) barraProgresso_->hide();
+    if (btnDownload_ != nullptr) {
+        btnDownload_->setText(presente ? "Baixar novamente" : textoBotaoDownload());
+    }
+    if (labelStatus_ != nullptr) {
+        labelStatus_->setText(presente ? "Modelo já baixado ✅" : QString());
+    }
+    emit completeChanged();
+}
+
 void ModelDownloadPage::definirStatus(const QString& texto) {
     labelStatus_->setText(texto);
 }
@@ -575,6 +598,13 @@ ModelPage::ModelPage(IDownloadModelos* download, QWidget* parent)
     auto* layout = new QVBoxLayout(this);
     montarConteudoEspecifico(layout);
     montarWidgetsComuns(layout);
+
+    // ID-289: trocar o modelo selecionado reavalia a presença em disco (marca/
+    // desmarca baixado_). A seleção inicial é tratada por initializePage.
+    if (listaModelos_ != nullptr) {
+        connect(listaModelos_, &QListWidget::currentItemChanged, this,
+                [this](QListWidgetItem*, QListWidgetItem*) { reavaliarPresenca(); });
+    }
 }
 
 void ModelPage::montarConteudoEspecifico(QVBoxLayout* layout) {
