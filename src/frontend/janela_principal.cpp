@@ -46,6 +46,7 @@
 // capturador_audio.hpp removido — JanelaPrincipal acessa IAudioCaptura via Foundation (DIP)
 // motor_*.hpp aqui: composition root — factories usadas no EngineRegistry
 #include "mini_painel.hpp"
+#include "controle_max_falantes.hpp"  // BUG 3: ajuste rápido de máx. falantes pré-gravação
 #include "utils/theme_manager.hpp"
 #include "frontend/preview_audio.hpp"
 #include "utils/criptografia.hpp"
@@ -118,7 +119,7 @@ struct JanelaPrincipal::Impl {
     QLabel* labelBackend;
     QLabel* labelHardwareStatus;
     PreviewAudio* waveform;
-    
+
     QAction* actGravar;
     QAction* actParar;
     QAction* actCopiar;
@@ -142,7 +143,8 @@ struct JanelaPrincipal::Impl {
     QButtonGroup* grupoFormatos;
     QPushButton* botaoExportar;
     QCheckBox* checkSalvarAudio;
-    
+    ControleMaxFalantes* controleMaxFalantes = nullptr;  // BUG 3: ajuste rápido pré-gravação
+
     bool gravando;
     bool sessaoSuja_ = false;  // ID-46: dirty flag — true = novos segmentos desde o último backup
     std::map<int, std::unique_ptr<IFormatador>> formatadores;
@@ -373,18 +375,18 @@ void JanelaPrincipal::setupUI() {
     auto* splitter = new QSplitter(Qt::Horizontal);
     auto* sidebar = new QWidget();
     auto* sidebarLayout = new QVBoxLayout(sidebar);
-    
+
     sidebarLayout->addWidget(new QLabel("<b>Histórico</b>"));
     pimpl_->listaHistorico = new QListWidget();
     sidebarLayout->addWidget(pimpl_->listaHistorico);
-    
+
     sidebarLayout->addWidget(new QLabel("<b>Falantes</b>"));
     pimpl_->listaFalantes = new ListaFalantes(this);
     sidebarLayout->addWidget(pimpl_->listaFalantes);
-    
+
     pimpl_->labelBackend = new QLabel("Hardware: CPU");
     sidebarLayout->addWidget(pimpl_->labelBackend);
-    
+
     auto* container = new QWidget();
     auto* contentLayout = new QVBoxLayout(container);
     pimpl_->waveform = new PreviewAudio(this);
@@ -394,7 +396,7 @@ void JanelaPrincipal::setupUI() {
     pimpl_->editorTranscricao->setFont(QFont("Inter", 11));
     contentLayout->addWidget(pimpl_->waveform);
     contentLayout->addWidget(pimpl_->editorTranscricao);
-    
+
     splitter->addWidget(sidebar);
     splitter->addWidget(container);
     splitter->setStretchFactor(1, 4);
@@ -404,10 +406,10 @@ void JanelaPrincipal::setupUI() {
     auto* bottomArea = new QFrame();
     bottomArea->setFixedHeight(130);
     auto* bottomLayout = new QHBoxLayout(bottomArea);
-    
+
     auto* recordLayout = new QVBoxLayout();
     pimpl_->checkSalvarAudio = new QCheckBox("💾 Salvar arquivo de áudio");
-    
+
     auto* recordRow = new QHBoxLayout();
     pimpl_->indicadorVolume = new QProgressBar();
     pimpl_->indicadorVolume->setOrientation(Qt::Vertical);
@@ -437,13 +439,19 @@ void JanelaPrincipal::setupUI() {
     );
     btnStack->addWidget(pimpl_->botaoGravar);
     btnStack->addWidget(pimpl_->botaoParar);
-    
+
+    // BUG 3 (c)/(d): controle de máximo de falantes ao lado do botão Gravar, para
+    // ajuste rápido antes de iniciar a gravação. Lê/grava a MESMA chave QSettings do
+    // spinbox do PainelConfiguracoes (SK::kDiarizacaoMaxFalantes): fonte única.
+    pimpl_->controleMaxFalantes = new ControleMaxFalantes(this);
+
     recordRow->addWidget(pimpl_->indicadorVolume);
     recordRow->addLayout(btnStack);
-    
+    recordRow->addWidget(pimpl_->controleMaxFalantes);
+
     recordLayout->addWidget(pimpl_->checkSalvarAudio);
     recordLayout->addLayout(recordRow);
-    
+
     auto* exportBox = new QGroupBox("Exportar");
     auto* exportLayout = new QVBoxLayout(exportBox);
     auto* formatsLayout = new QHBoxLayout();
@@ -456,7 +464,7 @@ void JanelaPrincipal::setupUI() {
         formatsLayout->addWidget(rb);
     }
     pimpl_->grupoFormatos->button(0)->setChecked(true);
-    
+
     auto* btnLayout = new QHBoxLayout();
     auto* btnCopiar = new QPushButton("📋 Copiar");
     btnCopiar->setToolTip("Copiar texto para a área de transferência (Ctrl+C)");
@@ -471,15 +479,15 @@ void JanelaPrincipal::setupUI() {
     );
     btnLayout->addWidget(btnCopiar);
     btnLayout->addWidget(pimpl_->botaoExportar);
-    
+
     exportLayout->addLayout(formatsLayout);
     exportLayout->addLayout(btnLayout);
-    
+
     bottomLayout->addLayout(recordLayout);
     bottomLayout->addStretch();
     bottomLayout->addWidget(exportBox);
     mainLayout->addWidget(bottomArea);
-    
+
     pimpl_->labelStatus = new QLabel("Pronto");
     pimpl_->labelHardwareStatus = new QLabel("");
     statusBar()->addPermanentWidget(pimpl_->labelHardwareStatus);
@@ -502,7 +510,7 @@ void JanelaPrincipal::setupMenu() {
     auto* menuEditar = menuBar()->addMenu("&Editar");
     menuEditar->addAction(pimpl_->actCopiar);
     menuEditar->addAction("Limpar", pimpl_->editorTranscricao, &QTextEdit::clear);
-    
+
     auto* menuConfig = menuBar()->addMenu("&Configurações");
     menuConfig->addAction(pimpl_->actConfig);
     menuConfig->addAction(pimpl_->actDicionario);
@@ -551,7 +559,7 @@ void JanelaPrincipal::setupConexoes() {
 
     connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::ajudaSolicitada, this, &JanelaPrincipal::abrirAjuda);
     connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::falanteAtivoAlterado, pimpl_->listaFalantes, &ListaFalantes::setFalanteAtivo);
-    
+
     connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::novaTranscricao, this, [this](const SegmentoTranscricao& seg) {
         // ID-46: novo segmento chegou → marca a sessão como suja. O timer de backup
         // (realizarBackupEmergencia) só grava se este flag estiver true, evitando
@@ -1126,13 +1134,18 @@ bool JanelaPrincipal::mostrarDialogoSessaoInterrompida() {
     return dialog.exec() == QDialog::Accepted;
 }
 
-void JanelaPrincipal::alternarTema() { 
-    pimpl_->themeMgr->nextTheme(); 
+void JanelaPrincipal::alternarTema() {
+    pimpl_->themeMgr->nextTheme();
     pimpl_->actTema->setText(pimpl_->themeMgr->themeIconName());
 }
 
 void JanelaPrincipal::abrirConfiguracoes() {
-    PainelConfiguracoes dialog(this);
+    // BUG 2: injeta a porta de download/presença de modelos para o combo de modelo
+    // STT listar somente os baixados. O GerenciadorModelos concreto (dono = Foundation)
+    // implementa IGerenciadorModelos E IDownloadModelos (cross-cast seguro, polimórfico).
+    IDownloadModelos* download =
+        dynamic_cast<IDownloadModelos*>(pimpl_->foundation->gerenciadorModelos());
+    PainelConfiguracoes dialog(this, nullptr, nullptr, download);
     dialog.exec();
 }
 

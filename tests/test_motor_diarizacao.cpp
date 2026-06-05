@@ -93,6 +93,11 @@ private slots:
         s.remove(SK::kEmbeddingRetencaoDias);
         // ID-271: isola a âncora de migração de path legado entre testes.
         s.remove(SK::kEmbeddingPathLegado);
+        // ID-285: o teto de falantes agora vem do QSettings (kDiarizacaoMaxFalantes)
+        // lido em RUNTIME pelos motores. Removemos a chave entre testes para que o
+        // default (kDiarizacaoMaxFalantesDefault = 2) valha a menos que o teste a defina
+        // explicitamente. Sem isso, um teste que grava a chave contaminaria o seguinte.
+        s.remove(SK::kDiarizacaoMaxFalantes);  // ID-285: isola o teto entre testes
         s.sync();
     }
 
@@ -160,12 +165,21 @@ private slots:
     }
 
     /**
-     * @brief TDD ID-30 — Limite de 9 falantes além do médico.
+     * @brief TDD ID-30 - Limite de falantes alem do medico.
      *
-     * Ao atingir 9 falantes desconhecidos, o 10º deve retornar "Desconhecido"
-     * em vez de criar "PACIENTE 10".
+     * Ao atingir o teto de falantes desconhecidos, o proximo deve retornar
+     * "Desconhecido" em vez de criar mais um PACIENTE.
+     *
+     * ID-285: o teto deixou de ser o literal 9 e passou a vir do QSettings
+     * (kDiarizacaoMaxFalantes) lido em runtime. Como o default agora e 2, este
+     * teste FIXA explicitamente o teto em 9 (kDiarizacaoMaxFalantesMax) para
+     * preservar exatamente o cenario historico do ID-30.
      */
     void tdd_limiteNoveFalantes() {
+        QSettings s;
+        s.setValue(SK::kDiarizacaoMaxFalantes, 9);
+        s.sync();
+
         MotorDiarizacao motor;
 
         // Cria 9 embeddings ortogonais (falantes distintos)
@@ -176,10 +190,128 @@ private slots:
             QCOMPARE(nome, QString("PACIENTE %1").arg(i + 1));
         }
 
-        // 10º falante ortogonal → deve retornar "Desconhecido"
+        // 10o falante ortogonal: deve retornar "Desconhecido"
         std::vector<float> emb10(10, 0.0f);
         emb10[9] = 1.0f;
         QCOMPARE(motor.identificarFalante(emb10), QString("Desconhecido"));
+    }
+
+    // === ID-285: teto de falantes configuravel via QSettings (lido em RUNTIME) ===
+    //
+    // O teto de falantes-pacientes distintos deixou de ser o literal 9 hardcoded e
+    // passou a vir de kDiarizacaoMaxFalantes, lido NO MOMENTO da chamada (igual ao
+    // padrao do nome do medico em ID-17). Valor ausente => default 2
+    // (kDiarizacaoMaxFalantesDefault). Valor fora da faixa e clampado a [1, 9].
+
+    /**
+     * @brief ID-285 - Com a chave = 3, o 4o falante distinto vira "Desconhecido"
+     * e os 3 primeiros recebem nomes validos (PACIENTE 1..3).
+     */
+    void tdd_limiteFalantesRespeitaQSettings() {
+        QSettings s;
+        s.setValue(SK::kDiarizacaoMaxFalantes, 3);
+        s.sync();
+
+        MotorDiarizacao motor;
+
+        // 3 embeddings ortogonais (falantes distintos) -> PACIENTE 1..3.
+        for (int i = 0; i < 3; ++i) {
+            std::vector<float> emb(4, 0.0f);
+            emb[static_cast<size_t>(i)] = 1.0f;
+            QCOMPARE(motor.identificarFalante(emb), QString("PACIENTE %1").arg(i + 1));
+        }
+
+        // 4o falante ortogonal -> teto (3) atingido -> "Desconhecido".
+        std::vector<float> emb4(4, 0.0f);
+        emb4[3] = 1.0f;
+        QCOMPARE(motor.identificarFalante(emb4), QString("Desconhecido"));
+    }
+
+    /**
+     * @brief ID-285 - Sem a chave gravada, vale o default 2
+     * (kDiarizacaoMaxFalantesDefault): o 3o falante distinto vira "Desconhecido".
+     */
+    void tdd_limiteFalantesDefaultDois() {
+        // init() ja removeu SK::kDiarizacaoMaxFalantes -> sem chave gravada.
+        MotorDiarizacao motor;
+
+        std::vector<float> emb1 = {1.0f, 0.0f, 0.0f};
+        std::vector<float> emb2 = {0.0f, 1.0f, 0.0f};  // ortogonal
+        std::vector<float> emb3 = {0.0f, 0.0f, 1.0f};  // ortogonal aos dois
+
+        QCOMPARE(motor.identificarFalante(emb1), QString("PACIENTE 1"));
+        QCOMPARE(motor.identificarFalante(emb2), QString("PACIENTE 2"));
+        // Teto default = 2 -> 3o falante distinto nao cabe.
+        QCOMPARE(motor.identificarFalante(emb3), QString("Desconhecido"));
+    }
+
+    /**
+     * @brief ID-285 - A leitura e em RUNTIME: mudar a chave entre chamadas reflete
+     * sem recriar o motor (mesmo padrao do nome do medico em ID-17).
+     *
+     * Comeca com teto 1 (so o 1o paciente cabe; o 2o vira "Desconhecido"). Em seguida
+     * sobe o teto para 2 SEM recriar o motor: o falante que antes era recusado passa a
+     * ser aceito como PACIENTE 2 - prova de que o valor e relido a cada chamada.
+     */
+    void tdd_limiteFalantesLeRuntime() {
+        QSettings s;
+        s.setValue(SK::kDiarizacaoMaxFalantes, 1);
+        s.sync();
+
+        MotorDiarizacao motor;
+
+        std::vector<float> emb1 = {1.0f, 0.0f, 0.0f};
+        std::vector<float> emb2 = {0.0f, 1.0f, 0.0f};  // ortogonal -> falante distinto
+
+        QCOMPARE(motor.identificarFalante(emb1), QString("PACIENTE 1"));
+        // Teto 1 atingido -> o 2o falante distinto e recusado.
+        QCOMPARE(motor.identificarFalante(emb2), QString("Desconhecido"));
+
+        // Sobe o teto para 2 em runtime (sem recriar o motor).
+        s.setValue(SK::kDiarizacaoMaxFalantes, 2);
+        s.sync();
+
+        // Agora o MESMO 2o falante passa a caber -> PACIENTE 2.
+        QCOMPARE(motor.identificarFalante(emb2), QString("PACIENTE 2"));
+    }
+
+    /**
+     * @brief ID-285 - Robustez: valor corrompido/fora da faixa e clampado a [1, 9].
+     *
+     * Grava um valor absurdo (1000) e abaixo do minimo (0). Em ambos os casos o motor
+     * nao deve quebrar: 1000 e clampado a 9 (cabem 9 falantes; o 10o vira "Desconhecido")
+     * e 0 e clampado a 1 (cabe 1 falante; o 2o vira "Desconhecido").
+     */
+    void tdd_limiteFalantesClampForaDaFaixa() {
+        // Acima do maximo -> clamp para 9.
+        {
+            QSettings s;
+            s.setValue(SK::kDiarizacaoMaxFalantes, 1000);
+            s.sync();
+
+            MotorDiarizacao motor;
+            for (int i = 0; i < 9; ++i) {
+                std::vector<float> emb(10, 0.0f);
+                emb[static_cast<size_t>(i)] = 1.0f;
+                QCOMPARE(motor.identificarFalante(emb), QString("PACIENTE %1").arg(i + 1));
+            }
+            std::vector<float> emb10(10, 0.0f);
+            emb10[9] = 1.0f;
+            QCOMPARE(motor.identificarFalante(emb10), QString("Desconhecido"));
+        }
+
+        // Abaixo do minimo (0) -> clamp para 1.
+        {
+            QSettings s;
+            s.setValue(SK::kDiarizacaoMaxFalantes, 0);
+            s.sync();
+
+            MotorDiarizacao motor;
+            std::vector<float> emb1 = {1.0f, 0.0f, 0.0f};
+            std::vector<float> emb2 = {0.0f, 1.0f, 0.0f};
+            QCOMPARE(motor.identificarFalante(emb1), QString("PACIENTE 1"));
+            QCOMPARE(motor.identificarFalante(emb2), QString("Desconhecido"));
+        }
     }
 
     // ─── Inicialização ────────────────────────────────────────────────────────
@@ -952,6 +1084,12 @@ private slots:
      * "PACIENTE_10". O contrato assertado: o retorno É um dos 9 já criados.
      */
     void tdd_motorPyannoteCppRespeitaLimite9Pacientes() {
+        // ID-285: o teto agora vem de kDiarizacaoMaxFalantes (runtime). Fixa em 9
+        // (kDiarizacaoMaxFalantesMax) para preservar o cenario historico do limite.
+        QSettings s;
+        s.setValue(SK::kDiarizacaoMaxFalantes, 9);
+        s.sync();
+
         MotorDiarizacaoPyannoteCpp motor;
         QVERIFY(motor.inicializar());
 
@@ -982,6 +1120,109 @@ private slots:
             if (r == QString("PACIENTE_%1").arg(i)) { ehExistente = true; break; }
         }
         QVERIFY2(ehExistente, "10º falante deve receber um slot de paciente existente");
+    }
+
+    // === ID-285: teto configuravel (runtime) no orquestrador pyannote ===
+    //
+    // Mesma fonte (kDiarizacaoMaxFalantes, lida em runtime) e mesmo clamp [1,9] do
+    // MotorDiarizacao. Diferenca de SEMANTICA preservada (ID-142): ao lotar o teto, o
+    // pyannote NAO retorna "Desconhecido"; devolve o slot de paciente mais proximo.
+    // Os testes abaixo provam que o NUMERO de slots criados (PACIENTE_N distintos)
+    // respeita o teto configurado.
+
+    /**
+     * @brief ID-285 - Com a chave = 3, criam-se no maximo 3 slots (PACIENTE_1..3);
+     * o 4o falante distinto NAO vira PACIENTE_4 (recebe um slot existente).
+     */
+    void tdd_motorPyannoteCppLimiteRespeitaQSettings() {
+        QSettings s;
+        s.setValue(SK::kDiarizacaoMaxFalantes, 3);
+        s.sync();
+
+        MotorDiarizacaoPyannoteCpp motor;
+        QVERIFY(motor.inicializar());
+
+        // Medico ortogonal a todos (e511) para isolar o caminho de criacao de pacientes.
+        std::vector<float> embMedico(512, 0.0f);
+        embMedico[511] = 1.0f;
+        motor.registrarMedico(embMedico);
+
+        // 3 pacientes ortogonais -> PACIENTE_1..PACIENTE_3.
+        for (int i = 0; i < 3; ++i) {
+            std::vector<float> emb(512, 0.0f);
+            emb[static_cast<size_t>(i)] = 1.0f;
+            QCOMPARE(motor.identificarFalante(emb), QString("PACIENTE_%1").arg(i + 1));
+        }
+
+        // 4o falante ortogonal: teto (3) cheio -> NAO cria PACIENTE_4; devolve um existente.
+        std::vector<float> emb4(512, 0.0f);
+        emb4[3] = 1.0f;
+        const QString r = motor.identificarFalante(emb4);
+        QVERIFY(r != QString("PACIENTE_4"));
+        bool ehExistente = (r == QString("PACIENTE_1") || r == QString("PACIENTE_2")
+                            || r == QString("PACIENTE_3"));
+        QVERIFY2(ehExistente, "4o falante deve receber um slot de paciente existente (teto 3)");
+    }
+
+    /**
+     * @brief ID-285 - Sem a chave gravada, vale o default 2: criam-se no maximo 2 slots;
+     * o 3o falante distinto NAO vira PACIENTE_3.
+     */
+    void tdd_motorPyannoteCppLimiteDefaultDois() {
+        // init() ja removeu SK::kDiarizacaoMaxFalantes -> default 2.
+        MotorDiarizacaoPyannoteCpp motor;
+        QVERIFY(motor.inicializar());
+
+        std::vector<float> embMedico(512, 0.0f);
+        embMedico[511] = 1.0f;
+        motor.registrarMedico(embMedico);
+
+        for (int i = 0; i < 2; ++i) {
+            std::vector<float> emb(512, 0.0f);
+            emb[static_cast<size_t>(i)] = 1.0f;
+            QCOMPARE(motor.identificarFalante(emb), QString("PACIENTE_%1").arg(i + 1));
+        }
+
+        // 3o falante ortogonal: teto default (2) cheio -> nao cria PACIENTE_3.
+        std::vector<float> emb3(512, 0.0f);
+        emb3[2] = 1.0f;
+        const QString r = motor.identificarFalante(emb3);
+        QVERIFY(r != QString("PACIENTE_3"));
+        bool ehExistente = (r == QString("PACIENTE_1") || r == QString("PACIENTE_2"));
+        QVERIFY2(ehExistente, "3o falante deve receber um slot existente (teto default 2)");
+    }
+
+    /**
+     * @brief ID-285 - Leitura em RUNTIME no pyannote: comeca com teto 1, depois sobe
+     * para 2 sem recriar o motor; o falante antes absorvido vira um novo PACIENTE_2.
+     */
+    void tdd_motorPyannoteCppLimiteLeRuntime() {
+        QSettings s;
+        s.setValue(SK::kDiarizacaoMaxFalantes, 1);
+        s.sync();
+
+        MotorDiarizacaoPyannoteCpp motor;
+        QVERIFY(motor.inicializar());
+
+        std::vector<float> embMedico(512, 0.0f);
+        embMedico[511] = 1.0f;
+        motor.registrarMedico(embMedico);
+
+        std::vector<float> emb1(512, 0.0f);
+        emb1[0] = 1.0f;
+        std::vector<float> emb2(512, 0.0f);
+        emb2[1] = 1.0f;  // ortogonal
+
+        QCOMPARE(motor.identificarFalante(emb1), QString("PACIENTE_1"));
+        // Teto 1 cheio -> o 2o falante distinto e absorvido pelo existente (nao PACIENTE_2).
+        QCOMPARE(motor.identificarFalante(emb2), QString("PACIENTE_1"));
+
+        // Sobe o teto para 2 em runtime (sem recriar o motor).
+        s.setValue(SK::kDiarizacaoMaxFalantes, 2);
+        s.sync();
+
+        // Agora ha espaco -> o MESMO 2o falante cria PACIENTE_2.
+        QCOMPARE(motor.identificarFalante(emb2), QString("PACIENTE_2"));
     }
 
     // ─── ID-112: DiarizacaoAsync (wrapper async paralelo ao STT + fallback) ────────

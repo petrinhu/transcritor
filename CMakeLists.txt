@@ -319,6 +319,7 @@ set(SOURCES
     src/frontend/preview_audio.cpp
     src/frontend/lista_falantes.cpp
     src/frontend/mini_painel.cpp
+    src/frontend/controle_max_falantes.cpp
     src/frontend/janela_ajuda.cpp
 
     # Utils
@@ -398,6 +399,7 @@ set(HEADERS
     include/frontend/lista_falantes.hpp
     include/frontend/janela_ajuda.hpp
     src/frontend/mini_painel.hpp
+    src/frontend/controle_max_falantes.hpp
 
     include/utils/criptografia.hpp
     include/utils/iformatador.hpp

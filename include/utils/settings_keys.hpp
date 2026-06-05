@@ -15,6 +15,18 @@ inline constexpr const char* kDoctorNomeMedico        = "doctor/nome_medico";
 //   "ecapa" (default) / qualquer outro = modo legado (somente ECAPA via GerenciadorEmbeddings).
 inline constexpr const char* kDiarizacaoMotor          = "diarizacao/motor";
 
+// Diarização: número máximo de falantes simultâneos (BUG 3 / ajuste rápido pré-gravação).
+// Fonte única da verdade do controle replicado em duas telas (PainelConfiguracoes e
+// JanelaPrincipal, ao lado do botão Gravar). Faixa válida 1..9 (kDiarizacaoMaxFalantesMax),
+// default 2 (kDiarizacaoMaxFalantesDefault). Ambos os controles leem/gravam esta chave.
+// Estas constantes também são lidas pelo backend de diarização (consumidor planejado):
+// kDiarizacaoMaxFalantesMax é o teto de falantes; kDiarizacaoMaxFalantesDefault, o valor
+// inicial sem chave gravada.
+inline constexpr const char* kDiarizacaoMaxFalantes        = "diarizacao/max_falantes";
+inline constexpr int         kDiarizacaoMaxFalantesMin     = 1;
+inline constexpr int         kDiarizacaoMaxFalantesMax     = 9;
+inline constexpr int         kDiarizacaoMaxFalantesDefault = 2;
+
 // Geral
 inline constexpr const char* kGeralExibirWizard        = "geral/exibir_wizard_ao_iniciar";
 

@@ -53,9 +53,32 @@ struct MotorDiarizacao::Impl {
 
     const float THRESHOLD_MEDICO = 0.85f;
     const float THRESHOLD_NOVO   = 0.70f;
-    const int   LIMITE_FALANTES  = 9;
 
     const int64_t SAMPLE_RATE = 16000;
+
+    /**
+     * @brief ID-285: teto de falantes-pacientes distintos, lido do QSettings em RUNTIME.
+     *
+     * Substitui o antigo literal `LIMITE_FALANTES = 9` hardcoded, que ignorava a
+     * preferencia do usuario. A leitura e feita NO MOMENTO da chamada (nao cacheada na
+     * construcao); mesmo padrao do nome do medico (ID-17): permite o usuario mudar o
+     * valor pre-gravacao sem reiniciar o app. Mapeamento 1:1 com o antigo 9: o valor e
+     * o teto direto do vetor `falantes` (o medico e tratado a parte por THRESHOLD_MEDICO
+     * e NAO esta nesse vetor).
+     *
+     * Ausencia da chave => default kDiarizacaoMaxFalantesDefault (2). Valor corrompido/
+     * fora da faixa e clampado a [kDiarizacaoMaxFalantesMin, kDiarizacaoMaxFalantesMax]
+     * = [1, 9] (fail-safe: nunca quebra nem desativa a diarizacao silenciosamente).
+     *
+     * QSettings e reentrante e nao toca mutexFalantes_; chamar daqui sob o lock do
+     * identificarFalante() nao introduz deadlock.
+     */
+    int limiteFalantes() const {
+        QSettings s;
+        int v = s.value(SK::kDiarizacaoMaxFalantes,
+                        SK::kDiarizacaoMaxFalantesDefault).toInt();
+        return std::clamp(v, SK::kDiarizacaoMaxFalantesMin, SK::kDiarizacaoMaxFalantesMax);
+    }
 
     // ID-148: cripto para ler kDoctorNomeMedicoEnc — chave derivada uma vez no construtor
     Criptografia criptoNome_;
@@ -109,7 +132,7 @@ bool MotorDiarizacao::inicializar() {
         sessionOptions.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
 
         pimpl_->session = std::make_unique<Ort::Session>(pimpl_->env, path.toUtf8().constData(), sessionOptions);
-        
+
         qDebug() << "MotorDiarizacao: ONNX ECAPA-TDNN inicializado com sucesso.";
         pimpl_->inicializado = true;
         return true;
@@ -127,12 +150,12 @@ std::vector<float> MotorDiarizacao::extrairEmbedding(const IAudioFrame& frame) {
     try {
         // O modelo ECAPA-TDNN espera [1, num_samples]
         std::vector<int64_t> inputShape = {1, static_cast<int64_t>(amostras.size())};
-        
+
         Ort::Value inputTensor = Ort::Value::CreateTensor<float>(
-            pimpl_->memoryInfo, 
-            const_cast<float*>(amostras.data()), 
-            amostras.size(), 
-            inputShape.data(), 
+            pimpl_->memoryInfo,
+            const_cast<float*>(amostras.data()),
+            amostras.size(),
+            inputShape.data(),
             inputShape.size()
         );
 
@@ -140,11 +163,11 @@ std::vector<float> MotorDiarizacao::extrairEmbedding(const IAudioFrame& frame) {
         const char* outputNames[] = {"output"};
 
         auto outputTensors = pimpl_->session->Run(
-            Ort::RunOptions{nullptr}, 
-            inputNames, 
-            &inputTensor, 
-            1, 
-            outputNames, 
+            Ort::RunOptions{nullptr},
+            inputNames,
+            &inputTensor,
+            1,
+            outputNames,
             1
         );
 
@@ -224,8 +247,9 @@ QString MotorDiarizacao::identificarFalante(const std::vector<float>& embedding)
         return pimpl_->falantes[melhorIdx].nome;
     }
 
-    // Respeita limite de 9 falantes além do médico
-    if (static_cast<int>(pimpl_->falantes.size()) >= pimpl_->LIMITE_FALANTES) {
+    // ID-285: respeita o teto de falantes-pacientes alem do medico, lido do
+    // QSettings em runtime (default 2; clampado a [1,9]). Antes era o literal 9.
+    if (static_cast<int>(pimpl_->falantes.size()) >= pimpl_->limiteFalantes()) {
         return "Desconhecido";
     }
 

@@ -74,7 +74,27 @@ struct MotorDiarizacaoPyannoteCpp::Impl {
     // com o médico (falso-positivo do médico é pior que criar um slot de paciente).
     static constexpr float THRESHOLD_MEDICO   = 0.85f;
     static constexpr float THRESHOLD_PACIENTE = 0.70f;
-    static constexpr int   LIMITE_FALANTES    = 9;
+
+    /**
+     * @brief ID-285: teto de falantes-pacientes distintos, lido do QSettings em RUNTIME.
+     *
+     * Substitui o antigo `static constexpr LIMITE_FALANTES = 9` hardcoded, que ignorava
+     * a preferencia do usuario. Lido NO MOMENTO da chamada (nao cacheado); mesmo padrao
+     * do nome do medico (ID-17), permitindo ajuste pre-gravacao sem reiniciar o app.
+     * Mapeamento 1:1 com o antigo 9: teto direto do vetor `falantes` (o medico e ancora a
+     * parte, fora desse vetor). Ausencia => default kDiarizacaoMaxFalantesDefault (2);
+     * valor fora da faixa e clampado a [kDiarizacaoMaxFalantesMin, kDiarizacaoMaxFalantesMax]
+     * = [1, 9]. QSettings e reentrante e nao toca mutexFalantes_; sem deadlock sob o lock.
+     *
+     * NOTA: a SEMANTICA de overflow do pyannote (ID-142) e preservada; ao lotar o teto,
+     * devolve o slot existente mais proximo (nao "Desconhecido"). So a FONTE do numero mudou.
+     */
+    int limiteFalantes() const {
+        QSettings s;
+        int v = s.value(SK::kDiarizacaoMaxFalantes,
+                        SK::kDiarizacaoMaxFalantesDefault).toInt();
+        return std::clamp(v, SK::kDiarizacaoMaxFalantesMin, SK::kDiarizacaoMaxFalantesMax);
+    }
 };
 
 MotorDiarizacaoPyannoteCpp::MotorDiarizacaoPyannoteCpp(QObject* /*parent*/)
@@ -189,13 +209,14 @@ QString MotorDiarizacaoPyannoteCpp::identificarFalante(const std::vector<float>&
     }
 
     // 4) Sem match e há espaço: cria novo PACIENTE_N.
-    if (static_cast<int>(pimpl_->falantes.size()) < Impl::LIMITE_FALANTES) {
+    //    ID-285: teto lido do QSettings em runtime (default 2; clampado a [1,9]).
+    if (static_cast<int>(pimpl_->falantes.size()) < pimpl_->limiteFalantes()) {
         QString novoNome = QString("PACIENTE_%1").arg(pimpl_->falantes.size() + 1);
         pimpl_->falantes.push_back({novoNome, embedding});
         return novoNome;
     }
 
-    // 5) 9 falantes cheios: devolve o mais próximo (maior similaridade) em vez de
+    // 5) Teto cheio: devolve o mais próximo (maior similaridade) em vez de
     //    "Desconhecido" — evita perder o turno; o falante mais provável absorve a fala.
     float melhorSim = -2.0f;
     QString melhorNome = pimpl_->falantes.front().nome;

@@ -14,6 +14,7 @@
 #include <QLabel>
 #include <QComboBox>
 #include <QProgressBar>
+#include <QSpinBox>          // BUG 3: controle de maximo de falantes (spinbox)
 #include <QFrame>
 #include <QAction>           // ID-69: regressão da config do actPrivacidade (Modo Stealth)
 #include <QFont>             // W8 ID-54: QFont::Bold/Normal — regra de peso do nome do médico
@@ -31,6 +32,7 @@
 #include "frontend/doctor_lock.hpp"
 #include "frontend/dialogo_sessao.hpp"
 #include "frontend/painel_configuracoes.hpp"  // ID-276/ID-270
+#include "../src/frontend/controle_max_falantes.hpp"  // BUG 3: controle replicado na tela principal
 // ID-280: mini_painel.hpp vive em src/frontend/ (NÃO em include/frontend/, logo
 // fora dos include dirs do transcritor_tests). Include relativo a partir de
 // tests/ — mesmo recurso de path-relativo-a-__FILE__ já usado em
@@ -113,6 +115,39 @@ private slots:
         QSettings s;
         s.setValue("geral/exibir_wizard_ao_iniciar", false);
         QVERIFY(!SetupWizard::deveExibir());
+    }
+
+    // ── BUG 1: "só no primeiro uso": concluído o setup, o wizard NÃO reabre sozinho.
+    // deveExibir() == kGeralExibirWizard && !jaConcluiuSetup().
+
+    void tdd_naoDeveExibirAposSetupConcluido() {
+        // Mesmo com kGeralExibirWizard=true, se o setup já foi concluído uma vez,
+        // o wizard não reabre automaticamente (decisão do líder).
+        QSettings s;
+        s.setValue(SK::kGeralExibirWizard, true);
+        s.setValue(SK::kGeralSetupConcluido, true);
+        s.sync();
+        QVERIFY2(!SetupWizard::deveExibir(),
+                 "setup concluído => deveExibir() deve ser false mesmo com exibir_wizard=true");
+    }
+
+    void tdd_deveExibirNoPrimeiroUsoComExibirTrue() {
+        // Setup nunca concluído + exibir_wizard true => exibe (primeiro uso).
+        QSettings s;
+        s.setValue(SK::kGeralExibirWizard, true);
+        // kGeralSetupConcluido ausente (init() limpou) => jaConcluiuSetup()==false
+        s.sync();
+        QVERIFY2(SetupWizard::deveExibir(),
+                 "primeiro uso com exibir_wizard=true => deveExibir() deve ser true");
+    }
+
+    void tdd_naoDeveExibirComExibirFalseMesmoPrimeiroUso() {
+        // Se o usuário desligou explicitamente o wizard, não exibe mesmo no 1º uso.
+        QSettings s;
+        s.setValue(SK::kGeralExibirWizard, false);
+        s.sync();  // setup não concluído
+        QVERIFY2(!SetupWizard::deveExibir(),
+                 "exibir_wizard=false => deveExibir() deve ser false mesmo no primeiro uso");
     }
 
     // ── TDD ID 20: WelcomePage tem checkbox checked por padrão ───────────────
@@ -1400,6 +1435,211 @@ private slots:
 
         // Sobreviver ao new/delete sem crash/double-free é o contrato cumprido.
         QVERIFY(true);
+    }
+
+    // ── BUG 3: máximo de falantes (faixa 1..9, default 2, controle replicado) ────
+    //
+    // (a) PainelConfiguracoes: o spinbox de máximo de falantes deve aceitar 1..9.
+    // (b) Default 2 (regressão).
+    // (c) O controle é replicado na tela principal via ControleMaxFalantes (widget
+    //     standalone, headless-testável — JanelaPrincipal inteira é inviável headless).
+    // (d) Ao lado do controle, o label exato "(Max 09)".
+    // Sincronização: ambos os controles leem/gravam SK::kDiarizacaoMaxFalantes
+    // (fonte única da verdade).
+
+    void tdd_painelMaxFalantesAceitaNove() {
+        if (qApp->platformName() == "minimal") {
+            QSKIP("plataforma 'minimal' nao suporta QDialog; offscreen requerido.");
+        }
+        PainelConfiguracoes painel;
+        auto* spin = painel.findChild<QSpinBox*>("spinMaxFalantes");
+        QVERIFY2(spin != nullptr, "Painel deve ter QSpinBox 'spinMaxFalantes'");
+        QCOMPARE(spin->minimum(), 1);
+        QCOMPARE(spin->maximum(), 9);  // faixa ampliada de 6 para 9 (decisao do lider)
+    }
+
+    void tdd_painelMaxFalantesDefaultDois() {
+        if (qApp->platformName() == "minimal") {
+            QSKIP("plataforma 'minimal' nao suporta QDialog; offscreen requerido.");
+        }
+        // init() limpou QSettings → sem chave, o default exibido deve ser 2 (BUG 3b).
+        PainelConfiguracoes painel;
+        auto* spin = painel.findChild<QSpinBox*>("spinMaxFalantes");
+        QVERIFY(spin != nullptr);
+        QCOMPARE(spin->value(), 2);
+    }
+
+    void tdd_controleMaxFalantesFaixaEDefault() {
+        if (qApp->platformName() == "minimal") {
+            QSKIP("plataforma 'minimal' nao suporta QWidget; offscreen requerido.");
+        }
+        // Controle da tela principal: faixa 1..9, default 2 sem chave gravada.
+        ControleMaxFalantes ctrl;
+        auto* spin = ctrl.findChild<QSpinBox*>("spinMaxFalantes");
+        QVERIFY2(spin != nullptr, "ControleMaxFalantes deve ter QSpinBox 'spinMaxFalantes'");
+        QCOMPARE(spin->minimum(), 1);
+        QCOMPARE(spin->maximum(), 9);
+        QCOMPARE(spin->value(), 2);
+        QCOMPARE(ctrl.valor(), 2);
+    }
+
+    void tdd_controleMaxFalantesTemLabelMax09() {
+        if (qApp->platformName() == "minimal") {
+            QSKIP("plataforma 'minimal' nao suporta QWidget; offscreen requerido.");
+        }
+        // (d) O label textual exato "(Max 09)" deve estar presente ao lado do spinbox.
+        ControleMaxFalantes ctrl;
+        const auto labels = ctrl.findChildren<QLabel*>();
+        bool temLabel = false;
+        for (auto* l : labels) {
+            if (l->text() == QStringLiteral("(Max 09)")) { temLabel = true; break; }
+        }
+        QVERIFY2(temLabel, "ControleMaxFalantes deve exibir o label exato '(Max 09)'");
+    }
+
+    void tdd_controleMaxFalantesGravaNaChaveCompartilhada() {
+        if (qApp->platformName() == "minimal") {
+            QSKIP("plataforma 'minimal' nao suporta QWidget; offscreen requerido.");
+        }
+        // Alterar o controle persiste imediatamente em SK::kDiarizacaoMaxFalantes.
+        ControleMaxFalantes ctrl;
+        auto* spin = ctrl.findChild<QSpinBox*>("spinMaxFalantes");
+        QVERIFY(spin != nullptr);
+        spin->setValue(5);
+
+        QSettings s;
+        QCOMPARE(s.value(SK::kDiarizacaoMaxFalantes).toInt(), 5);
+    }
+
+    void tdd_maxFalantesSincronizaPainelParaTelaPrincipal() {
+        if (qApp->platformName() == "minimal") {
+            QSKIP("plataforma 'minimal' nao suporta QWidget; offscreen requerido.");
+        }
+        // Painel grava na chave (ao salvar) → a tela principal, ao (re)abrir, reflete.
+        QSettings s;
+        s.setValue(SK::kDiarizacaoMaxFalantes, 4);
+        s.sync();
+
+        ControleMaxFalantes ctrl;  // construção lê a chave compartilhada
+        QCOMPARE(ctrl.valor(), 4);
+    }
+
+    void tdd_maxFalantesSincronizaTelaPrincipalParaPainel() {
+        if (qApp->platformName() == "minimal") {
+            QSKIP("plataforma 'minimal' nao suporta QDialog; offscreen requerido.");
+        }
+        // Tela principal grava na chave → o painel, ao (re)abrir, reflete o valor.
+        // Usa 9 (novo teto) para provar que o painel aceita valores ate o maximo.
+        QSettings s;
+        s.setValue(SK::kDiarizacaoMaxFalantes, 9);
+        s.sync();
+
+        PainelConfiguracoes painel;
+        auto* spin = painel.findChild<QSpinBox*>("spinMaxFalantes");
+        QVERIFY(spin != nullptr);
+        QCOMPARE(spin->value(), 9);
+    }
+
+    // ── BUG 2: combo de modelo STT lista apenas modelos baixados ────────────────
+    //
+    // PainelConfiguracoes recebe a porta IDownloadModelos (não-owning, default
+    // nullptr). O combo de modelo deve listar SOMENTE os modelos presentes em disco
+    // (download->modeloPresente(nome)==true). Sem modelos baixados, o combo mostra
+    // um único item DESABILITADO "(nenhum modelo baixado - use o assistente)" e um
+    // botão para reabrir o assistente.
+
+    void tdd_painelComboModeloListaApenasBaixados() {
+        if (qApp->platformName() == "minimal") {
+            QSKIP("plataforma 'minimal' nao suporta QDialog; offscreen requerido.");
+        }
+        FakeDownload fake;
+        fake.presentes = {"base", "small"};  // só dois baixados de cinco
+        PainelConfiguracoes painel(nullptr, nullptr, nullptr, &fake);
+
+        auto* combo = painel.findChild<QComboBox*>("comboModelo");
+        QVERIFY2(combo != nullptr, "Painel deve ter QComboBox 'comboModelo'");
+
+        QStringList itens;
+        for (int i = 0; i < combo->count(); ++i) itens << combo->itemText(i);
+
+        QCOMPARE(combo->count(), 2);
+        QVERIFY2(itens.contains("base"), "combo deve listar 'base' (baixado)");
+        QVERIFY2(itens.contains("small"), "combo deve listar 'small' (baixado)");
+        QVERIFY2(!itens.contains("tiny"), "combo NAO deve listar 'tiny' (ausente)");
+        QVERIFY2(!itens.contains("large-v3"), "combo NAO deve listar 'large-v3' (ausente)");
+    }
+
+    void tdd_painelComboSelecionaBaixadoSeAtualAusente() {
+        if (qApp->platformName() == "minimal") {
+            QSKIP("plataforma 'minimal' nao suporta QDialog; offscreen requerido.");
+        }
+        // QSettings aponta para um modelo NÃO baixado → o combo deve selecionar um
+        // que esteja presente (não pode ficar apontando para algo ausente).
+        QSettings s;
+        s.setValue(SK::kAiModeloPadrao, "large-v3");  // não baixado
+        s.sync();
+
+        FakeDownload fake;
+        fake.presentes = {"base", "small"};
+        PainelConfiguracoes painel(nullptr, nullptr, nullptr, &fake);
+
+        auto* combo = painel.findChild<QComboBox*>("comboModelo");
+        QVERIFY(combo != nullptr);
+        const QString sel = combo->currentText();
+        QVERIFY2(sel == "base" || sel == "small",
+                 qPrintable("seleção deve cair num modelo baixado, veio: '" + sel + "'"));
+    }
+
+    void tdd_painelComboSemModeloMostraItemDesabilitado() {
+        if (qApp->platformName() == "minimal") {
+            QSKIP("plataforma 'minimal' nao suporta QDialog; offscreen requerido.");
+        }
+        FakeDownload fake;  // presentes vazio → nenhum baixado
+        PainelConfiguracoes painel(nullptr, nullptr, nullptr, &fake);
+
+        auto* combo = painel.findChild<QComboBox*>("comboModelo");
+        QVERIFY(combo != nullptr);
+        QCOMPARE(combo->count(), 1);
+        QCOMPARE(combo->itemText(0),
+                 QStringLiteral("(nenhum modelo baixado - use o assistente)"));
+
+        // O único item deve estar DESABILITADO (não selecionável).
+        auto* model = qobject_cast<QStandardItemModel*>(combo->model());
+        QVERIFY2(model != nullptr, "combo deve usar QStandardItemModel (inspeção de flags)");
+        QStandardItem* item = model->item(0);
+        QVERIFY(item != nullptr);
+        QVERIFY2(!item->flags().testFlag(Qt::ItemIsEnabled),
+                 "o item placeholder deve estar desabilitado");
+    }
+
+    void tdd_painelSemModeloExibeBotaoAssistente() {
+        if (qApp->platformName() == "minimal") {
+            QSKIP("plataforma 'minimal' nao suporta QDialog; offscreen requerido.");
+        }
+        FakeDownload fake;  // nenhum baixado
+        PainelConfiguracoes painel(nullptr, nullptr, nullptr, &fake);
+
+        auto* btn = painel.findChild<QPushButton*>("btnAbrirAssistenteModelos");
+        QVERIFY2(btn != nullptr,
+                 "Sem modelos baixados, o painel deve oferecer botão de assistente");
+        // !isHidden(): estado explícito de show/hide independente de o diálogo-pai
+        // estar exibido (mesma convenção de tdd_wizardPrimeiroUsoExibeAvisoObrigatorio).
+        QVERIFY2(!btn->isHidden(),
+                 "botão do assistente deve estar visível quando não há modelos");
+    }
+
+    void tdd_painelComModeloOcultaBotaoAssistente() {
+        if (qApp->platformName() == "minimal") {
+            QSKIP("plataforma 'minimal' nao suporta QDialog; offscreen requerido.");
+        }
+        FakeDownload fake;
+        fake.presentes = {"base"};
+        PainelConfiguracoes painel(nullptr, nullptr, nullptr, &fake);
+
+        auto* btn = painel.findChild<QPushButton*>("btnAbrirAssistenteModelos");
+        QVERIFY(btn != nullptr);
+        QVERIFY2(btn->isHidden(),
+                 "com ao menos um modelo baixado, o botão do assistente fica oculto");
     }
 };
 

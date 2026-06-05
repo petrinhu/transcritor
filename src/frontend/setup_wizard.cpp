@@ -135,8 +135,13 @@ void SetupWizard::closeEvent(QCloseEvent* event) {
 SetupWizard::~SetupWizard() = default;
 
 bool SetupWizard::deveExibir() {
+    // BUG 1 (decisão do líder) - semântica "só no primeiro uso": uma vez concluído o
+    // setup, o wizard NUNCA reabre sozinho (acesso posterior só via menu/Configurações).
+    // Exibe apenas se a preferência estiver ligada E o setup ainda não tiver sido
+    // concluído ao menos uma vez.
     QSettings settings;
-    return settings.value(SK::kGeralExibirWizard, true).toBool();
+    const bool exibirPref = settings.value(SK::kGeralExibirWizard, true).toBool();
+    return exibirPref && !jaConcluiuSetup();
 }
 
 void SetupWizard::salvarPreferencia() {

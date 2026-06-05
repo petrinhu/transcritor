@@ -1,4 +1,6 @@
 #include "frontend/painel_configuracoes.hpp"
+#include "frontend/setup_wizard.hpp"
+#include "foundation/IDownloadModelos.hpp"
 #include "middleware/gerenciador_dicionario.hpp"
 #include "middleware/gerenciador_embeddings.hpp"
 #include "utils/settings_keys.hpp"
@@ -22,11 +24,15 @@
 #include <QRadioButton>
 #include <QButtonGroup>
 #include <QStandardPaths>
+#include <QStandardItemModel>
+#include <QStandardItem>
 
 PainelConfiguracoes::PainelConfiguracoes(QWidget* parent,
                                          GerenciadorDicionario* dicionario,
-                                         GerenciadorEmbeddings* embeddings)
-    : QDialog(parent), dicionario_(dicionario), embeddings_(embeddings) {
+                                         GerenciadorEmbeddings* embeddings,
+                                         IDownloadModelos* download)
+    : QDialog(parent), dicionario_(dicionario), embeddings_(embeddings),
+      download_(download) {
     // Fallback de composição: se a UI-mãe não injetou, criamos instâncias próprias.
     // dicionario_/embeddings_ sempre apontam para o objeto efetivamente usado.
     if (!dicionario_) {
@@ -51,18 +57,18 @@ void PainelConfiguracoes::setupUi() {
     setWindowTitle("Preferências do Sistema");
     setMinimumWidth(600);
     setMinimumHeight(450);
-    
+
     auto* mainLayout = new QVBoxLayout(this);
-    
+
     tabs_ = new QTabWidget(this);
     tabs_->addTab(createHardwareTab(), "💻 Hardware");
     tabs_->addTab(createIATab(), "🧠 Inteligência");
     tabs_->addTab(createUITab(), "🎨 Interface");
     tabs_->addTab(createDicionarioTab(), "📖 Dicionário");
     tabs_->addTab(createPrivacidadeTab(), "🔒 Privacidade");
-    
+
     mainLayout->addWidget(tabs_);
-    
+
     auto* btnLayout = new QHBoxLayout();
     btnLayout->addStretch();
     auto* btnOk = new QPushButton("Salvar Configurações", this);
@@ -71,7 +77,7 @@ void PainelConfiguracoes::setupUi() {
     btnLayout->addWidget(btnOk);
     btnLayout->addWidget(btnCancel);
     mainLayout->addLayout(btnLayout);
-    
+
     connect(btnOk, &QPushButton::clicked, this, &PainelConfiguracoes::aceitarConfig);
     connect(btnCancel, &QPushButton::clicked, this, &QDialog::reject);
 }
@@ -79,67 +85,78 @@ void PainelConfiguracoes::setupUi() {
 QWidget* PainelConfiguracoes::createHardwareTab() {
     auto* tab = new QWidget();
     auto* layout = new QFormLayout(tab);
-    
+
     comboMicrofone_ = new QComboBox(this);
     comboMicrofone_->setToolTip("Selecione a fonte de áudio para captura");
     layout->addRow("Dispositivo de Áudio:", comboMicrofone_);
-    
+
     auto* labelGpu = new QLabel("<b>Detecção de GPU:</b> Automática (CUDA/Vulkan)");
     labelGpu->setToolTip("O sistema utiliza automaticamente a GPU disponível para transcrever");
     layout->addRow("Aceleração:", labelGpu);
-    
+
     auto* checkRuido = new QCheckBox("Ativar Supressão de Ruído Neural (RNNoise)");
     checkRuido->setChecked(true);
     checkRuido->setToolTip("Remove ruído de fundo (ar-condicionado, ventoinhas, trânsito)");
     layout->addRow("Áudio:", checkRuido);
-    
+
     return tab;
 }
 
 QWidget* PainelConfiguracoes::createIATab() {
     auto* tab = new QWidget();
     auto* layout = new QFormLayout(tab);
-    
+
     comboModelo_ = new QComboBox(this);
-    comboModelo_->addItems({"tiny", "base", "small", "medium", "large-v3"});
-    comboModelo_->setToolTip("Selecione o tamanho do modelo Whisper. Modelos maiores são mais precisos mas mais lentos.");
+    comboModelo_->setObjectName("comboModelo");
+    comboModelo_->setToolTip("Selecione o modelo de transcrição. Apenas modelos já baixados aparecem aqui.");
     layout->addRow("Modelo Whisper:", comboModelo_);
-    
+
+    // BUG 2: atalho para reabrir o assistente de download quando nenhum modelo está
+    // baixado. Oculto por padrão; popularModelosBaixados() o revela se necessário.
+    btnAbrirAssistenteModelos_ = new QPushButton("Abrir assistente", this);
+    btnAbrirAssistenteModelos_->setObjectName("btnAbrirAssistenteModelos");
+    btnAbrirAssistenteModelos_->setToolTip("Abre o assistente para baixar um modelo de transcrição");
+    btnAbrirAssistenteModelos_->hide();
+    layout->addRow(QString(), btnAbrirAssistenteModelos_);
+    connect(btnAbrirAssistenteModelos_, &QPushButton::clicked,
+            this, &PainelConfiguracoes::abrirAssistenteModelos);
+
     editEmbeddingMedico_ = new QLineEdit(this);
     editEmbeddingMedico_->setPlaceholderText("Caminho para o arquivo .bin");
     editEmbeddingMedico_->setToolTip("Caminho para o modelo de diarização (Speaker Recognition)");
     layout->addRow("Embedding Médico:", editEmbeddingMedico_);
-    
+
     spinMaxFalantes_ = new QSpinBox(this);
-    spinMaxFalantes_->setRange(1, 4);
-    spinMaxFalantes_->setValue(2);
-    spinMaxFalantes_->setToolTip("Número máximo de pessoas conversando simultaneamente");
+    spinMaxFalantes_->setObjectName("spinMaxFalantes");
+    spinMaxFalantes_->setRange(SK::kDiarizacaoMaxFalantesMin, SK::kDiarizacaoMaxFalantesMax);
+    spinMaxFalantes_->setValue(SK::kDiarizacaoMaxFalantesDefault);
+    spinMaxFalantes_->setToolTip("Número máximo de pessoas conversando simultaneamente (Max 09)");
     layout->addRow("Máximo de Falantes:", spinMaxFalantes_);
-    
+
     auto* labelPrompt = new QLabel("<i>Prompt: 'Transcrição médica em PT-BR, terminologia técnica...'</i>");
     labelPrompt->setToolTip("Instruções enviadas ao modelo para melhorar a precisão técnica");
     layout->addRow("Prompt Ativo:", labelPrompt);
-    
+
     return tab;
 }
 
 QWidget* PainelConfiguracoes::createUITab() {
     auto* tab = new QWidget();
     auto* layout = new QVBoxLayout(tab);
-    
+
     auto* groupPasta = new QGroupBox("Pasta de Exportação", tab);
     auto* groupLayout = new QVBoxLayout(groupPasta);
-    
+
     QString pathDocs = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     QString pathDesk = QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
-    
+
     radioPastaPadrao_ = new QRadioButton(QString("Documentos: %1").arg(pathDocs), this);
     radioPastaPadrao_->setToolTip("Salvar arquivos na pasta padrão de documentos do usuário");
     radioPastaDesktop_ = new QRadioButton(QString("Área de Trabalho: %1").arg(pathDesk), this);
     radioPastaDesktop_->setToolTip("Salvar arquivos na Área de Trabalho (Desktop)");
     radioPastaCustom_ = new QRadioButton("Personalizada:", this);
     radioPastaCustom_->setToolTip("Escolha uma pasta específica para salvar as transcrições");
-    
+
     auto* customLayout = new QHBoxLayout();
     editPastaSaida_ = new QLineEdit(this);
     btnSelecionarPasta_ = new QPushButton("📂", this);
@@ -147,32 +164,32 @@ QWidget* PainelConfiguracoes::createUITab() {
     btnSelecionarPasta_->setToolTip("Clique para procurar uma pasta...");
     customLayout->addWidget(editPastaSaida_);
     customLayout->addWidget(btnSelecionarPasta_);
-    
+
     groupLayout->addWidget(radioPastaPadrao_);
     groupLayout->addWidget(radioPastaDesktop_);
     groupLayout->addWidget(radioPastaCustom_);
     groupLayout->addLayout(customLayout);
-    
+
     layout->addWidget(groupPasta);
-    
+
     auto* formExtras = new QFormLayout();
     checkAutoInjetar_ = new QCheckBox("Injetar texto automaticamente (DBus/Wayland)");
     checkAutoInjetar_->setChecked(true);
     checkAutoInjetar_->setToolTip("Simula a digitação do texto transcrito diretamente no aplicativo em foco");
     formExtras->addRow("Automação:", checkAutoInjetar_);
-    
+
     checkNotificacoes_ = new QCheckBox("Mostrar notificações de sistema");
     checkNotificacoes_->setToolTip("Exibe notificações no KDE Plasma ao iniciar/parar e erros");
     formExtras->addRow("Feedback:", checkNotificacoes_);
-    
+
     layout->addLayout(formExtras);
     layout->addStretch();
-    
+
     connect(radioPastaPadrao_, &QRadioButton::toggled, this, &PainelConfiguracoes::atualizarEstadoPasta);
     connect(radioPastaDesktop_, &QRadioButton::toggled, this, &PainelConfiguracoes::atualizarEstadoPasta);
     connect(radioPastaCustom_, &QRadioButton::toggled, this, &PainelConfiguracoes::atualizarEstadoPasta);
     connect(btnSelecionarPasta_, &QPushButton::clicked, this, &PainelConfiguracoes::selecionarPasta);
-    
+
     return tab;
 }
 
@@ -320,9 +337,16 @@ void PainelConfiguracoes::carregarConfiguracoes() {
     QSettings settings;
     QString tipoPasta = settings.value(SK::kUiTipoPastaSaida, "padrao").toString();
     QString customPath = settings.value(SK::kUiPastaSaida, QDir::homePath()).toString();
-    
+
     editPastaSaida_->setText(customPath);
-    
+
+    // Máximo de falantes: chave compartilhada com o controle da tela principal
+    // (BUG 3). Lê o valor corrente para refletir um ajuste feito na outra tela.
+    if (spinMaxFalantes_) {
+        spinMaxFalantes_->setValue(settings.value(SK::kDiarizacaoMaxFalantes,
+                                                  SK::kDiarizacaoMaxFalantesDefault).toInt());
+    }
+
     if (tipoPasta == "desktop") {
         radioPastaDesktop_->setChecked(true);
     } else if (tipoPasta == "custom") {
@@ -335,14 +359,17 @@ void PainelConfiguracoes::carregarConfiguracoes() {
 
 void PainelConfiguracoes::aceitarConfig() {
     QSettings settings;
-    
+
     QString tipo = "padrao";
     if (radioPastaDesktop_->isChecked()) tipo = "desktop";
     else if (radioPastaCustom_->isChecked()) tipo = "custom";
-    
+
     settings.setValue(SK::kUiTipoPastaSaida, tipo);
     settings.setValue(SK::kUiPastaSaida, editPastaSaida_->text());
     settings.setValue(SK::kAiModeloPadrao, comboModelo_->currentText());
+    if (spinMaxFalantes_) {
+        settings.setValue(SK::kDiarizacaoMaxFalantes, spinMaxFalantes_->value());
+    }
     accept();
 }
 
@@ -356,7 +383,58 @@ void PainelConfiguracoes::detectarMicrofones() {
     comboMicrofone_->addItem("Default (PipeWire)");
 }
 
-void PainelConfiguracoes::detectarModelos() {}
+void PainelConfiguracoes::detectarModelos() {
+    popularModelosBaixados();
+}
+
+void PainelConfiguracoes::popularModelosBaixados() {
+    if (!comboModelo_) return;
+
+    comboModelo_->clear();
+
+    // Sem a porta injetada (teste de widget puro) mantém o comportamento legado:
+    // lista estática dos modelos Whisper conhecidos, sem filtro de presença.
+    if (!download_) {
+        comboModelo_->addItems({"tiny", "base", "small", "medium", "large-v3"});
+        if (btnAbrirAssistenteModelos_) btnAbrirAssistenteModelos_->hide();
+        return;
+    }
+
+    QStringList baixados;
+    for (const QString& nome : download_->listarModelosDisponiveis()) {
+        if (download_->modeloPresente(nome)) baixados << nome;
+    }
+
+    if (baixados.isEmpty()) {
+        // BUG 2 (decisão do líder): item único DESABILITADO + botão do assistente.
+        comboModelo_->addItem("(nenhum modelo baixado - use o assistente)");
+        if (auto* model = qobject_cast<QStandardItemModel*>(comboModelo_->model())) {
+            if (QStandardItem* item = model->item(0)) {
+                item->setFlags(item->flags() & ~Qt::ItemIsEnabled);
+            }
+        }
+        if (btnAbrirAssistenteModelos_) btnAbrirAssistenteModelos_->show();
+        return;
+    }
+
+    comboModelo_->addItems(baixados);
+    if (btnAbrirAssistenteModelos_) btnAbrirAssistenteModelos_->hide();
+
+    // Seleciona o modelo salvo se estiver baixado; senão cai no primeiro baixado
+    // (nunca deixa a seleção apontando para um modelo ausente).
+    const QString salvo = QSettings().value(SK::kAiModeloPadrao).toString();
+    const int idx = comboModelo_->findText(salvo);
+    comboModelo_->setCurrentIndex(idx >= 0 ? idx : 0);
+}
+
+void PainelConfiguracoes::abrirAssistenteModelos() {
+    // Reabre o assistente de configuração (página de modelos) reusando a porta de
+    // download já injetada (sem instanciar Backend extra). Após fechar, re-detecta.
+    SetupWizard wizard(this, nullptr, download_);
+    wizard.exec();
+    popularModelosBaixados();
+}
+
 void PainelConfiguracoes::selecionarPasta() {
     QString pasta = QFileDialog::getExistingDirectory(this, "Selecionar pasta", editPastaSaida_->text());
     if (!pasta.isEmpty()) editPastaSaida_->setText(pasta);
@@ -365,7 +443,7 @@ void PainelConfiguracoes::selecionarPasta() {
 QString PainelConfiguracoes::getMicrofone() const { return comboMicrofone_->currentText(); }
 QString PainelConfiguracoes::getModelo() const { return comboModelo_->currentText(); }
 
-QString PainelConfiguracoes::getPastaSaida() const { 
+QString PainelConfiguracoes::getPastaSaida() const {
     if (radioPastaDesktop_->isChecked()) {
         return QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
     } else if (radioPastaCustom_->isChecked()) {
