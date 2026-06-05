@@ -25,6 +25,7 @@
 #include <QDir>                // ID-286: mkpath do config dir
 #include <QCoreApplication>    // ID-286: applicationDirPath()
 #include "frontend/setup_wizard.hpp"
+#include "foundation/IDownloadModelos.hpp"   // ID-287: FakeDownload p/ testar sinais
 #include "frontend/lista_falantes.hpp"
 #include "frontend/doctor_lock.hpp"
 #include "frontend/dialogo_sessao.hpp"
@@ -51,6 +52,23 @@ class ModelPageProbe : public ModelPage {
 public:
     using ModelPage::ModelPage;     // herda construtores
     using ModelPage::modeloAlvo;    // protected → public só no probe
+};
+
+// Fake da porta IDownloadModelos (ID-287): permite disparar os sinais de
+// progresso/erro/conclusão manualmente, sem rede. Sinais herdados da porta
+// (já no moc dela) → dispensa Q_OBJECT na subclasse.
+class FakeDownload : public IDownloadModelos {
+public:
+    QStringList listarModelosDisponiveis() const override {
+        return {"tiny", "base", "small", "medium", "large-v3"};
+    }
+    std::expected<void, ErroModelo> baixarModelo(const QString&) override { return {}; }
+    std::expected<void, ErroModelo> baixarModeloDeUrl(const QString&, const QString&) override {
+        return {};
+    }
+    void emitirProgresso(const QString& n, float p) { emit downloadProgresso(n, p); }
+    void emitirErro(const QString& n, const QString& e) { emit downloadErro(n, e); }
+    void emitirConcluido(const QString& n) { emit downloadConcluido(n); }
 };
 
 class TestFrontend : public QObject {
@@ -633,6 +651,81 @@ private slots:
         // ID-22: isComplete() deve retornar false antes de download
         EcapaPage page;
         QVERIFY2(!page.isComplete(), "EcapaPage deve bloquear Next até download concluir");
+    }
+
+    // ── ID-287: cluster de bugs do fluxo de download do Wizard ─────────────────
+
+    void tdd_labelStatusTemWordWrapEObjectName() {
+        // Bug D: mensagem de erro longa (URL 404) não pode esticar a janela.
+        ModelPage page;
+        auto* status = page.findChild<QLabel*>("labelStatus");
+        QVERIFY2(status != nullptr, "labelStatus precisa de objectName para ser endereçável");
+        QVERIFY2(status->wordWrap(), "labelStatus precisa de wordWrap p/ não duplicar a largura");
+    }
+
+    void tdd_modelPageIgnoraSinalDeOutroModelo() {
+        // Bug B: erro/conclusão do ecapa-tdnn NÃO pode afetar a página do whisper.
+        FakeDownload fake;
+        ModelPage page(&fake);
+        page.show();
+        auto* status = page.findChild<QLabel*>("labelStatus");
+        QVERIFY(status != nullptr);
+        const QString textoAntes = status->text();
+
+        fake.emitirErro("ecapa-tdnn", "Falha após 10 tentativas: 404");
+        QCOMPARE(status->text(), textoAntes);   // inalterado: não interessa à ModelPage
+
+        // E conclusão do ecapa não pode marcar a página do whisper como baixada.
+        fake.emitirConcluido("ecapa-tdnn");
+        QVERIFY2(!page.isComplete(), "conclusão de outro modelo não pode completar a ModelPage");
+    }
+
+    void tdd_barraNaoFicaPresaEm100AposErro() {
+        // Bug C: download que falha não pode deixar a barra em 100% (parece sucesso).
+        FakeDownload fake;
+        EcapaPage page(&fake);
+        page.show();
+        auto* barra = page.findChild<QProgressBar*>();
+        QVERIFY(barra != nullptr);
+
+        fake.emitirProgresso("ecapa-tdnn", 1.0f);
+        QCOMPARE(barra->value(), 100);          // progrediu (baixou a resposta de erro)
+
+        fake.emitirErro("ecapa-tdnn", "Falha após 10 tentativas: 404");
+        QVERIFY2(barra->value() != 100, "barra não pode ficar presa em 100% após erro");
+    }
+
+    void tdd_ecapaPagePodeSerPulada() {
+        // Bug E: diarização é opcional; pular destrava o wizard (evita deadlock 1º uso).
+        EcapaPage page;
+        QVERIFY2(!page.isComplete(), "antes de baixar/pular, bloqueia (mantém ID-22)");
+        page.pular();
+        QVERIFY2(page.isComplete(), "após pular, o wizard pode avançar");
+    }
+
+    void tdd_ecapaPageValidaSaidaAposPular() {
+        // Bug E (completude): isComplete habilita o Próximo, mas validatePage é quem
+        // autoriza a saída. Sem casar os dois, o botão fica clicável e não avança.
+        EcapaPage page;
+        QVERIFY2(!page.validatePage(), "antes de pular, não pode validar a saída");
+        page.pular();
+        QVERIFY2(page.validatePage(), "após pular, a saída da página deve ser autorizada");
+    }
+
+    void tdd_ecapaPageTemBotaoPular() {
+        // Bug E: a UI precisa expor a saída opcional.
+        EcapaPage page;
+        page.show();
+        const auto botoes = page.findChildren<QPushButton*>();
+        bool temPular = false;
+        for (auto* b : botoes) {
+            if (b->text().contains("Pular", Qt::CaseInsensitive)
+                || b->text().contains("depois", Qt::CaseInsensitive)) {
+                temPular = true;
+                break;
+            }
+        }
+        QVERIFY2(temPular, "EcapaPage deve ter botão para pular a diarização");
     }
 
     void atdd_ecapaPageTemUrlCustomizada() {

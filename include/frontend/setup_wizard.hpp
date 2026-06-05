@@ -245,6 +245,10 @@ protected:
     void montarConteudoEspecifico(QVBoxLayout* layout) override;
     [[nodiscard]] QString textoBotaoDownload() const override;
     [[nodiscard]] QString modeloAlvo() const override;
+    /// ID-287 Bug B: a ModelPage gerencia só modelos de transcrição (Whisper et al.).
+    /// Sem este filtro, ela reagia aos sinais do ecapa-tdnn (download da EcapaPage),
+    /// exibindo o erro do modelo de voz na tela do Whisper.
+    [[nodiscard]] bool interessaNoDownload(const QString& nome) const override;
     void aoConcluir(const QString& nome) override;
     void aoIniciarDownload() override;
     void aoFalharDownload() override;
@@ -271,6 +275,14 @@ class EcapaPage : public ModelDownloadPage {
 public:
     explicit EcapaPage(IDownloadModelos* download = nullptr, QWidget* parent = nullptr);
 
+    /// ID-287: diarização é OPCIONAL. Pular marca a etapa como concluída sem baixar,
+    /// destravando o wizard (evita deadlock no 1º uso obrigatório quando a fonte
+    /// do modelo está indisponível). A transcrição funciona sem diarização.
+    void pular();
+
+    [[nodiscard]] bool isComplete() const override;
+    bool validatePage() override;   // ID-287: autoriza a saída se baixado OU pulado
+
 protected:
     void montarConteudoEspecifico(QVBoxLayout* layout) override;
     [[nodiscard]] QString textoBotaoDownload() const override;
@@ -278,6 +290,9 @@ protected:
     [[nodiscard]] bool interessaNoDownload(const QString& nome) const override;
     void aoConcluir(const QString& nome) override;
     void aoFalharDownload() override;
+
+private:
+    bool pulado_ = false;  // ID-287: usuário optou por configurar a diarização depois
 };
 
 class FinishPage : public QWizardPage {

@@ -419,6 +419,9 @@ void ModelDownloadPage::montarWidgetsComuns(QVBoxLayout* layout) {
     layout->addWidget(barraProgresso_);
 
     labelStatus_ = new QLabel("", this);
+    labelStatus_->setObjectName("labelStatus");
+    // ID-287 Bug D: mensagens de erro longas (URL 404) sem wrap esticavam a janela.
+    labelStatus_->setWordWrap(true);
     layout->addWidget(labelStatus_);
 
     // URL customizada
@@ -540,6 +543,10 @@ void ModelDownloadPage::downloadErro(const QString& nome, const QString& erro) {
     if (!interessaNoDownload(nome)) return;
     btnDownload_->setEnabled(true);
     aoFalharDownload();
+    // ID-287 Bug C: num 404 o progresso chega a 100% (baixa a resposta de erro);
+    // resetar e esconder a barra evita o "100% que parece sucesso".
+    barraProgresso_->reset();
+    barraProgresso_->hide();
     labelStatus_->setText(QString("Erro ao baixar %1: %2").arg(nome, erro));
 }
 
@@ -783,6 +790,11 @@ QString ModelPage::textoBotaoDownload() const {
     return "Baixar Modelo Selecionado";
 }
 
+bool ModelPage::interessaNoDownload(const QString& nome) const {
+    // O modelo de voz (ECAPA-TDNN) pertence à EcapaPage; a ModelPage o ignora.
+    return nome != QStringLiteral("ecapa-tdnn");
+}
+
 QString ModelPage::modeloAlvo() const {
     auto* item = listaModelos_->currentItem();
     if (item == nullptr) return {};
@@ -831,6 +843,14 @@ EcapaPage::EcapaPage(IDownloadModelos* download, QWidget* parent)
     auto* layout = new QVBoxLayout(this);
     montarConteudoEspecifico(layout);
     montarWidgetsComuns(layout);
+
+    // ID-287: saída opcional. A diarização não pode prender o usuário no wizard
+    // obrigatório do 1º uso (a transcrição funciona sem ela). Botão secundário,
+    // no rodapé (após o addStretch de montarWidgetsComuns).
+    auto* btnPular = new QPushButton("Pular (configurar depois)", this);
+    btnPular->setObjectName("btnPular");
+    layout->addWidget(btnPular);
+    connect(btnPular, &QPushButton::clicked, this, &EcapaPage::pular);
 }
 
 void EcapaPage::montarConteudoEspecifico(QVBoxLayout* layout) {
@@ -879,6 +899,24 @@ void EcapaPage::aoConcluir(const QString& /*nome*/) {
 
     QSettings settings;
     settings.setValue(SK::kAiModeloEcapa, "ecapa-tdnn");
+}
+
+void EcapaPage::pular() {
+    // ID-287: diarização é opcional. Marca a etapa como vencida sem baixar e
+    // destrava o wizard (completeChanged → o botão Próximo reavalia isComplete).
+    pulado_ = true;
+    labelStatus_->setText(
+        "Diarização adiada. Dá pra baixar o modelo de voz depois, nas configurações.");
+    emit completeChanged();
+}
+
+bool EcapaPage::isComplete() const {
+    return baixado_ || pulado_;
+}
+
+bool EcapaPage::validatePage() {
+    // Casa com isComplete: o Próximo só avança se houver modelo OU se foi pulado.
+    return baixado_ || pulado_;
 }
 
 // ── FinishPage ────────────────────────────────────────────────────────────────
