@@ -21,6 +21,9 @@
 #include <QTabWidget>          // ID-276: verificação da aba Dicionário
 #include <QStandardItemModel>  // W8 ID-21: inspeção de itens desabilitados do combo de engines
 #include <QStandardItem>
+#include <QFile>               // ID-286: planta engines.json de teste p/ branch principal
+#include <QDir>                // ID-286: mkpath do config dir
+#include <QCoreApplication>    // ID-286: applicationDirPath()
 #include "frontend/setup_wizard.hpp"
 #include "frontend/lista_falantes.hpp"
 #include "frontend/doctor_lock.hpp"
@@ -41,6 +44,14 @@
 #include <cstdint>                   // W4 ID-205 smoke 2: int16_t
 #include <cstddef>                   // W6 ID-44/61: std::size_t
 #include <cmath>                     // W6 ID-44/61: std::sin / M_PI (bloco PCM senoidal)
+
+// Probe de teste (ID-286): expõe modeloAlvo() (protected) para regressão direta.
+// Sem novos sinais/slots → dispensa Q_OBJECT.
+class ModelPageProbe : public ModelPage {
+public:
+    using ModelPage::ModelPage;     // herda construtores
+    using ModelPage::modeloAlvo;    // protected → public só no probe
+};
 
 class TestFrontend : public QObject {
     Q_OBJECT
@@ -370,6 +381,54 @@ private slots:
             }
         }
         QVERIFY2(temRecomendado, "Lista deve marcar modelo recomendado com ★");
+    }
+
+    void tdd_modeloAlvoRetornaIdLimpoDoRecomendado() {
+        // ID-286 (regressão): com o catálogo real carregado, o item recomendado é
+        // pré-selecionado. modeloAlvo() deve devolver o ID PURO do modelo (lido de
+        // Qt::UserRole), nunca um fragmento do rótulo decorado. O bug: o rótulo do
+        // recomendado virou "★ Recomendado — large-v3 [CPU ✅]" e o parser por
+        // split(" ")[2] devolvia "—" → backend respondia "Modelo desconhecido".
+        //
+        // O resource :/data/engines.json não é linkado nas suites de teste, então
+        // carregarCatalogo() cairia no fallback (branch que NÃO reproduz o bug).
+        // Planta o catálogo na fonte 2 (config/ rel. ao binário) p/ exercer a
+        // branch principal — exatamente o caminho de produção.
+        const QString cfgDir = QCoreApplication::applicationDirPath() + "/config";
+        QDir().mkpath(cfgDir);
+        const QString cfgPath = cfgDir + "/engines.json";
+        {
+            QFile f(cfgPath);
+            QVERIFY2(f.open(QIODevice::WriteOnly | QIODevice::Text), "criar engines.json de teste");
+            f.write(R"({"engines":[{"id":"whisper","displayName":"Whisper.cpp","installed":true,)"
+                    R"("models":[{"id":"tiny"},{"id":"base"},{"id":"small"},)"
+                    R"({"id":"medium"},{"id":"large-v3"}]}]})");
+            f.close();
+        }
+        struct LimpaCfg { QString p; ~LimpaCfg() { QFile::remove(p); } } limpa{cfgPath};
+
+        ModelPageProbe page;
+        page.show();
+
+        QListWidget* lista = page.findChild<QListWidget*>();
+        QVERIFY2(lista != nullptr && lista->count() > 0, "Lista de modelos deve estar populada");
+        QVERIFY2(lista->currentItem() != nullptr, "Um modelo recomendado deve vir pré-selecionado");
+
+        const QString alvo = page.modeloAlvo();
+        QVERIFY2(!alvo.isEmpty(), "modeloAlvo() não pode ser vazio com item selecionado");
+
+        // Hardware-independente: o alvo precisa ser um ID conhecido do catálogo,
+        // não um pedaço do rótulo. Prova que o ID veio de Qt::UserRole.
+        bool conhecido = false;
+        for (const auto& m : GerenciadorModelos::catalogoModelos()) {
+            if (m == alvo) { conhecido = true; break; }
+        }
+        QVERIFY2(conhecido, qPrintable("modeloAlvo() retornou ID fora do catálogo: '" + alvo + "'"));
+
+        // Guarda explícita contra a regressão exata (decoração de rótulo).
+        QVERIFY2(!alvo.contains(QStringLiteral("—")) && !alvo.contains(QStringLiteral("★"))
+                     && !alvo.contains('[') && !alvo.contains(' '),
+                 qPrintable("modeloAlvo() devolveu fragmento de rótulo: '" + alvo + "'"));
     }
 
     void atdd_modelPageUrlCustomExibeDisclaimer() {

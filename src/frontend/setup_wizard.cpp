@@ -747,7 +747,10 @@ void ModelPage::popularModelosDoEngine(const QString& idEngine) {
             tag = "[Lento ⚠️]";
         }
 
-        listaModelos_->addItem(QString("%1 %2").arg(modelo, tag));
+        // UserRole = fonte-da-verdade do ID puro (igual fallback e combo de engines).
+        // O texto do item é decorado (tag, "★ Recomendado") e NÃO deve ser parseado.
+        auto* itemModelo = new QListWidgetItem(QString("%1 %2").arg(modelo, tag), listaModelos_);
+        itemModelo->setData(Qt::UserRole, modelo);
 
         // Recomendado = melhor qualidade compatível. Ordem por posição no catálogo
         // (modelos vêm do menor/mais rápido ao maior/melhor WER).
@@ -764,8 +767,8 @@ void ModelPage::popularModelosDoEngine(const QString& idEngine) {
     if (!modeloRecomendado.isEmpty()) {
         for (int i = 0; i < listaModelos_->count(); ++i) {
             QListWidgetItem* item = listaModelos_->item(i);
-            if (item->text().startsWith(modeloRecomendado)) {
-                item->setText("★ Recomendado — " + item->text());
+            if (item->data(Qt::UserRole).toString() == modeloRecomendado) {
+                item->setText("★ Recomendado: " + item->text());
                 listaModelos_->setCurrentItem(item);
                 break;
             }
@@ -787,13 +790,10 @@ QString ModelPage::modeloAlvo() const {
     // Itens informativos (sem modelo real) não são selecionáveis — guarda extra.
     if (!(item->flags() & Qt::ItemIsSelectable)) return {};
 
-    // Extrai nome do modelo (remove tags, recomendação, etc.)
-    QString itemTexto = item->text();
-    QString modelo = itemTexto.split(" ").first();
-    if (modelo == "★") {
-        modelo = itemTexto.split(" ")[2];  // "★ Recomendado — tiny [GPU ✅]"
-    }
-    return modelo;
+    // ID-286: o ID puro vive em Qt::UserRole (setado ao popular a lista). NUNCA
+    // parsear o text() — é rótulo decorado ("★ Recomendado: large-v3 [CPU ✅]") e
+    // o parsing por índice de palavra devolvia o separador → "Modelo desconhecido".
+    return item->data(Qt::UserRole).toString();
 }
 
 void ModelPage::aoIniciarDownload() {
