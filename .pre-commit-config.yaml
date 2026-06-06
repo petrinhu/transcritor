@@ -15,8 +15,9 @@
 
 minimum_pre_commit_version: "3.5.0"
 
-# Não escanear diretórios de build/artefatos.
-exclude: '^(build/|Testing/|reports/|resources/.*\.(png|jpg|ico|svg)$)'
+# Não escanear diretórios de build/artefatos nem código vendorado de terceiros
+# (third_party/ tem seu próprio padrão de estilo/licença — não aplicar hooks da casa).
+exclude: '^(build/|Testing/|reports/|third_party/|resources/.*\.(png|jpg|ico|svg)$)'
 
 repos:
   # ---------------------------------------------------------------------------

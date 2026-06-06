@@ -13,14 +13,7 @@
 #include <openssl/crypto.h>  // ID-138: OPENSSL_cleanse do PCM biométrico (LGPD art. 11)
 #include <onnxruntime/onnxruntime_cxx_api.h>
 
-// FFTW3 single-precision. Em ambiente normal sempre presente (PkgConfig::FFTW3F).
-// Fallback DFT ingênuo (O(n²)) só p/ casos sem FFTW3 (compilação mínima de testes).
-#if __has_include(<fftw3.h>)
-#  include <fftw3.h>
-#  define TEM_FFTW3 1
-#else
-#  define TEM_FFTW3 0
-#endif
+#include "utils/fft_real.hpp"  // A1/ADR-0006: FFT r2c via pocketfft (BSD-3), ex-FFTW3F
 
 #ifndef M_PI
 #  define M_PI 3.14159265358979323846
@@ -31,7 +24,7 @@
  * @brief Implementação C++ pura (zero Python) de pyannote/segmentation-3.0 em ONNX.
  *
  * Pipeline (4 partes):
- *   1. Log-mel spectrogram (FFTW3 r2c) — janela de 5s, 80 mel bins, hop 10ms.
+ *   1. Log-mel spectrogram (pocketfft r2c) — janela de 5s, 80 mel bins, hop 10ms.
  *   2. Inferência ONNX Runtime — logits Powerset [1, 7, T].
  *   3. Powerset decoder — argmax por frame → (speaker_mask, overlap) + median filter.
  *   4. Sliding window — desliza janela de 5s, faz merge entre janelas, frames → ms.
@@ -133,12 +126,10 @@ struct SegmentadorPyannote::Impl {
     std::vector<float> melFilters_;  // kNMels × kNFreqs
     std::vector<float> hamming_;     // kFrameLen
 
-    // FFTW3 single-precision: plano r2c reusado por frame. fftwf_complex = float[2].
+    // FFT r2c (pocketfft, BSD-3): reusada por frame. A entrada (fftBuf_) NÃO é
+    // destruída — equivale ao antigo FFTW_PRESERVE_INPUT.
     std::vector<float> fftBuf_;            // kNFft (frame com zero-pad até nFft)
-#if TEM_FFTW3
-    fftwf_complex* fftOut_ = nullptr;      // kNFreqs, FFTW-aligned
-    fftwf_plan     fftPlan_ = nullptr;
-#endif
+    utils::FftReal<float> fft_{static_cast<std::size_t>(kNFft)};
 
     // melFilters_/hamming_ na init list (useInitializationList): construirFiltrosMel()
     // e construirHamming() são funções livres que só usam constantes — não dependem de
@@ -148,19 +139,9 @@ struct SegmentadorPyannote::Impl {
         , hamming_(construirHamming(kFrameLen))
     {
         fftBuf_.assign(kNFft, 0.0f);
-#if TEM_FFTW3
-        fftOut_ = static_cast<fftwf_complex*>(fftwf_malloc(sizeof(fftwf_complex) * kNFreqs));
-        fftPlan_ = fftwf_plan_dft_r2c_1d(
-            kNFft, fftBuf_.data(), fftOut_, FFTW_ESTIMATE | FFTW_PRESERVE_INPUT);
-#endif
     }
 
-    ~Impl() {
-#if TEM_FFTW3
-        if (fftPlan_) fftwf_destroy_plan(fftPlan_);
-        if (fftOut_)  fftwf_free(fftOut_);
-#endif
-    }
+    ~Impl() = default;
 
     // ── PARTE 1: log-mel spectrogram de UMA janela de 5s ──────────────────────
     // janela: ponteiro p/ kJanelaSamp amostras (já recortadas/zeropadded).
@@ -180,25 +161,13 @@ struct SegmentadorPyannote::Impl {
             for (int k = kFrameLen; k < kNFft; ++k)
                 fftBuf_[k] = 0.0f;
 
-#if TEM_FFTW3
-            fftwf_execute(fftPlan_);
+            // FFT r2c via pocketfft (fftBuf_ preservado).
+            fft_.execute(fftBuf_.data());
             for (int k = 0; k < kNFreqs; ++k) {
-                const float re = fftOut_[k][0];  // NOLINT
-                const float im = fftOut_[k][1];  // NOLINT
+                const float re = fft_.real(k);
+                const float im = fft_.imag(k);
                 powerSpec[static_cast<size_t>(t) * kNFreqs + k] = re * re + im * im;
             }
-#else
-            // Fallback DFT ingênuo O(n²) — só compilação sem FFTW3.
-            for (int k = 0; k < kNFreqs; ++k) {
-                float re = 0.0f, im = 0.0f;
-                for (int n = 0; n < kNFft; ++n) {
-                    const float ang = -2.0f * static_cast<float>(M_PI) * k * n / kNFft;
-                    re += fftBuf_[n] * std::cos(ang);
-                    im += fftBuf_[n] * std::sin(ang);
-                }
-                powerSpec[static_cast<size_t>(t) * kNFreqs + k] = re * re + im * im;
-            }
-#endif
         }
 
         // Filtros Mel → [kNMels, nFrames], depois log.

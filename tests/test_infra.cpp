@@ -12,7 +12,8 @@
  *
  * ID 02 — Critérios de aceitação:
  *   - whisper.cpp v1.7.2 (FetchContent): API acessível em runtime
- *   - FFTW3 (pkg-config sistema): fftw_malloc/fftw_free funcionais
+ *   - FFT r2c (pocketfft vendored, BSD-3): utils::FftReal funcional e correta
+ *     (A1/ADR-0006 — substitui a FFTW3 GPL; ver THIRD_PARTY_LICENSES.md)
  *   - RNNoise (pkg-config sistema): rnnoise_get_frame_size() retorna 480
  *   - ONNX Runtime (pkg-config sistema): OrtGetApiBase() retorna ponteiro válido
  *
@@ -32,6 +33,14 @@
 #include <QFileInfo>
 #include <QDir>
 
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+#ifndef M_PI
+#  define M_PI 3.14159265358979323846
+#endif
+
 // Qt modules — se não estiverem no CMakeLists.txt, não linkam
 #include <QAudioDevice>        // Qt6::Multimedia
 #include <QDBusConnection>     // Qt6::DBus
@@ -43,7 +52,7 @@
 
 // ID 02 — dependências externas
 #include "whisper.h"                         // whisper.cpp via FetchContent
-#include <fftw3.h>                            // FFTW3 via pkg-config
+#include "utils/fft_real.hpp"                // FFT r2c via pocketfft vendored (ex-FFTW3)
 #include <rnnoise.h>                          // RNNoise via pkg-config
 #include <onnxruntime/onnxruntime_c_api.h>   // ONNX Runtime via pkg-config
 
@@ -161,15 +170,40 @@ private slots:
                  "whisper_print_system_info() deve retornar informação de backends");
     }
 
-    // ── ATDD ID 02: FFTW3 via pkg-config ─────────────────────────────────────
+    // ── ATDD ID 02: FFT r2c via pocketfft vendored (ex-FFTW3) ─────────────────
+    // A1/ADR-0006: a FFTW3 (GPL) foi removida. utils::FftReal (pocketfft, BSD-3)
+    // é a engine única. Aqui validamos que ela linka E produz o resultado correto
+    // (paridade contra DFT ingênua de referência) — convenção FFTW não-normalizada.
 
-    void atdd_FFTW3Disponivel() {
-        // fftw_malloc/fftw_free devem funcionar sem crash
-        void* ptr = fftw_malloc(sizeof(double) * 64);
-        QVERIFY2(ptr != nullptr,
-                 "fftw_malloc() retornou null — FFTW3 não linkado corretamente");
-        fftw_free(ptr);
-        QVERIFY(true); // free sem crash
+    void atdd_FFTRealPocketfft() {
+        constexpr int N = 64;
+        std::vector<float> in(N);
+        for (int n = 0; n < N; ++n)
+            in[n] = std::sin(2.0f * static_cast<float>(M_PI) * 3.0f * n / N)
+                  + 0.5f * std::cos(2.0f * static_cast<float>(M_PI) * 7.0f * n / N);
+
+        utils::FftReal<float> fft(N);
+        fft.execute(in.data());
+        QCOMPARE(fft.numBins(), N / 2 + 1);
+
+        // DFT ingênua de referência (mesma convenção: forward, sem normalização).
+        double maxErr = 0.0;
+        for (int k = 0; k < fft.numBins(); ++k) {
+            double re = 0.0, im = 0.0;
+            for (int n = 0; n < N; ++n) {
+                const double ang = -2.0 * M_PI * k * n / N;
+                re += in[n] * std::cos(ang);
+                im += in[n] * std::sin(ang);
+            }
+            maxErr = std::max(maxErr, std::abs(re - fft.real(k)));
+            maxErr = std::max(maxErr, std::abs(im - fft.imag(k)));
+        }
+        QVERIFY2(maxErr < 1e-3,
+                 qPrintable(QString("FftReal divergiu da DFT de referência: maxErr=%1")
+                                .arg(maxErr)));
+
+        // PRESERVE_INPUT: a entrada não pode ter sido destruída.
+        QCOMPARE(in[0], 0.5f);  // sin(0)=0 ; 0.5*cos(0)=0.5
     }
 
     // ── ATDD ID 02: RNNoise via pkg-config ───────────────────────────────────

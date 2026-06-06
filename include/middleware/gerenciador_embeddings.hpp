@@ -48,7 +48,7 @@ public:
      * @brief Extrai o embedding de voz do áudio bruto (16 kHz mono PCM).
      *
      * MODO STUB (sem modelo): devolve std::vector<float>(512, 0.0f) — contrato
-     *   herdado de ID-164. MODO ONNX: log-mel (FFTW3F, 80 bins, hop 160, frame 400)
+     *   herdado de ID-164. MODO ONNX: log-mel (pocketfft, 80 bins, hop 160, frame 400)
      *   → inferência ECAPA → embedding L2-normalizado (192 ou 512-dim conforme o
      *   modelo). Os buffers temporários de mel/áudio são zerados (OPENSSL_cleanse)
      *   por serem dado biométrico (LGPD art. 11).
@@ -144,8 +144,8 @@ private:
     std::vector<SpeakerData> falantes_;
     std::vector<float> embeddingMedico_;
 
-    // ID-139: estado ONNX (sessão, plano FFTW, filtros mel, nomes de tensor).
-    // PIMPL mantém ONNX/FFTW fora do header público (DIP/encapsulamento).
+    // ID-139: estado ONNX (sessão, FFT pocketfft, filtros mel, nomes de tensor).
+    // PIMPL mantém ONNX/FFT fora do header público (DIP/encapsulamento).
     struct Impl;
     std::unique_ptr<Impl> pimpl_;
 };

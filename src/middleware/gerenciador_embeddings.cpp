@@ -1,5 +1,6 @@
 #include "middleware/gerenciador_embeddings.hpp"
 #include "utils/settings_keys.hpp"
+#include "utils/fft_real.hpp"  // A1/ADR-0006: FFT r2c via pocketfft (BSD-3), ex-FFTW3F
 #include <QFile>
 #include <QDir>
 #include <QDataStream>
@@ -16,14 +17,9 @@
 #include <limits>
 #include <numeric>
 
-// ID-139: FFTW3 single-precision para o front-end log-mel (mesma pipeline do
-// SegmentadorPyannote). Fallback DFT O(n²) só para compilação sem FFTW3.
-#if __has_include(<fftw3.h>)
-#  include <fftw3.h>
-#  define TEM_FFTW3 1
-#else
-#  define TEM_FFTW3 0
-#endif
+// ID-139: front-end log-mel (mesma pipeline do SegmentadorPyannote). A FFT r2c
+// agora vem de utils::FftReal (pocketfft, BSD-3) — antes era FFTW3F (GPL).
+// A1/ADR-0006: caminho único; não há mais detecção condicional nem fallback DFT.
 
 #ifndef M_PI
 #  define M_PI 3.14159265358979323846
@@ -236,10 +232,9 @@ struct GerenciadorEmbeddings::Impl {
     std::vector<float> melFilters_;  // kNMels × kNFreqs
     std::vector<float> janela_;      // kFrameLen (Povey)
     std::vector<float> fftBuf_;      // kNFft (frame + zero-pad)
-#if TEM_FFTW3
-    fftwf_complex* fftOut_  = nullptr;
-    fftwf_plan     fftPlan_ = nullptr;
-#endif
+    // FFT r2c (pocketfft, BSD-3): n_fft = kNFft, saída kNFreqs bins. A entrada
+    // (fftBuf_) NÃO é destruída — equivale ao antigo FFTW_PRESERVE_INPUT.
+    utils::FftReal<float> fft_{static_cast<std::size_t>(kNFft)};
 
     // melFilters_/janela_ na init list (useInitializationList): construirFiltrosMel()
     // e construirJanelaPovey() são funções livres que só usam constantes — não dependem
@@ -249,19 +244,9 @@ struct GerenciadorEmbeddings::Impl {
         , janela_(construirJanelaPovey(kFrameLen))
     {
         fftBuf_.assign(kNFft, 0.0f);
-#if TEM_FFTW3
-        fftOut_  = static_cast<fftwf_complex*>(
-            fftwf_malloc(sizeof(fftwf_complex) * kNFreqs));
-        fftPlan_ = fftwf_plan_dft_r2c_1d(
-            kNFft, fftBuf_.data(), fftOut_, FFTW_ESTIMATE | FFTW_PRESERVE_INPUT);
-#endif
     }
 
     ~Impl() {
-#if TEM_FFTW3
-        if (fftPlan_) fftwf_destroy_plan(fftPlan_);
-        if (fftOut_)  fftwf_free(fftOut_);
-#endif
         // ID-139/LGPD: zera buffers de trabalho que tocaram PCM/mel biométrico.
         if (!fftBuf_.empty())
             OPENSSL_cleanse(fftBuf_.data(), fftBuf_.size() * sizeof(float));
@@ -326,26 +311,14 @@ struct GerenciadorEmbeddings::Impl {
             for (int k = 0; k < kFrameLen; ++k) fftBuf_[k] = frame[k] * janela_[k];
             for (int k = kFrameLen; k < kNFft; ++k) fftBuf_[k] = 0.0f;
 
-            // power spectrum.
+            // power spectrum (FFT r2c via pocketfft; fftBuf_ preservado).
             std::array<float, kNFreqs> power{};
-#if TEM_FFTW3
-            fftwf_execute(fftPlan_);
+            fft_.execute(fftBuf_.data());
             for (int k = 0; k < kNFreqs; ++k) {
-                const float re = fftOut_[k][0];  // NOLINT
-                const float im = fftOut_[k][1];  // NOLINT
+                const float re = fft_.real(k);
+                const float im = fft_.imag(k);
                 power[k] = re * re + im * im;     // use_power=true
             }
-#else
-            for (int k = 0; k < kNFreqs; ++k) {
-                float re = 0.0f, im = 0.0f;
-                for (int n = 0; n < kNFft; ++n) {
-                    const float ang = -2.0f * static_cast<float>(M_PI) * k * n / kNFft;
-                    re += fftBuf_[n] * std::cos(ang);
-                    im += fftBuf_[n] * std::sin(ang);
-                }
-                power[k] = re * re + im * im;
-            }
-#endif
             // mel banks + log (use_log_fbank=true). Floor evita log(0).
             float* row = feats.data() + static_cast<size_t>(t) * kNMels;
             for (int m = 0; m < kNMels; ++m) {
@@ -384,7 +357,7 @@ GerenciadorEmbeddings::~GerenciadorEmbeddings() {
         zeroarVetorFloat(s.embedding);
     }
     falantes_.clear();
-    // pimpl_ destruído aqui (tipo completo) → libera sessão ONNX + plano FFTW.
+    // pimpl_ destruído aqui (tipo completo) → libera sessão ONNX + buffers FFT.
 }
 
 bool GerenciadorEmbeddings::inicializarONNX(const QString& caminhoModelo) {

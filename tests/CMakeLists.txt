@@ -15,6 +15,7 @@ include_directories(
     ${CMAKE_SOURCE_DIR}/include/frontend
     ${CMAKE_SOURCE_DIR}/include/utils
     ${CMAKE_SOURCE_DIR}/include/foundation
+    ${CMAKE_SOURCE_DIR}/third_party/pocketfft
     ${whisper_SOURCE_DIR}
 )
 
@@ -143,14 +144,14 @@ add_test_exec(tests_app_bootstrap test_app_bootstrap.cpp)
 # ControladorExport: lógica de exportação extraída de JanelaPrincipal (W5 ID-185 Fase 2)
 add_test_exec(tests_controlador_export test_controlador_export.cpp)
 
-# MotorFasterWhisper: CTranslate2 adapter + mel spectrogram FFTW3 (ID-131)
+# MotorFasterWhisper: CTranslate2 adapter + mel spectrogram (pocketfft) (ID-131)
 add_executable(tests_faster_whisper test_faster_whisper.cpp)
 target_link_libraries(tests_faster_whisper PRIVATE transcritor_core Qt6::Test Qt6::Concurrent)
 add_test(NAME tests_faster_whisper COMMAND tests_faster_whisper)
 
-# SegmentadorPyannote: pyannote/segmentation-3.0 ONNX + log-mel FFTW3 (ID-138)
+# SegmentadorPyannote: pyannote/segmentation-3.0 ONNX + log-mel (pocketfft) (ID-138)
+# FFT vem do transcritor_core (pocketfft vendored); sem dependência externa de FFT.
 add_test_exec(tests_segmentador_pyannote test_segmentador_pyannote.cpp)
-target_link_libraries(tests_segmentador_pyannote PRIVATE PkgConfig::FFTW3F)
 
 # GerenciadorEmbeddings: paridade do featurizer fbank Kaldi vs gabarito (F3/ID-288)
 add_test_exec(tests_embeddings_fbank test_embeddings_fbank.cpp)

@@ -9,7 +9,7 @@
  * @brief Adapter: IMotorTranscricao via CTranslate2 (faster-whisper).
  *
  * Camada: Backend
- * Responsabilidade única: inferência STT com CTranslate2 + mel spectrogram FFTW3.
+ * Responsabilidade única: inferência STT com CTranslate2 + mel spectrogram (pocketfft).
  * Depende de: IMotorTranscricao (Foundation port).
  *
  * Compilação: requer -DWITH_FASTER_WHISPER=ON no CMake.

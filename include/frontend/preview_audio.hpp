@@ -6,9 +6,10 @@
 #include <QColor>
 #include <limits>
 
-// FFTW library for FFT calculation (ID-44)
+// FFT r2c via pocketfft (BSD-3) — ex-FFTW (GPL); A1/ADR-0006. (ID-44)
 #include <complex>
-#include <fftw3.h>
+#include <memory>
+#include "utils/fft_real.hpp"
 
 class QGraphicsView;
 class QTimer;
@@ -69,10 +70,9 @@ private:
     Modo modo_ = Modo::Waveform;
     bool redesenhoPendente_ = false;
 
-    // FFTW variables (ID-44)
-    fftw_plan plan_ = nullptr;
-    double* input_ = nullptr;             // real -> half-complex (r2c)
-    fftw_complex* output_ = nullptr;
+    // FFT do espectrograma (ID-44): pocketfft r2c em double.
+    // Lazy-init (só quando o usuário entra no modo Espectrograma).
+    std::unique_ptr<utils::FftReal<double>> fft_;
+    std::vector<double>  input_;          // janela real (Hann) — fft_size_ amostras
     int fft_size_ = 1024;
 };
-

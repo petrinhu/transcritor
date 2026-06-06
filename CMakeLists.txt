@@ -75,8 +75,8 @@ pkg_check_modules(AVUTIL     REQUIRED IMPORTED_TARGET libavutil)
 pkg_check_modules(SWRESAMPLE REQUIRED IMPORTED_TARGET libswresample)
 pkg_check_modules(RNNOISE    REQUIRED IMPORTED_TARGET rnnoise)
 pkg_check_modules(ONNXRUNTIME REQUIRED IMPORTED_TARGET libonnxruntime)
-pkg_check_modules(FFTW3      REQUIRED IMPORTED_TARGET fftw3)
-pkg_check_modules(FFTW3F     REQUIRED IMPORTED_TARGET fftw3f)
+# FFT real→complexo: pocketfft vendored (BSD-3, header-only) em third_party/.
+# Substitui a FFTW3/FFTW3F (GPL-2.0-or-later) — remediação de licença ADR-0006 / A1.
 
 # ── glslc (SPIR-V compiler — necessário para GGML_VULKAN, ID 03) ─────────────
 find_program(GLSLC_EXECUTABLE glslc)
@@ -254,6 +254,7 @@ include_directories(
     ${CMAKE_SOURCE_DIR}/include/frontend
     ${CMAKE_SOURCE_DIR}/include/utils
     ${CMAKE_SOURCE_DIR}/include/foundation
+    ${CMAKE_SOURCE_DIR}/third_party/pocketfft
     ${whisper_SOURCE_DIR}
     ${AVCODEC_INCLUDE_DIRS}
     ${AVFORMAT_INCLUDE_DIRS}
@@ -450,8 +451,6 @@ target_link_libraries(transcritor_core PUBLIC
     PkgConfig::SWRESAMPLE
     PkgConfig::RNNOISE
     PkgConfig::ONNXRUNTIME
-    PkgConfig::FFTW3
-    PkgConfig::FFTW3F
     OpenSSL::Crypto
     ${QTKEYCHAIN_TARGET}
 )

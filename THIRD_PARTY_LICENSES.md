@@ -41,26 +41,32 @@ GPL — estática OU dinamicamente — forma uma obra derivada sujeita à GPL. A
 Apostar na tese minoritária de que linkagem dinâmica + "mera agregação" afastaria
 a GPL é risco jurídico que NÃO se recomenda assumir num produto médico.
 
-Foram encontradas **duas** cadeias GPL no produto distribuído:
+Foram encontradas **duas** cadeias GPL no produto distribuído. **O Achado 1
+(FFTW) foi RESOLVIDO** (A1/ADR-0006); o Achado 2 (FFmpeg) permanece pendente (F1).
 
-### Achado 1 — FFTW3 / FFTW3F (GPL-2.0-or-later) — o central
+### Achado 1 — FFTW3 / FFTW3F (GPL-2.0-or-later) — ✅ RESOLVIDO (A1/ADR-0006)
 
-- **O quê:** `pkg_check_modules(FFTW3/FFTW3F REQUIRED ...)` no `CMakeLists.txt`
-  (linhas 78-79) linka `libfftw3`/`libfftw3f` em **todo** o produto (lib estática
-  `transcritor_core`, PUBLIC).
-- **Onde é usado (4 arquivos shipped):**
-  - `src/middleware/gerenciador_embeddings.cpp` — featurizer fbank
-    (`fftwf_plan_dft_r2c_1d`, `fftwf_execute`, `fftwf_malloc`).
+- **Status:** RESOLVIDO. A FFTW3/FFTW3F foi **removida** e substituída por
+  **pocketfft** (BSD-3-Clause, header-only, engine de FFT do numpy/scipy),
+  vendorada em `third_party/pocketfft/pocketfft_hdronly.h` e encapsulada em
+  `include/utils/fft_real.hpp` (`utils::FftReal<T>`, r2c).
+- **O que mudou:**
+  - `CMakeLists.txt`: removidos `pkg_check_modules(FFTW3/FFTW3F ...)` e os links
+    `PkgConfig::FFTW3`/`PkgConfig::FFTW3F`; adicionado include dir do pocketfft.
+  - `tests/CMakeLists.txt`: removido o link `PkgConfig::FFTW3F` do
+    `tests_segmentador_pyannote`; adicionado include dir do pocketfft.
+- **Onde era usado (4 arquivos, todos migrados para `utils::FftReal`):**
+  - `src/middleware/gerenciador_embeddings.cpp` — featurizer fbank (F3).
   - `src/backend/segmentador_pyannote.cpp` — STFT da segmentação.
-  - `src/backend/motor_faster_whisper.cpp`.
-  - `src/frontend/preview_audio.cpp`.
-- **Licença:** GPL-2.0-or-later, **sem exceção de linkagem** (confirmado em
-  fftw.org/doc/License-and-Copyright.html). Há **licença comercial paga**
-  (contato `fftw@fftw.org`) — a única via legal de uso em produto não-GPL.
-- **Versão no ambiente:** FFTW 3.3.10.
-- **Risco:** linkar FFTW (GPL) num binário PolyForm Noncommercial é violação de
-  licença. Não há "uso interno" que salve — a violação ocorre na **distribuição**
-  do binário combinado.
+  - `src/backend/motor_faster_whisper.cpp` — mel spectrogram Whisper.
+  - `src/frontend/preview_audio.cpp` — espectrograma do preview (double).
+- **Corretude preservada:** o gate de paridade do featurizer
+  (`tests_embeddings_fbank`) permanece verde com **cos_sim = 0.99999999997**
+  (≈ 1; bem acima do limiar travado de 0.9999) contra o gabarito kaldi-native-fbank.
+  Semântica idêntica à FFTW: r2c não-normalizada (fct=1), entrada preservada
+  (equivalente a `FFTW_PRESERVE_INPUT`).
+- **Verificação:** `grep -rn fftwf_ src include` = 0 ; `grep -i fftw CMakeLists.txt`
+  = só comentário; nenhuma linkagem contra a FFTW no binário.
 
 ### Achado 2 — FFmpeg GPL-enabled na build atual
 
@@ -103,7 +109,8 @@ Foram encontradas **duas** cadeias GPL no produto distribuído:
 | RNNoise | sistema | BSD-3-Clause | ✅ | não | sim | github.com/xiph/rnnoise |
 | Qt 6 | 6.x | LGPL-3.0-only / comercial | ✅ | ⚠️ LGPL (cumprir) | sim + obrigações LGPL | qt.io |
 | **FFmpeg** (avcodec/format/util/swresample) | 62.x (RPM Fusion) | **GPL-2.0-or-later** (build atual) | ✅ | 🚨 **SIM** | sim | rpmfusion / ffmpeg.org |
-| **FFTW3 / FFTW3F** | 3.3.10 | **GPL-2.0-or-later** | ✅ | 🚨 **SIM** | sim | fftw.org |
+| **pocketfft** (vendored) | branch `cpp` (2024) | **BSD-3-Clause** | ✅ | não (✅ substituiu a FFTW) | sim | github.com/mreineck/pocketfft |
+| ~~FFTW3 / FFTW3F~~ | ~~3.3.10~~ | ~~GPL-2.0-or-later~~ | ❌ removida (A1/ADR-0006) | ✅ resolvido | — | — |
 | CTranslate2 | v4.7.2 | MIT | opcional (`WITH_FASTER_WHISPER`) | não | sim | github.com/OpenNMT/CTranslate2 |
 | libvosk | — | Apache-2.0 | opcional (`WITH_VOSK`) | não | sim | alphacephei.com / github.com/alphacep/vosk-api |
 | OpenBLAS | sistema | BSD-3-Clause | opcional (se `BLAS_FOUND`) | não | sim | github.com/OpenMathLib/OpenBLAS |
@@ -181,18 +188,20 @@ e GPL-2.0 exigem o **texto integral** da licença na distribuição. Incluir no
 pacote (ex.: `licenses/`):
 
 - `LICENSE.md` (PolyForm Noncommercial 1.0.0 — produto)
-- `NOTICE` (atribuições consolidadas)
+- `NOTICE` (atribuições consolidadas, inclui o texto BSD-3 do pocketfft)
 - Apache-2.0 (OpenSSL, CAM++, Vosk) — http://www.apache.org/licenses/LICENSE-2.0
 - LGPL-3.0 (Qt) — https://www.gnu.org/licenses/lgpl-3.0.txt
-- GPL-2.0 (FFTW, FFmpeg) — https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt
-  *(necessário apenas se os Achados 1/2 NÃO forem remediados — o que não é
-  recomendado para um produto não-GPL)*
+- BSD-3-Clause (pocketfft, QtKeychain, RNNoise, OpenBLAS) — texto no `NOTICE` e
+  no topo de `third_party/pocketfft/pocketfft_hdronly.h`
+- GPL-2.0 (FFmpeg) — https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt
+  *(necessário apenas enquanto o Achado 2 NÃO for remediado — o que não é
+  recomendado para um produto não-GPL. O Achado 1/FFTW já foi remediado.)*
 
 ---
 
 ## Itens que o líder / advogado precisa revisar (resumo)
 
-1. **DECISÃO BLOQUEANTE:** remediar FFTW GPL (Achado 1) — escolher A1/A2/A3.
+1. ✅ **RESOLVIDO:** FFTW GPL (Achado 1) remediado via A1/ADR-0006 (pocketfft BSD-3).
 2. **DECISÃO BLOQUEANTE:** remediar FFmpeg GPL-enabled (Achado 2) — escolher F1/F2.
 3. Confirmar **linkagem dinâmica do Qt** no pacote final (obrigação LGPL).
 4. Política para o WeSpeaker CC-BY (não oferecer download sem atribuição, ou

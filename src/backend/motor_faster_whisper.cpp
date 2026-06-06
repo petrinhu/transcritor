@@ -5,7 +5,7 @@
 #include <mutex>
 #include <cmath>
 #include <algorithm>
-#include <fftw3.h>
+#include "utils/fft_real.hpp"  // A1/ADR-0006: FFT r2c via pocketfft (BSD-3), ex-FFTW3F
 
 #ifdef HAS_FASTER_WHISPER
 #include <ctranslate2/models/whisper.h>
@@ -78,11 +78,10 @@ struct MotorFasterWhisper::Impl {
     // Mel filterbank pré-computado (construído uma vez no ctor)
     std::vector<float> melFilters_;   // kNMels × kNFreqs
 
-    // FFTW3 single-precision plan (reusado a cada frame)
-    // fftwf_complex = float[2], incompatível com std::vector — alocar via fftwf_malloc
+    // FFT r2c (pocketfft, BSD-3): reusada a cada frame. A entrada (fftBuf_) NÃO é
+    // destruída — equivale ao antigo FFTW_PRESERVE_INPUT.
     std::vector<float> fftBuf_;    // kNFft
-    fftwf_complex*     fftOut_ = nullptr;  // kNFreqs, FFTW-aligned
-    fftwf_plan fftPlan_ = nullptr;
+    utils::FftReal<float> fft_{static_cast<std::size_t>(kNFft)};
 
     // Janela de Hann periódica (kNFft amostras)
     std::vector<float> hannWin_;
@@ -102,19 +101,9 @@ struct MotorFasterWhisper::Impl {
             hannWin_[n] = 0.5f * (1.0f - std::cos(2.0f * M_PI * n / kNFft));
 
         fftBuf_.resize(kNFft, 0.0f);
-        fftOut_ = static_cast<fftwf_complex*>(
-            fftwf_malloc(sizeof(fftwf_complex) * kNFreqs));
-
-        fftPlan_ = fftwf_plan_dft_r2c_1d(kNFft,
-                                          fftBuf_.data(),
-                                          fftOut_,
-                                          FFTW_ESTIMATE | FFTW_PRESERVE_INPUT);
     }
 
-    ~Impl() {
-        if (fftPlan_) fftwf_destroy_plan(fftPlan_);
-        if (fftOut_)  fftwf_free(fftOut_);
-    }
+    ~Impl() = default;
 
     // Converte amostras PCM float32 → log-mel spectrogram kNMels × kNFrames
     // Segue exatamente librosa.stft(center=True) + faster-whisper log_mel_spectrogram()
@@ -143,11 +132,11 @@ struct MotorFasterWhisper::Impl {
             for (int k = 0; k < kNFft; ++k)
                 fftBuf_[k] = padded[offset + k] * hannWin_[k];
 
-            fftwf_execute(fftPlan_);
+            fft_.execute(fftBuf_.data());
 
             for (int k = 0; k < kNFreqs; ++k) {
-                float re = fftOut_[k][0];  // NOLINT
-                float im = fftOut_[k][1];  // NOLINT
+                float re = fft_.real(k);
+                float im = fft_.imag(k);
                 powerSpec[t * kNFreqs + k] = re * re + im * im;
             }
         }

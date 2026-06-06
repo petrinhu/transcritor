@@ -11,7 +11,7 @@
  *
  * Camada: Backend (building block para ID-142 MotorDiarizacaoPyannoteCpp).
  *
- * MANDATO (ID-138): ZERO Python em runtime. Toda a pipeline (log-mel via FFTW3,
+ * MANDATO (ID-138): ZERO Python em runtime. Toda a pipeline (log-mel via pocketfft,
  * inferência ONNX Runtime, Powerset decoder) é C++ nativo. `ldd` no binário final
  * NÃO pode mostrar libpython.
  *

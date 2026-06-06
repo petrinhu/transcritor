@@ -16,13 +16,18 @@ reproduzido na distribuição, ele aparece aqui.
 --------------------------------------------------------------------------------
 AVISO DE COMPLIANCE (LEIA — não é aviso de atribuição, é alerta de risco)
 --------------------------------------------------------------------------------
-Duas dependências copyleft GPL na cadeia deste produto são incompatíveis com a
-licença deste produto (PolyForm Noncommercial, que NÃO é GPL nem GPL-compatível):
+RESOLVIDO (A1/ADR-0006): a FFTW3 / FFTW3F (GPL-2.0-or-later, sem exceção de
+linkagem), antes usada no featurizer e na segmentação, foi REMOVIDA e substituída
+por pocketfft (BSD-3-Clause, header-only, vendored em third_party/pocketfft).
+Não há mais nenhuma chamada fftw*/fftwf* nem linkagem contra a FFTW. Ver entrada
+de atribuição "pocketfft" abaixo e THIRD_PARTY_LICENSES.md.
 
-  1. FFTW3 / FFTW3F (GPL-2.0-or-later, sem exceção de linkagem) — usada no
-     featurizer e na segmentação.
-  2. FFmpeg (libavcodec/format/util/swresample), na build atual do sistema,
-     puxa codecs GPL (x264/x265/xvidcore) => cadeia GPL.
+Dependência copyleft GPL AINDA PENDENTE na cadeia deste produto, incompatível
+com a licença deste produto (PolyForm Noncommercial, que NÃO é GPL nem
+GPL-compatível):
+
+  1. FFmpeg (libavcodec/format/util/swresample), na build atual do sistema,
+     puxa codecs GPL (x264/x265/xvidcore) => cadeia GPL. (Remediação: tarefa F1.)
 
 QUANDO O CONFLITO DISPARA: a obrigação copyleft da GPL é acionada pela
 DISTRIBUIÇÃO da obra combinada (entregar a terceiros o binário, o pacote
@@ -173,16 +178,32 @@ instalada no ambiente de desenvolvimento atual (RPM Fusion) é GPL-enabled
 THIRD_PARTY_LICENSES.md.
 
 --------------------------------------------------------------------------------
-FFTW3 / FFTW3F (v3.3.10)
+pocketfft (vendored em third_party/pocketfft/pocketfft_hdronly.h)
 --------------------------------------------------------------------------------
-Copyright (c) 2003, 2007-2014 Matteo Frigo
-Copyright (c) 2003, 2007-2014 Massachusetts Institute of Technology
+Copyright (C) 2010-2024 Max-Planck-Society
+Copyright (C) 2019-2020 Peter Bell
+Authors: Martin Reinecke, Peter Bell
+(Para as DCT-IV de tamanho ímpar — não usadas aqui — também há copyright de
+ Matteo Frigo / Massachusetts Institute of Technology, sob a mesma BSD-3 abaixo.)
 
-FFTW é software livre sob a GNU General Public License v2.0-or-later
-(GPL-2.0-or-later), SEM exceção de linkagem. Versões não-livres (comerciais)
-estão disponíveis sob termos diferentes — contato: fftw@fftw.org.
+Licença: BSD-3-Clause (licença permissiva, compatível com PolyForm Noncommercial).
+pocketfft é a engine de FFT do numpy/scipy. Substitui a FFTW3 (GPL) — A1/ADR-0006.
 
->>> ALERTA: ver "ACHADO CRÍTICO DE COMPLIANCE" em THIRD_PARTY_LICENSES.md. <<<
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright notice, this
+  list of conditions and the following disclaimer in the documentation and/or
+  other materials provided with the distribution.
+* Neither the name of the copyright holder nor the names of its contributors may
+  be used to endorse or promote products derived from this software without
+  specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DAMAGES ARISING IN ANY WAY OUT OF THE
+USE OF THIS SOFTWARE. (Texto integral no topo de third_party/pocketfft/pocketfft_hdronly.h.)
 
 --------------------------------------------------------------------------------
 Modelos baixados em tempo de execução (não embarcados no binário)

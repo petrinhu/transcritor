@@ -55,11 +55,7 @@ PreviewAudio::PreviewAudio(QWidget* parent)
     throttle_->start();
 }
 
-PreviewAudio::~PreviewAudio() {
-    if (plan_) fftw_destroy_plan(plan_);
-    if (input_) fftw_free(input_);
-    if (output_) fftw_free(output_);
-}
+PreviewAudio::~PreviewAudio() = default;  // RAII: fft_/input_ liberam sozinhos.
 
 void PreviewAudio::conectarCaptura(IAudioCaptura* captura) {
     if (!captura) return;
@@ -125,13 +121,10 @@ void PreviewAudio::renderWaveform() {
 }
 
 void PreviewAudio::inicializarFftw() {
-    if (plan_) return;
-    input_ = static_cast<double*>(fftw_malloc(sizeof(double) * static_cast<std::size_t>(fft_size_)));
-    output_ = static_cast<fftw_complex*>(
-        fftw_malloc(sizeof(fftw_complex) * static_cast<std::size_t>(fft_size_ / 2 + 1)));
-    if (!input_ || !output_) return;
-    // r2c: entrada real (PCM) -> saída half-complex (fft_size/2 + 1 bins).
-    plan_ = fftw_plan_dft_r2c_1d(fft_size_, input_, output_, FFTW_ESTIMATE);
+    if (fft_) return;
+    // r2c (pocketfft): entrada real (PCM) -> half-complex (fft_size/2 + 1 bins).
+    input_.assign(static_cast<std::size_t>(fft_size_), 0.0);
+    fft_ = std::make_unique<utils::FftReal<double>>(static_cast<std::size_t>(fft_size_));
 }
 
 void PreviewAudio::renderSpectrogram() {
@@ -143,8 +136,8 @@ void PreviewAudio::renderSpectrogram() {
     if (w <= 0 || h <= 0) return;
 
     inicializarFftw();
-    if (!plan_ || !input_ || !output_) {
-        // FFTW indisponível por algum motivo: degrada para waveform (sem crash).
+    if (!fft_ || input_.empty()) {
+        // FFT indisponível por algum motivo: degrada para waveform (sem crash).
         renderWaveform();
         return;
     }
@@ -158,18 +151,18 @@ void PreviewAudio::renderSpectrogram() {
         const std::size_t idx = base + static_cast<std::size_t>(i);
         const double amostra = (idx < n) ? static_cast<double>(bufferAudio_[idx]) / 32768.0 : 0.0;
         const double hann = 0.5 * (1.0 - std::cos(2.0 * M_PI * i / (fft_size_ - 1)));
-        input_[i] = amostra * hann;
+        input_[static_cast<std::size_t>(i)] = amostra * hann;
     }
 
-    fftw_execute(plan_);
+    fft_->execute(input_.data());
 
     const int bins = fft_size_ / 2 + 1;
     const float largura = static_cast<float>(w) / static_cast<float>(bins);
 
     // Normaliza magnitude em escala log (dB-like) para caber na altura.
     for (int b = 0; b < bins; ++b) {
-        const double re = output_[b][0];
-        const double im = output_[b][1];
+        const double re = fft_->real(b);
+        const double im = fft_->imag(b);
         const double mag = std::sqrt(re * re + im * im) / fft_size_;
         // log para comprimir faixa dinâmica; clamp em [0..1].
         const float magNorm = static_cast<float>(
