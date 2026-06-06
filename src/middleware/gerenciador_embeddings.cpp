@@ -13,6 +13,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <numeric>
 
 // ID-139: FFTW3 single-precision para o front-end log-mel (mesma pipeline do
@@ -70,54 +71,88 @@ void cleanseByteArray(QByteArray& b) {
     }
 }
 
-// ── ID-139: parâmetros do front-end acústico (alinhados com ECAPA/VoxCeleb) ─────
-// 16 kHz mono, 80 filtros mel, hop 10ms (160 samples), frame 25ms (400 samples).
+// ── F3/ID-288: front-end acústico fbank ESTILO KALDI (kaldi-native-fbank) ────────
+//
+// ATENÇÃO: este featurizer NÃO compartilha mais a pipeline log-mel do
+// SegmentadorPyannote (src/backend/segmentador_pyannote.cpp). A divergência é
+// INTENCIONAL: o segmentador alimenta pyannote/segmentation-3.0 (outra spec de mel),
+// enquanto este alimenta modelos de SPEAKER EMBEDDING (CAM++/WeSpeaker/pyannote-onnx)
+// que exigem fbank Kaldi 80-dim TIME-MAJOR + CMN global. Misturar as duas pipelines
+// degradaria o embedding silenciosamente (risco clínico). Paridade numérica do front-end
+// é travada por tests/test_embeddings_fbank.cpp contra gabarito kaldi-native-fbank.
+//
+// Spec TRAVADA (fbank Kaldi 80-dim):
+//   16 kHz mono, frame 25 ms (400), shift 10 ms (160), n_fft 512 (round_to_power_of_two).
+//   dither 0, snip_edges false, use_energy false, remove_dc_offset true, preemphasis 0.97.
+//   janela POVEY, escala mel HTK/Kaldi, use_power true, log fbank true.
+//   high_freq = -400 (=> Nyquist-400 = 7600 Hz), low_freq = 20 (default Kaldi).
+//   CMN GLOBAL mean-only aplicado sobre [T,80] ao final.
 constexpr int   kSampleRate = 16000;
-constexpr int   kHopLen     = 160;                 // 10 ms @ 16 kHz
-constexpr int   kFrameLen   = 400;                 // 25 ms @ 16 kHz
-constexpr int   kNFft       = 512;                 // power-of-2 acima de 400
+constexpr int   kHopLen     = 160;                 // frame_shift 10 ms @ 16 kHz
+constexpr int   kFrameLen   = 400;                 // frame_length 25 ms @ 16 kHz
+constexpr int   kNFft       = 512;                 // round_to_power_of_two(400)
 constexpr int   kNFreqs     = kNFft / 2 + 1;       // 257
 constexpr int   kNMels      = 80;
-constexpr float kFMin       = 0.0f;
-constexpr float kFMax       = static_cast<float>(kSampleRate) / 2.0f;  // Nyquist 8000
+constexpr float kPreemph    = 0.97f;               // preemph_coeff
+constexpr float kLowFreq    = 20.0f;               // low_freq default Kaldi
+constexpr float kHighFreq   = static_cast<float>(kSampleRate) / 2.0f - 400.0f;  // high_freq=-400 → 7600 Hz
 
-// ── Escala Mel (O'Shaughnessy, htk=False; idêntica ao SegmentadorPyannote) ──────
+// ── Escala Mel HTK/Kaldi (mel = 1127 ln(1 + f/700)); NÃO slaney ─────────────────
+// Os mel banks do Kaldi mapeiam Hz→mel (hzToMel) para cada bin de FFT; a inversa
+// (melToHz) é mantida por simetria/documentação da escala, não usada na construção.
 float hzToMel(float hz)  { return 1127.0f * std::log(1.0f + hz / 700.0f); }
-float melToHz(float mel) { return 700.0f * (std::exp(mel / 1127.0f) - 1.0f); }
+[[maybe_unused]] float melToHz(float mel) { return 700.0f * (std::exp(mel / 1127.0f) - 1.0f); }
 
+/**
+ * @brief Mel filterbanks no estilo Kaldi (MelBanks), triangular no DOMÍNIO MEL.
+ *
+ * Diferença chave vs. a versão antiga (que casava bins no eixo de Hz): o Kaldi
+ * constrói os triângulos LINEARES no eixo MEL e mapeia cada bin de FFT pela sua
+ * frequência central (fft_bin_width = sample_rate / n_fft). Bins fora de [low,high]
+ * recebem peso 0. Esta geometria é a que kaldi-native-fbank usa — exigida p/ paridade.
+ */
 std::vector<float> construirFiltrosMel() {
     std::vector<float> filters(static_cast<size_t>(kNMels) * kNFreqs, 0.0f);
-    const float melMin = hzToMel(kFMin);
-    const float melMax = hzToMel(kFMax);
 
-    std::vector<float> melPts(kNMels + 2);
-    for (int i = 0; i < kNMels + 2; ++i)
-        melPts[i] = melMin + static_cast<float>(i) * (melMax - melMin) / (kNMels + 1);
-
-    std::vector<int> bins(kNMels + 2);
-    for (int i = 0; i < kNMels + 2; ++i)
-        bins[i] = static_cast<int>(
-            std::floor((kNFft + 1) * melToHz(melPts[i]) / kSampleRate));
+    const float melLow  = hzToMel(kLowFreq);
+    const float melHigh = hzToMel(kHighFreq);
+    const float melStep = (melHigh - melLow) / static_cast<float>(kNMels + 1);
+    const float fftBinWidth = static_cast<float>(kSampleRate) / static_cast<float>(kNFft);
 
     for (int m = 0; m < kNMels; ++m) {
-        const int lo = bins[m], ctr = bins[m + 1], hi = bins[m + 2];
-        for (int k = lo; k < ctr && k < kNFreqs; ++k)
-            if (ctr != lo && k >= 0)
-                filters[static_cast<size_t>(m) * kNFreqs + k] =
-                    static_cast<float>(k - lo) / (ctr - lo);
-        for (int k = ctr; k < hi && k < kNFreqs; ++k)
-            if (hi != ctr && k >= 0)
-                filters[static_cast<size_t>(m) * kNFreqs + k] =
-                    static_cast<float>(hi - k) / (hi - ctr);
+        const float leftMel   = melLow + static_cast<float>(m) * melStep;
+        const float centerMel = melLow + static_cast<float>(m + 1) * melStep;
+        const float rightMel  = melLow + static_cast<float>(m + 2) * melStep;
+        for (int k = 0; k < kNFreqs; ++k) {
+            const float hz  = fftBinWidth * static_cast<float>(k);
+            const float mel = hzToMel(hz);
+            float w = 0.0f;
+            if (mel > leftMel && mel < rightMel) {
+                if (mel <= centerMel)
+                    w = (mel - leftMel) / (centerMel - leftMel);
+                else
+                    w = (rightMel - mel) / (rightMel - centerMel);
+            }
+            filters[static_cast<size_t>(m) * kNFreqs + k] = w;
+        }
     }
     return filters;
 }
 
-// Janela de Hamming periódica: w[n] = 0.54 - 0.46*cos(2π n / N).
-std::vector<float> construirHamming(int n) {
+/**
+ * @brief Janela POVEY do Kaldi: w[i] = (0.5 - 0.5 cos(2π i/(N-1)))^0.85.
+ *
+ * Substitui a Hamming periódica antiga. É a janela default do kaldi-native-fbank
+ * (window_type="povey") — necessária para a paridade do featurizer de speaker.
+ */
+std::vector<float> construirJanelaPovey(int n) {
     std::vector<float> w(n);
-    for (int i = 0; i < n; ++i)
-        w[i] = 0.54f - 0.46f * std::cos(2.0f * static_cast<float>(M_PI) * i / n);
+    const float twoPi = 2.0f * static_cast<float>(M_PI);
+    for (int i = 0; i < n; ++i) {
+        const float base = 0.5f - 0.5f * std::cos(twoPi * static_cast<float>(i)
+                                                   / static_cast<float>(n - 1));
+        w[i] = std::pow(base, 0.85f);
+    }
     return w;
 }
 
@@ -193,25 +228,25 @@ struct GerenciadorEmbeddings::Impl {
     std::string inputName;
     std::string outputName;
 
-    // true se o input do modelo é log-mel [1, 80, T]; false se é waveform crua [1, T].
-    // Auto-detectado pela rank/dim do input tensor em inicializarONNX.
+    // true se o input do modelo é fbank [1, T, 80] (F3/ID-288, time-major); false se é
+    // waveform crua [1, T]. Auto-detectado pela rank/dim do input tensor em inicializarONNX.
     bool inputEhMel = true;
     int  embeddingDim = 512;  // detectado da shape do output (192 ECAPA / 512 variantes)
 
     std::vector<float> melFilters_;  // kNMels × kNFreqs
-    std::vector<float> hamming_;     // kFrameLen
+    std::vector<float> janela_;      // kFrameLen (Povey)
     std::vector<float> fftBuf_;      // kNFft (frame + zero-pad)
 #if TEM_FFTW3
     fftwf_complex* fftOut_  = nullptr;
     fftwf_plan     fftPlan_ = nullptr;
 #endif
 
-    // melFilters_/hamming_ na init list (useInitializationList): construirFiltrosMel()
-    // e construirHamming() são funções livres que só usam constantes — não dependem de
-    // outros membros. Ordem da lista segue a ordem de declaração (melFilters_, hamming_).
+    // melFilters_/janela_ na init list (useInitializationList): construirFiltrosMel()
+    // e construirJanelaPovey() são funções livres que só usam constantes — não dependem
+    // de outros membros. Ordem da lista segue a ordem de declaração (melFilters_, janela_).
     Impl()
         : melFilters_(construirFiltrosMel())
-        , hamming_(construirHamming(kFrameLen))
+        , janela_(construirJanelaPovey(kFrameLen))
     {
         fftBuf_.assign(kNFft, 0.0f);
 #if TEM_FFTW3
@@ -232,26 +267,73 @@ struct GerenciadorEmbeddings::Impl {
             OPENSSL_cleanse(fftBuf_.data(), fftBuf_.size() * sizeof(float));
     }
 
-    // Log-mel de TODO o áudio: [kNMels, T] em layout mel-major (linear). T = nFrames.
-    // Espelha SegmentadorPyannote::computarMel mas opera sobre o sinal completo.
-    std::vector<float> computarMel(const float* sinal, int nSamples, int& nFramesOut) {
-        const int nFrames = (nSamples - kFrameLen) / kHopLen + 1;
+    // ── Geometria de frame do Kaldi com snip_edges=false ────────────────────────
+    // num_frames = (num_samples + shift/2) / shift  (inteiro). O frame f começa no
+    // sample  f*shift + shift/2 - window/2  (pode ser < 0). Amostras fora de [0,N)
+    // são obtidas por REFLEXÃO nas bordas (mesmo padding do Kaldi feature-window).
+    static int numFramesSnipEdgesFalse(int nSamples) {
+        if (nSamples <= 0) return 0;
+        return (nSamples + kHopLen / 2) / kHopLen;
+    }
+
+    // Índice de amostra refletido nas bordas (Kaldi): idx<0 → -idx-1 ; idx>=N → 2N-idx-1.
+    // Aplicado repetidamente cobre janelas mais largas que o sinal (defensivo).
+    static float amostraRefletida(const float* sinal, int nSamples, int idx) {
+        while (idx < 0 || idx >= nSamples) {
+            if (idx < 0)        idx = -idx - 1;
+            if (idx >= nSamples) idx = 2 * nSamples - idx - 1;
+        }
+        return sinal[idx];
+    }
+
+    /**
+     * @brief Fbank Kaldi 80-dim do áudio completo, layout TIME-MAJOR [T, 80] (+ CMN global).
+     *
+     * Por frame (ordem do Kaldi): extrai janela com reflexão → remove_dc_offset (subtrai
+     * média da janela) → preemphasis 0.97 → janela POVEY → FFT power spectrum → mel banks
+     * (use_power) → log. Ao final aplica CMN GLOBAL mean-only sobre [T,80].
+     * Retorna vetor TIME-MAJOR (frame externo, mel bin interno) — casa o feeding ONNX
+     * [1, T, 80] e o gabarito kaldi-native-fbank.
+     */
+    std::vector<float> computarFbank(const float* sinal, int nSamples, int& nFramesOut) {
+        const int nFrames = numFramesSnipEdgesFalse(nSamples);
         nFramesOut = nFrames > 0 ? nFrames : 0;
         if (nFrames <= 0) return {};
 
-        std::vector<float> powerSpec(static_cast<size_t>(nFrames) * kNFreqs, 0.0f);
+        // feats TIME-MAJOR: linha t (frame), coluna d (mel bin).
+        std::vector<float> feats(static_cast<size_t>(nFrames) * kNMels, 0.0f);
+        std::vector<float> frame(kFrameLen, 0.0f);  // janela de trabalho (PCM de voz)
+
         for (int t = 0; t < nFrames; ++t) {
-            const int offset = t * kHopLen;
+            // Início do frame (snip_edges=false): pode ser negativo → reflexão.
+            const int start = t * kHopLen + kHopLen / 2 - kFrameLen / 2;
             for (int k = 0; k < kFrameLen; ++k)
-                fftBuf_[k] = sinal[offset + k] * hamming_[k];
-            for (int k = kFrameLen; k < kNFft; ++k)
-                fftBuf_[k] = 0.0f;
+                frame[k] = amostraRefletida(sinal, nSamples, start + k);
+
+            // remove_dc_offset: subtrai a média da janela (Kaldi faz ANTES da preemphasis).
+            float media = 0.0f;
+            for (int k = 0; k < kFrameLen; ++k) media += frame[k];
+            media /= static_cast<float>(kFrameLen);
+            for (int k = 0; k < kFrameLen; ++k) frame[k] -= media;
+
+            // preemphasis (Kaldi, in-place, de trás p/ frente; índice 0 usa o próprio x[0]):
+            //   x[i] -= coeff * x[i-1]  (i = N-1..1) ; x[0] -= coeff * x[0].
+            for (int k = kFrameLen - 1; k > 0; --k)
+                frame[k] -= kPreemph * frame[k - 1];
+            frame[0] -= kPreemph * frame[0];
+
+            // janela POVEY + zero-pad até n_fft.
+            for (int k = 0; k < kFrameLen; ++k) fftBuf_[k] = frame[k] * janela_[k];
+            for (int k = kFrameLen; k < kNFft; ++k) fftBuf_[k] = 0.0f;
+
+            // power spectrum.
+            std::array<float, kNFreqs> power{};
 #if TEM_FFTW3
             fftwf_execute(fftPlan_);
             for (int k = 0; k < kNFreqs; ++k) {
                 const float re = fftOut_[k][0];  // NOLINT
                 const float im = fftOut_[k][1];  // NOLINT
-                powerSpec[static_cast<size_t>(t) * kNFreqs + k] = re * re + im * im;
+                power[k] = re * re + im * im;     // use_power=true
             }
 #else
             for (int k = 0; k < kNFreqs; ++k) {
@@ -261,25 +343,32 @@ struct GerenciadorEmbeddings::Impl {
                     re += fftBuf_[n] * std::cos(ang);
                     im += fftBuf_[n] * std::sin(ang);
                 }
-                powerSpec[static_cast<size_t>(t) * kNFreqs + k] = re * re + im * im;
+                power[k] = re * re + im * im;
             }
 #endif
-        }
-
-        std::vector<float> mel(static_cast<size_t>(kNMels) * nFrames, 0.0f);
-        for (int m = 0; m < kNMels; ++m) {
-            const float* filt = melFilters_.data() + static_cast<size_t>(m) * kNFreqs;
-            for (int t = 0; t < nFrames; ++t) {
+            // mel banks + log (use_log_fbank=true). Floor evita log(0).
+            float* row = feats.data() + static_cast<size_t>(t) * kNMels;
+            for (int m = 0; m < kNMels; ++m) {
+                const float* filt = melFilters_.data() + static_cast<size_t>(m) * kNFreqs;
                 float s = 0.0f;
-                const float* ps = powerSpec.data() + static_cast<size_t>(t) * kNFreqs;
-                for (int k = 0; k < kNFreqs; ++k) s += filt[k] * ps[k];
-                mel[static_cast<size_t>(m) * nFrames + t] = std::log(std::max(s, 1e-10f));
+                for (int k = 0; k < kNFreqs; ++k) s += filt[k] * power[k];
+                row[m] = std::log(std::max(s, std::numeric_limits<float>::epsilon()));
             }
         }
-        // ID-139/LGPD: powerSpec deriva do PCM de voz — zera antes de soltar.
-        if (!powerSpec.empty())
-            OPENSSL_cleanse(powerSpec.data(), powerSpec.size() * sizeof(float));
-        return mel;
+
+        // CMN GLOBAL mean-only: feats[:,d] -= mean_t(feats[:,d]).
+        for (int d = 0; d < kNMels; ++d) {
+            double soma = 0.0;
+            for (int t = 0; t < nFrames; ++t)
+                soma += feats[static_cast<size_t>(t) * kNMels + d];
+            const float md = static_cast<float>(soma / static_cast<double>(nFrames));
+            for (int t = 0; t < nFrames; ++t)
+                feats[static_cast<size_t>(t) * kNMels + d] -= md;
+        }
+
+        // ID-139/LGPD: frame deriva do PCM de voz — zera antes de soltar.
+        OPENSSL_cleanse(frame.data(), frame.size() * sizeof(float));
+        return feats;
     }
 };
 
@@ -372,14 +461,16 @@ std::vector<float> GerenciadorEmbeddings::extrairEmbedding(const std::vector<flo
         int nFrames = 0;
 
         if (pimpl_->inputEhMel) {
-            // Front-end log-mel [1, 80, T].
-            mel = pimpl_->computarMel(audio.data(),
-                                      static_cast<int>(audio.size()), nFrames);
+            // F3/ID-288: front-end fbank Kaldi TIME-MAJOR [1, T, 80] (não mais [1,80,T]).
+            // O buffer é montado time-major (frame externo, bin interno); a shape ONNX
+            // espelha esse layout — casar a shape SEM casar o layout é o bug clássico.
+            mel = pimpl_->computarFbank(audio.data(),
+                                        static_cast<int>(audio.size()), nFrames);
             if (mel.empty() || nFrames <= 0) {
                 // Áudio menor que um frame (25ms) → sem features. Devolve vazio.
                 return {};
             }
-            inputShape = {1, kNMels, nFrames};
+            inputShape = {1, nFrames, kNMels};
             inputTensor = Ort::Value::CreateTensor<float>(
                 pimpl_->memoryInfo, mel.data(), mel.size(),
                 inputShape.data(), inputShape.size());
@@ -449,6 +540,16 @@ float GerenciadorEmbeddings::similaridade(const std::vector<float>& a, const std
 
     if (normA < 1e-9f || normB < 1e-9f) return 0.0f;
     return dot / (std::sqrt(normA) * std::sqrt(normB));
+}
+
+std::vector<float> GerenciadorEmbeddings::computarFbankParaTeste(
+    const std::vector<float>& pcm, int& tOut) const {
+    // F3/ID-288: ponto de acesso controlado ao featurizer fbank (PIMPL privado) para o
+    // teste de paridade contra o gabarito kaldi-native-fbank. Devolve [T,80] time-major
+    // já com CMN global (mesma saída que alimenta o ONNX no ramo inputEhMel).
+    tOut = 0;
+    if (!pimpl_ || pcm.empty()) return {};
+    return pimpl_->computarFbank(pcm.data(), static_cast<int>(pcm.size()), tOut);
 }
 
 std::expected<void, QString> GerenciadorEmbeddings::salvarEmbeddingMedico(ICriptografia* cripto) {

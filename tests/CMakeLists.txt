@@ -152,4 +152,7 @@ add_test(NAME tests_faster_whisper COMMAND tests_faster_whisper)
 add_test_exec(tests_segmentador_pyannote test_segmentador_pyannote.cpp)
 target_link_libraries(tests_segmentador_pyannote PRIVATE PkgConfig::FFTW3F)
 
+# GerenciadorEmbeddings: paridade do featurizer fbank Kaldi vs gabarito (F3/ID-288)
+add_test_exec(tests_embeddings_fbank test_embeddings_fbank.cpp)
+
 enable_testing()

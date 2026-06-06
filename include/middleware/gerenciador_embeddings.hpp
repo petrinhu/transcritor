@@ -66,6 +66,25 @@ public:
 
     [[nodiscard]] float similaridade(const std::vector<float>& a, const std::vector<float>& b) const;
 
+    /**
+     * @brief (F3/ID-288) Computa o featurizer fbank Kaldi 80-dim TIME-MAJOR + CMN global.
+     *
+     * EXPOSTO PARA PARIDADE DE FEATURIZER (teste de gate de CI). O front-end real vive
+     * em Impl::computarFbank (PIMPL, privado); este método é o ÚNICO ponto de acesso
+     * controlado para o teste de paridade numérica (tests/test_embeddings_fbank.cpp)
+     * bater contra o gabarito gerado por kaldi-native-fbank (cos_sim > 0.9999), SEM
+     * exigir o modelo ONNX. Não é porta/interface (ISP não se aplica a classe concreta
+     * de middleware); adicionar 1 método de teste documentado é aceitável e mantém a
+     * interface pública limpa, evitando expor o PIMPL.
+     *
+     * @param pcm   sinal PCM mono 16 kHz, float32 em [-1, 1].
+     * @param tOut  [out] número de frames T produzidos.
+     * @return features [T, 80] TIME-MAJOR (frame externo, mel bin interno), já com CMN
+     *         global mean-only aplicado. Vazio se o sinal não rende nenhum frame.
+     */
+    [[nodiscard]] std::vector<float> computarFbankParaTeste(const std::vector<float>& pcm,
+                                                            int& tOut) const;
+
     // ID-146: cripto obrigatório — dado biométrico não é salvo/lido em plaintext.
     // ID-226: salvar também carimba a data de criação (SK::kEmbeddingDataCriacao),
     // âncora do prazo de retenção LGPD (art. 16, I).
@@ -130,4 +149,3 @@ private:
     struct Impl;
     std::unique_ptr<Impl> pimpl_;
 };
-
