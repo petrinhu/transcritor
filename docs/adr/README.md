@@ -11,3 +11,4 @@ Status possíveis: `Proposto`, `Aceito`, `Substituído por ADR-XXXX`, `Obsoleto`
 - [ADR-0002](0002-chave-mestra-no-keystore-do-so.md) — Chave-mestra do banco no keystore do SO (Secret Service/KWallet via QtKeychain), não em QSettings.
 - [ADR-0003](0003-error-handling-std-expected-portas-falíveis.md) — Portas falíveis retornam `std::expected<T, ErroX>` (enum por domínio: ErroDb/ErroCripto/ErroModelo), não `bool` opaco.
 - [ADR-0004](0004-iaudioframe.md) — `IAudioFrame` (PCM em `SecureVec<float>` + sampleRate/canais) como tipo de quadro de áudio das portas STT/diarização, no lugar de `std::vector<float>` cru.
+- [ADR-0006](0006-remediacao-cadeias-copyleft-gpl.md) — Remediação das cadeias copyleft GPL: A1 (FFTW→pocketfft, BSD, feito) e F1 (distribuir só contra FFmpeg LGPL `ffmpeg-free` + linkagem dinâmica + guarda `check_no_gpl_libs.sh`). Não troca o decodificador de áudio (libav é LGPL).

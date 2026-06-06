@@ -11,10 +11,13 @@
 
 - Licença do produto: **PolyForm Noncommercial 1.0.0** (source-available,
   **não-comercial**, **não é GPL nem GPL-compatível**).
-- **2 conflitos copyleft GPL CRÍTICOS** que bloqueiam a distribuição do binário:
-  1. **FFTW3/FFTW3F** (GPL-2.0-or-later, sem exceção de linkagem) — o central.
-  2. **FFmpeg** na build RPM Fusion atual está **GPL-enabled** (puxa x264/x265/
-     xvidcore GPL).
+- **2 conflitos copyleft GPL identificados — AMBOS REMEDIADOS** (A1+F1/ADR-0006):
+  1. **FFTW3/FFTW3F** (GPL-2.0-or-later, sem exceção de linkagem) — ✅ **RESOLVIDO**
+     (A1): trocado por **pocketfft** (BSD-3), já commitado.
+  2. **FFmpeg** na build RPM Fusion está **GPL-enabled** (puxa x264/x265/xvidcore
+     GPL) — ✅ **MITIGADO** (F1): release linka só a build LGPL `ffmpeg-free` +
+     guarda `scripts/check_no_gpl_libs.sh`; dev local usa RPM Fusion (legal). As
+     libs do libav são LGPL — o decodificador NÃO foi trocado.
 - Demais dependências (whisper.cpp MIT, ONNX Runtime MIT, OpenSSL Apache,
   QtKeychain BSD, moodycamel BSD, RNNoise BSD, Qt LGPL) são compatíveis —
   Qt exige cumprir as obrigações LGPL (linkagem dinâmica + aviso + fonte).
@@ -70,26 +73,50 @@ avulso, pacote RPM/TGZ do CPack, instalador — gratuito ou não, comercial ou n
 - **A3:** relicenciar o produto sob GPL. Indesejável p/ produto médico
   proprietário (obrigaria abrir código e permitir redistribuição comercial).
 
-## Achado 2 — FFmpeg GPL-enabled na build atual
+## Achado 2 — FFmpeg GPL-enabled na build atual — ✅ MITIGADO (F1/ADR-0006)
 
 - `libavcodec.pc` do ambiente (RPM Fusion, v62.x) tem em `Libs.private`:
   `-lx264 -lx265 -lxvidcore` → codecs **GPL** → build `--enable-gpl` → cadeia GPL.
 - O FFmpeg *core* é LGPL-2.1+ por padrão; o problema é a **build de distro**.
+- **Verdade técnica:** as libs do libav são **LGPL** — usá-las é OK. O app só
+  **decodifica áudio** (`src/backend/leitor_escritor_arquivos.cpp`, sem encode).
+  x264/x265/xvid são encoders de **vídeo** não usados; entram só como dependência
+  transitiva da build RPM Fusion. Duas portas de entrada do FFmpeg GPL: (1) nosso
+  link direto a libav; (2) o plugin `libffmpegmediaplugin.so` do Qt Multimedia.
 
-### Opções (decisão do líder — não implementar)
-- **F1 (recomendada):** usar build **LGPL** do FFmpeg (Fedora `ffmpeg-free`/
-  `libavcodec-free`, sem `--enable-gpl`) + **linkagem dinâmica** + cumprir
-  obrigações LGPL. Validar que os codecs de **decode de áudio** usados pelo app
-  ainda estão presentes (o app só decodifica áudio comum).
-- **F2:** substituir FFmpeg por libsndfile (LGPL) / dr_libs (domínio público) /
-  minimp3 se o uso for só decode de áudio.
+### Decisão (ADR-0006) — F1 adotada
+- **F1 (adotada):** distribuir SOMENTE contra a build **LGPL** do FFmpeg (Fedora
+  `ffmpeg-free`/`libavcodec-free`, sem `--enable-gpl`) + **linkagem dinâmica** +
+  cumprir obrigações LGPL. **NÃO trocamos o decodificador** (libav é LGPL e cobre
+  os formatos comprimidos). Implementação:
+  - **ADR-0006** documenta a decisão.
+  - **Guarda** `scripts/check_no_gpl_libs.sh` (ldd no binário **e** nos plugins
+    de multimedia do Qt; falha em x264/x265/xvid ou libav* de `/usr/lib64/ffmpeg/`)
+    — **guarda de RELEASE**, não roda no build/PR de dev.
+  - **Release** em ambiente limpo (sem RPM Fusion) contra `ffmpeg-free`.
+  - **CPack** (`CMakeLists.txt`) exige `libavcodec-free`/`ffmpeg-free` no runtime.
+  - Job de CI `release-gpl-guard` (`.forgejo/workflows/ci.yml`), condicional a
+    tag/dispatch, constrói limpo e roda a guarda.
+- **F2 (PARQUEADA — não necessária):** substituir FFmpeg por libsndfile (LGPL) /
+  dr_libs (domínio público) / minimp3 **perderia formatos comprimidos**
+  (mp3/m4a/ogg) sem ganho de compliance (libav já é LGPL). Fica como melhoria
+  opcional de longo prazo (reduzir superfície de dependência), fora do roadmap.
+- **Dev local** segue como está (RPM Fusion) — **legal**: uso/build local não
+  distribui.
 
-## Recomendação consolidada (não-vinculante)
+## Recomendação consolidada (não-vinculante) — IMPLEMENTADA
 
-**A1 + F1** (ou **A1 + F2**): elimina ambas as cadeias GPL, mantém o produto
-não-GPL, sem custo recorrente. Registrar a escolha como **ADR** (próximo número
-livre, ex.: ADR-0006) e abrir IDs no `TODO.md`. **Até a remediação, o binário
-NÃO deve ser distribuído.**
+**A1 + F1** (escolhida e registrada em **ADR-0006**): elimina ambas as cadeias
+GPL do produto distribuído, mantém o produto não-GPL, sem custo recorrente.
+- **A1 (FFTW→pocketfft):** ✅ FEITO e commitado.
+- **F1 (FFmpeg LGPL no release + guarda):** ✅ documentado (ADR-0006), guarda
+  `scripts/check_no_gpl_libs.sh` criada, CPack ajustado, job de CI condicional.
+- **F2** ficou **parqueada** (desnecessária; perderia formatos).
+
+**Pré-distribuição:** o pipeline de release DEVE (a) construir em ambiente limpo
+contra `ffmpeg-free`; (b) rodar `scripts/check_no_gpl_libs.sh` e obter exit 0
+antes de publicar o pacote. A guarda FALHA de propósito na máquina de dev (RPM
+Fusion) — isso é esperado e correto.
 
 ## Pendências de atribuição a validar com jurídico
 
@@ -100,7 +127,9 @@ NÃO deve ser distribuído.**
   passa a ser obrigatória.
 - Limpar referência legada ao **speechbrain ECAPA** (`gerenciador_modelos.cpp:94`)
   quando o caminho `"ecapa"` for deprecado (ADR-0005).
-- Confirmar **linkagem dinâmica do Qt** no pacote CPack final (obrigação LGPL).
+- Confirmar **linkagem dinâmica do Qt e do FFmpeg-LGPL** no pacote CPack final
+  (obrigação LGPL); a guarda `scripts/check_no_gpl_libs.sh` cobre o lado do
+  FFmpeg (libs substituíveis + ausência de GPL).
 
 ## Revisão do CLO (General Counsel) — 2026-06-06
 
@@ -110,10 +139,18 @@ GPL-enabled) estão **juridicamente corretos** e **mantidos**. Foram acrescentad
 (a) a análise das defesas que NÃO socorrem o caso (exceção de sistema GPLv2 §3;
 linkagem dinâmica/mera agregação; uso não-comercial); (b) o gatilho exato do
 copyleft (distribuição a terceiros, não build/uso local); (c) implicação
-contratual + LGPD do gate do pyannote. Veredito de **DISTRIBUIÇÃO: No-Go** até
-remediar A1 e F1/F2; **DESENVOLVIMENTO: Go** (uso/build local não viola).
-Recomendação de remediação como GC: **A1 (reusar KissFFT do ggml) + F1
-(ffmpeg-free LGPL)**. Registrar via **ADR-0006**.
+contratual + LGPD do gate do pyannote. Veredito original de **DISTRIBUIÇÃO:
+No-Go** até remediar A1 e F1/F2; **DESENVOLVIMENTO: Go** (uso/build local não
+viola). Recomendação de remediação como GC: **A1 (FFT permissiva) + F1
+(ffmpeg-free LGPL)**. Registrada via **ADR-0006**.
+
+**Atualização (F1 implementada):** A1 está FEITO (pocketfft) e F1 está
+MITIGADO — ADR-0006 + guarda `scripts/check_no_gpl_libs.sh` + CPack exigindo
+`ffmpeg-free`/`libavcodec-free` + job de CI condicional de release. Com o release
+construído em ambiente limpo (sem RPM Fusion) e a guarda em exit 0, o veredito de
+**DISTRIBUIÇÃO migra para Go** quanto às cadeias GPL (FFTW+FFmpeg); permanecem em
+aberto os itens não-GPL da seção "Pendências" (atribuição CAM++/pyannote,
+política WeSpeaker, linkagem dinâmica Qt confirmada no pacote final).
 
 > Orientação técnica de compliance para alinhamento com advogado externo. **Não
 > constitui aconselhamento jurídico vinculante.** As decisões de remediação,

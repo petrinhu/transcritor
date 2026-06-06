@@ -507,5 +507,16 @@ set(CPACK_PACKAGE_NAME "transcritor-medico")
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
 set(CPACK_PACKAGE_VENDOR "Dr. Petrus Silva Costa")
 set(CPACK_PACKAGE_CONTACT "petrus@transcritor")
-set(CPACK_RPM_PACKAGE_REQUIRES "qt6-qtbase >= 6.4, qt6-qtmultimedia >= 6.4, libonnxruntime")
+
+# Compliance de licença (ADR-0006 / F1): o produto é PolyForm Noncommercial
+# (NÃO-GPL). O runtime DEVE resolver o FFmpeg pela build LGPL `libavcodec-free`
+# (Fedora `ffmpeg-free`, compilada SEM --enable-gpl, SEM x264/x265/xvidcore),
+# tanto no nosso link direto a libav quanto no plugin libffmpegmediaplugin.so do
+# Qt Multimedia. Exigimos `libavcodec-free` explicitamente em vez de deixar o Qt
+# puxar a build GPL-enabled (RPM Fusion) por dependência transitiva.
+# A linkagem ao FFmpeg-LGPL e ao Qt-LGPL DEVE ser dinâmica (dever LGPL:
+# substituibilidade das libs + aviso + fonte) — já é o caso (libav via .so do
+# sistema; Qt dinâmico). O empacotamento de release DEVE rodar
+# scripts/check_no_gpl_libs.sh em ambiente limpo (sem RPM Fusion) como guarda.
+set(CPACK_RPM_PACKAGE_REQUIRES "qt6-qtbase >= 6.4, qt6-qtmultimedia >= 6.4, libonnxruntime, libavcodec-free, libavformat-free, libavutil-free, libswresample-free")
 include(CPack)

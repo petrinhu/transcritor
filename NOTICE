@@ -22,22 +22,32 @@ por pocketfft (BSD-3-Clause, header-only, vendored em third_party/pocketfft).
 Não há mais nenhuma chamada fftw*/fftwf* nem linkagem contra a FFTW. Ver entrada
 de atribuição "pocketfft" abaixo e THIRD_PARTY_LICENSES.md.
 
-Dependência copyleft GPL AINDA PENDENTE na cadeia deste produto, incompatível
-com a licença deste produto (PolyForm Noncommercial, que NÃO é GPL nem
-GPL-compatível):
-
-  1. FFmpeg (libavcodec/format/util/swresample), na build atual do sistema,
-     puxa codecs GPL (x264/x265/xvidcore) => cadeia GPL. (Remediação: tarefa F1.)
+MITIGADO (F1/ADR-0006): FFmpeg (libavcodec/format/util/swresample). As libs do
+libav SÃO LGPL — usá-las é OK. A contaminação GPL vinha APENAS da build RPM
+Fusion (--enable-gpl) instalada na máquina de dev, que arrasta x264/x265/xvidcore
+(encoders de VÍDEO que este app NÃO usa — só decodificamos áudio). Remediação:
+  - documentado em ADR-0006 (docs/adr/0006-remediacao-cadeias-copyleft-gpl.md);
+  - guarda de empacotamento scripts/check_no_gpl_libs.sh (ldd no binário E nos
+    plugins de multimedia do Qt; falha se achar x264/x265/xvid ou libav* da RPM
+    Fusion) — guarda de RELEASE, não roda no build/PR de dev;
+  - o RELEASE é construído em ambiente LIMPO (sem RPM Fusion) contra a build LGPL
+    ffmpeg-free / libavcodec-free, com linkagem dinâmica (dever LGPL);
+  - CPack exige libavcodec-free / ffmpeg-free como dependência de runtime.
+  - NÃO trocamos o decodificador (libav é LGPL e cobre mp3/m4a/ogg). F2 (dropar
+    libav via libsndfile/dr_libs) ficou PARQUEADA — desnecessária, perderia
+    formatos.
+DEV LOCAL segue como está (RPM Fusion) — LEGAL: uso/build local não distribui.
 
 QUANDO O CONFLITO DISPARA: a obrigação copyleft da GPL é acionada pela
 DISTRIBUIÇÃO da obra combinada (entregar a terceiros o binário, o pacote
 RPM/TGZ, ou um instalador) — não pelo build nem pelo uso local do próprio
 desenvolvedor. Compilar e rodar na sua própria máquina NÃO viola; entregar o
 binário (mesmo gratuito, mesmo para uso não-comercial) a qualquer terceiro
-viola. A linkagem ser dinâmica (.so do sistema) NÃO neutraliza o conflito: a
-posição da FSF é que linkar GPL (estática ou dinamicamente) forma obra derivada;
-a única defesa robusta é remover a dependência GPL ou licenciá-la sob outros
-termos. Por isso o veredito é restrição de DISTRIBUIÇÃO, não de desenvolvimento.
+viola. A linkagem ser dinâmica (.so do sistema) NÃO neutraliza o conflito de uma
+lib GPL: a posição da FSF é que linkar GPL (estática ou dinamicamente) forma obra
+derivada. Por isso o release NÃO linka libs GPL — só a build LGPL ffmpeg-free,
+verificada pela guarda ldd. Veredito: restrição de DISTRIBUIÇÃO, não de
+desenvolvimento.
 
 Detalhes, severidade e opções de remediação: ver THIRD_PARTY_LICENSES.md (bloco
 "ACHADO CRÍTICO DE COMPLIANCE") e docs/COMPLIANCE_LICENCAS.md.
@@ -172,10 +182,17 @@ FFmpeg (libavcodec, libavformat, libavutil, libswresample)
 --------------------------------------------------------------------------------
 Copyright (c) The FFmpeg developers.
 
-As bibliotecas FFmpeg core são LGPL-2.1-or-later POR PADRÃO. ATENÇÃO: a build
-instalada no ambiente de desenvolvimento atual (RPM Fusion) é GPL-enabled
-(puxa x264/x265/xvidcore). Ver "ACHADO CRÍTICO DE COMPLIANCE" em
-THIRD_PARTY_LICENSES.md.
+As bibliotecas FFmpeg core são LGPL-2.1-or-later POR PADRÃO. Este produto usa o
+FFmpeg sob a LGPL-2.1+, com linkagem DINÂMICA. O app apenas DECODIFICA áudio
+(não há encode de vídeo/áudio). Obrigações LGPL cumpridas: linkagem dinâmica
+(libs substituíveis), reprodução deste aviso e disponibilização do código-fonte
+do FFmpeg usado.
+
+O RELEASE é construído contra a build LGPL ffmpeg-free / libavcodec-free (sem
+--enable-gpl, sem x264/x265/xvidcore), em ambiente limpo, e verificado pela
+guarda scripts/check_no_gpl_libs.sh (ldd no binário e nos plugins de multimedia
+do Qt). A build RPM Fusion GPL-enabled é exclusiva do ambiente de DEV/uso local
+(legal, pois não há distribuição). Ver ADR-0006 e THIRD_PARTY_LICENSES.md.
 
 --------------------------------------------------------------------------------
 pocketfft (vendored em third_party/pocketfft/pocketfft_hdronly.h)

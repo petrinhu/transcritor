@@ -42,7 +42,11 @@ Apostar na tese minoritária de que linkagem dinâmica + "mera agregação" afas
 a GPL é risco jurídico que NÃO se recomenda assumir num produto médico.
 
 Foram encontradas **duas** cadeias GPL no produto distribuído. **O Achado 1
-(FFTW) foi RESOLVIDO** (A1/ADR-0006); o Achado 2 (FFmpeg) permanece pendente (F1).
+(FFTW) foi RESOLVIDO** (A1/ADR-0006); o **Achado 2 (FFmpeg) está MITIGADO**
+(F1/ADR-0006): documentado em ADR-0006 + guarda de empacotamento
+`scripts/check_no_gpl_libs.sh`. Dev/uso local usa a build RPM Fusion (legal); o
+**release** é construído em ambiente limpo contra `ffmpeg-free`/`libavcodec-free`
+(LGPL) e a guarda `ldd` bloqueia x264/x265/xvidcore e libav* da RPM Fusion.
 
 ### Achado 1 — FFTW3 / FFTW3F (GPL-2.0-or-later) — ✅ RESOLVIDO (A1/ADR-0006)
 
@@ -68,7 +72,7 @@ Foram encontradas **duas** cadeias GPL no produto distribuído. **O Achado 1
 - **Verificação:** `grep -rn fftwf_ src include` = 0 ; `grep -i fftw CMakeLists.txt`
   = só comentário; nenhuma linkagem contra a FFTW no binário.
 
-### Achado 2 — FFmpeg GPL-enabled na build atual
+### Achado 2 — FFmpeg GPL-enabled na build atual — ✅ MITIGADO (F1/ADR-0006)
 
 - **O quê:** `pkg_check_modules` puxa `libavcodec/libavformat/libavutil/libswresample`.
 - **Detalhe descoberto:** o `libavcodec.pc` instalado no ambiente
@@ -80,6 +84,32 @@ Foram encontradas **duas** cadeias GPL no produto distribuído. **O Achado 1
   LGPL do FFmpeg, distribuir o binário ligado contra a build GPL-enabled arrasta
   a GPL. (O FFmpeg *core* é LGPL-2.1+ por padrão — o problema é a **build de
   distro** escolhida.)
+- **Verdade técnica:** as libs do libav (`libavformat/libavcodec/libavutil/
+  libswresample`) **são LGPL** — usá-las é OK. O app só **decodifica áudio**
+  (`src/backend/leitor_escritor_arquivos.cpp`, via `avcodec_find_decoder`/
+  `avcodec_receive_frame` — sem nenhum encode). x264/x265/xvid são encoders de
+  **vídeo** que o app **não usa**; vêm apenas como dependência transitiva da
+  build RPM Fusion `--enable-gpl`. Há **duas portas** do FFmpeg GPL no binário:
+  (a) o nosso link direto a libav; (b) o plugin `libffmpegmediaplugin.so` do Qt
+  Multimedia.
+- **Status:** **MITIGADO** (F1/ADR-0006). NÃO trocamos o decodificador (libav é
+  LGPL e cobre os formatos comprimidos mp3/m4a/ogg — trocar por libsndfile/
+  dr_libs perderia formatos e é desnecessário). A mitigação é de **ambiente de
+  distribuição**:
+  - **Documentado em ADR-0006** (`docs/adr/0006-remediacao-cadeias-copyleft-gpl.md`).
+  - **Guarda de empacotamento** `scripts/check_no_gpl_libs.sh`: roda `ldd` no
+    binário **e** nos plugins de multimedia do Qt e **falha (exit 1)** se achar
+    `libx264`/`libx265`/`libxvidcore` ou um `libavcodec` resolvido de
+    `/usr/lib64/ffmpeg/` (caminho RPM Fusion). É **guarda de RELEASE**, não roda
+    no build/PR de dev.
+  - **Release** construído em **ambiente limpo** (sem RPM Fusion) contra a build
+    **LGPL** `ffmpeg-free`/`libavcodec-free` (sem `--enable-gpl`), com **linkagem
+    dinâmica** (dever LGPL). Tanto o link direto quanto o plugin Qt resolvem para
+    libs LGPL.
+  - **CPack** (`CMakeLists.txt`): `CPACK_RPM_PACKAGE_REQUIRES` exige
+    `libavcodec-free`/`ffmpeg-free` como dependência de runtime.
+  - **Dev local** segue como está (RPM Fusion) — **legal** (uso/build local não
+    distribui; o copyleft só dispara na entrega a terceiros).
 
 ### Opções de remediação (NÃO implementar — decisão do líder + jurídico)
 
@@ -88,12 +118,13 @@ Foram encontradas **duas** cadeias GPL no produto distribuído. **O Achado 1
 | **A1** | **Trocar FFTW por FFT permissiva** (pffft BSD, kissfft BSD, pocketfft BSD, ou o KissFFT que **já vem dentro do whisper.cpp/ggml**). Atinge os 4 arquivos com `fftwf_*`. | Médio (reimplementar ~4 call sites de `fftwf_plan_dft_r2c_1d`/`execute`; r2c de tamanho fixo n_fft=512). | Remove a dependência GPL com custo de engenharia baixo-médio. **Recomendada tecnicamente** (zero custo recorrente, mantém produto não-GPL). pocketfft tende a casar acurácia; reusar o KissFFT do ggml evita nova dependência. |
 | **A2** | **Comprar licença comercial da FFTW** (MIT TLO). | Baixo (negociação). | Custo recorrente/único; mantém o código como está. Não resolve o Achado 2 (FFmpeg). |
 | **A3** | **Relicenciar o produto sob GPL.** | Baixo (trocar `LICENSE.md`). | **Provavelmente indesejável**: produto médico que se pretende comercial/proprietário; GPL obrigaria abrir o código e permitiria redistribuição comercial por terceiros. Conflita com a escolha de PolyForm Noncommercial. |
-| **F1** | **(FFmpeg) Trocar para build LGPL** (Fedora `ffmpeg-free`/`libavcodec-free`, sem `--enable-gpl`) **+ linkagem dinâmica** + cumprir obrigações LGPL (substituibilidade, aviso, fonte). | Médio (mudar dependência de pacote; validar codecs necessários ainda presentes — o app só usa decode de áudio comum). | Mantém FFmpeg legal num produto não-GPL. Requer linkagem dinâmica (já é o caso) e cumprir LGPL. |
-| **F2** | **(FFmpeg) Substituir FFmpeg** por libsndfile (LGPL) / dr_libs (public domain) / minimp3 se o uso for só decode de áudio. | Médio-alto. | Elimina a cadeia FFmpeg. Avaliar se cobre todos os formatos de entrada suportados. |
+| **F1** ✅ | **(ESCOLHIDA) (FFmpeg) Trocar para build LGPL** (Fedora `ffmpeg-free`/`libavcodec-free`, sem `--enable-gpl`) **+ linkagem dinâmica** + cumprir obrigações LGPL (substituibilidade, aviso, fonte) + **guarda `check_no_gpl_libs.sh`** no empacotamento. | Médio (mudar dependência de pacote; release em ambiente limpo). | **Adotada (ADR-0006).** Mantém o decodificador libav (cobre mp3/m4a/ogg), legal num produto não-GPL. Linkagem dinâmica (já é o caso) + guarda ldd. |
+| **F2** ⏸️ | **(PARQUEADA) (FFmpeg) Substituir FFmpeg** por libsndfile (LGPL) / dr_libs (public domain) / minimp3. | Médio-alto. | **Parqueada** — NÃO necessária para compliance (libav já é LGPL). **Perderia formatos comprimidos** (mp3/m4a/ogg). Fica como melhoria opcional de longo prazo (reduzir superfície de dependência), não roadmap. |
 
-> **Recomendação técnica (não-vinculante):** **A1 + F1** (ou A1 + F2). Mantém o
-> produto não-GPL sem custo recorrente. A decisão é do líder (CLO/CTO) — registrar
-> via ADR. **Enquanto não remediado, o binário NÃO deve ser distribuído.**
+> **Decisão (ADR-0006):** **A1 + F1**. A1 (FFTW→pocketfft) FEITO; F1 (release só
+> contra `ffmpeg-free` LGPL + guarda `check_no_gpl_libs.sh`) MITIGA o Achado 2 sem
+> trocar o decodificador. **Dev local** segue legal (RPM Fusion); o **release** é
+> construído em ambiente limpo e passa pela guarda ldd antes da distribuição.
 
 ---
 
@@ -108,7 +139,7 @@ Foram encontradas **duas** cadeias GPL no produto distribuído. **O Achado 1
 | moodycamel ConcurrentQueue | v1.0.4 | BSD-2-Clause / Boost-1.0 | ✅ | não | sim | github.com/cameron314/concurrentqueue |
 | RNNoise | sistema | BSD-3-Clause | ✅ | não | sim | github.com/xiph/rnnoise |
 | Qt 6 | 6.x | LGPL-3.0-only / comercial | ✅ | ⚠️ LGPL (cumprir) | sim + obrigações LGPL | qt.io |
-| **FFmpeg** (avcodec/format/util/swresample) | 62.x (RPM Fusion) | **GPL-2.0-or-later** (build atual) | ✅ | 🚨 **SIM** | sim | rpmfusion / ffmpeg.org |
+| **FFmpeg** (avcodec/format/util/swresample) | 62.x | **LGPL-2.1+** no release (`ffmpeg-free`); dev usa RPM Fusion GPL | ✅ | ✅ mitigado (F1/ADR-0006) | sim + obrigações LGPL | fedora `ffmpeg-free` (release) / rpmfusion (dev) |
 | **pocketfft** (vendored) | branch `cpp` (2024) | **BSD-3-Clause** | ✅ | não (✅ substituiu a FFTW) | sim | github.com/mreineck/pocketfft |
 | ~~FFTW3 / FFTW3F~~ | ~~3.3.10~~ | ~~GPL-2.0-or-later~~ | ❌ removida (A1/ADR-0006) | ✅ resolvido | — | — |
 | CTranslate2 | v4.7.2 | MIT | opcional (`WITH_FASTER_WHISPER`) | não | sim | github.com/OpenNMT/CTranslate2 |
@@ -193,16 +224,22 @@ pacote (ex.: `licenses/`):
 - LGPL-3.0 (Qt) — https://www.gnu.org/licenses/lgpl-3.0.txt
 - BSD-3-Clause (pocketfft, QtKeychain, RNNoise, OpenBLAS) — texto no `NOTICE` e
   no topo de `third_party/pocketfft/pocketfft_hdronly.h`
-- GPL-2.0 (FFmpeg) — https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt
-  *(necessário apenas enquanto o Achado 2 NÃO for remediado — o que não é
-  recomendado para um produto não-GPL. O Achado 1/FFTW já foi remediado.)*
+- LGPL-2.1 (FFmpeg `ffmpeg-free` no release) — https://www.gnu.org/licenses/old-licenses/lgpl-2.1.txt
+  *(o release linka a build LGPL `ffmpeg-free`/`libavcodec-free`, sem
+  x264/x265/xvid; a guarda `scripts/check_no_gpl_libs.sh` confirma. NÃO incluir o
+  texto GPL-2.0: a build GPL-enabled da RPM Fusion é só de dev/uso local, não vai
+  no pacote. Achado 1/FFTW e Achado 2/FFmpeg ambos remediados — A1+F1/ADR-0006.)*
 
 ---
 
 ## Itens que o líder / advogado precisa revisar (resumo)
 
 1. ✅ **RESOLVIDO:** FFTW GPL (Achado 1) remediado via A1/ADR-0006 (pocketfft BSD-3).
-2. **DECISÃO BLOQUEANTE:** remediar FFmpeg GPL-enabled (Achado 2) — escolher F1/F2.
+2. ✅ **MITIGADO:** FFmpeg GPL-enabled (Achado 2) — F1/ADR-0006: release contra
+   `ffmpeg-free` (LGPL) + linkagem dinâmica + guarda `scripts/check_no_gpl_libs.sh`.
+   Dev local segue legal (RPM Fusion). **F2 (dropar libav) PARQUEADA** (não
+   necessária; perderia formatos). Ação operacional: o pipeline de release roda a
+   guarda em ambiente limpo antes de publicar o pacote.
 3. Confirmar **linkagem dinâmica do Qt** no pacote final (obrigação LGPL).
 4. Política para o WeSpeaker CC-BY (não oferecer download sem atribuição, ou
    remover do catálogo).

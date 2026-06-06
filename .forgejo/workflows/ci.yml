@@ -11,7 +11,12 @@ name: ci
 on:
   push:
     branches: [main]
+    # tags v*: gatilho do job de release (guarda anti-GPL), abaixo.
+    tags: ['v*']
   pull_request:
+  # workflow_dispatch: permite disparar o job de release manualmente sem tag.
+  # O job 'release-gpl-guard' (abaixo) só roda em tag/dispatch — NÃO no PR normal.
+  workflow_dispatch:
 
 jobs:
   # ── Build + testes + static (container Fedora com todas as deps de sistema) ──
@@ -94,3 +99,55 @@ jobs:
       - name: gitleaks detect
         # .gitleaksignore (raiz) suprime o placeholder didático de docs/CONTRACT.md.
         run: gitleaks detect --source . --redact --verbose --no-banner --exit-code 1
+
+  # ── Guarda anti-GPL de RELEASE (ADR-0006 / F1) ───────────────────────────────
+  # Constrói em ambiente LIMPO (SEM RPM Fusion), contra a build LGPL do FFmpeg
+  # (ffmpeg-free / libavcodec-free), e roda scripts/check_no_gpl_libs.sh para
+  # garantir que nenhum x264/x265/xvidcore (GPL) e nenhum libav* da RPM Fusion
+  # entre no binário nem nos plugins de multimedia do Qt.
+  #
+  # NÃO roda no fluxo de PR normal: a máquina/CI de dev usa RPM Fusion de
+  # propósito (FFmpeg GPL-enabled = legal para dev/uso local). Este job só dispara
+  # em tag de versão (push 'v*') ou disparo manual (workflow_dispatch).
+  release-gpl-guard:
+    if: ${{ startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch' }}
+    runs-on: docker
+    container:
+      # fedora:44 PURO (sem repo RPM Fusion) — só pacotes base, que trazem a
+      # build LGPL ffmpeg-free.
+      image: registry.fedoraproject.org/fedora:44
+    steps:
+      - name: Instalar dependências de sistema (build LGPL, SEM RPM Fusion)
+        run: |
+          # NOTA: NÃO instalar rpmfusion-free-release aqui. Apenas pacotes base,
+          # que fornecem ffmpeg-free / libavcodec-free (FFmpeg sem --enable-gpl).
+          dnf -y install \
+            gcc-c++ cmake ninja-build pkgconf-pkg-config git \
+            qt6-qtbase-devel qt6-qtmultimedia-devel qt6-qttools-devel \
+            qt6-qtwayland-devel qtkeychain-qt6-devel \
+            openssl-devel rnnoise-devel onnxruntime-devel \
+            ffmpeg-free-devel libavcodec-free-devel \
+            vulkan-loader-devel vulkan-headers glslc \
+            nodejs
+
+      - uses: actions/checkout@v4
+
+      - name: Cache FetchContent (_deps)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/transcritor-deps
+          key: deps-whisper-v1.7.2-qtkeychain-0.15.0-${{ runner.os }}
+          restore-keys: |
+            deps-whisper-
+
+      - name: Configure (Release)
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DFETCHCONTENT_BASE_DIR="$HOME/.cache/transcritor-deps"
+
+      - name: Build (binário do produto)
+        run: cmake --build build -j4 --target transcritor
+
+      - name: Guarda anti-GPL (ldd no binário + plugins Qt multimedia)
+        run: ./scripts/check_no_gpl_libs.sh build/transcritor
