@@ -1,0 +1,223 @@
+================================================================================
+NOTICE — Transcritor Médico (voice-medical-transcriber)
+================================================================================
+
+Required Notice: Copyright 2026 Dr. Petrus Silva Costa
+
+Este produto é distribuído sob a PolyForm Noncommercial License 1.0.0 (ver
+LICENSE.md). Este produto inclui software de terceiros sob suas próprias
+licenças. As atribuições, avisos de copyright e textos de licença exigidos
+estão consolidados abaixo e detalhados em THIRD_PARTY_LICENSES.md.
+
+Este NOTICE segue a convenção de arquivo NOTICE da Apache License 2.0 (cláusula
+4.d): quando um componente de terceiros exige que seu aviso de atribuição seja
+reproduzido na distribuição, ele aparece aqui.
+
+--------------------------------------------------------------------------------
+AVISO DE COMPLIANCE (LEIA — não é aviso de atribuição, é alerta de risco)
+--------------------------------------------------------------------------------
+Duas dependências copyleft GPL na cadeia deste produto são incompatíveis com a
+licença deste produto (PolyForm Noncommercial, que NÃO é GPL nem GPL-compatível):
+
+  1. FFTW3 / FFTW3F (GPL-2.0-or-later, sem exceção de linkagem) — usada no
+     featurizer e na segmentação.
+  2. FFmpeg (libavcodec/format/util/swresample), na build atual do sistema,
+     puxa codecs GPL (x264/x265/xvidcore) => cadeia GPL.
+
+QUANDO O CONFLITO DISPARA: a obrigação copyleft da GPL é acionada pela
+DISTRIBUIÇÃO da obra combinada (entregar a terceiros o binário, o pacote
+RPM/TGZ, ou um instalador) — não pelo build nem pelo uso local do próprio
+desenvolvedor. Compilar e rodar na sua própria máquina NÃO viola; entregar o
+binário (mesmo gratuito, mesmo para uso não-comercial) a qualquer terceiro
+viola. A linkagem ser dinâmica (.so do sistema) NÃO neutraliza o conflito: a
+posição da FSF é que linkar GPL (estática ou dinamicamente) forma obra derivada;
+a única defesa robusta é remover a dependência GPL ou licenciá-la sob outros
+termos. Por isso o veredito é restrição de DISTRIBUIÇÃO, não de desenvolvimento.
+
+Detalhes, severidade e opções de remediação: ver THIRD_PARTY_LICENSES.md (bloco
+"ACHADO CRÍTICO DE COMPLIANCE") e docs/COMPLIANCE_LICENCAS.md.
+Orientação técnica para alinhamento com advogado — NÃO é aconselhamento
+jurídico vinculante.
+
+================================================================================
+ATRIBUIÇÕES DE TERCEIROS (componentes compilados no binário distribuído)
+================================================================================
+
+--------------------------------------------------------------------------------
+whisper.cpp (v1.7.2)
+--------------------------------------------------------------------------------
+The MIT License (MIT)
+
+Copyright (c) 2023-2024 The ggml authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+(whisper.cpp embute ggml, mesma licença MIT, mesmos autores.)
+
+--------------------------------------------------------------------------------
+ONNX Runtime (libonnxruntime)
+--------------------------------------------------------------------------------
+MIT License
+
+Copyright (c) Microsoft Corporation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction [...] The above copyright notice and this
+permission notice shall be included in all copies or substantial portions of
+the Software. THE SOFTWARE IS PROVIDED "AS IS" [...].
+
+(Texto MIT integral idêntico ao bloco whisper.cpp acima; reproduzido por
+referência. Ver https://github.com/microsoft/onnxruntime/blob/main/LICENSE)
+
+--------------------------------------------------------------------------------
+OpenSSL (libcrypto)
+--------------------------------------------------------------------------------
+Copyright (c) 1998-2024 The OpenSSL Project Authors
+Copyright (c) 1995-1998 Eric A. Young, Tim J. Hudson
+
+Licensed under the Apache License, Version 2.0 (the "License"); you may not use
+this file except in compliance with the License. You may obtain a copy of the
+License at http://www.apache.org/licenses/LICENSE-2.0
+
+(OpenSSL 3.x é Apache-2.0. Ver bloco "Apache License 2.0" no fim deste arquivo.)
+
+--------------------------------------------------------------------------------
+QtKeychain (v0.15.0)
+--------------------------------------------------------------------------------
+Copyright (c) 2011-2015 Frank Osterfeld <frank.osterfeld@gmail.com>
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+ 1. Redistributions of source code must retain the above copyright notice,
+    this list of conditions and the following disclaimer.
+ 2. Redistributions in binary form must reproduce the above copyright notice,
+    this list of conditions and the following disclaimer in the documentation
+    and/or other materials provided with the distribution.
+ 3. Neither the name of the copyright holder nor the names of its contributors
+    may be used to endorse or promote products derived from this software
+    without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES ARE DISCLAIMED. (BSD-3-Clause)
+
+--------------------------------------------------------------------------------
+moodycamel::ConcurrentQueue (v1.0.4)
+--------------------------------------------------------------------------------
+Copyright (c) 2013-2016, Cameron Desrochers. All rights reserved.
+
+Esta biblioteca é oferecida pelo autor em DUPLA licença, à escolha do usuário:
+Simplified BSD License (BSD-2-Clause) OU Boost Software License 1.0. O Transcritor
+Médico EXERCE a opção pela BSD-2-Clause, cujo aviso é reproduzido abaixo:
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+ 1. Redistributions of source code must retain the above copyright notice,
+    this list of conditions and the following disclaimer.
+ 2. Redistributions in binary form must reproduce the above copyright notice,
+    this list of conditions and the following disclaimer in the documentation
+    and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS "AS IS" [...].
+
+--------------------------------------------------------------------------------
+RNNoise (librnnoise)
+--------------------------------------------------------------------------------
+Copyright (c) 2017-2018 Mozilla
+Copyright (c) 2007-2017 Jean-Marc Valin
+Copyright (c) Xiph.Org Foundation
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met
+[...] (BSD-3-Clause — mesma estrutura do bloco QtKeychain).
+
+--------------------------------------------------------------------------------
+Qt 6 (Core, Gui, Widgets, Multimedia, Sql, Network, DBus, Concurrent,
+WaylandClient)
+--------------------------------------------------------------------------------
+Copyright (c) The Qt Company Ltd. and other contributors.
+
+Qt é usado sob a GNU Lesser General Public License v3.0 (LGPL-3.0-only). O Qt
+também está disponível sob licença comercial. O texto da LGPL-3.0 está em
+https://www.gnu.org/licenses/lgpl-3.0.html
+
+Obrigações LGPL relevantes (ver THIRD_PARTY_LICENSES.md):
+ - Linkagem do Qt deve ser DINÂMICA (ou fornecer object files relinkáveis);
+ - O usuário deve poder substituir as bibliotecas Qt;
+ - Reproduzir este aviso e disponibilizar o código-fonte do Qt usado.
+
+--------------------------------------------------------------------------------
+FFmpeg (libavcodec, libavformat, libavutil, libswresample)
+--------------------------------------------------------------------------------
+Copyright (c) The FFmpeg developers.
+
+As bibliotecas FFmpeg core são LGPL-2.1-or-later POR PADRÃO. ATENÇÃO: a build
+instalada no ambiente de desenvolvimento atual (RPM Fusion) é GPL-enabled
+(puxa x264/x265/xvidcore). Ver "ACHADO CRÍTICO DE COMPLIANCE" em
+THIRD_PARTY_LICENSES.md.
+
+--------------------------------------------------------------------------------
+FFTW3 / FFTW3F (v3.3.10)
+--------------------------------------------------------------------------------
+Copyright (c) 2003, 2007-2014 Matteo Frigo
+Copyright (c) 2003, 2007-2014 Massachusetts Institute of Technology
+
+FFTW é software livre sob a GNU General Public License v2.0-or-later
+(GPL-2.0-or-later), SEM exceção de linkagem. Versões não-livres (comerciais)
+estão disponíveis sob termos diferentes — contato: fftw@fftw.org.
+
+>>> ALERTA: ver "ACHADO CRÍTICO DE COMPLIANCE" em THIRD_PARTY_LICENSES.md. <<<
+
+--------------------------------------------------------------------------------
+Modelos baixados em tempo de execução (não embarcados no binário)
+--------------------------------------------------------------------------------
+Os modelos abaixo NÃO são distribuídos com o binário; são baixados pelo Wizard.
+As atribuições são reproduzidas por boa prática e por exigência das licenças.
+
+  * Modelos Whisper ggml (ggml-tiny/base/small/medium/large-v3) — MIT,
+    Copyright (c) The ggml authors / OpenAI (pesos Whisper, MIT).
+  * CAM++ advanced (3D-Speaker / sherpa-onnx) — Apache-2.0,
+    Copyright (c) Alibaba DAMO Academy (3D-Speaker) e contribuidores.
+    Arquivo: 3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx
+    "This product includes models from the 3D-Speaker project
+     (https://github.com/modelscope/3D-Speaker), licensed under Apache-2.0,
+     redistributed via the k2-fsa/sherpa-onnx project."
+  * pyannote/segmentation-3.0 — MIT, Copyright (c) 2023 Hervé Bredin / pyannote.
+    (Acesso gated no Hugging Face: requer aceite de termos. Citação acadêmica
+     solicitada — ver THIRD_PARTY_LICENSES.md.)
+  * Silero VAD — MIT, Copyright (c) 2020-present Silero Team.
+  * (opcional) Vosk modelo pt-BR — Apache-2.0, Copyright (c) Alpha Cephei Inc.
+
+================================================================================
+TEXTO INTEGRAL — Apache License 2.0 (exigido por OpenSSL, CAM++, Vosk)
+================================================================================
+O texto completo da Apache License, Version 2.0 está disponível em:
+http://www.apache.org/licenses/LICENSE-2.0
+
+Apache License, Version 2.0, January 2004. "Licensed under the Apache License,
+Version 2.0 (the 'License'); you may not use this file except in compliance with
+the License. [...] Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an 'AS IS' BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied."
+
+(O texto integral de cada licença reproduzida acima deve acompanhar a
+distribuição; este NOTICE consolida os avisos de atribuição. Cópias completas
+dos textos LGPL-3.0, GPL-2.0, Apache-2.0, MIT e BSD devem ser incluídas no
+pacote de distribuição — ver docs/COMPLIANCE_LICENCAS.md.)
+================================================================================
