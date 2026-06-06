@@ -487,6 +487,17 @@ install(DIRECTORY config/ DESTINATION ${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME}/c
 # Copia config/ ao lado do binário em build/ para facilitar execução sem install
 file(COPY ${CMAKE_SOURCE_DIR}/config/ DESTINATION ${CMAKE_BINARY_DIR}/config)
 
+# ── F4/ID-288: ferramenta de bancada para avaliação de modelos (EER) ──────────
+# Fora do produto e fora do CI (OFF por default). Liga só sob demanda para a
+# decisão de F4 (CAM++ vs WeSpeaker). Extrai embeddings pelo caminho REAL de
+# produção (featurizer F3 + ONNX via GerenciadorEmbeddings) — não é re-impl.
+option(BUILD_F4_EVAL_TOOL "Compila tools/f4_eval_embeddings (bancada de EER, F4/ID-288)" OFF)
+if(BUILD_F4_EVAL_TOOL)
+    add_executable(f4_eval_embeddings tools/f4_eval_embeddings.cpp)
+    target_link_libraries(f4_eval_embeddings PRIVATE transcritor_core)
+    message(STATUS "F4: f4_eval_embeddings habilitado (bancada de EER, nao vai pra CI).")
+endif()
+
 # ── Tests ─────────────────────────────────────────────────────────────────────
 enable_testing()
 add_subdirectory(tests)
