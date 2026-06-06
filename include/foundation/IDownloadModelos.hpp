@@ -24,7 +24,7 @@ public:
     // ancora o moc desta porta QObject (senão link falha com header-only).
     ~IDownloadModelos() override;
 
-    /// Catálogo de modelos que esta fonte sabe baixar (Whisper + ecapa-tdnn).
+    /// Catálogo de modelos que esta fonte sabe baixar (Whisper + diarizacao/CAM++).
     /// ID-184: consulta consumida pela ModelPage do SetupWizard via a porta — antes
     /// chamava o estático concreto GerenciadorModelos::listarModelosDisponiveis()
     /// (furava o DIP). Coeso com a porta: "o que dá pra baixar daqui".

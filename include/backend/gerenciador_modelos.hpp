@@ -23,7 +23,7 @@
  *  - Hashes locais salvos em .hashes para referência futura
  *
  * Modelos suportados (multilinguagem, melhores para PT-BR):
- *  tiny, base, small, medium, large-v3, ecapa-tdnn (diarização)
+ *  tiny, base, small, medium, large-v3, diarizacao (CAM++ — diarização, ID-288/F5)
  */
 // ID-155: herda de IDownloadModelos (QObject abstrato) em vez de QObject direto —
 // Qt proíbe 2x QObject. Os sinais de download vêm da porta; o Frontend depende dela.
@@ -84,7 +84,7 @@ public:
      */
     enum class IntegridadeModelo {
         Verificada,        ///< Hash pinado/local confere com o arquivo no disco.
-        SemReferencia,     ///< Não há hash pinado nem local (ex.: ecapa-tdnn ou customizado). Avisa, não trava.
+        SemReferencia,     ///< Não há hash pinado nem local (ex.: modelo customizado via URL). Avisa, não trava.
         HashDivergente,    ///< Existe hash de referência mas o arquivo NÃO bate (corrupção/adulteração).
         ArquivoAusente     ///< O arquivo do modelo não existe no disco.
     };

@@ -4,9 +4,13 @@
 #include <QDir>
 #include <QString>
 #include <QByteArray>
+#include <QSettings>
+#include <QFile>
 #include <QDebug>
 
 #include <openssl/crypto.h>
+
+#include "utils/settings_keys.hpp"
 
 // Concretos do composition root — incluídos só aqui (não vazam no header público).
 #include "foundation/foundation.hpp"
@@ -52,6 +56,58 @@ struct AppBootstrap::Impl {
     bool bancoOk_  = false;  // resultado da abertura do banco
 };
 
+namespace {
+
+// ID-288/F5 — migração de QSettings legado no boot (padrão read-after-write, ID-169).
+//
+// O motor de diarização default mudou de "ecapa" (caminho legado DEPRECADO,
+// estruturalmente quebrado) para "pyannote" (CAM++ advanced via ONNX C++). Quem
+// usou o app com o default antigo tem "diarizacao/motor" = "ecapa" gravado em
+// QSettings — esse valor "fixaria" o usuário no caminho morto mesmo após o
+// upgrade. Reescrevemos "ecapa" → "pyannote", idempotente:
+//   - só toca a chave se o valor atual for EXATAMENTE "ecapa" (case-insensitive);
+//   - read-after-write: confirma a gravação antes de seguir (não apaga nada, mas
+//     garante que o sync persistiu — coerência com o idioma ID-169);
+//   - como os únicos valores válidos são "ecapa"/"pyannote" e "ecapa" está sendo
+//     deprecado, migrar "ecapa" → "pyannote" é seguro (não há escolha legítima a
+//     preservar). Ausência da chave = já usa o novo default "pyannote", no-op.
+//
+// Bônus idempotente (sub-tarefa D): remove o .onnx legado órfão se existir. O
+// antigo ecapa-tdnn.onnx (speechbrain) é INCOMPATÍVEL com o novo pipeline; o id
+// novo "diarizacao" tem path próprio (diarizacao.onnx) e pin sha distinto, então
+// o arquivo velho nunca mais é lido — é só lixo ocupando disco. Operação trivial
+// e segura (QFile::remove no path canônico); falha de remoção é inofensiva.
+void migrarDiarizacaoMotor() {
+    QSettings settings;
+
+    const QString atual = settings.value(SK::kDiarizacaoMotor).toString();
+    if (atual.compare(QStringLiteral("ecapa"), Qt::CaseInsensitive) == 0) {
+        settings.setValue(SK::kDiarizacaoMotor, QStringLiteral("pyannote"));
+        settings.sync();  // força a persistência antes do read-after-write
+        const QString verif = settings.value(SK::kDiarizacaoMotor).toString();
+        if (verif.compare(QStringLiteral("pyannote"), Qt::CaseInsensitive) != 0) {
+            qWarning() << "AppBootstrap: migração diarizacao/motor (ecapa→pyannote) "
+                          "não persistiu (read-after-write falhou) — valor atual:" << verif;
+        } else {
+            qInfo() << "AppBootstrap: diarizacao/motor migrado de 'ecapa' (legado "
+                       "deprecado) para 'pyannote' (ID-288/F5).";
+        }
+    }
+
+    // Limpeza do .onnx legado órfão (incompatível com o novo pipeline).
+    const QString legado =
+        QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)
+        + "/models/ecapa-tdnn.onnx";
+    if (QFile::exists(legado)) {
+        if (QFile::remove(legado))
+            qInfo() << "AppBootstrap: removido modelo legado órfão" << legado
+                    << "(ID-288/F5 — incompatível com o pipeline atual).";
+        // Falha de remoção é inofensiva: o arquivo nunca mais é lido (path/id novos).
+    }
+}
+
+} // namespace
+
 AppBootstrap::AppBootstrap() : pimpl_(std::make_unique<Impl>()) {}
 AppBootstrap::~AppBootstrap() = default;
 
@@ -60,6 +116,10 @@ bool AppBootstrap::montar() {
     if (pimpl_->montado_)
         return pimpl_->bancoOk_;
     pimpl_->montado_ = true;
+
+    // ID-288/F5: migra QSettings legados ANTES de inicializar a Foundation (que lê
+    // diarizacao/motor para escolher o motor de diarização). Padrão ID-169.
+    migrarDiarizacaoMotor();
 
     // ── Foundation + engines STT ──────────────────────────────────────────────
     // parent = nullptr: o unique_ptr deste Impl é o dono (antes era a janela).

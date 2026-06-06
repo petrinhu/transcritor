@@ -73,7 +73,10 @@ struct GerenciadorModelos::Impl {
 
         QDir().mkpath(diretorioModelos);
 
-        modelosDisponiveis = {"tiny", "base", "small", "medium", "large-v3", "ecapa-tdnn"};
+        // ID-288/F5: id do modelo de diarização renomeado "ecapa-tdnn" → "diarizacao"
+        // (id neutro, purpose-based). O artefato agora é o CAM++ advanced (3D-Speaker,
+        // Apache-2.0, dim 192) — vide urlParaModelo()/ModelChecksum.
+        modelosDisponiveis = {"tiny", "base", "small", "medium", "large-v3", "diarizacao"};
         manager = new QNetworkAccessManager();
     }
 
@@ -90,23 +93,30 @@ struct GerenciadorModelos::Impl {
     }
 
     QString urlParaModelo(const QString& nome) const {
-        if (nome == "ecapa-tdnn") {
-            return "https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb/resolve/main/embedding_model.onnx";
+        if (nome == "diarizacao") {
+            // ID-288/F5: CAM++ advanced (3D-Speaker, Apache-2.0, dim 192). Hospedado
+            // numa release do sherpa-onnx (k2-fsa). ATENÇÃO: a TAG tem o typo
+            // "recongition" (assim mesmo no host — não corrigir). github.com redireciona
+            // (HTTPS→HTTPS) para release-assets.githubusercontent.com; o
+            // NoLessSafeRedirectPolicy mantém a garantia HTTPS-only no salto.
+            return "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
+                   "speaker-recongition-models/"
+                   "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx";
         }
         // Usa modelo multilinguagem (sem .en) — melhor para PT-BR
         return QString("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-%1.bin").arg(nome);
     }
 
     QString caminhoFinal(const QString& nome) const {
-        if (nome == "ecapa-tdnn") {
-            return diretorioModelos + "/ecapa-tdnn.onnx";
+        if (nome == "diarizacao") {
+            return diretorioModelos + "/diarizacao.onnx";
         }
         return diretorioModelos + "/ggml-" + nome + ".bin";
     }
 
     QString caminhoTemp(const QString& nome) const {
-        if (nome == "ecapa-tdnn") {
-            return diretorioModelos + "/ecapa-tdnn.onnx.part";
+        if (nome == "diarizacao") {
+            return diretorioModelos + "/diarizacao.onnx.part";
         }
         return diretorioModelos + "/ggml-" + nome + ".bin.part";
     }
@@ -244,7 +254,7 @@ GerenciadorModelos::GerenciadorModelos(QObject* parent)
 GerenciadorModelos::~GerenciadorModelos() = default;
 
 std::vector<QString> GerenciadorModelos::catalogoModelos() {
-    return {"tiny", "base", "small", "medium", "large-v3", "ecapa-tdnn"};
+    return {"tiny", "base", "small", "medium", "large-v3", "diarizacao"};
 }
 
 QJsonDocument GerenciadorModelos::carregarCatalogo() {
@@ -324,7 +334,7 @@ GerenciadorModelos::verificarIntegridadePreCarga(const QString& nomeModelo) cons
     }
 
     // Hash de referência: pin oficial pinado em ModelChecksum primeiro; se não há
-    // (ex.: ecapa-tdnn, ou modelo customizado via URL), cai pro pin LOCAL gravado
+    // (ex.: modelo customizado via URL), cai pro pin LOCAL gravado
     // no primeiro download (.hashes) — que ao menos detecta adulteração pós-download.
     QString hashEsperado = ModelChecksum::getHashEsperado(nomeModelo);
     if (hashEsperado.isEmpty()) {

@@ -750,14 +750,15 @@ void JanelaPrincipal::verificarHardware() {
 }
 
 void JanelaPrincipal::verificarModelosDisponibilidade() {
-    // ID-3-A: Verifica se modelos Whisper e ECAPA-TDNN existem.
+    // ID-3-A: Verifica se modelos Whisper e de diarização existem.
     // Se faltar algum, abre SetupWizard automaticamente.
 
     auto* mgr = pimpl_->foundation->gerenciadorModelos();
     QString modeloWhisper = QSettings{}.value(SK::kAiModeloPadrao, "base").toString();
 
     bool whisperFaltando = !mgr->modeloDisponivel(modeloWhisper);
-    bool ecapaFaltando = !mgr->modeloDisponivel("ecapa-tdnn");
+    // ID-288/F5: id do modelo de diarização renomeado "ecapa-tdnn" → "diarizacao".
+    bool ecapaFaltando = !mgr->modeloDisponivel("diarizacao");
 
     if (whisperFaltando || ecapaFaltando) {
         qDebug() << "JanelaPrincipal: Modelos faltando — abrindo Wizard"

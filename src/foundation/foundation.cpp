@@ -204,14 +204,31 @@ bool Foundation::inicializar() {
 
         if (!pimpl_->diarizacao) {
             // ID-142: seleção do motor de diarização em runtime via QSettings.
-            //   "pyannote" = orquestrador pyannote+ECAPA (ONNX C++);
-            //   "ecapa" (default) / outro = modo legado (MotorDiarizacao).
+            //   "pyannote" (default — ID-288/F5) = orquestrador pyannote+CAM++ (ONNX C++);
+            //   "ecapa" = modo legado DEPRECADO (MotorDiarizacao — vide [[deprecated]]).
+            // O default passou de "ecapa" para "pyannote"; a migração no boot
+            // (AppBootstrap) reescreve QSettings legados "ecapa" → "pyannote".
             const QString motorDiar =
-                QSettings().value(SK::kDiarizacaoMotor, "ecapa").toString();
+                QSettings().value(SK::kDiarizacaoMotor, "pyannote").toString();
             if (motorDiar == "pyannote") {
                 pimpl_->diarizacao = std::make_unique<MotorDiarizacaoPyannoteCpp>(this);
             } else {
+                // ID-288/F5: caminho legado DEPRECADO, mantido só para QSettings
+                // antigos que escaparam da migração. Uso legítimo do composition
+                // root — suprimimos o aviso de [[deprecated]] neste ponto exato.
+#if defined(__clang__)
+#  pragma clang diagnostic push
+#  pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#elif defined(__GNUC__)
+#  pragma GCC diagnostic push
+#  pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
                 pimpl_->diarizacao = std::make_unique<MotorDiarizacao>();
+#if defined(__clang__)
+#  pragma clang diagnostic pop
+#elif defined(__GNUC__)
+#  pragma GCC diagnostic pop
+#endif
             }
             pimpl_->diarizacao->inicializar();
         }

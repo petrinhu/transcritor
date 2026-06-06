@@ -714,7 +714,7 @@ void ModelPage::popularModelosDoEngine(const QString& idEngine) {
             {"large-v3", "[GPU ✅]"}
         };
         for (const QString& m : modelos) {
-            if (m == "ecapa-tdnn") continue;
+            if (m == "diarizacao") continue;  // ID-288/F5: modelo de voz é página separada
             const QString tag = tagsFallback.value(m, "[CPU]");
             const bool recomendado = (m == "small");
             const QString texto = recomendado ? ("★ Recomendado: " + m + " " + tag)
@@ -762,7 +762,7 @@ void ModelPage::popularModelosDoEngine(const QString& idEngine) {
     for (const QJsonValue& mv : modelosJson) {
         const QJsonObject mod = mv.toObject();
         const QString modelo = mod.value(QStringLiteral("id")).toString();
-        if (modelo.isEmpty() || modelo == "ecapa-tdnn") continue;  // ECAPA é página separada
+        if (modelo.isEmpty() || modelo == "diarizacao") continue;  // ID-288/F5: diarização é página separada
 
         // VRAM requerida: tabela Whisper conhecida ou estimativa por tamanho do
         // arquivo (sizeMB do catálogo) para engines novos. Fallback 2048 MB. O piso
@@ -826,8 +826,9 @@ QString ModelPage::textoBotaoDownload() const {
 }
 
 bool ModelPage::interessaNoDownload(const QString& nome) const {
-    // O modelo de voz (ECAPA-TDNN) pertence à EcapaPage; a ModelPage o ignora.
-    return nome != QStringLiteral("ecapa-tdnn");
+    // O modelo de voz (diarização, id "diarizacao") pertence à EcapaPage; a
+    // ModelPage o ignora (ID-288/F5).
+    return nome != QStringLiteral("diarizacao");
 }
 
 QString ModelPage::modeloAlvo() const {
@@ -917,11 +918,12 @@ QString EcapaPage::textoBotaoDownload() const {
 }
 
 QString EcapaPage::modeloAlvo() const {
-    return "ecapa-tdnn";
+    // ID-288/F5: id do modelo de diarização renomeado "ecapa-tdnn" → "diarizacao".
+    return "diarizacao";
 }
 
 bool EcapaPage::interessaNoDownload(const QString& nome) const {
-    return nome == "ecapa-tdnn";
+    return nome == "diarizacao";
 }
 
 void EcapaPage::aoFalharDownload() {
@@ -933,7 +935,9 @@ void EcapaPage::aoConcluir(const QString& /*nome*/) {
     labelStatus_->setText("Modelo pronto! ✅");
 
     QSettings settings;
-    settings.setValue(SK::kAiModeloEcapa, "ecapa-tdnn");
+    // ID-288/F5: grava o id do catálogo renomeado ("diarizacao"). A CHAVE
+    // (kAiModeloEcapa = "ai/modelo_ecapa") permanece para compatibilidade.
+    settings.setValue(SK::kAiModeloEcapa, "diarizacao");
 }
 
 void EcapaPage::pular() {

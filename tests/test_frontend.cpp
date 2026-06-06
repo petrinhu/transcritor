@@ -707,7 +707,8 @@ private slots:
     }
 
     void tdd_modelPageIgnoraSinalDeOutroModelo() {
-        // Bug B: erro/conclusão do ecapa-tdnn NÃO pode afetar a página do whisper.
+        // Bug B: erro/conclusão do modelo de diarização ("diarizacao", ID-288/F5)
+        // NÃO pode afetar a página do whisper.
         FakeDownload fake;
         ModelPage page(&fake);
         page.show();
@@ -715,11 +716,11 @@ private slots:
         QVERIFY(status != nullptr);
         const QString textoAntes = status->text();
 
-        fake.emitirErro("ecapa-tdnn", "Falha após 10 tentativas: 404");
+        fake.emitirErro("diarizacao", "Falha após 10 tentativas: 404");
         QCOMPARE(status->text(), textoAntes);   // inalterado: não interessa à ModelPage
 
-        // E conclusão do ecapa não pode marcar a página do whisper como baixada.
-        fake.emitirConcluido("ecapa-tdnn");
+        // E conclusão do modelo de voz não pode marcar a página do whisper como baixada.
+        fake.emitirConcluido("diarizacao");
         QVERIFY2(!page.isComplete(), "conclusão de outro modelo não pode completar a ModelPage");
     }
 
@@ -731,10 +732,10 @@ private slots:
         auto* barra = page.findChild<QProgressBar*>();
         QVERIFY(barra != nullptr);
 
-        fake.emitirProgresso("ecapa-tdnn", 1.0f);
+        fake.emitirProgresso("diarizacao", 1.0f);
         QCOMPARE(barra->value(), 100);          // progrediu (baixou a resposta de erro)
 
-        fake.emitirErro("ecapa-tdnn", "Falha após 10 tentativas: 404");
+        fake.emitirErro("diarizacao", "Falha após 10 tentativas: 404");
         QVERIFY2(barra->value() != 100, "barra não pode ficar presa em 100% após erro");
     }
 
@@ -749,9 +750,9 @@ private slots:
     void tdd_paginaPreDetectaModeloJaPresente() {
         // ID-289: ao (re)entrar na página, um modelo já no disco deve ser detectado
         // sem exigir novo download. Lógica na base (initializePage + modeloPresente),
-        // exercida via EcapaPage (modeloAlvo determinístico = "ecapa-tdnn").
+        // exercida via EcapaPage (modeloAlvo determinístico = "diarizacao", ID-288/F5).
         FakeDownload fake;
-        fake.presentes = {"ecapa-tdnn"};
+        fake.presentes = {"diarizacao"};
         EcapaPage page(&fake);
         page.show();
         QVERIFY2(!page.isComplete(), "antes de initializePage, ainda não detectou");

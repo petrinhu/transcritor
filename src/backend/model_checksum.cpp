@@ -58,7 +58,7 @@ QString ModelChecksum::getHashEsperado(const QString& nomeModelo) {
     //
     // Com a mudança fail-secure de validar() (ID-178), hash vazio aqui = o modelo
     // É RECUSADO. Logo, só deixar vazio quando NÃO existe artefato oficial estável
-    // para pinar (vide ecapa-tdnn abaixo). Nunca preencher com hash não-verificado:
+    // para pinar. Nunca preencher com hash não-verificado:
     // hash errado dá false-negative garantido (modelo legítimo sempre rejeitado),
     // pior que fail-open. Para customizados via URL, o pin local em .hashes cobre.
     static const QMap<QString, QString> hashes = {
@@ -69,14 +69,13 @@ QString ModelChecksum::getHashEsperado(const QString& nomeModelo) {
         {"medium",    "6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208"},
         {"large-v3",  "64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2"},
 
-        // HASH_TODO(ecapa-tdnn): o repo speechbrain/spkrec-ecapa-voxceleb NÃO
-        // publica um .onnx oficial (só checkpoints .ckpt PyTorch). O .onnx é
-        // gerado por conversão local, cujo hash NÃO é determinístico/estável
-        // entre máquinas — não há artefato oficial para pinar. Deixado "" de
-        // propósito (fail-secure recusa por validar(), mas o pin local em
-        // .hashes via salvarHashLocal cobre o arquivo realmente baixado/gerado).
-        // Quando houver um .onnx oficial publicado, obter via sha256sum e pinar.
-        {"ecapa-tdnn", ""},
+        // ID-288/F5 — modelo de diarização "diarizacao": CAM++ advanced (3D-Speaker,
+        // 16k common, dim 192). Licença Apache-2.0. Artefato OFICIAL e estável
+        // publicado numa release do sherpa-onnx (k2-fsa) — hash determinístico,
+        // logo PINÁVEL (ao contrário do antigo ecapa-tdnn, que era conversão local
+        // sem hash estável). SHA-256 verificado por download direto em 2026-06-06:
+        //   curl -sL <url CAM++ advanced> | sha256sum  →  aa3cfc16...ceba2
+        {"diarizacao", "aa3cfc16963a10586a9393f5035d6d6b57e98d358b347f80c2a30bf4f00ceba2"},
     };
 
     return hashes.value(nomeModelo);
@@ -85,10 +84,8 @@ QString ModelChecksum::getHashEsperado(const QString& nomeModelo) {
 bool ModelChecksum::temHashPinado(const QString& nomeModelo) {
     // ID-33 — "tem pin oficial em código?" == getHashEsperado() não-vazio.
     // tiny/base/small/medium/large-v3 → true (hash oficial verificado via LFS).
-    // ecapa-tdnn → false: NÃO há .onnx oficial para pinar (hash de conversão
-    // local não é estável entre máquinas). Sua proteção é o pin LOCAL gravado
-    // no primeiro download (salvarHashLocal → .hashes), não um hash pinado.
-    // Isto é intencional, não uma lacuna — o predicado existe justamente para
-    // distinguir "pin oficial" de "pin local" sem confundir com HASH_TODO.
+    // ID-288/F5 — "diarizacao" (CAM++ advanced) → true: artefato oficial estável
+    // com SHA-256 pinado (substituiu o antigo ecapa-tdnn, que era conversão local
+    // sem hash estável e por isso ficava sem pin oficial).
     return !getHashEsperado(nomeModelo).isEmpty();
 }

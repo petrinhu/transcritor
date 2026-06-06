@@ -254,8 +254,8 @@ protected:
     [[nodiscard]] QString textoBotaoDownload() const override;
     [[nodiscard]] QString modeloAlvo() const override;
     /// ID-287 Bug B: a ModelPage gerencia só modelos de transcrição (Whisper et al.).
-    /// Sem este filtro, ela reagia aos sinais do ecapa-tdnn (download da EcapaPage),
-    /// exibindo o erro do modelo de voz na tela do Whisper.
+    /// Sem este filtro, ela reagia aos sinais do modelo de diarização (id "diarizacao",
+    /// download da EcapaPage), exibindo o erro do modelo de voz na tela do Whisper.
     [[nodiscard]] bool interessaNoDownload(const QString& nome) const override;
     void aoConcluir(const QString& nome) override;
     void aoIniciarDownload() override;

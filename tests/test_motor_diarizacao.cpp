@@ -10,6 +10,16 @@
  *       Todos os testes de lógica pura funcionam sem modelo carregado.
  */
 
+// ID-288/F5: este arquivo testa, entre outros, o MotorDiarizacao LEGADO (caminho
+// "ecapa"), agora marcado [[deprecated]] (vide motor_diarizacao.hpp). É o teste
+// unitário da própria classe legada — manter a cobertura é legítimo. Suprimimos o
+// aviso de deprecated em todo o arquivo (uso intencional, não código de produção).
+#if defined(__clang__)
+#  pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#elif defined(__GNUC__)
+#  pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
+
 #include <QtTest>
 #include <QSettings>
 #include <QStandardPaths>
@@ -317,8 +327,8 @@ private slots:
     // ─── Inicialização ────────────────────────────────────────────────────────
 
     void tdd_InicializacaoSemModelo() {
-        MotorDiarizacao motor;
-        // Sem o arquivo ecapa-tdnn.onnx presente → deve retornar false
+        MotorDiarizacao motor;  // legado (deprecado, ID-288/F5) — segue lendo ecapa-tdnn.onnx
+        // Sem o arquivo de modelo presente → deve retornar false
         QVERIFY(!motor.inicializar());
     }
 
@@ -978,9 +988,12 @@ private slots:
         GerenciadorEmbeddings ge;
 
         // Sem modelo presente: inicializarONNX é no-op não-fatal → permanece stub.
+        // ID-288/F5: path do modelo de embedding renomeado para diarizacao.onnx
+        // (bate com caminhoFinal("diarizacao") e com o que o MotorDiarizacaoPyannoteCpp
+        // carrega em produção).
         const QString modelo =
             QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)
-            + "/models/ecapa-tdnn.onnx";
+            + "/models/diarizacao.onnx";
         const bool carregado = ge.inicializarONNX(modelo);
 
         // Frame de 1s @ 16kHz mono (não-silêncio para exercitar o front-end mel).

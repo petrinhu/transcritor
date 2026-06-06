@@ -35,7 +35,7 @@ public:
      * permanece em MODO STUB (extrairEmbedding devolve 512 zeros), preservando
      * o contrato dos testes de ID-164 que rodam sem modelo presente.
      *
-     * @param caminhoModelo path absoluto do .onnx (ex.: .../models/ecapa-tdnn.onnx).
+     * @param caminhoModelo path absoluto do .onnx (ex.: .../models/diarizacao.onnx).
      * @return true se a sessão ONNX foi criada; false se ficou em modo stub.
      */
     [[nodiscard]] bool inicializarONNX(const QString& caminhoModelo);

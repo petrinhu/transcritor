@@ -448,6 +448,14 @@ bool GerenciadorEmbeddings::onnxCarregado() const noexcept {
 
 std::vector<float> GerenciadorEmbeddings::extrairEmbedding(const std::vector<float>& audio) const {
     // MODO STUB: sem modelo → contrato de ID-164 (512 zeros). Não loga PCM (LGPD).
+    //
+    // ID-288/F5 — NOTA de dimensão: o modelo real de produção (CAM++ advanced) tem
+    // dim 192, não 512. Mantemos o stub em 512 DE PROPÓSITO: (1) o teste ID-164
+    // (tdd_*ExtraiEmbedding*) fixa o contrato {empty | 512} para o caminho stub;
+    // (2) o stub NUNCA participa de comparação real — similaridade() é fail-safe a
+    // size-mismatch (retorna 0); (3) a dimensão real (192) só vale quando a sessão
+    // ONNX está carregada (ramo abaixo, lê a shape do grafo). Trocar para 192 aqui
+    // quebraria o teste sem ganho funcional. Inconsistência consciente e inócua.
     if (!pimpl_ || !pimpl_->session) {
         qDebug() << "GerenciadorEmbeddings: extrairEmbedding (stub, sem modelo)";
         return std::vector<float>(512, 0.0f);

@@ -38,14 +38,12 @@ public:
      * Os modelos Whisper multilinguagem (tiny..large-v3) têm hash pinado e
      * retornam true — a integridade é garantida por validar() fail-secure.
      *
-     * ecapa-tdnn retorna FALSE de propósito: o repo speechbrain não publica um
-     * .onnx oficial (só checkpoints PyTorch); o .onnx é gerado por conversão
-     * local, cujo hash não é determinístico entre máquinas — não há artefato
-     * para pinar. A proteção de integridade dele é o PIN LOCAL gravado no
-     * primeiro download (GerenciadorModelos::salvarHashLocal → .hashes), não um
-     * hash pinado. Distinguir "tem pin oficial" de "usa pin local" é a razão
-     * deste predicado (ID-33, complementa o fail-secure de ID-178).
+     * O modelo de diarização "diarizacao" (CAM++ advanced, ID-288/F5) também
+     * retorna true: é artefato oficial estável (release sherpa-onnx) com SHA-256
+     * pinado. Substituiu o antigo "ecapa-tdnn" (conversão local sem hash estável,
+     * que retornava false e dependia apenas do pin local). Distinguir "tem pin
+     * oficial" de "usa pin local" segue sendo a razão deste predicado (ID-33,
+     * complementa o fail-secure de ID-178).
      */
     static bool temHashPinado(const QString& nomeModelo);
 };
-

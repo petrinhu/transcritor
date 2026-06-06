@@ -292,7 +292,7 @@ private slots:
     /**
      * @brief ATDD ID-09 — Lista disponível contém exatamente 6 modelos.
      *
-     * Critério de aceitação: tiny, base, small, medium, large-v3, ecapa-tdnn.
+     * Critério de aceitação: tiny, base, small, medium, large-v3, diarizacao.
      */
     void atdd_listaSeisModelosDisponiveis() {
         auto modelos = GerenciadorModelos::catalogoModelos();
@@ -300,16 +300,17 @@ private slots:
     }
 
     /**
-     * @brief ATDD ID-09 — Lista contém ECAPA-TDNN para diarização.
+     * @brief ATDD ID-09 — Lista contém o modelo de diarização ("diarizacao").
      *
      * Critério de aceitação: modelo de voz fingerprint disponível para download.
+     * ID-288/F5: id renomeado "ecapa-tdnn" → "diarizacao" (CAM++ advanced).
      */
     void atdd_listaContemEcapaTdnn() {
         auto modelos = GerenciadorModelos::catalogoModelos();
         QStringList nomes;
         for (const auto& m : modelos) nomes << m;
-        QVERIFY2(nomes.contains("ecapa-tdnn"),
-                 "Lista deve conter 'ecapa-tdnn' para diarização");
+        QVERIFY2(nomes.contains("diarizacao"),
+                 "Lista deve conter 'diarizacao' para diarização");
     }
 
     /**
@@ -389,15 +390,16 @@ private slots:
     }
 
     /**
-     * @brief TDD ID-09 — caminhoModelo("ecapa-tdnn") contém extensão .onnx.
+     * @brief TDD ID-09 — caminhoModelo("diarizacao") contém extensão .onnx.
      *
-     * Contrato: ECAPA-TDNN usa formato ONNX, não .bin.
+     * Contrato: o modelo de diarização (CAM++) usa formato ONNX, não .bin.
+     * ID-288/F5: id renomeado "ecapa-tdnn" → "diarizacao".
      */
     void tdd_caminhoEcapaTdnnContemOnnx() {
         GerenciadorModelos gm;
-        QString caminho = gm.caminhoModelo("ecapa-tdnn");
+        QString caminho = gm.caminhoModelo("diarizacao");
         QVERIFY2(caminho.endsWith(".onnx"),
-                 qPrintable("Caminho ECAPA-TDNN deve terminar com .onnx: " + caminho));
+                 qPrintable("Caminho do modelo de diarização deve terminar com .onnx: " + caminho));
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -629,14 +631,15 @@ private slots:
     }
 
     void tdd_GetHashEsperadoModelosConhecidos() {
-        // ID-178 — os modelos Whisper do catálogo oficial DEVEM ter um hash
-        // SHA-256 pinado e bem-formado (64 hex). Guarda anti-regressão: impede
-        // colar um hash truncado/SHA-1 (40 hex) ou vazio, que com o fail-secure
-        // de validar() causaria false-negative garantido (modelo legítimo sempre
-        // recusado). ecapa-tdnn é intencionalmente sem pin oficial (HASH_TODO) e
-        // não entra nesta exigência.
+        // ID-178 — os modelos do catálogo oficial DEVEM ter um hash SHA-256 pinado
+        // e bem-formado (64 hex). Guarda anti-regressão: impede colar um hash
+        // truncado/SHA-1 (40 hex) ou vazio, que com o fail-secure de validar()
+        // causaria false-negative garantido (modelo legítimo sempre recusado).
+        // ID-288/F5: "diarizacao" (CAM++ advanced) AGORA tem pin oficial estável
+        // e entra nesta exigência (antes o ecapa-tdnn ficava de fora por não ter
+        // artefato oficial pinável).
         static const QRegularExpression sha256Hex("^[0-9a-fA-F]{64}$");
-        const QStringList modelos = {"tiny", "base", "small", "medium", "large-v3"};
+        const QStringList modelos = {"tiny", "base", "small", "medium", "large-v3", "diarizacao"};
         for (const QString& m : modelos) {
             QString h = ModelChecksum::getHashEsperado(m);
             QVERIFY2(!h.isEmpty(),
@@ -652,24 +655,27 @@ private slots:
     }
 
     void tdd_modelosOficiaisTemHashPinado() {
-        // ID-33 — todo modelo Whisper multilinguagem do catálogo oficial tem um
-        // hash SHA-256 PINADO em código → temHashPinado() == true. Garante que a
-        // integridade desses modelos é coberta pelo fail-secure de validar()
-        // (ID-178), sem depender de pin local pós-download.
-        const QStringList oficiais = {"tiny", "base", "small", "medium", "large-v3"};
+        // ID-33 — todo modelo do catálogo oficial tem um hash SHA-256 PINADO em
+        // código → temHashPinado() == true. Garante que a integridade desses
+        // modelos é coberta pelo fail-secure de validar() (ID-178), sem depender de
+        // pin local pós-download. ID-288/F5: "diarizacao" (CAM++ advanced) entra na
+        // lista — agora há artefato oficial estável pinável.
+        const QStringList oficiais = {"tiny", "base", "small", "medium", "large-v3", "diarizacao"};
         for (const QString& m : oficiais) {
             QVERIFY2(ModelChecksum::temHashPinado(m),
                      qPrintable("Modelo oficial '" + m + "' deveria ter hash pinado (ID-33)"));
         }
     }
 
-    void tdd_ecapaTdnnNaoTemHashPinado() {
-        // ID-33 — ecapa-tdnn NÃO tem hash pinado (intencional): não há .onnx
-        // oficial publicado para pinar; o hash de conversão local não é estável
-        // entre máquinas. A proteção de integridade dele é o pin LOCAL gravado no
-        // primeiro download (salvarHashLocal → .hashes), não um hash pinado.
-        QVERIFY(!ModelChecksum::temHashPinado("ecapa-tdnn"));
-        // Modelo desconhecido também não tem pin oficial.
+    void tdd_diarizacaoTemHashPinadoOficial() {
+        // ID-288/F5 (inverte o antigo tdd_ecapaTdnnNaoTemHashPinado): o modelo de
+        // diarização "diarizacao" (CAM++ advanced, release oficial do sherpa-onnx)
+        // AGORA tem hash SHA-256 pinado em código — artefato estável e verificável,
+        // ao contrário do antigo ecapa-tdnn (conversão local sem hash estável).
+        QVERIFY(ModelChecksum::temHashPinado("diarizacao"));
+        QCOMPARE(ModelChecksum::getHashEsperado("diarizacao"),
+                 QStringLiteral("aa3cfc16963a10586a9393f5035d6d6b57e98d358b347f80c2a30bf4f00ceba2"));
+        // Modelo desconhecido continua sem pin oficial.
         QVERIFY(!ModelChecksum::temHashPinado("modelo-xyz-desconhecido"));
     }
 

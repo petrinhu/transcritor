@@ -119,7 +119,10 @@ MotorDiarizacaoPyannoteCpp::~MotorDiarizacaoPyannoteCpp() {
 }
 
 QString MotorDiarizacaoPyannoteCpp::motorSelecionado() {
-    return QSettings().value(SK::kDiarizacaoMotor, "ecapa").toString();
+    // ID-288/F5: default migrado "ecapa" → "pyannote". O caminho legado ("ecapa")
+    // segue suportado para QSettings antigos, mas a migração no composition root
+    // (AppBootstrap) reescreve "ecapa" → "pyannote" no boot.
+    return QSettings().value(SK::kDiarizacaoMotor, "pyannote").toString();
 }
 
 bool MotorDiarizacaoPyannoteCpp::inicializar() {
@@ -128,14 +131,19 @@ bool MotorDiarizacaoPyannoteCpp::inicializar() {
 
     const QString dir = diretorioModelos();
 
-    // 1) Extrator de embeddings ECAPA — bloco obrigatório (sempre tentado).
+    // 1) Extrator de embeddings de voz — bloco obrigatório (sempre tentado).
+    //    ID-288/F5: o artefato passou a ser o CAM++ advanced (dim 192), baixado
+    //    pelo catálogo como "diarizacao.onnx" (id "diarizacao"). O caminho TEM de
+    //    bater com caminhoFinal("diarizacao") do GerenciadorModelos — senão o motor
+    //    de produção nunca acharia o modelo baixado.
     //    Não-fatal: inicializarONNX devolve false e o objeto fica em MODO STUB
     //    (512 zeros), preservando o contrato dos testes sem modelo (ID-164/ID-139).
-    const QString caminhoEcapa = dir + "/ecapa-tdnn.onnx";
-    pimpl_->onnxEmbedding = pimpl_->embeddings.inicializarONNX(caminhoEcapa);
+    const QString caminhoEmbedding = dir + "/diarizacao.onnx";
+    pimpl_->onnxEmbedding = pimpl_->embeddings.inicializarONNX(caminhoEmbedding);
     if (!pimpl_->onnxEmbedding) {
-        qWarning() << "MotorDiarizacaoPyannoteCpp: ECAPA ONNX ausente/inválido em"
-                   << caminhoEcapa << "— modo DEGRADADO (embedding stub).";
+        qWarning() << "MotorDiarizacaoPyannoteCpp: modelo de embedding (CAM++) "
+                      "ausente/inválido em" << caminhoEmbedding
+                   << "— modo DEGRADADO (embedding stub).";
     }
 
     // 2) Segmentador pyannote — só no modo "pyannote"; falha também é não-fatal.
