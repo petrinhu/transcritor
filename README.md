@@ -153,7 +153,7 @@ Manage project tasks and dependencies:
 *   **Autor:** Dr. Petrus Silva Costa.
 *   **Início do Projeto:** 29 de março de 2026.
 *   **Tecnologias:** C++23, Qt6, Whisper.cpp, RNNoise, ONNX Runtime.
-*   **Licença:** PolyForm Noncommercial License 1.0.0.
+*   **Licença:** GNU Affero General Public License v3.0 (AGPL-3.0).
 *   **Contato:** [psilva.md@gmail.com](mailto:psilva.md@gmail.com)
 *   **Repositório:** [Codeberg/drpetrus/voice-medical-transcriber](https://codeberg.org/drpetrus/voice-medical-transcriber)
 
