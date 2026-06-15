@@ -109,48 +109,48 @@ static void zeroarMapPII(QMap<QString,QString>& map) {
 } // namespace
 
 struct JanelaPrincipal::Impl {
-    QTextEdit* editorTranscricao;
-    QPushButton* botaoGravar;
-    QPushButton* botaoParar;
-    QProgressBar* indicadorVolume;
-    QListWidget* listaHistorico;
-    ListaFalantes* listaFalantes;
-    QLabel* labelStatus;
-    QLabel* labelBackend;
-    QLabel* labelHardwareStatus;
-    PreviewAudio* waveform;
+    QTextEdit* editorTranscricao = nullptr;
+    QPushButton* botaoGravar = nullptr;
+    QPushButton* botaoParar = nullptr;
+    QProgressBar* indicadorVolume = nullptr;
+    QListWidget* listaHistorico = nullptr;
+    ListaFalantes* listaFalantes = nullptr;
+    QLabel* labelStatus = nullptr;
+    QLabel* labelBackend = nullptr;
+    QLabel* labelHardwareStatus = nullptr;
+    PreviewAudio* waveform = nullptr;
 
-    QAction* actGravar;
-    QAction* actParar;
-    QAction* actCopiar;
-    QAction* actSalvar;
-    QAction* actTema;
-    QAction* actMini;
-    QAction* actPrivacidade;
-    QAction* actDicionario;
-    QAction* actConfig;
-    QAction* actSobre;
-    QAction* actAjuda;
-    QAction* actAbrir;
+    QAction* actGravar = nullptr;
+    QAction* actParar = nullptr;
+    QAction* actCopiar = nullptr;
+    QAction* actSalvar = nullptr;
+    QAction* actTema = nullptr;
+    QAction* actMini = nullptr;
+    QAction* actPrivacidade = nullptr;
+    QAction* actDicionario = nullptr;
+    QAction* actConfig = nullptr;
+    QAction* actSobre = nullptr;
+    QAction* actAjuda = nullptr;
+    QAction* actAbrir = nullptr;
 
     // W5 ID-185: composição extraída para AppBootstrap. Estes ponteiros são
     // NÃO-owning — apontam para objetos cujo dono é o AppBootstrap (bootstrapOwned_
     // no ctor legado, ou o bootstrap externo no ctor por injeção).
     IFoundation* foundation = nullptr;   // antes unique_ptr<Foundation>; usos são via interface
-    ThemeManager* themeMgr;
+    ThemeManager* themeMgr = nullptr;
     std::unique_ptr<MiniPainel> miniPainel;  // ID-192: owned; raw sem dono vazava no destrutor do Impl
     DoctorLock* doctorLock_ = nullptr;  // ID-18+19: DoctorLock para calibração de médico
-    QButtonGroup* grupoFormatos;
-    QPushButton* botaoExportar;
-    QCheckBox* checkSalvarAudio;
+    QButtonGroup* grupoFormatos = nullptr;
+    QPushButton* botaoExportar = nullptr;
+    QCheckBox* checkSalvarAudio = nullptr;
     ControleMaxFalantes* controleMaxFalantes = nullptr;  // BUG 3: ajuste rápido pré-gravação
 
-    bool gravando;
+    bool gravando = false;
     bool sessaoSuja_ = false;  // ID-46: dirty flag — true = novos segmentos desde o último backup
     std::map<int, std::unique_ptr<IFormatador>> formatadores;
 
-    QTimer* timerBackup;
-    QTimer* timerHardware;
+    QTimer* timerBackup = nullptr;
+    QTimer* timerHardware = nullptr;
     const QString arquivoBackup = "session_recovery.enc";
     ICriptografia* criptoBkp_ = nullptr;  // W5 ID-185: não-owning (dono = AppBootstrap)
 
@@ -1231,7 +1231,7 @@ void JanelaPrincipal::sobre() {
         "<h2>🩺 Transcritor Médico (voice-medical-transcriber)</h2>"
         "<p><b>Autor:</b> Dr. Petrus Silva Costa<br>"
         "<b>Início do Projeto:</b> 29/03/2026<br>"
-        "<b>Licença:</b> PolyForm Noncommercial License 1.0.0 (Uso restrito)<br>"
+        "<b>Licença:</b> GNU Affero General Public License v3.0 (AGPL-3.0)<br>"
         "<b>Tecnologias:</b> C++20 / Qt6 / whisper.cpp / ONNX Runtime</p>"
         "<hr>"
         "<p>Transcritor local de alta performance com diarização e supressão de ruído neural.<br>"
