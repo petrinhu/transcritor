@@ -40,11 +40,14 @@
 #include <QToolTip>
 #include <QVBoxLayout>
 
+#include "backend/motor_whisper.hpp"             // ID-306: avaliarModeloNaGpu (consulta pura)
 #include "foundation/IAudioCaptura.hpp"          // ID-230: porta QObject (connect tipado)
 #include "foundation/IProcessadorComandos.hpp"   // ID-183: porta só-sinais
+#include "frontend/dialogo_modelo_gpu.hpp"       // ID-306: diálogo pré-gravação de ajuste GPU
 #include "frontend/dialogo_revisao_falantes.hpp" // ID-293b: diálogo modal bloqueante
 #include "frontend/gate_revisao_falantes.hpp"    // ID-293b: gate de revisão NO export
 #include "frontend/lista_falantes.hpp"
+#include "frontend/politica_modelo_gpu.hpp" // ID-306: política de decisão GPU/CPU pré-gravação
 // capturador_audio.hpp removido — JanelaPrincipal acessa IAudioCaptura via Foundation (DIP)
 // motor_*.hpp aqui: composition root — factories usadas no EngineRegistry
 #include "controle_max_falantes.hpp" // BUG 3: ajuste rápido de máx. falantes pré-gravação
@@ -146,6 +149,11 @@ struct JanelaPrincipal::Impl {
 
     bool gravando = false;
     bool sessaoSuja_ = false; // ID-46: dirty flag — true = novos segmentos desde o último backup
+
+    // ID-306: nome do modelo para o qual o médico já decidiu o ajuste GPU nesta
+    // sessão (escolheu CPU). Evita repetir o diálogo a cada gravação. Reavaliado
+    // quando o modelo selecionado muda (a igualdade falha → pergunta de novo).
+    QString escolhaGpuFeitaPara_;
     std::map<int, std::unique_ptr<IFormatador>> formatadores;
 
     QTimer* timerBackup = nullptr;
@@ -817,7 +825,49 @@ void JanelaPrincipal::verificarModelosDisponibilidade() {
     }
 }
 
+bool JanelaPrincipal::verificarAjusteGpuAntesDeGravar() {
+    // ID-306: requisito do líder — perguntar ANTES de gravar, não descobrir o
+    // estouro de VRAM durante a captura. Compõe os números crus (entregues pela
+    // porta IFoundation) e delega a decisão ao backend (consulta pura) + política.
+    const QString nomeModelo = QSettings{}.value(SK::kAiModeloPadrao, "base").toString();
+
+    // Já decidimos para este modelo nesta sessão → não repetir o diálogo.
+    if (pimpl_->escolhaGpuFeitaPara_ == nomeModelo)
+        return true;
+
+    const int modeloMb = pimpl_->foundation->modeloSelecionadoMb();
+    const int vramMb = pimpl_->foundation->vramDisponivelMb();
+
+    // modelo_mb == 0 (indeterminável): não dá para garantir que cabe na GPU; o
+    // backend trata como NaoCabe e o gate pergunta — fail-safe, nunca silencioso.
+    const auto ajuste = MotorWhisper::avaliarModeloNaGpu(modeloMb, vramMb);
+
+    if (PoliticaModeloGpu::decidir(ajuste) == PoliticaModeloGpu::Acao::GravarDireto)
+        return true;
+
+    DialogoModeloGpu dialogo(nomeModelo, modeloMb, vramMb, ajuste, this);
+    dialogo.exec();
+
+    switch (dialogo.escolha()) {
+    case DialogoModeloGpu::Escolha::UsarCpu:
+        pimpl_->foundation->forcarCpuNaProximaCarga(true);
+        pimpl_->escolhaGpuFeitaPara_ = nomeModelo; // não perguntar de novo nesta sessão
+        return true;
+    case DialogoModeloGpu::Escolha::TrocarModelo:
+        abrirConfiguracoes(); // Configurações → Modelos; NÃO grava ainda
+        return false;
+    case DialogoModeloGpu::Escolha::Cancelar:
+        return false;
+    }
+    return false;
+}
+
 void JanelaPrincipal::iniciarGravacao() {
+    // ID-306: gate de ajuste GPU ANTES de qualquer efeito colateral (sessão no
+    // banco, captura). Se o médico cancelar ou for trocar de modelo, nada começa.
+    if (!verificarAjusteGpuAntesDeGravar())
+        return;
+
     // ID-150: criar sessão no banco antes de iniciar captura — garante sessaoId > 0
     if (pimpl_->banco_) {
         // Ler nome do médico (decriptado) para associar à sessão

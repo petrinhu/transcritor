@@ -112,6 +112,11 @@ public:
     // Status e Telemetria
     QString infoHardware() const override;
 
+    // ID-306: ajuste GPU pré-gravação (a UI consulta antes de iniciar a captura).
+    int modeloSelecionadoMb() const override;
+    int vramDisponivelMb() const override;
+    void forcarCpuNaProximaCarga(bool ativo) override;
+
 public slots:
     // ID-18+19: Registrar embedding do médico após DoctorLock calibração
     void registrarMedico(float threshold, const std::vector<float>& embedding) override;

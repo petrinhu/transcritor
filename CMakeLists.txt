@@ -321,6 +321,8 @@ set(SOURCES
     src/frontend/gate_revisao_falantes.cpp
     src/frontend/reconciliador_falantes.cpp
     src/frontend/dialogo_revisao_falantes.cpp
+    src/frontend/politica_modelo_gpu.cpp
+    src/frontend/dialogo_modelo_gpu.cpp
     src/frontend/mini_painel.cpp
     src/frontend/controle_max_falantes.cpp
     src/frontend/janela_ajuda.cpp
@@ -401,6 +403,8 @@ set(HEADERS
     include/frontend/lista_falantes.hpp
     include/frontend/gate_revisao_falantes.hpp
     include/frontend/reconciliador_falantes.hpp
+    include/frontend/politica_modelo_gpu.hpp
+    include/frontend/dialogo_modelo_gpu.hpp
     include/frontend/dialogo_revisao_falantes.hpp
     include/frontend/janela_ajuda.hpp
     src/frontend/mini_painel.hpp

@@ -138,6 +138,10 @@ add_test_exec(tests_lista_falantes test_lista_falantes.cpp)
 # ReconciliadorFalantes: redirect reversível de merge em runtime (ID-293c)
 add_test_exec(tests_reconciliador_falantes test_reconciliador_falantes.cpp)
 
+# PoliticaModeloGpu + DialogoModeloGpu: gate de ajuste GPU pré-gravação (ID-306)
+add_test_exec(tests_politica_modelo_gpu test_politica_modelo_gpu.cpp)
+target_link_libraries(tests_politica_modelo_gpu PRIVATE Qt6::Widgets)
+
 # EngineRegistry: adapter concreto de IEngineFactory + TDD/ATDD (ID-130)
 add_test_exec(tests_engine_registry test_engine_registry.cpp)
 

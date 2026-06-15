@@ -86,7 +86,23 @@ private:
     void mostrarDialogoSessaoInicial();      // ID-25: escolher Nova ou Continuar sessão
     bool mostrarDialogoSessaoInterrompida(); // ID-76: crash recovery (Retomar/Descartar)
     void verificarModelosDisponibilidade();  // ID-3-A: auto-detect modelos, abrir Wizard se faltam
-    void _renderizarEditor();                // ID-27: re-render completo do editor com rich-text
+
+    /**
+     * ID-306: gate de ajuste GPU ANTES de iniciar a captura.
+     *
+     * Avalia se o modelo STT selecionado cabe na VRAM (MotorWhisper::avaliarModeloNaGpu
+     * via PoliticaModeloGpu). Se couber, libera direto. Se não couber, mostra o
+     * DialogoModeloGpu (bloqueante) com 3 escolhas e age conforme:
+     *   - Usar na CPU   → forcarCpuNaProximaCarga(true), grava;
+     *   - Trocar modelo → abre Configurações → Modelos, NÃO grava;
+     *   - Cancelar      → NÃO grava.
+     *
+     * Não repete o diálogo na mesma sessão para o mesmo modelo (escolhaGpuFeitaPara_).
+     *
+     * @return true se a captura deve prosseguir; false se deve abortar.
+     */
+    bool verificarAjusteGpuAntesDeGravar();
+    void _renderizarEditor(); // ID-27: re-render completo do editor com rich-text
 
     struct Impl;
     std::unique_ptr<Impl> pimpl_;

@@ -44,6 +44,21 @@ public:
     // --- Telemetria ---
     [[nodiscard]] virtual QString infoHardware() const = 0;
 
+    // --- Ajuste GPU pré-gravação (ID-306) ---
+    // A UI (JanelaPrincipal) consulta estes dois valores ANTES de gravar e os passa
+    // a MotorWhisper::avaliarModeloNaGpu (consulta pura, Backend) para decidir se
+    // pergunta ao médico. Mantemos AjusteModelo FORA desta porta (não arrastar o
+    // header de Backend para a Foundation): a porta entrega só os números crus.
+
+    /// Tamanho (MB) do modelo STT atualmente selecionado (arquivo em disco se
+    /// presente; senão estimativa do catálogo). 0 se indeterminável.
+    [[nodiscard]] virtual int modeloSelecionadoMb() const = 0;
+    /// VRAM disponível (MB) na GPU detectada. 0 se sem GPU.
+    [[nodiscard]] virtual int vramDisponivelMb() const = 0;
+    /// Força a próxima carga de modelo a usar CPU (UI "Usar na CPU", ID-306).
+    /// Delega ao MotorWhisper::forcarCpu — só tem efeito antes de (re)carregar.
+    virtual void forcarCpuNaProximaCarga(bool ativo) = 0;
+
     // --- Acessores de subsistema (ponteiros de interface, DIP) ---
     [[nodiscard]] virtual IMotorDiarizacao* diarizacao() const = 0;
     [[nodiscard]] virtual IAudioCaptura* capturador() const = 0;

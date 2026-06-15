@@ -21,7 +21,10 @@
 #include <QDateTime>
 #include <QDebug>
 #include <QFile>
+#include <QFileInfo> // ID-306: tamanho real do modelo em disco
 #include <QFuture>
+#include <QJsonArray> // ID-306: fallback sizeMB do catálogo
+#include <QJsonObject>
 #include <QSettings>
 #include <QVector>
 #include <algorithm> // std::remove_if
@@ -623,6 +626,56 @@ IProcessadorComandos* Foundation::comandos() const {
 
 QString Foundation::infoHardware() const {
     return pimpl_->detector.getNomeBackend();
+}
+
+// ── ID-306: ajuste GPU pré-gravação ──────────────────────────────────────────────
+
+int Foundation::modeloSelecionadoMb() const {
+    QSettings settings;
+    const QString nome = settings.value(SK::kAiModeloPadrao, "base").toString();
+
+    // Fonte de verdade preferida: tamanho REAL do arquivo em disco — é exatamente o
+    // que vai para a VRAM. Mais fiel do que o sizeMB do catálogo (estimativa).
+    if (pimpl_->gerenciadorModelos) {
+        const QString path = pimpl_->gerenciadorModelos->caminhoModelo(nome);
+        if (!path.isEmpty()) {
+            const QFileInfo fi(path);
+            if (fi.exists() && fi.size() > 0)
+                return static_cast<int>(fi.size() / (1024 * 1024));
+        }
+    }
+
+    // Fallback: sizeMB do catálogo (modelo ainda não baixado). Varre todos os
+    // engines procurando um modelo com este id.
+    const QJsonDocument cat = GerenciadorModelos::carregarCatalogo();
+    if (!cat.isNull()) {
+        const QJsonArray engines = cat.object().value(QStringLiteral("engines")).toArray();
+        for (const QJsonValue& ev : engines) {
+            const QJsonArray modelos = ev.toObject().value(QStringLiteral("models")).toArray();
+            for (const QJsonValue& mv : modelos) {
+                const QJsonObject mod = mv.toObject();
+                if (mod.value(QStringLiteral("id")).toString() == nome)
+                    return static_cast<int>(mod.value(QStringLiteral("sizeMB")).toInteger());
+            }
+        }
+    }
+    return 0; // indeterminável → o gate trata 0 como "não dá para garantir GPU"
+}
+
+int Foundation::vramDisponivelMb() const {
+    return static_cast<int>(pimpl_->detector.getVramDisponivel());
+}
+
+void Foundation::forcarCpuNaProximaCarga(bool ativo) {
+    // Delega ao MotorWhisper (só ele tem o flag de pool CPU). dynamic_cast como
+    // guarda defensiva: outros engines (Vosk/faster-whisper) ainda não expõem o
+    // toggle — no-op silencioso preserva o contrato sem quebrar o caminho atual.
+    if (auto* mw = dynamic_cast<MotorWhisper*>(pimpl_->motor.get())) {
+        mw->forcarCpu(ativo);
+    } else {
+        qWarning() << "Foundation::forcarCpuNaProximaCarga: motor atual nao suporta "
+                      "forcar CPU (ID-306) — no-op";
+    }
 }
 
 // ── Setters de ports opcionais (ID-29) ───────────────────────────────────────

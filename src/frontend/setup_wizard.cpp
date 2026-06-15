@@ -1,6 +1,7 @@
 #include "frontend/setup_wizard.hpp"
 #include "backend/capturador_audio.hpp"
 #include "backend/gerenciador_modelos.hpp"
+#include "backend/motor_whisper.hpp" // ID-306/ID-135: avaliarModeloNaGpu (regra canônica de VRAM)
 #include "middleware/detector_gpu.hpp"
 #include "utils/settings_keys.hpp"
 #include <QAudioDevice>
@@ -786,19 +787,30 @@ void ModelPage::popularModelosDoEngine(const QString& idEngine) {
         if (modelo.isEmpty() || modelo == "diarizacao")
             continue; // ID-288/F5: diarização é página separada
 
-        // VRAM requerida: tabela Whisper conhecida ou estimativa por tamanho do
-        // arquivo (sizeMB do catálogo) para engines novos. Fallback 2048 MB. O piso
-        // de VRAM do engine (vramMinMB) prevalece quando maior (ex.: qwen3 ≥4 GB).
+        // VRAM requerida (para o ramo CPU): tabela Whisper conhecida ou estimativa
+        // por tamanho do arquivo (sizeMB do catálogo) para engines novos. Fallback
+        // 2048 MB. O piso de VRAM do engine (vramMinMB) prevalece quando maior
+        // (ex.: qwen3 ≥4 GB).
         qint64 vramRequerida = VRAM_WHISPER_MB.value(modelo, 0);
-        if (vramRequerida == 0) {
-            const qint64 sizeMb = mod.value(QStringLiteral("sizeMB")).toInteger();
+        const qint64 sizeMb = mod.value(QStringLiteral("sizeMB")).toInteger();
+        if (vramRequerida == 0)
             vramRequerida = (sizeMb > 0) ? sizeMb * 2 : 2048;
-        }
         vramRequerida = std::max(vramRequerida, vramMinEngineMb);
+
+        // ID-306/ID-135: a marcação [GPU ✅] usa a REGRA CANÔNICA do backend
+        // (avaliarModeloNaGpu = tamanho do modelo + OVERHEAD_INFERENCIA_MB ≤ VRAM),
+        // a MESMA do gate pré-gravação — para o Wizard não recomendar large-v3 em
+        // GPU quando o gate depois recusaria. Usa o sizeMB do catálogo como
+        // modelo_mb; sem ele, cai na estimativa (vramRequerida) já calculada.
+        const int modeloMbEstimado =
+            (sizeMb > 0) ? static_cast<int>(sizeMb) : static_cast<int>(vramRequerida / 2);
+        const bool cabeNaGpu = temGpu && MotorWhisper::avaliarModeloNaGpu(
+                                             modeloMbEstimado, static_cast<int>(vramMb)) ==
+                                             MotorWhisper::AjusteModelo::GpuOk;
 
         bool compativel = false;
         QString tag;
-        if (temGpu && vramMb >= vramRequerida) {
+        if (cabeNaGpu) {
             tag = "[GPU ✅]";
             compativel = true;
         } else if (ramMb >= vramRequerida * 2) {
