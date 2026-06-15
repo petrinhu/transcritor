@@ -254,20 +254,51 @@ private slots:
     void atdd_DetectorGpuIdentificaVendorVulkan() {
         DetectorGPU detector;
         const QString nome = detector.getNomeBackend();
-        // Em CI/headless (container sem GPU de hardware) o Mesa expõe um device
-        // Vulkan de SOFTWARE — llvmpipe/lavapipe, vendor 0x10005 — que não é
-        // NVIDIA/AMD/Intel. Este teste valida o mapeamento de vendor de HARDWARE;
-        // pula quando só há rasterizador software (mesmo padrão de skip-por-ambiente
-        // já usado em atdd_DetectorGpuPreferenceGpuDiscreta e nos testes de FakeInput).
-        if (nome.contains("llvmpipe", Qt::CaseInsensitive)
-            || nome.contains("lavapipe", Qt::CaseInsensitive)) {
-            QSKIP("Vulkan via renderizador de software (llvmpipe) — sem GPU de hardware; "
-                  "teste de identificação de vendor ignorado");
-        }
+        // ID-284: dispositivos de SOFTWARE (llvmpipe/lavapipe) JÁ NÃO são
+        // selecionados como GPU — caem para fallback CPU. Portanto o nome do
+        // backend nunca mais conterá "llvmpipe"; o invariante abaixo vale sem
+        // QSKIP por ambiente.
+        QVERIFY2(!nome.contains("llvmpipe", Qt::CaseInsensitive)
+                 && !nome.contains("lavapipe", Qt::CaseInsensitive),
+                 qPrintable("Rasterizador de software não pode ser exposto como "
+                            "backend de GPU: " + nome));
         bool valido = nome.contains("NVIDIA") || nome.contains("AMD")
                    || nome.contains("Intel") || nome.contains("CPU");
         QVERIFY2(valido,
                  qPrintable("getNomeBackend() deve conter NVIDIA/AMD/Intel/CPU: " + nome));
+    }
+
+    // ── TDD ID-284: classificação de dispositivo de software (helper puro) ───
+
+    /**
+     * @brief TDD ID-284 — llvmpipe (Mesa) é classificado como NÃO-GPU.
+     *
+     * vendorID 0x10005 (Mesa), nome "llvmpipe" ou deviceType CPU (4) → software.
+     */
+    void tdd_LlvmpipeClassificadoComoSoftware() {
+        // vendorID Mesa
+        QVERIFY(DetectorGPU::ehDispositivoSoftware(0x10005, 1, "llvmpipe (LLVM 18)"));
+        // deviceType CPU (VK_PHYSICAL_DEVICE_TYPE_CPU == 4)
+        QVERIFY(DetectorGPU::ehDispositivoSoftware(0x10005, 4, "llvmpipe (LLVM 18)"));
+        // só pelo nome, vendor mascarado
+        QVERIFY(DetectorGPU::ehDispositivoSoftware(0xABCD, 0, "llvmpipe"));
+        QVERIFY(DetectorGPU::ehDispositivoSoftware(0xABCD, 0, "lavapipe"));
+        // case-insensitive
+        QVERIFY(DetectorGPU::ehDispositivoSoftware(0xABCD, 0, "LLVMpipe Software Renderer"));
+        // deviceType CPU isolado (qualquer vendor)
+        QVERIFY(DetectorGPU::ehDispositivoSoftware(0x10DE, 4, "qualquer software CPU device"));
+    }
+
+    /**
+     * @brief TDD ID-284 — GPU real (NVIDIA discreta) NÃO é software.
+     */
+    void tdd_GpuRealNaoEhSoftware() {
+        // NVIDIA discreta (deviceType DISCRETE_GPU == 2)
+        QVERIFY(!DetectorGPU::ehDispositivoSoftware(0x10DE, 2, "NVIDIA GeForce RTX 3050"));
+        // AMD discreta
+        QVERIFY(!DetectorGPU::ehDispositivoSoftware(0x1002, 2, "AMD Radeon RX 7900"));
+        // Intel integrada (deviceType INTEGRATED_GPU == 1)
+        QVERIFY(!DetectorGPU::ehDispositivoSoftware(0x8086, 1, "Intel Iris Xe Graphics"));
     }
 
     /**
@@ -279,20 +310,22 @@ private slots:
     void atdd_DetectorGpuPreferenceGpuDiscreta() {
 #ifdef HAS_VULKAN
         DetectorGPU detector;
+        // ID-284: se o backend for Vulkan, garantidamente NÃO é software
+        // (llvmpipe/lavapipe agora caem para CPU). Quando há GPU real de
+        // hardware neste sistema (NVIDIA discreta), valida-se a preferência.
         if (detector.getBackend() == DetectorGPU::Backend::Vulkan) {
             const QString nome = detector.getNomeBackend();
-            // CI/headless: llvmpipe/lavapipe é Vulkan de SOFTWARE (passa do guard
-            // acima por ser backend Vulkan), mas não é GPU discreta — pula.
-            if (nome.contains("llvmpipe", Qt::CaseInsensitive)
-                || nome.contains("lavapipe", Qt::CaseInsensitive)) {
-                QSKIP("Vulkan via software (llvmpipe) — sem GPU discreta de hardware; "
-                      "teste de preferência ignorado");
-            }
+            QVERIFY2(!nome.contains("llvmpipe", Qt::CaseInsensitive)
+                     && !nome.contains("lavapipe", Qt::CaseInsensitive),
+                     qPrintable("Backend Vulkan nunca pode ser software (ID-284): " + nome));
             // Neste sistema, GPU discreta é NVIDIA — integrada é Intel
             QVERIFY2(nome.contains("NVIDIA"),
                      qPrintable("DetectorGPU deve preferir GPU discreta NVIDIA: " + nome));
         } else {
-            QSKIP("Vulkan não disponível em runtime — teste de preferência ignorado");
+            // Sem GPU de hardware (CI/headless com apenas llvmpipe) → fallback
+            // CPU correto. Verifica que o software NÃO foi promovido a backend.
+            QVERIFY2(detector.getBackend() == DetectorGPU::Backend::CPU,
+                     "Sem GPU real, backend deve ser CPU (não software Vulkan)");
         }
 #else
         QSKIP("HAS_VULKAN não definido");

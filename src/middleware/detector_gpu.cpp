@@ -12,6 +12,25 @@ DetectorGPU::DetectorGPU() {
     detectar();
 }
 
+bool DetectorGPU::ehDispositivoSoftware(uint32_t vendorID,
+                                        int deviceType,
+                                        const QString& deviceName) {
+    // VK_PHYSICAL_DEVICE_TYPE_CPU == 4 (rasterizador por software puro).
+    // Comparação por literal para manter o helper independente dos headers
+    // Vulkan (testável sem HAS_VULKAN).
+    constexpr int kVkPhysicalDeviceTypeCpu = 4;
+    // vendorID 0x10005 = Mesa (llvmpipe/lavapipe), não é um vendor PCI real.
+    constexpr uint32_t kMesaVendorId = 0x10005;
+
+    if (deviceType == kVkPhysicalDeviceTypeCpu) return true;
+    if (vendorID == kMesaVendorId) return true;
+    if (deviceName.contains(QStringLiteral("llvmpipe"), Qt::CaseInsensitive))
+        return true;
+    if (deviceName.contains(QStringLiteral("lavapipe"), Qt::CaseInsensitive))
+        return true;
+    return false;
+}
+
 void DetectorGPU::detectar() {
     qDebug() << "DetectorGPU: Iniciando detecção de hardware...";
 
@@ -45,21 +64,47 @@ void DetectorGPU::detectar() {
             std::vector<VkPhysicalDevice> devices(deviceCount);
             vkEnumeratePhysicalDevices(instance, &deviceCount, devices.data());
 
-            // Prefere GPU discreta; fallback para integrada ou qualquer outra
+            // Prefere GPU discreta; fallback para integrada ou qualquer outra.
+            // Dispositivos de SOFTWARE (Mesa llvmpipe/lavapipe) são ignorados —
+            // rodar inferência neles é mais lento que CPU (ID-284).
             VkPhysicalDeviceProperties bestProps{};
             bool foundDiscrete = false;
+            bool foundGpu      = false;
 
             for (const auto& dev : devices) {
                 VkPhysicalDeviceProperties props{};
                 vkGetPhysicalDeviceProperties(dev, &props);
 
+                if (ehDispositivoSoftware(
+                        props.vendorID,
+                        static_cast<int>(props.deviceType),
+                        QString::fromUtf8(props.deviceName))) {
+                    qDebug() << "DetectorGPU: ignorando dispositivo de software"
+                             << QString::fromUtf8(props.deviceName)
+                             << "(vendor"
+                             << QString("0x%1").arg(props.vendorID, 0, 16) << ")";
+                    continue;
+                }
+
                 const bool isDiscrete =
                     props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
 
-                if (!foundDiscrete || isDiscrete) {
+                if (!foundGpu || (isDiscrete && !foundDiscrete)) {
                     bestProps     = props;
                     foundDiscrete = isDiscrete;
+                    foundGpu      = true;
                 }
+            }
+
+            // Nenhuma GPU real — só havia rasterizador de software. Fallback CPU.
+            if (!foundGpu) {
+                qDebug() << "DetectorGPU: apenas dispositivos de software (llvmpipe) "
+                            "encontrados — fallback para CPU.";
+                vkDestroyInstance(instance, nullptr);
+                backend_  = Backend::CPU;
+                vendor_   = "";
+                nome_gpu_ = "";
+                return;
             }
 
             // Identifica vendor pelo ID padrão PCI

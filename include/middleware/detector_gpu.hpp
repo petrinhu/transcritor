@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <cstdint>
 
 #if defined(HAS_VULKAN)
 #include <vulkan/vulkan.h>
@@ -24,6 +25,23 @@ public:
     DetectorGPU();
     ~DetectorGPU() = default;
 
+    /**
+     * @brief Classifica um dispositivo Vulkan como rasterizador por SOFTWARE.
+     *
+     * Lógica pura (sem Vulkan real) — testável dado props já lidos. Um
+     * dispositivo de software (Mesa llvmpipe/lavapipe) NÃO é uma GPU: rodar
+     * inferência nele é mais lento que CPU. Classificado como NÃO-GPU para
+     * forçar fallback CPU.
+     *
+     * @param vendorID    VkPhysicalDeviceProperties::vendorID (0x10005 = Mesa).
+     * @param deviceType  VkPhysicalDeviceType numérico (1 = CPU em Vulkan).
+     * @param deviceName  VkPhysicalDeviceProperties::deviceName.
+     * @return true se for rasterizador por software (→ fallback CPU).
+     */
+    [[nodiscard]] static bool ehDispositivoSoftware(uint32_t vendorID,
+                                                    int deviceType,
+                                                    const QString& deviceName);
+
     [[nodiscard]] Backend getBackend() const { return backend_; }
     [[nodiscard]] QString getNomeBackend() const;
     [[nodiscard]] bool temSuporteGpu() const { return backend_ != Backend::CPU; }
@@ -44,4 +62,3 @@ private:
     QString nome_gpu_;      // Nome completo do dispositivo Vulkan selecionado
     qint64 vram_disponivel_ = 0; // MB (0 se sem GPU)
 };
-
