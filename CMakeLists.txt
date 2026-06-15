@@ -300,6 +300,8 @@ set(SOURCES
     src/middleware/gerenciador_embeddings.cpp
     src/middleware/hot_swap_model.cpp
     src/middleware/detector_gpu.cpp
+    src/middleware/perfil_engine.cpp
+    src/middleware/recomendador_modelo.cpp
     src/middleware/injetor_texto.cpp
     src/middleware/sanitizador_medico.cpp
     src/middleware/anonimizador_lgpd.cpp
@@ -385,6 +387,8 @@ set(HEADERS
     include/middleware/secure_buffer.hpp
     include/middleware/hot_swap_model.hpp
     include/middleware/detector_gpu.hpp
+    include/middleware/perfil_engine.hpp
+    include/middleware/recomendador_modelo.hpp
     include/middleware/injetor_texto.hpp
     include/middleware/sanitizador_medico.hpp
     include/middleware/anonimizador_lgpd.hpp

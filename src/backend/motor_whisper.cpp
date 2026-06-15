@@ -51,17 +51,24 @@ MotorWhisper::~MotorWhisper() = default;
 
 // ── avaliarModeloNaGpu (consulta da UI — ID-306) ──────────────────────────────
 
-MotorWhisper::AjusteModelo MotorWhisper::avaliarModeloNaGpu(int modelo_mb, int vram_mb) {
+MotorWhisper::AjusteModelo MotorWhisper::avaliarModeloNaGpu(int modelo_mb, int vram_mb,
+                                                            const PerfilEngine& perfil) {
     // Sem GPU detectada (ou VRAM desconhecida) → CPU obrigatório.
     if (vram_mb <= 0 || modelo_mb <= 0)
         return AjusteModelo::NaoCabe;
     // Nem o modelo sozinho cabe na VRAM.
     if (modelo_mb > vram_mb)
         return AjusteModelo::NaoCabe;
-    // Modelo cabe, mas o overhead de inferência (kv-cache + compute buffers) estouraria.
-    if (modelo_mb + OVERHEAD_INFERENCIA_MB > vram_mb)
+    // Modelo cabe, mas o overhead PROPORCIONAL de inferência (kv-cache + compute,
+    // escala com o tamanho) estouraria → CPU (ID-313). tiny deixa de carregar a
+    // penalidade de large que o overhead fixo impunha.
+    if (perfil.vramNecessariaMb(modelo_mb) > vram_mb)
         return AjusteModelo::PrecisaCpu;
     return AjusteModelo::GpuOk;
+}
+
+MotorWhisper::AjusteModelo MotorWhisper::avaliarModeloNaGpu(int modelo_mb, int vram_mb) {
+    return avaliarModeloNaGpu(modelo_mb, vram_mb, PerfilEngine::whisperPadrao());
 }
 
 // ── forcarCpu ─────────────────────────────────────────────────────────────────
@@ -90,19 +97,20 @@ bool MotorWhisper::carregarModelo(const QString& caminhoModelo) {
     const int vram_mb = static_cast<int>(detector.getVramDisponivel());
     const int modelo_mb = static_cast<int>(QFile(caminhoModelo).size() / (1024 * 1024));
 
-    // ── Decisão GPU vs CPU (fix ID-305) ───────────────────────────────────────
+    // ── Decisão GPU vs CPU (fix ID-305 / overhead proporcional ID-313) ────────
     // O crash original na RTX 3050 (4GB) com large-v3 (~3GB) foi OOM de VRAM: o
-    // modelo cabia, mas a kv-cache da inferência não. Agora exigimos margem para o
-    // overhead de inferência (OVERHEAD_INFERENCIA_MB). Se não couber → CPU (lento,
-    // mas funciona) em vez de estourar a VRAM e crashar.
+    // modelo cabia, mas a kv-cache da inferência não. Exigimos margem para o overhead
+    // de inferência PROPORCIONAL ao modelo (PerfilEngine::vramNecessariaMb, ID-313).
+    // Se não couber → CPU (lento, mas funciona) em vez de estourar a VRAM e crashar.
     bool usarCpu = pimpl_->forcarCpu_;
     if (!usarCpu) {
-        const AjusteModelo ajuste = avaliarModeloNaGpu(modelo_mb, vram_mb);
+        const PerfilEngine perfil = PerfilEngine::whisperPadrao();
+        const AjusteModelo ajuste = avaliarModeloNaGpu(modelo_mb, vram_mb, perfil);
         if (ajuste != AjusteModelo::GpuOk) {
             usarCpu = true;
-            qWarning() << "MotorWhisper: modelo" << modelo_mb << "MB +" << OVERHEAD_INFERENCIA_MB
-                       << "MB de overhead não cabem em" << vram_mb
-                       << "MB de VRAM — usando CPU (fallback ID-305)";
+            qWarning() << "MotorWhisper: modelo" << modelo_mb << "MB + overhead"
+                       << (perfil.vramNecessariaMb(modelo_mb) - modelo_mb) << "MB não cabem em"
+                       << vram_mb << "MB de VRAM — usando CPU (fallback ID-305/313)";
         }
     }
 

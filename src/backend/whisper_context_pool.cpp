@@ -52,10 +52,15 @@ int WhisperContextPool::calcularCapacidade(int vram_mb, int modelo_mb) {
     // slots: 2×1533 (modelo) + 2×~1500 (inferência) ≈ 6GB num device de 4GB → OOM no
     // 2º contexto → SIGSEGV dentro do ggml-vulkan.
     //
-    // Custo real por slot = modelo_mb + OVERHEAD_INFERENCIA_MB. A constante é a MESMA
-    // que MotorWhisper::avaliarModeloNaGpu usa para decidir GPU vs CPU (ID-305) — fonte
-    // única, sem número mágico duplicado. Invariante garantida: n*(modelo+overhead)<=vram.
+    // Custo por slot = modelo_mb + cota conservadora de overhead. ID-313: a decisão
+    // GPU-vs-CPU migrou para o overhead PROPORCIONAL (PerfilEngine); mas aqui, para
+    // dimensionar a CAPACIDADE do pool (quantos contextos cabem), manter uma cota
+    // FIXA por slot é a escolha conservadora — errar para mais nunca estoura a VRAM.
+    // Por isso o uso (deprecado para decisões novas) é intencional e silenciado.
+    QT_WARNING_PUSH
+    QT_WARNING_DISABLE_DEPRECATED
     const int custo_por_slot = modelo_mb + MotorWhisper::OVERHEAD_INFERENCIA_MB;
+    QT_WARNING_POP
     int n = vram_mb / custo_por_slot; // divisão inteira: nunca superestima
     return std::clamp(n, 1, 4);
 }

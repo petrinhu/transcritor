@@ -98,7 +98,13 @@ private slots:
     // buffers de inferência por contexto), NÃO só o tamanho do modelo. A fórmula antiga
     // (vram/modelo)*0.8 subestimava e criava slots demais → OOM de VRAM → SIGSEGV.
     void tdd_calcularCapacidadeVram() {
+        // ID-313: OVERHEAD_INFERENCIA_MB é deprecado para decisão GPU-vs-CPU, mas o
+        // pool ainda o usa como cota FIXA conservadora por slot (capacidade). Uso
+        // intencional → silencia a deprecação aqui.
+        QT_WARNING_PUSH
+        QT_WARNING_DISABLE_DEPRECATED
         constexpr int OVH = MotorWhisper::OVERHEAD_INFERENCIA_MB; // 1500
+        QT_WARNING_POP
         // 6000MB / (3000+1500)=4500 → floor 1.33 = 1 slot
         QCOMPARE(WhisperContextPool::calcularCapacidade(6000, 3000), 1);
         // 9000MB / 4500 = 2 slots exatos

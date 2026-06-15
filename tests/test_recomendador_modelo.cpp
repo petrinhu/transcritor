@@ -1,0 +1,375 @@
+// Fase A do pipeline de escolha de modelo STT (GPU-first, distribuível).
+// Cobre ID-312 (getVramTotalMb), ID-313 (overhead proporcional), ID-314
+// (RecomendadorModelo, 4 estados), ID-315 (PerfilEngine engine-aware).
+//
+// Mandato "distribuível": testar com faixas variadas de hardware (VRAM 2/4/8/12GB,
+// livre<total, RAM 8/16GB, SEM GPU). NÃO calibrar na RTX 3050 do dev.
+
+#include "backend/motor_whisper.hpp"
+#include "middleware/detector_gpu.hpp"
+#include "middleware/perfil_engine.hpp"
+#include "middleware/recomendador_modelo.hpp"
+#include <QtTest/QtTest>
+#include <vector>
+
+namespace {
+
+// Catálogo whisper.cpp canônico (ids/sizes/qualidade do engines.json).
+// qualidadeIdx: tiny=0 < base=1 < small=2 < medium=3 < large-v3=4.
+std::vector<ModeloCatalogo> catalogoWhisper(bool todosPresentes = true) {
+    return {
+        {QStringLiteral("tiny"), 75, 0, todosPresentes},
+        {QStringLiteral("base"), 142, 1, todosPresentes},
+        {QStringLiteral("small"), 466, 2, todosPresentes},
+        {QStringLiteral("medium"), 1528, 3, todosPresentes},
+        {QStringLiteral("large-v3"), 3094, 4, todosPresentes},
+    };
+}
+
+const AvaliacaoModelo* achar(const Recomendacao& r, const QString& id) {
+    for (const auto& a : r.todos)
+        if (a.id == id)
+            return &a;
+    return nullptr;
+}
+
+} // namespace
+
+class TestRecomendadorModelo : public QObject {
+    Q_OBJECT
+
+    static constexpr quint64 kMb = 1024ULL * 1024ULL;
+
+private slots:
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // ID-312 — getVramTotalMb (lógica pura calcularVramTotalMb)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    // A total é a capacidade física do heap (bytes→MB), independente da ocupação.
+    void tdd_vramTotal_eCapacidadeFisica() {
+        QCOMPARE(DetectorGPU::calcularVramTotalMb(4096ULL * kMb), static_cast<qint64>(4096));
+        QCOMPARE(DetectorGPU::calcularVramTotalMb(12288ULL * kMb), static_cast<qint64>(12288));
+        QCOMPARE(DetectorGPU::calcularVramTotalMb(0), static_cast<qint64>(0));
+    }
+
+    // Total ≠ livre: a livre desconta usage+headroom; a total é cheia. Distinguir
+    // os dois é o que habilita o cenário GpuSeLiberar.
+    void tdd_vramTotal_difereDaLivre() {
+        const quint64 total = 8192ULL * kMb;
+        const qint64 totalMb = DetectorGPU::calcularVramTotalMb(total);
+        // 3GB em uso por outros apps → livre bem menor que total.
+        const qint64 livreMb = DetectorGPU::calcularVramLivreMb(total, 3072ULL * kMb, total);
+        QCOMPARE(totalMb, static_cast<qint64>(8192));
+        QVERIFY(livreMb < totalMb);
+    }
+
+    // forcarBackend(CPU) zera total E livre (consistência — sem GPU não há VRAM).
+    void tdd_forcarCpu_zeraVramTotal() {
+        DetectorGPU det;
+        det.forcarBackend(DetectorGPU::Backend::CPU);
+        QCOMPARE(det.getVramTotalMb(), static_cast<qint64>(0));
+        QCOMPARE(det.getVramDisponivel(), static_cast<qint64>(0));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // ID-313 — overhead PROPORCIONAL ao modelo (tiny << large)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    // O ponto que o líder quer: tiny não carrega a penalidade fixa de large.
+    // whisper padrão: base=350, porMb=0.37, fator=1.0.
+    void tdd_overheadProporcional_tinyMuitoMenorQueLarge() {
+        const PerfilEngine w = PerfilEngine::whisperPadrao();
+        // tiny (75): 75 + 350 + 0.37*75 ≈ 452MB (NÃO 75+1500).
+        QCOMPARE(w.vramNecessariaMb(75), static_cast<qint64>(75 + 350 + 27)); // 452
+        // large-v3 (3094): 3094 + 350 + 0.37*3094 ≈ 4589MB (≈ o 1500 antigo p/ large).
+        QCOMPARE(w.vramNecessariaMb(3094), static_cast<qint64>(3094 + 350 + 1144)); // 4588
+        // A necessidade de tiny é uma fração da de large.
+        QVERIFY(w.vramNecessariaMb(75) * 5 < w.vramNecessariaMb(3094));
+    }
+
+    // avaliarModeloNaGpu (compat 305/306) usa a fórmula proporcional.
+    void tdd_avaliarModeloNaGpu_largeEm4gbPrecisaCpu() {
+        // 3094 → need ≈ 4588 > 4096 → PrecisaCpu (não estoura a VRAM).
+        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(3094, 4096),
+                 MotorWhisper::AjusteModelo::PrecisaCpu);
+    }
+
+    void tdd_avaliarModeloNaGpu_tinyEbaseEm4gbGpuOk() {
+        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(75, 4096), MotorWhisper::AjusteModelo::GpuOk);
+        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(142, 4096), MotorWhisper::AjusteModelo::GpuOk);
+        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(466, 4096), MotorWhisper::AjusteModelo::GpuOk);
+        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(1528, 4096), MotorWhisper::AjusteModelo::GpuOk);
+    }
+
+    // Modelo maior que a VRAM nem entra (NaoCabe); sem VRAM → NaoCabe.
+    void tdd_avaliarModeloNaGpu_naoCabeESemVram() {
+        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(3094, 2048),
+                 MotorWhisper::AjusteModelo::NaoCabe); // modelo > vram
+        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(500, 0), MotorWhisper::AjusteModelo::NaoCabe);
+        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(500, -1), MotorWhisper::AjusteModelo::NaoCabe);
+    }
+
+    // Engine-aware: o MESMO modelo muda de veredito conforme o PerfilEngine.
+    // large-v3 não cabe em 4GB no whisper FP16, mas cabe no faster-whisper INT8.
+    void tdd_avaliarModeloNaGpu_engineAware() {
+        const PerfilEngine fw = PerfilEngine::fasterWhisperPadrao();
+        // INT8: 0.30*3094 + 300 + 0.25*3094 ≈ 928 + 300 + 773 ≈ 2001 <= 4096 → GpuOk.
+        QVERIFY(fw.vramNecessariaMb(3094) < 4096);
+        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(3094, 4096, fw),
+                 MotorWhisper::AjusteModelo::GpuOk);
+        // Contraste: mesmo modelo/VRAM no whisper FP16 → PrecisaCpu.
+        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(3094, 4096, PerfilEngine::whisperPadrao()),
+                 MotorWhisper::AjusteModelo::PrecisaCpu);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // ID-314 — classificar: os 4 estados, por faixa de hardware
+    // ─────────────────────────────────────────────────────────────────────────
+
+    // GpuLivre: cabe na livre AGORA.
+    void tdd_classificar_gpuLivre() {
+        const PerfilEngine w = PerfilEngine::whisperPadrao();
+        SnapshotHardware hw{true, 8192, 8192, 16384}; // 8GB total/livre, 16GB RAM
+        QCOMPARE(RecomendadorModelo::classificar(3094, w, hw), EstadoModelo::GpuLivre);
+    }
+
+    // GpuSeLiberar: cabe no TOTAL mas NÃO na livre (VRAM ocupada por outros apps).
+    void tdd_classificar_gpuSeLiberar_quandoLivreMenorQueTotal() {
+        const PerfilEngine w = PerfilEngine::whisperPadrao();
+        // large-v3 need ≈ 4588. Total 8GB (cabe), livre só 2GB (não cabe agora).
+        SnapshotHardware hw{true, 8192, 2048, 16384};
+        QCOMPARE(RecomendadorModelo::classificar(3094, w, hw), EstadoModelo::GpuSeLiberar);
+    }
+
+    // SoCpu: não cabe na VRAM (nem total), mas a RAM aguenta.
+    void tdd_classificar_soCpu_quandoNaoCabeNaGpuMasRamAguenta() {
+        const PerfilEngine w = PerfilEngine::whisperPadrao();
+        // large-v3 need ≈ 4588 > 2GB total. RAM 16GB >= 3094*2=6188 → SoCpu.
+        SnapshotHardware hw{true, 2048, 2048, 16384};
+        QCOMPARE(RecomendadorModelo::classificar(3094, w, hw), EstadoModelo::SoCpu);
+    }
+
+    // SoCpu também quando NÃO há GPU (temGpu=false): cai pra CPU se a RAM aguenta.
+    void tdd_classificar_soCpu_semGpu() {
+        const PerfilEngine w = PerfilEngine::whisperPadrao();
+        SnapshotHardware hw{false, 0, 0, 16384};
+        QCOMPARE(RecomendadorModelo::classificar(3094, w, hw), EstadoModelo::SoCpu);
+    }
+
+    // Inviavel: nem a RAM aguenta (large-v3 precisa 6188MB de RAM; só há 4GB).
+    void tdd_classificar_inviavel_quandoRamInsuficiente() {
+        const PerfilEngine w = PerfilEngine::whisperPadrao();
+        SnapshotHardware hw{false, 0, 0, 4096}; // 4GB RAM, sem GPU
+        QCOMPARE(RecomendadorModelo::classificar(3094, w, hw), EstadoModelo::Inviavel);
+        // Mas tiny (75 → 150MB de RAM) ainda roda nessa mesma máquina.
+        QCOMPARE(RecomendadorModelo::classificar(75, w, hw), EstadoModelo::SoCpu);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // ID-314 — recomendar: GPU-first "maior que roda bem", por faixa de VRAM
+    // ─────────────────────────────────────────────────────────────────────────
+
+    // GPU 2GB livre/total: só os pequenos cabem na GPU → recomenda o MAIOR GpuLivre.
+    void tdd_recomendar_gpu2gb_recomendaMaiorGpuLivre() {
+        const PerfilEngine w = PerfilEngine::whisperPadrao();
+        SnapshotHardware hw{true, 2048, 2048, 16384};
+        const Recomendacao r = RecomendadorModelo::recomendar(catalogoWhisper(), w, hw);
+        QCOMPARE(r.estadoDoRecomendado, EstadoModelo::GpuLivre);
+        // small need ≈ 466+350+172=988<=2048 (GpuLivre); medium ≈ 2443>2048 (não).
+        QCOMPARE(r.modeloRecomendado, QStringLiteral("small"));
+        // medium need ≈ 2443 > 2048 total → não cabe na GPU; RAM aguenta → SoCpu.
+        QCOMPARE(achar(r, QStringLiteral("medium"))->estado, EstadoModelo::SoCpu);
+        QVERIFY(!r.precisaBaixar);
+    }
+
+    // GPU 4GB livre/total: medium é o maior GpuLivre; large fica GpuSeLiberar.
+    void tdd_recomendar_gpu4gb_recomendaMedium() {
+        const PerfilEngine w = PerfilEngine::whisperPadrao();
+        SnapshotHardware hw{true, 4096, 4096, 16384};
+        const Recomendacao r = RecomendadorModelo::recomendar(catalogoWhisper(), w, hw);
+        QCOMPARE(r.estadoDoRecomendado, EstadoModelo::GpuLivre);
+        QCOMPARE(r.modeloRecomendado, QStringLiteral("medium")); // 2443 <= 4096
+        // large-v3 need ≈ 4588 > 4096 mas == total → GpuSeLiberar (cabe no total? não:
+        // total também é 4096). 4588>4096 → SoCpu.
+        QCOMPARE(achar(r, QStringLiteral("large-v3"))->estado, EstadoModelo::SoCpu);
+    }
+
+    // GPU 8GB livre/total: large-v3 cabe AGORA → recomenda o maior (large-v3).
+    void tdd_recomendar_gpu8gb_recomendaLargeV3() {
+        const PerfilEngine w = PerfilEngine::whisperPadrao();
+        SnapshotHardware hw{true, 8192, 8192, 16384};
+        const Recomendacao r = RecomendadorModelo::recomendar(catalogoWhisper(), w, hw);
+        QCOMPARE(r.modeloRecomendado, QStringLiteral("large-v3"));
+        QCOMPARE(r.estadoDoRecomendado, EstadoModelo::GpuLivre);
+    }
+
+    // GPU 12GB livre/total: tudo cabe → maior modelo é large-v3.
+    void tdd_recomendar_gpu12gb_recomendaLargeV3() {
+        const PerfilEngine w = PerfilEngine::whisperPadrao();
+        SnapshotHardware hw{true, 12288, 12288, 32768};
+        const Recomendacao r = RecomendadorModelo::recomendar(catalogoWhisper(), w, hw);
+        QCOMPARE(r.modeloRecomendado, QStringLiteral("large-v3"));
+        QCOMPARE(r.estadoDoRecomendado, EstadoModelo::GpuLivre);
+    }
+
+    // D2-b: livre < total NÃO promove GpuSeLiberar a recomendado se há um GpuLivre
+    // menor. Recomenda o maior GpuLivre (não impõe liberar VRAM).
+    void tdd_recomendar_livreMenorQueTotal_naoImpoeSeLiberar() {
+        const PerfilEngine w = PerfilEngine::whisperPadrao();
+        // GPU 8GB total mas só 3GB livre. medium (2443) cabe na livre; large (4588)
+        // só caberia no total → GpuSeLiberar. Recomendado = medium (GpuLivre).
+        SnapshotHardware hw{true, 8192, 3072, 16384};
+        const Recomendacao r = RecomendadorModelo::recomendar(catalogoWhisper(), w, hw);
+        QCOMPARE(r.estadoDoRecomendado, EstadoModelo::GpuLivre);
+        QCOMPARE(r.modeloRecomendado, QStringLiteral("medium"));
+        QCOMPARE(achar(r, QStringLiteral("large-v3"))->estado, EstadoModelo::GpuSeLiberar);
+    }
+
+    // Quando NENHUM modelo cabe na livre mas algum cabe no total → recomenda o
+    // maior GpuSeLiberar (não há GpuLivre; a UI mostra o warning, não impõe).
+    void tdd_recomendar_semGpuLivre_recomendaGpuSeLiberar() {
+        const PerfilEngine w = PerfilEngine::whisperPadrao();
+        // 4GB total, 0 livre (toda VRAM ocupada). Nada GpuLivre; medium (2443) e
+        // small (988) cabem no total → GpuSeLiberar. Maior = medium.
+        SnapshotHardware hw{true, 4096, 0, 16384};
+        const Recomendacao r = RecomendadorModelo::recomendar(catalogoWhisper(), w, hw);
+        QCOMPARE(r.estadoDoRecomendado, EstadoModelo::GpuSeLiberar);
+        QCOMPARE(r.modeloRecomendado, QStringLiteral("medium"));
+    }
+
+    // SEM GPU (temGpu=false): recomenda o MELHOR modelo que a CPU aguenta, nunca
+    // "inviável" se a RAM comporta. RAM 16GB → large-v3 (6188MB) cabe → recomenda large.
+    void tdd_recomendar_semGpu_recomendaMelhorCpu() {
+        const PerfilEngine w = PerfilEngine::whisperPadrao();
+        SnapshotHardware hw{false, 0, 0, 16384};
+        const Recomendacao r = RecomendadorModelo::recomendar(catalogoWhisper(), w, hw);
+        QCOMPARE(r.estadoDoRecomendado, EstadoModelo::SoCpu);
+        QCOMPARE(r.modeloRecomendado, QStringLiteral("large-v3"));
+    }
+
+    // SEM GPU + RAM apertada (8GB): large (6188) cabe; mas 6GB de RAM não.
+    void tdd_recomendar_semGpu_ram8gb_recomendaMaiorQueCabe() {
+        const PerfilEngine w = PerfilEngine::whisperPadrao();
+        SnapshotHardware hw{false, 0, 0, 8192};
+        const Recomendacao r = RecomendadorModelo::recomendar(catalogoWhisper(), w, hw);
+        // large-v3 precisa 6188<=8192 → ainda cabe. Recomenda large.
+        QCOMPARE(r.modeloRecomendado, QStringLiteral("large-v3"));
+        QCOMPARE(r.estadoDoRecomendado, EstadoModelo::SoCpu);
+    }
+
+    // SEM GPU + RAM muito apertada (4GB): large/medium não cabem em RAM (Inviavel);
+    // recomenda o maior que a CPU aguenta (small: 932MB). NUNCA "inviável" geral.
+    void tdd_recomendar_semGpu_ram4gb_recomendaMaiorCpuViavel() {
+        const PerfilEngine w = PerfilEngine::whisperPadrao();
+        SnapshotHardware hw{false, 0, 0, 4096};
+        const Recomendacao r = RecomendadorModelo::recomendar(catalogoWhisper(), w, hw);
+        // medium (3056) e small (932) cabem; large (6188) não. Maior SoCpu = medium.
+        QCOMPARE(r.estadoDoRecomendado, EstadoModelo::SoCpu);
+        QCOMPARE(r.modeloRecomendado, QStringLiteral("medium"));
+        QCOMPARE(achar(r, QStringLiteral("large-v3"))->estado, EstadoModelo::Inviavel);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // ID-314 — presente=false NÃO exclui: recomenda + precisaBaixar=true
+    // ─────────────────────────────────────────────────────────────────────────
+
+    // GPU 8GB, NENHUM modelo baixado → recomenda large-v3 mesmo assim, precisaBaixar.
+    void tdd_recomendar_modeloAusente_recomendaComPrecisaBaixar() {
+        const PerfilEngine w = PerfilEngine::whisperPadrao();
+        SnapshotHardware hw{true, 8192, 8192, 16384};
+        const Recomendacao r =
+            RecomendadorModelo::recomendar(catalogoWhisper(/*todosPresentes=*/false), w, hw);
+        QCOMPARE(r.modeloRecomendado, QStringLiteral("large-v3"));
+        QCOMPARE(r.estadoDoRecomendado, EstadoModelo::GpuLivre);
+        QVERIFY(r.precisaBaixar); // ausente → oferecer baixar, não excluir
+    }
+
+    // Misto: o melhor (large) ausente, medium presente. Ainda recomenda large
+    // (precisaBaixar), pois presente NÃO filtra a escolha.
+    void tdd_recomendar_melhorAusente_naoCaiParaPresente() {
+        const PerfilEngine w = PerfilEngine::whisperPadrao();
+        std::vector<ModeloCatalogo> cat = catalogoWhisper(false);
+        for (auto& m : cat)
+            if (m.id == QStringLiteral("medium"))
+                m.presente = true; // só medium baixado
+        SnapshotHardware hw{true, 8192, 8192, 16384};
+        const Recomendacao r = RecomendadorModelo::recomendar(cat, w, hw);
+        QCOMPARE(r.modeloRecomendado, QStringLiteral("large-v3"));
+        QVERIFY(r.precisaBaixar);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // ID-314 — robustez: catálogo vazio, ordem de entrada, lista decorada
+    // ─────────────────────────────────────────────────────────────────────────
+
+    void tdd_recomendar_catalogoVazio_naoQuebra() {
+        const PerfilEngine w = PerfilEngine::whisperPadrao();
+        SnapshotHardware hw{true, 8192, 8192, 16384};
+        const Recomendacao r = RecomendadorModelo::recomendar({}, w, hw);
+        QVERIFY(r.modeloRecomendado.isEmpty());
+        QCOMPARE(r.estadoDoRecomendado, EstadoModelo::Inviavel);
+        QVERIFY(r.todos.empty());
+    }
+
+    // A saída `todos` sai ordenada por qualidadeIdx ASC independente da ordem de entrada.
+    void tdd_recomendar_listaDecoradaOrdenada() {
+        const PerfilEngine w = PerfilEngine::whisperPadrao();
+        // Entrada embaralhada.
+        std::vector<ModeloCatalogo> cat = {
+            {QStringLiteral("large-v3"), 3094, 4, true},
+            {QStringLiteral("tiny"), 75, 0, true},
+            {QStringLiteral("medium"), 1528, 3, true},
+        };
+        SnapshotHardware hw{true, 8192, 8192, 16384};
+        const Recomendacao r = RecomendadorModelo::recomendar(cat, w, hw);
+        QCOMPARE(r.todos.size(), static_cast<size_t>(3));
+        QCOMPARE(r.todos[0].id, QStringLiteral("tiny"));
+        QCOMPARE(r.todos[1].id, QStringLiteral("medium"));
+        QCOMPARE(r.todos[2].id, QStringLiteral("large-v3"));
+        // Diagnóstico de VRAM propagado para a UX dos 3 cenários.
+        QCOMPARE(r.vramTotalMb, static_cast<qint64>(8192));
+        QCOMPARE(r.vramLivreMb, static_cast<qint64>(8192));
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // ID-315 — PerfilEngine: defaults embarcados + load do engines.json
+    // ─────────────────────────────────────────────────────────────────────────
+
+    // Fallback embarcado: engine desconhecido herda o perfil do whisper.
+    void tdd_perfil_engineDesconhecido_usaFallbackWhisper() {
+        const PerfilEngine p = PerfilEngine::carregar(QStringLiteral("engine-inexistente-xyz"));
+        QCOMPARE(p.fatorVram, 1.0);
+        QCOMPARE(p.overheadBaseMb, 350);
+        // O id solicitado é preservado para diagnóstico.
+        QCOMPARE(p.id, QStringLiteral("engine-inexistente-xyz"));
+    }
+
+    // carregar("whisper") do engines.json: campos ausentes herdam o default
+    // embarcado (o engines.json atual não tem fatorVram/overhead* → usa defaults).
+    void tdd_perfil_whisper_carregaComDefaults() {
+        const PerfilEngine p = PerfilEngine::carregar(QStringLiteral("whisper"));
+        QCOMPARE(p.id, QStringLiteral("whisper"));
+        // Sem campos de overhead no JSON → herda whisperPadrao.
+        QCOMPARE(p.fatorVram, 1.0);
+        QCOMPARE(p.overheadBaseMb, 350);
+    }
+
+    // faster-whisper: perfil embarcado INT8 (eficiente).
+    void tdd_perfil_fasterWhisper_int8() {
+        const PerfilEngine p = PerfilEngine::carregar(QStringLiteral("faster-whisper"));
+        QCOMPARE(p.id, QStringLiteral("faster-whisper"));
+        QVERIFY(p.fatorVram < 1.0); // INT8 << FP16
+    }
+
+    // vramMinMb (piso do engine) eleva a necessidade quando o cálculo fica abaixo.
+    void tdd_perfil_respeitaVramMin() {
+        PerfilEngine p = PerfilEngine::whisperPadrao();
+        p.vramMinMb = 2048;
+        // tiny calcularia ~452, mas o piso eleva para 2048.
+        QCOMPARE(p.vramNecessariaMb(75), static_cast<qint64>(2048));
+    }
+};
+
+QTEST_MAIN(TestRecomendadorModelo)
+#include "test_recomendador_modelo.moc"

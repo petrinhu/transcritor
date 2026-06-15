@@ -64,6 +64,19 @@ public:
                                                     quint64 totalBytes);
 
     /**
+     * @brief Converte o tamanho TOTAL (bytes) do heap device-local em MB (ID-312).
+     *
+     * Lógica PURA (sem Vulkan real) — testável dado bytes já lidos. A VRAM total é
+     * a CAPACIDADE física da GPU (`heap.size`), independente da ocupação atual. Junto
+     * com `calcularVramLivreMb` (livre), distingue os 3 cenários da política GPU-first:
+     * cabe-na-livre, cabe-no-total-mas-não-na-livre, não-cabe-nem-no-total.
+     *
+     * @param totalBytes heap.size do heap DEVICE_LOCAL de maior capacidade.
+     * @return VRAM total em MB (nunca < 0).
+     */
+    [[nodiscard]] static qint64 calcularVramTotalMb(quint64 totalBytes);
+
+    /**
      * @brief Margem de segurança (MB) subtraída da VRAM livre medida via budget.
      *
      * A VRAM livre flutua com o compositor (KDE/Plasma realoca VRAM entre a medição
@@ -87,14 +100,24 @@ public:
 
     // VRAM e RAM disponível (MB; 0 se sem GPU)
     [[nodiscard]] qint64 getVramDisponivel() const { return vram_disponivel_; }
+
+    /**
+     * @brief VRAM TOTAL (MB) do heap device-local — capacidade física (ID-312).
+     *
+     * Diferente de getVramDisponivel() (livre AGORA): este é o total da GPU,
+     * estável. Usado pelo RecomendadorModelo para distinguir GpuLivre × GpuSeLiberar.
+     * 0 se sem GPU.
+     */
+    [[nodiscard]] qint64 getVramTotalMb() const { return vram_total_; }
     [[nodiscard]] qint64 getRamDisponivel() const;
 
 private:
     void detectar();
-    qint64 detectarVramVulkan(const VkPhysicalDevice& dev, VkInstance instance) const;
+    qint64 detectarVramVulkan(const VkPhysicalDevice& dev, VkInstance instance);
 
     Backend backend_ = Backend::CPU;
     QString vendor_;             // "NVIDIA" | "AMD" | "Intel" | ""
     QString nome_gpu_;           // Nome completo do dispositivo Vulkan selecionado
-    qint64 vram_disponivel_ = 0; // MB (0 se sem GPU)
+    qint64 vram_disponivel_ = 0; // MB livre (0 se sem GPU)
+    qint64 vram_total_ = 0;      // MB total do heap device-local (ID-312; 0 se sem GPU)
 };

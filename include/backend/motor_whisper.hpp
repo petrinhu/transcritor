@@ -2,6 +2,7 @@
 
 #include "foundation/IMotorTranscricao.hpp"
 #include "foundation/IWhisperPool.hpp"
+#include "middleware/perfil_engine.hpp"
 #include <memory>
 #include <optional>
 #include <vector>
@@ -27,24 +28,33 @@ public:
     enum class AjusteModelo { GpuOk, PrecisaCpu, NaoCabe };
 
     /**
-     * @brief Margem de VRAM (MB) reservada para o overhead de inferência do whisper_full,
-     *        ALÉM do tamanho do modelo. Derivada dos buffers de uma inferência large-v3:
-     *        kv self (~84MB) + kv cross (~252MB) + compute buffers conv/encode/cross/decode
-     *        (~360MB) + headroom de fragmentação do alocador Vulkan ≈ 1500MB.
-     *        Para large-v3 (~3094MB) em 4GB: 3094 + 1500 = 4594 > 4096 → PrecisaCpu.
+     * @brief [DEPRECADO ID-313] Overhead de inferência FIXO (MB).
+     *
+     * Substituído pelo overhead PROPORCIONAL ao modelo (PerfilEngine::vramNecessariaMb):
+     * o valor fixo penalizava tiny/base (precisam ~378MB) e era cego ao engine. Mantido
+     * apenas como custo-por-slot conservador no WhisperContextPool (capacidade de pool),
+     * onde o número fixo ainda é uma cota segura por contexto. NÃO usar em decisões novas
+     * de GPU-vs-CPU — usar PerfilEngine.
      */
-    static constexpr int OVERHEAD_INFERENCIA_MB = 1500;
+    [[deprecated(
+        "ID-313: use PerfilEngine::vramNecessariaMb (overhead proporcional)")]] static constexpr int
+        OVERHEAD_INFERENCIA_MB = 1500;
 
     /**
-     * @brief Avalia se um modelo de tamanho `modelo_mb` roda na GPU com `vram_mb` de VRAM.
+     * @brief Avalia se um modelo de `modelo_mb` roda na GPU com `vram_mb` de VRAM.
      *
      * Lógica PURA (sem GPU real) — consultável pela UI antes de gravar (ID-306).
-     * Regra: exige `modelo_mb + OVERHEAD_INFERENCIA_MB <= vram_mb` para GpuOk.
-     *  - vram_mb <= 0 (sem GPU detectada)         → NaoCabe (força CPU).
-     *  - modelo_mb > vram_mb                       → NaoCabe.
-     *  - modelo_mb + overhead > vram_mb            → PrecisaCpu.
-     *  - caso contrário                            → GpuOk.
+     * Overhead PROPORCIONAL ao modelo via `PerfilEngine` (ID-313): exige
+     * `perfil.vramNecessariaMb(modelo_mb) <= vram_mb` para GpuOk.
+     *  - vram_mb <= 0 (sem GPU detectada) ou modelo_mb <= 0 → NaoCabe (força CPU).
+     *  - modelo_mb > vram_mb                                 → NaoCabe.
+     *  - vramNecessaria(modelo) > vram_mb                    → PrecisaCpu.
+     *  - caso contrário                                      → GpuOk.
+     *
+     * O overload sem perfil usa `PerfilEngine::whisperPadrao()` (engine ativo hoje).
      */
+    [[nodiscard]] static AjusteModelo avaliarModeloNaGpu(int modelo_mb, int vram_mb,
+                                                         const PerfilEngine& perfil);
     [[nodiscard]] static AjusteModelo avaliarModeloNaGpu(int modelo_mb, int vram_mb);
 
     MotorWhisper();

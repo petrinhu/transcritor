@@ -175,6 +175,7 @@ void DetectorGPU::forcarBackend(Backend b) {
         vendor_ = "";
         nome_gpu_ = "";
         vram_disponivel_ = 0;
+        vram_total_ = 0;
     }
     qDebug() << "DetectorGPU: Backend forçado para" << getNomeBackend();
 }
@@ -202,7 +203,15 @@ qint64 DetectorGPU::calcularVramLivreMb(quint64 budgetBytes, quint64 usageBytes,
     return estimadaMb > 0 ? estimadaMb : 0;
 }
 
-qint64 DetectorGPU::detectarVramVulkan(const VkPhysicalDevice& dev, VkInstance instance) const {
+// ── calcularVramTotalMb (lógica pura, testável — ID-312) ──────────────────────
+
+qint64 DetectorGPU::calcularVramTotalMb(quint64 totalBytes) {
+    constexpr qint64 kBytesPorMb = 1024LL * 1024LL;
+    const qint64 totalMb = static_cast<qint64>(totalBytes / kBytesPorMb);
+    return totalMb > 0 ? totalMb : 0;
+}
+
+qint64 DetectorGPU::detectarVramVulkan(const VkPhysicalDevice& dev, VkInstance instance) {
 #if defined(HAS_VULKAN)
     // Localiza o heap DEVICE_LOCAL de maior capacidade (a VRAM real da GPU).
     VkPhysicalDeviceMemoryProperties baseProps{};
@@ -219,6 +228,10 @@ qint64 DetectorGPU::detectarVramVulkan(const VkPhysicalDevice& dev, VkInstance i
     }
     if (deviceHeapIdx < 0)
         return 0; // sem heap device-local (não deveria ocorrer numa GPU real)
+
+    // ID-312: VRAM TOTAL = capacidade do heap device-local (estável, independe da
+    // ocupação). Guardada separada da livre para distinguir GpuLivre × GpuSeLiberar.
+    vram_total_ = calcularVramTotalMb(maiorHeap);
 
     // Tenta a extensão VK_EXT_memory_budget para obter budget/usage REAIS via
     // vkGetPhysicalDeviceMemoryProperties2 (core Vulkan 1.1). É uma device-level

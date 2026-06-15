@@ -145,6 +145,11 @@ target_link_libraries(tests_politica_modelo_gpu PRIVATE Qt6::Widgets)
 # EngineRegistry: adapter concreto de IEngineFactory + TDD/ATDD (ID-130)
 add_test_exec(tests_engine_registry test_engine_registry.cpp)
 
+# RecomendadorModelo + PerfilEngine: pipeline de escolha de modelo GPU-first,
+# overhead proporcional, 4 estados. Genérico p/ distribuição (faixas de VRAM/RAM,
+# sem GPU). Fase A — ID-312/313/314/315.
+add_test_exec(tests_recomendador_modelo test_recomendador_modelo.cpp)
+
 # AppBootstrap: composition root extraído do ctor de JanelaPrincipal (W5 ID-185 Fase 1)
 add_test_exec(tests_app_bootstrap test_app_bootstrap.cpp)
 
