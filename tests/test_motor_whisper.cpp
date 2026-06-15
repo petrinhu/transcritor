@@ -350,6 +350,39 @@ private slots:
         QVERIFY(MotorWhisper::avaliarModeloNaGpu(3094, 4588) == MotorWhisper::AjusteModelo::GpuOk);
     }
 
+    // ─── Qualidade da transcrição: beam search + idioma pt-BR (ID-311 follow-up) ──
+    // dsnote/FasterWhisper usa beam_size=5 e language=pt fixo. Espelhamos os ganhos
+    // SEGUROS: sampling beam search e default de idioma "pt" (auto-detect erra em ~3s).
+
+    // Default de decodificação: beam search ativo, beam_size=5, no_context preservado.
+    void tdd_decodConfigUsaBeamSearch() {
+        MotorWhisper motor;
+        const auto cfg = motor.configDecodificacao();
+        QVERIFY2(cfg.usaBeamSearch, "Sampling deve ser WHISPER_SAMPLING_BEAM_SEARCH");
+        QCOMPARE(cfg.beamSize, 5);
+    }
+
+    // no_context permanece true (condition_on_previous_text desligado até chunking por VAD).
+    void tdd_decodConfigNoContextPreservado() {
+        MotorWhisper motor;
+        QVERIFY2(motor.configDecodificacao().noContext,
+                 "no_context deve permanecer true (anti-hallucination loop em chunks de 3s)");
+    }
+
+    // resolverIdioma: ausente/vazio/"auto" → "pt"; explícito é respeitado.
+    void tdd_resolverIdiomaDefaultPt() {
+        QCOMPARE(MotorWhisper::resolverIdioma(""), QString("pt"));
+        QCOMPARE(MotorWhisper::resolverIdioma("   "), QString("pt"));
+        QCOMPARE(MotorWhisper::resolverIdioma("auto"), QString("pt"));
+        QCOMPARE(MotorWhisper::resolverIdioma("AUTO"), QString("pt"));
+    }
+
+    void tdd_resolverIdiomaRespeitaExplicito() {
+        QCOMPARE(MotorWhisper::resolverIdioma("en"), QString("en"));
+        QCOMPARE(MotorWhisper::resolverIdioma("pt"), QString("pt"));
+        QCOMPARE(MotorWhisper::resolverIdioma(" es "), QString("es")); // trim aplicado
+    }
+
     // forcarCpu() não crasha e mantém contrato sem modelo carregado.
     void tdd_forcarCpuNaoCrasha() {
         MotorWhisper motor;

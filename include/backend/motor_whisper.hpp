@@ -3,6 +3,7 @@
 #include "foundation/IMotorTranscricao.hpp"
 #include "foundation/IWhisperPool.hpp"
 #include "middleware/perfil_engine.hpp"
+#include <QString>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -57,10 +58,46 @@ public:
                                                          const PerfilEngine& perfil);
     [[nodiscard]] static AjusteModelo avaliarModeloNaGpu(int modelo_mb, int vram_mb);
 
+    /**
+     * @brief Snapshot read-only da configuração de decodificação do whisper.cpp.
+     *
+     * Exposto para teste (`tdd_*`): os params reais do whisper_full_params não são
+     * inspecionáveis sem rodar inferência (precisa de modelo). Este getter projeta os
+     * pontos que controlam QUALIDADE (sampling/beam) sem carregar modelo.
+     *
+     * Campos:
+     *  - usaBeamSearch : true se a estratégia é WHISPER_SAMPLING_BEAM_SEARCH.
+     *  - beamSize      : beam_search.beam_size (válido só quando usaBeamSearch).
+     *  - bestOf        : greedy.best_of (mantido para fallback/diagnóstico).
+     *  - noContext     : params_.no_context (deve ser true até o chunking por VAD).
+     */
+    struct ConfigDecodificacao {
+        bool usaBeamSearch = false;
+        int beamSize = 0;
+        int bestOf = 0;
+        bool noContext = true;
+    };
+
+    /**
+     * @brief Resolve o idioma efetivo passado ao whisper.cpp (pura, testável).
+     *
+     * Regra: pt-BR é o default fixo do produto (transcrição médica PT-BR). O auto-detect
+     * do Whisper (`""`/`"auto"`/nullptr) erra em trechos curtos (~3s do chunking atual),
+     * então qualquer entrada vazia/ "auto" resolve para "pt". Idioma explícito é respeitado.
+     *
+     *  - ""      → "pt"
+     *  - "auto"  → "pt"
+     *  - "en"    → "en" (respeita escolha explícita)
+     */
+    [[nodiscard]] static QString resolverIdioma(const QString& idioma);
+
     MotorWhisper();
     // Construtor de injeção para testes: pool pré-criado, carregarModelo() valida path.
     explicit MotorWhisper(IWhisperPool* pool_injetado);
     ~MotorWhisper() override;
+
+    /** Snapshot da config de decodificação (sampling/beam) — para teste/diagnóstico. */
+    [[nodiscard]] ConfigDecodificacao configDecodificacao() const;
 
     /**
      * @brief Força criação do pool em CPU (use_gpu=false) na próxima carga de modelo.

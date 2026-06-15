@@ -21,18 +21,34 @@ struct MotorWhisper::Impl {
     QString backend = "CPU";
     bool forcarCpu_ = false; // fallback de VRAM / opção UI "Usar na CPU" (ID-305/306)
 
-    // params_ na init list (useInitializationList): defaults greedy do whisper.cpp;
+    // params_ na init list (useInitializationList): defaults de BEAM SEARCH do whisper.cpp;
     // os campos abaixo sobrescrevem pontos específicos do template.
-    Impl() : params_(whisper_full_default_params(WHISPER_SAMPLING_GREEDY)) {
+    //
+    // Sampling = BEAM SEARCH (paridade de qualidade com o Speech Note/FasterWhisper):
+    // explora múltiplas hipóteses por passo em vez de fixar o token mais provável (greedy),
+    // recuperando trechos onde o melhor token local não leva à melhor frase global. Custo:
+    // ~beam_size× mais compute no decoder — aceitável no chunking atual e seguro (não muda
+    // contrato nem layout). beam_size=5 espelha o default do FasterWhisper do dsnote.
+    Impl() : params_(whisper_full_default_params(WHISPER_SAMPLING_BEAM_SEARCH)) {
         params_.print_progress = false;
         params_.print_special = false;
         params_.print_realtime = false;
         params_.print_timestamps = true;
         params_.translate = false;
+        // no_context = true: NÃO condicionar no texto anterior. Com o chunking atual de
+        // ~3s fixos, condition_on_previous_text causa hallucination loops (o modelo repete
+        // o tail do chunk anterior). Só será seguro ligar após o chunking por VAD (item
+        // futuro). Manter true até lá.
         params_.no_context = true;
         params_.single_segment = false;
         params_.max_tokens = 0;
         params_.audio_ctx = 0;
+
+        // Beam search width (struct exata do whisper.cpp: params_.beam_search.beam_size).
+        // best_of (struct greedy) mantido coerente para o caso de fallback de temperatura
+        // interno do whisper.cpp, que pode recair em amostragem.
+        params_.beam_search.beam_size = 5;
+        params_.greedy.best_of = 5;
 
         DetectorGPU detector;
         backend = detector.getNomeBackend();
@@ -48,6 +64,27 @@ MotorWhisper::MotorWhisper(IWhisperPool* pool_injetado) : pimpl_(std::make_uniqu
 }
 
 MotorWhisper::~MotorWhisper() = default;
+
+// ── resolverIdioma (pura) ─────────────────────────────────────────────────────
+// pt-BR é o default fixo do produto. Auto-detect ("" / "auto" / nullptr) erra em
+// trechos curtos de ~3s — força "pt". Idioma explícito (ex.: "en") é respeitado.
+QString MotorWhisper::resolverIdioma(const QString& idioma) {
+    const QString t = idioma.trimmed();
+    if (t.isEmpty() || t.compare("auto", Qt::CaseInsensitive) == 0)
+        return QStringLiteral("pt");
+    return t;
+}
+
+// ── configDecodificacao (snapshot read-only para teste/diagnóstico) ───────────
+MotorWhisper::ConfigDecodificacao MotorWhisper::configDecodificacao() const {
+    std::lock_guard lock(pimpl_->config_mutex);
+    ConfigDecodificacao c;
+    c.usaBeamSearch = (pimpl_->params_.strategy == WHISPER_SAMPLING_BEAM_SEARCH);
+    c.beamSize = pimpl_->params_.beam_search.beam_size;
+    c.bestOf = pimpl_->params_.greedy.best_of;
+    c.noContext = pimpl_->params_.no_context;
+    return c;
+}
 
 // ── avaliarModeloNaGpu (consulta da UI — ID-306) ──────────────────────────────
 
@@ -172,8 +209,9 @@ std::optional<MotorWhisper::ResultadoTranscricao> MotorWhisper::transcrever(IAud
 
     auto* ctx = static_cast<whisper_context*>(guard->ctxRaw());
 
-    // Cópias locais — thread-safe: cada chamada tem sua própria stack
-    std::string localIdioma = idioma.toStdString();
+    // Cópias locais — thread-safe: cada chamada tem sua própria stack.
+    // Idioma resolvido aqui: pt-BR default fixo (auto-detect erra em chunks de ~3s).
+    std::string localIdioma = resolverIdioma(idioma).toStdString();
     std::string localPrompt;
     whisper_full_params localParams{};
     {
