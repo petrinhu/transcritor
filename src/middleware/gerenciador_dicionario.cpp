@@ -43,18 +43,44 @@ void GerenciadorDicionario::prepararArquivosLocais() {
     QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     QDir().mkpath(appData);
 
-    copiarRecursoSeNecessario(":/data/siglas.json", getCaminhoSiglas());
-    copiarRecursoSeNecessario(":/data/medicamentos.json", getCaminhoMedicamentos());
+    copiarRecursoSeNecessario(":/data/siglas.json", getCaminhoSiglas(), TipoJson::Array);
+    copiarRecursoSeNecessario(":/data/medicamentos.json", getCaminhoMedicamentos(),
+                              TipoJson::Objeto);
+}
+
+bool GerenciadorDicionario::arquivoJsonValido(const QString& caminho, TipoJson tipo) {
+    QFile file(caminho);
+    if (!file.open(QIODevice::ReadOnly))
+        return false;
+    const QByteArray data = file.readAll();
+    file.close();
+
+    QJsonParseError erro{};
+    const QJsonDocument doc = QJsonDocument::fromJson(data, &erro);
+    if (erro.error != QJsonParseError::NoError)
+        return false;
+    return tipo == TipoJson::Array ? doc.isArray() : doc.isObject();
 }
 
 void GerenciadorDicionario::copiarRecursoSeNecessario(const QString& recurso,
-                                                      const QString& destino) {
-    if (!QFile::exists(destino)) {
-        QFile::copy(recurso, destino);
+                                                      const QString& destino, TipoJson tipo) {
+    // Auto-cura: só preserva o arquivo local se ele for JSON válido do tipo esperado.
+    // Ausente OU corrompido → (re)copia o recurso embarcado, que é a fonte de verdade.
+    if (arquivoJsonValido(destino, tipo))
+        return;
+
+    // Remoção explícita: QFile::copy NÃO sobrescreve um destino existente (ex.: o
+    // arquivo legado corrompido). Sem o remove, a cópia falharia e o lixo persistiria.
+    if (QFile::exists(destino))
+        QFile::remove(destino);
+
+    if (QFile::copy(recurso, destino)) {
         QFile::setPermissions(destino, QFile::ReadOwner | QFile::WriteOwner);
         // ID-214: log sem o caminho (não é PII, mas mantém o canal de log livre de
         // valores variáveis — consistente com a política dos demais logs do módulo).
         qDebug() << "GerenciadorDicionario: recurso local preparado";
+    } else {
+        qWarning() << "GerenciadorDicionario: falha ao preparar recurso local";
     }
 }
 

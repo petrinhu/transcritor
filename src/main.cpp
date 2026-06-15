@@ -40,6 +40,14 @@ static void handlerMensagensQt(QtMsgType tipo, const QMessageLogContext&, const 
 }
 
 int main(int argc, char* argv[]) {
+    // Os recursos Qt (QSS de tema, dicionários :/data/*.json, ícones) são compilados
+    // DENTRO da static lib `transcritor_core`. Recursos em static lib NÃO se
+    // auto-inicializam — o linker descarta os símbolos do construtor global do .qrc.
+    // Sem este Q_INIT_RESOURCE o prefixo `:/` fica vazio em runtime: o tema (QSS) não
+    // carrega (app herda o dark do KDE) e o fallback de siglas/medicamentos quebra.
+    // O argumento = basename do .qrc sem extensão (resources/resources.qrc → resources).
+    Q_INIT_RESOURCE(resources);
+
     // LGPD (ID-151): injeta anonimizador no Logger e captura todas as mensagens Qt
     // ANTES de qualquer log, para que nada vaze em claro para o journald.
     Logger::instancia().definirAnonimizador([](const QString& s) {

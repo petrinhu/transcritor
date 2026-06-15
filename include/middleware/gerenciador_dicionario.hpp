@@ -62,5 +62,21 @@ public:
     QString getCaminhoMedicamentos() const;
 
 private:
-    void copiarRecursoSeNecessario(const QString& recurso, const QString& destino);
+    /// @brief Tipo JSON raiz esperado no arquivo local — usado para validar/auto-curar.
+    enum class TipoJson { Array, Objeto };
+
+    /**
+     * @brief Garante que `destino` exista E seja JSON válido do tipo esperado.
+     *
+     * Copia o `recurso` embarcado (:/data/...) quando o destino falta OU está
+     * corrompido (JSON inválido / tipo raiz divergente). Cobre dois defeitos reais:
+     * (1) destino vazio/ausente porque o Qt Resource não estava inicializado em
+     * versões antigas; (2) arquivo legado corrompido em ~/.local/share (ex.: salvo
+     * com cerca markdown ```json), que fazia o SanitizadorMedico logar "JSON de
+     * siglas em formato inválido" e carregar o dicionário vazio.
+     */
+    void copiarRecursoSeNecessario(const QString& recurso, const QString& destino, TipoJson tipo);
+
+    /// @brief true se `caminho` é JSON parseável e a raiz casa com `tipo`.
+    static bool arquivoJsonValido(const QString& caminho, TipoJson tipo);
 };

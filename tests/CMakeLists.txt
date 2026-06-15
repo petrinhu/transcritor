@@ -159,4 +159,9 @@ add_test_exec(tests_segmentador_pyannote test_segmentador_pyannote.cpp)
 # GerenciadorEmbeddings: paridade do featurizer fbank Kaldi vs gabarito (F3/ID-288)
 add_test_exec(tests_embeddings_fbank test_embeddings_fbank.cpp)
 
+# ThemeManager + recursos Qt: regressão do QSS embarcado em static lib que não
+# carregava (faltava Q_INIT_RESOURCE no main.cpp) — tema preso no dark do KDE.
+add_test_exec(tests_theme_recursos test_theme_recursos.cpp)
+target_link_libraries(tests_theme_recursos PRIVATE Qt6::Widgets)
+
 enable_testing()
