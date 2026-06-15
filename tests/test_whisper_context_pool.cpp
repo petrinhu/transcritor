@@ -43,10 +43,10 @@ private slots:
         QVERIFY(!g2.has_value());
     }
 
-    void tdd_marcarDoenteRecriaSemCrash() {
-        // Injected nullptr contexts: marcarDoente() → liberarSlot with saudavel_flag=false
-        // → tentativa de recriação falha (modelo_path_ vazio) → ctx = nullptr
-        // → slot não enqueued (saudavel = false) → slot permanentemente aposentado
+    void tdd_marcarDoenteAposentaSemCrash() {
+        // ID-305: marcarDoente() → liberarSlot(saudavel=false). NÃO faz whisper_free nem
+        // recria o contexto (ambos crashavam sob OOM de VRAM). O slot é APOSENTADO:
+        // capacidade() permanece, disponivel() cai, slot não é reenfileirado.
         WhisperContextPool pool({nullptr});
         {
             auto guard = pool.acquire(100);
@@ -57,6 +57,29 @@ private slots:
         QCOMPARE(pool.disponivel(), 0); // Slot permanentemente retirado
         auto g2 = pool.acquire(1);
         QVERIFY(!g2.has_value()); // Timeout: nenhum slot saudável disponível
+    }
+
+    // ID-305: liberar um slot doente com contexto nullptr injetado NÃO crasha — reproduz
+    // o caminho ~ContextGuard → liberarSlot do coredump, sem tocar whisper_free.
+    void tdd_liberarSlotDoenteNaoCrasha() {
+        WhisperContextPool pool({nullptr, nullptr});
+        auto g1 = pool.acquire(100);
+        QVERIFY(g1.has_value());
+        g1->marcarDoente();
+        g1.reset(); // ~ContextGuard → liberarSlot(saudavel=false) — não pode segfaultar
+        QCOMPARE(pool.disponivel(), 1); // o outro slot saudável continua disponível
+        QCOMPARE(pool.capacidade(), 2);
+    }
+
+    // ID-305: todos os slots adoecidos → saudavel()==false (motor passa a retornar nullopt).
+    void tdd_todosSlotsDoentesPoolFicaInsalubre() {
+        WhisperContextPool pool({nullptr});
+        auto g = pool.acquire(100);
+        QVERIFY(g.has_value());
+        g->marcarDoente();
+        g.reset();
+        QVERIFY(!pool.saudavel()); // nenhum slot saudável
+        QCOMPARE(pool.disponivel(), 0);
     }
 
     void tdd_moveGuardNaoDoubleRelease() {

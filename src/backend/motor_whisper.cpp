@@ -19,6 +19,7 @@ struct MotorWhisper::Impl {
     std::mutex segmentos_mutex;
     std::mutex config_mutex;
     QString backend = "CPU";
+    bool forcarCpu_ = false; // fallback de VRAM / opção UI "Usar na CPU" (ID-305/306)
 
     // params_ na init list (useInitializationList): defaults greedy do whisper.cpp;
     // os campos abaixo sobrescrevem pontos específicos do template.
@@ -48,6 +49,27 @@ MotorWhisper::MotorWhisper(IWhisperPool* pool_injetado) : pimpl_(std::make_uniqu
 
 MotorWhisper::~MotorWhisper() = default;
 
+// ── avaliarModeloNaGpu (consulta da UI — ID-306) ──────────────────────────────
+
+MotorWhisper::AjusteModelo MotorWhisper::avaliarModeloNaGpu(int modelo_mb, int vram_mb) {
+    // Sem GPU detectada (ou VRAM desconhecida) → CPU obrigatório.
+    if (vram_mb <= 0 || modelo_mb <= 0)
+        return AjusteModelo::NaoCabe;
+    // Nem o modelo sozinho cabe na VRAM.
+    if (modelo_mb > vram_mb)
+        return AjusteModelo::NaoCabe;
+    // Modelo cabe, mas o overhead de inferência (kv-cache + compute buffers) estouraria.
+    if (modelo_mb + OVERHEAD_INFERENCIA_MB > vram_mb)
+        return AjusteModelo::PrecisaCpu;
+    return AjusteModelo::GpuOk;
+}
+
+// ── forcarCpu ─────────────────────────────────────────────────────────────────
+
+void MotorWhisper::forcarCpu(bool ativo) {
+    pimpl_->forcarCpu_ = ativo;
+}
+
 // ── carregarModelo ────────────────────────────────────────────────────────────
 
 bool MotorWhisper::carregarModelo(const QString& caminhoModelo) {
@@ -68,9 +90,29 @@ bool MotorWhisper::carregarModelo(const QString& caminhoModelo) {
     const int vram_mb = static_cast<int>(detector.getVramDisponivel());
     const int modelo_mb = static_cast<int>(QFile(caminhoModelo).size() / (1024 * 1024));
 
-    pimpl_->ownedPool =
-        std::make_unique<WhisperContextPool>(caminhoModelo.toStdString(), vram_mb, modelo_mb);
+    // ── Decisão GPU vs CPU (fix ID-305) ───────────────────────────────────────
+    // O crash original na RTX 3050 (4GB) com large-v3 (~3GB) foi OOM de VRAM: o
+    // modelo cabia, mas a kv-cache da inferência não. Agora exigimos margem para o
+    // overhead de inferência (OVERHEAD_INFERENCIA_MB). Se não couber → CPU (lento,
+    // mas funciona) em vez de estourar a VRAM e crashar.
+    bool usarCpu = pimpl_->forcarCpu_;
+    if (!usarCpu) {
+        const AjusteModelo ajuste = avaliarModeloNaGpu(modelo_mb, vram_mb);
+        if (ajuste != AjusteModelo::GpuOk) {
+            usarCpu = true;
+            qWarning() << "MotorWhisper: modelo" << modelo_mb << "MB +" << OVERHEAD_INFERENCIA_MB
+                       << "MB de overhead não cabem em" << vram_mb
+                       << "MB de VRAM — usando CPU (fallback ID-305)";
+        }
+    }
+
+    pimpl_->ownedPool = std::make_unique<WhisperContextPool>(caminhoModelo.toStdString(), vram_mb,
+                                                             modelo_mb, /*forcar_cpu=*/usarCpu);
     pimpl_->pool = pimpl_->ownedPool.get();
+
+    // Backend reportado reflete a decisão real (CPU no fallback, mesmo com GPU presente).
+    if (usarCpu)
+        pimpl_->backend = "CPU (Processamento por Software)";
 
     const bool ok = pimpl_->pool->saudavel();
     if (ok)

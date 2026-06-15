@@ -48,14 +48,19 @@ int WhisperContextPool::calcularCapacidade(int vram_mb, int modelo_mb) {
     return std::clamp(n, 1, 4);
 }
 
-WhisperContextPool::WhisperContextPool(const std::string& modelo_path, int vram_mb, int modelo_mb)
+WhisperContextPool::WhisperContextPool(const std::string& modelo_path, int vram_mb, int modelo_mb,
+                                       bool forcar_cpu)
     : modelo_path_(modelo_path) {
     DetectorGPU detector;
     auto cparams = whisper_context_default_params();
-    cparams.use_gpu = detector.temSuporteGpu();
+    // forcar_cpu vence a detecção: usado no fallback de VRAM (modelo grande + GPU pequena)
+    // e na opção "Usar na CPU" da UI. Sem GPU detectada → CPU de qualquer forma.
+    cparams.use_gpu = forcar_cpu ? false : detector.temSuporteGpu();
     use_gpu_ = cparams.use_gpu;
 
-    int cap = calcularCapacidade(vram_mb, modelo_mb);
+    // Em CPU a inferência é serial-pesada e os contextos competem por núcleos/RAM;
+    // não há ganho em múltiplos slots. 1 slot evita estourar RAM com cópias do modelo.
+    int cap = use_gpu_ ? calcularCapacidade(vram_mb, modelo_mb) : 1;
     slots_.resize(cap);
     for (int i = 0; i < cap; ++i) {
         slots_[i].ctx = whisper_init_from_file_with_params(modelo_path_.c_str(), cparams);
@@ -81,11 +86,16 @@ WhisperContextPool::WhisperContextPool(const std::vector<whisper_context*>& cont
 }
 
 WhisperContextPool::~WhisperContextPool() {
-    for (auto& slot : slots_)
-        if (slot.ctx) {
+    for (auto& slot : slots_) {
+        // Só libera contextos SAUDÁVEIS. Um slot doente (whisper_full falhou, p.ex. OOM)
+        // pode ter buffers Vulkan/Metal corrompidos — whisper_free crasharia dentro de
+        // whisper_kv_cache_free. Vazamos o contexto doente deliberadamente (o processo
+        // está encerrando esse pool de qualquer forma); a alternativa é o SIGSEGV.
+        if (slot.ctx && slot.saudavel) {
             whisper_free(slot.ctx);
             slot.ctx = nullptr;
         }
+    }
 }
 
 std::optional<ContextGuard> WhisperContextPool::acquire(int timeout_ms) {
@@ -100,21 +110,30 @@ std::optional<ContextGuard> WhisperContextPool::acquire(int timeout_ms) {
 
 void WhisperContextPool::liberarSlot(int slot_idx, bool saudavel_flag) {
     if (!saudavel_flag) {
-        if (slots_[slot_idx].ctx)
-            whisper_free(slots_[slot_idx].ctx);
-        slots_[slot_idx].ctx = nullptr;
-        if (!modelo_path_.empty()) {
-            auto cparams = whisper_context_default_params();
-            cparams.use_gpu = use_gpu_;
-            slots_[slot_idx].ctx =
-                whisper_init_from_file_with_params(modelo_path_.c_str(), cparams);
-        }
-        slots_[slot_idx].saudavel = (slots_[slot_idx].ctx != nullptr);
+        // ── Fix do SIGSEGV (ID-305) ──────────────────────────────────────────────
+        // Um slot é marcado doente quando whisper_full FALHA — tipicamente OOM de VRAM,
+        // onde a kv-cache não coube. Nesse estado o whisper_context fica parcialmente
+        // inicializado: buffers Vulkan/Metal podem ter handles inválidos. Duas armadilhas:
+        //
+        //  1. whisper_free() sobre esse contexto crasha dentro de whisper_kv_cache_free
+        //     (era a origem do coredump: ~ContextGuard → liberarSlot → whisper_free).
+        //  2. Recriar o contexto AQUI (whisper_init_from_file_with_params) numa GPU já no
+        //     limite de memória dispara OUTRO OOM e crasha de novo.
+        //
+        // Decisão robusta: APOSENTAR o slot doente. Não recriamos sob pressão de memória,
+        // e o whisper_free é deixado para o destrutor do pool — que só roda quando o
+        // MotorWhisper descarrega o modelo (fora do caminho de OOM da inferência). Vazar
+        // um contexto até o fim de vida do pool é infinitamente preferível a um SIGSEGV
+        // que mata todos os requests in-flight do worker QtConcurrent.
+        //
+        // O slot NÃO é reenfileirado: capacidade() permanece, disponivel() cai. Se todos
+        // os slots adoecerem, saudavel()==false e o MotorWhisper passa a retornar nullopt
+        // ("transcrição falhou") em vez de tentar usar um contexto morto.
+        slots_[slot_idx].saudavel = false;
+        return;
     }
-    if (slots_[slot_idx].saudavel) {
-        fila_.enqueue(slot_idx);
-        ++disponivel_;
-    }
+    fila_.enqueue(slot_idx);
+    ++disponivel_;
 }
 
 int WhisperContextPool::capacidade() const {

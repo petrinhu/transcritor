@@ -304,6 +304,57 @@ private slots:
         QVERIFY(!mq.carregarModelo("/nao/existe"));          // path inválido/stub → false
         QVERIFY(!mq.transcrever(IAudioFrame{}).has_value()); // sem modelo/frame vazio → nullopt
     }
+
+    // ─── Margem de VRAM: avaliarModeloNaGpu (ID-305) ───────────────────────────
+    // Lógica PURA consultável pela UI (ID-306) antes de gravar. Exige
+    // modelo_mb + OVERHEAD_INFERENCIA_MB <= vram_mb para rodar na GPU.
+
+    // Cenário do crash: large-v3 (~3094MB) em RTX 3050 (4096MB). Modelo cabe, mas
+    // 3094 + 1500 = 4594 > 4096 → PrecisaCpu (não estoura a VRAM).
+    void tdd_largeV3Em4GBPrecisaCpu() {
+        QVERIFY(MotorWhisper::avaliarModeloNaGpu(3094, 4096) ==
+                MotorWhisper::AjusteModelo::PrecisaCpu);
+    }
+
+    // Modelo pequeno (small ~500MB) em 4GB: 500 + 1500 = 2000 <= 4096 → GpuOk.
+    void tdd_smallEm4GBGpuOk() {
+        QVERIFY(MotorWhisper::avaliarModeloNaGpu(500, 4096) == MotorWhisper::AjusteModelo::GpuOk);
+    }
+
+    // large-v3 numa GPU minúscula (2GB): nem o modelo sozinho cabe → NaoCabe.
+    void tdd_largeV3Em2GBNaoCabe() {
+        QVERIFY(MotorWhisper::avaliarModeloNaGpu(3094, 2048) ==
+                MotorWhisper::AjusteModelo::NaoCabe);
+    }
+
+    // Sem GPU detectada (vram_mb<=0) → NaoCabe (força CPU).
+    void tdd_semVramNaoCabe() {
+        QVERIFY(MotorWhisper::avaliarModeloNaGpu(500, 0) == MotorWhisper::AjusteModelo::NaoCabe);
+        QVERIFY(MotorWhisper::avaliarModeloNaGpu(3094, -1) == MotorWhisper::AjusteModelo::NaoCabe);
+    }
+
+    // large-v3 numa GPU grande (8GB): 3094 + 1500 = 4594 <= 8192 → GpuOk.
+    void tdd_largeV3Em8GBGpuOk() {
+        QVERIFY(MotorWhisper::avaliarModeloNaGpu(3094, 8192) == MotorWhisper::AjusteModelo::GpuOk);
+    }
+
+    // Borda exata: modelo + overhead == vram → GpuOk (<=, não <).
+    void tdd_bordaExataGpuOk() {
+        // 2596 + 1500 = 4096
+        QVERIFY(MotorWhisper::avaliarModeloNaGpu(2596, 4096) == MotorWhisper::AjusteModelo::GpuOk);
+        // +1 estoura
+        QVERIFY(MotorWhisper::avaliarModeloNaGpu(2597, 4096) ==
+                MotorWhisper::AjusteModelo::PrecisaCpu);
+    }
+
+    // forcarCpu() não crasha e mantém contrato sem modelo carregado.
+    void tdd_forcarCpuNaoCrasha() {
+        MotorWhisper motor;
+        motor.forcarCpu(true);
+        QVERIFY(!motor.modeloCarregado());
+        motor.forcarCpu(false);
+        QVERIFY(true);
+    }
 };
 
 QTEST_GUILESS_MAIN(TestMotorWhisper)

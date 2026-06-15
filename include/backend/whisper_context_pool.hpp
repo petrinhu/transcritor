@@ -23,8 +23,12 @@ struct ContextSlot {
  */
 class WhisperContextPool : public IWhisperPool {
 public:
-    // Produção — cria contextos reais via whisper_init_from_file
-    WhisperContextPool(const std::string& modelo_path, int vram_mb, int modelo_mb);
+    // Produção — cria contextos reais via whisper_init_from_file.
+    // forcar_cpu=true: cria os contextos com use_gpu=false (whisper roda na CPU),
+    // independentemente de haver GPU. Necessário para o fallback de VRAM (modelo
+    // grande em GPU pequena) e para a opção "Usar na CPU" da UI (ID-306).
+    WhisperContextPool(const std::string& modelo_path, int vram_mb, int modelo_mb,
+                       bool forcar_cpu = false);
 
     // Testes — aceita contextos pré-alocados (nullptr válido para testes sem modelo).
     // const ref (passedByValue): o ctor só copia os ponteiros para slots_, não move
