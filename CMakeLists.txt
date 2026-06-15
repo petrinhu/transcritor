@@ -280,7 +280,6 @@ set(SOURCES
     src/backend/motor_vosk.cpp
     src/backend/motor_parakeet.cpp
     src/backend/motor_qwen3_asr.cpp
-    src/backend/motor_diarizacao.cpp
     src/backend/motor_diarizacao_pyannote.cpp
     src/backend/diarizacao_async.cpp
     src/backend/segmentador_pyannote.cpp
@@ -367,7 +366,6 @@ set(HEADERS
     include/backend/motor_vosk.hpp
     include/backend/motor_parakeet.hpp
     include/backend/motor_qwen3_asr.hpp
-    include/backend/motor_diarizacao.hpp
     include/backend/motor_diarizacao_pyannote.hpp
     include/backend/diarizacao_async.hpp
     include/backend/segmentador_pyannote.hpp

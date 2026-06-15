@@ -52,10 +52,10 @@ public:
 
     // --- Gestão nominal de falantes em runtime (ID-293c) ---
     // A UI (ListaFalantes) consome estas operações pela porta. O concreto delega ao
-    // motor de diarização pyannote (que mantém a lista de embeddings) via dynamic_cast;
-    // no-op seguro quando o motor é o legado MotorDiarizacao. NÃO entram em
-    // IMotorDiarizacao (porta plain ≤5 métodos, compartilhada com o motor legado): só o
-    // orquestrador pyannote sustenta a invariante clínica e o multi-embedding.
+    // motor de diarização pyannote (que mantém a lista de embeddings) via dynamic_cast
+    // (guarda defensiva; ID-302 removeu o motor legado, então hoje sempre resolve). NÃO
+    // entram em IMotorDiarizacao (porta plain ≤5 métodos): só o orquestrador pyannote
+    // sustenta a invariante clínica e o multi-embedding.
 
     /// Funde o falante `origem` no `destino` (funde embeddings; origem não ressuscita).
     virtual void fundirFalantes(const QString& origem, const QString& destino) = 0;

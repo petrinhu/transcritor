@@ -505,9 +505,9 @@ private slots:
 // A UI (ListaFalantes, próxima fatia) consome a porta IFoundation. As operações de
 // gestão nominal — fundir e remover falantes — são expostas em Foundation::
 // fundirFalantes/removerFalante, que delegam ao motor concreto
-// MotorDiarizacaoPyannoteCpp via dynamic_cast interno (no-op seguro se o motor for o
-// legado MotorDiarizacao, que não suporta as operações). O aviso de teto (ID-293a)
-// é wirado num SINAL Qt (tetoFalantesExcedido) emitido pelo callback do motor.
+// MotorDiarizacaoPyannoteCpp via dynamic_cast interno (mantido como guarda defensiva:
+// ID-302 removeu o motor legado, então hoje o cast sempre resolve). O aviso de teto
+// (ID-293a) é wirado num SINAL Qt (tetoFalantesExcedido) emitido pelo callback do motor.
 //
 // Estes testes usam o caminho de PRODUÇÃO (Foundation cria o MotorDiarizacaoPyannoteCpp
 // real em modo stub, sem ONNX) para exercitar o dynamic_cast e o wiring do callback.
@@ -570,18 +570,35 @@ private slots:
         QVERIFY2(novo.startsWith("PACIENTE_"), "voz removida vira novo PACIENTE_N");
     }
 
-    // fundir/remover são no-op seguros quando o motor é o legado (não-pyannote).
-    void tdd_foundationGestaoNominalNoOpComMotorLegado() {
+    // ID-302: valor de QSettings inválido/legado ("ecapa") NÃO seleciona mais um motor
+    // distinto — o motor legado foi removido e a Foundation sempre instancia o pyannote.
+    // O valor obsoleto é ignorado e a gestão nominal segue operante (sem crash, sem no-op).
+    void tdd_foundationMotorLegadoIgnoradoUsaPyannote() {
         QSettings s;
-        s.setValue(SK::kDiarizacaoMotor, "ecapa");  // força MotorDiarizacao legado
+        s.setValue(SK::kDiarizacaoMotor, "ecapa");  // valor legado inválido → ignorado (ID-302)
         s.sync();
 
         Foundation f;
         QVERIFY(f.inicializar());
-        // dynamic_cast falha (motor legado) → no-op, sem crash.
-        f.fundirFalantes("PACIENTE_1", "PACIENTE_2");
+
+        // Mesmo com a chave legada, o motor é o pyannote: a gestão nominal funciona.
+        IMotorDiarizacao* diar = f.diarizacao();
+        QVERIFY(diar != nullptr);
+
+        std::vector<float> embMedico(512, 0.0f); embMedico[511] = 1.0f;
+        diar->registrarMedico(embMedico);
+        std::vector<float> eA(512, 0.0f); eA[0] = 1.0f;
+        std::vector<float> eB(512, 0.0f); eB[1] = 1.0f;
+        QCOMPARE(diar->identificarFalante(eA), QString("PACIENTE_1"));
+        QCOMPARE(diar->identificarFalante(eB), QString("PACIENTE_2"));
+
+        // fundir delega ao pyannote real (o cast resolve): a voz fundida não ressuscita.
+        f.fundirFalantes("PACIENTE_2", "PACIENTE_1");
+        QCOMPARE(diar->identificarFalante(eB), QString("PACIENTE_1"));
+
         f.removerFalante("PACIENTE_1");
-        QVERIFY(true);  // chegou aqui sem crash
+        QVERIFY2(diar->identificarFalante(eA).startsWith("PACIENTE_"),
+                 "voz removida vira novo PACIENTE_N");
     }
 
     // ID-293a→293c: o aviso de teto do motor propaga pelo sinal da Foundation.

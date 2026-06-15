@@ -6,8 +6,7 @@
 #include "foundation/IAliasMapCache.hpp"
 #include "backend/capturador_audio.hpp"
 #include "backend/motor_whisper.hpp"
-#include "backend/motor_diarizacao.hpp"
-#include "backend/motor_diarizacao_pyannote.hpp"  // ID-142: motor de diarização selecionável
+#include "backend/motor_diarizacao_pyannote.hpp"  // ID-302: único motor de diarização vivo
 #include "backend/diarizacao_async.hpp"           // ID-112/ID-115: STT ∥ diarização
 #include "backend/gerenciador_modelos.hpp"
 #include "utils/criptografia.hpp"
@@ -203,44 +202,23 @@ bool Foundation::inicializar() {
         }
 
         if (!pimpl_->diarizacao) {
-            // ID-142: seleção do motor de diarização em runtime via QSettings.
-            //   "pyannote" (default — ID-288/F5) = orquestrador pyannote+CAM++ (ONNX C++);
-            //   "ecapa" = modo legado DEPRECADO (MotorDiarizacao — vide [[deprecated]]).
-            // O default passou de "ecapa" para "pyannote"; a migração no boot
-            // (AppBootstrap) reescreve QSettings legados "ecapa" → "pyannote".
-            const QString motorDiar =
-                QSettings().value(SK::kDiarizacaoMotor, "pyannote").toString();
-            if (motorDiar == "pyannote") {
-                auto motorPy = std::make_unique<MotorDiarizacaoPyannoteCpp>(this);
-                // ID-293c: wira o aviso de teto (ID-293a) ao sinal Qt da Foundation. O
-                // callback roda SOB o mutex do motor, na thread do worker QtConcurrent que
-                // chama identificarFalante — por isso marshala via QueuedConnection (nunca
-                // emite direto, nunca reentra no motor). `this` é a Foundation (vive enquanto
-                // o motor existe: ambos no mesmo pimpl_). totalAtual/teto são by-value.
-                motorPy->definirCallbackTetoExcedido([this](int totalAtual, int teto) {
-                    QMetaObject::invokeMethod(this, [this, totalAtual, teto]() {
-                        emit tetoFalantesExcedido(totalAtual, teto);
-                    }, Qt::QueuedConnection);
-                });
-                pimpl_->diarizacao = std::move(motorPy);
-            } else {
-                // ID-288/F5: caminho legado DEPRECADO, mantido só para QSettings
-                // antigos que escaparam da migração. Uso legítimo do composition
-                // root — suprimimos o aviso de [[deprecated]] neste ponto exato.
-#if defined(__clang__)
-#  pragma clang diagnostic push
-#  pragma clang diagnostic ignored "-Wdeprecated-declarations"
-#elif defined(__GNUC__)
-#  pragma GCC diagnostic push
-#  pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-#endif
-                pimpl_->diarizacao = std::make_unique<MotorDiarizacao>();
-#if defined(__clang__)
-#  pragma clang diagnostic pop
-#elif defined(__GNUC__)
-#  pragma GCC diagnostic pop
-#endif
-            }
+            // ID-302: o motor de diarização legado (MotorDiarizacao, caminho "ecapa")
+            // foi removido — era dead code deprecado e inalcançável em produção. O
+            // único motor vivo é o orquestrador pyannote+CAM++ (ONNX C++). O QSettings
+            // kDiarizacaoMotor deixou de ser um seletor (a migração de boot em
+            // AppBootstrap ainda normaliza valores legados "ecapa" → "pyannote").
+            auto motorPy = std::make_unique<MotorDiarizacaoPyannoteCpp>(this);
+            // ID-293c: wira o aviso de teto (ID-293a) ao sinal Qt da Foundation. O
+            // callback roda SOB o mutex do motor, na thread do worker QtConcurrent que
+            // chama identificarFalante — por isso marshala via QueuedConnection (nunca
+            // emite direto, nunca reentra no motor). `this` é a Foundation (vive enquanto
+            // o motor existe: ambos no mesmo pimpl_). totalAtual/teto são by-value.
+            motorPy->definirCallbackTetoExcedido([this](int totalAtual, int teto) {
+                QMetaObject::invokeMethod(this, [this, totalAtual, teto]() {
+                    emit tetoFalantesExcedido(totalAtual, teto);
+                }, Qt::QueuedConnection);
+            });
+            pimpl_->diarizacao = std::move(motorPy);
             pimpl_->diarizacao->inicializar();
         }
 
@@ -601,11 +579,11 @@ IMotorDiarizacao* Foundation::diarizacao() const {
 // ── ID-293c: gestão nominal de falantes (delega ao motor pyannote) ───────────────
 //
 // fundirFalantes/removerFalante vivem na IFoundation (a UI consome a porta) mas a
-// LÓGICA mora no MotorDiarizacaoPyannoteCpp (único que mantém a lista de embeddings e
-// a invariante clínica). A Foundation alcança o concreto via dynamic_cast: NO-OP seguro
-// quando o motor é o legado MotorDiarizacao (caminho "ecapa"), que não suporta gestão
-// nominal. Isso evita inflar a porta plain IMotorDiarizacao (ISP) com métodos que o
-// motor legado teria de stubbar.
+// LÓGICA mora no MotorDiarizacaoPyannoteCpp (único motor vivo, que mantém a lista de
+// embeddings e a invariante clínica). A Foundation alcança o concreto via dynamic_cast:
+// hoje sempre resolve (ID-302 removeu o motor legado), mas o cast é mantido como guarda
+// defensiva — isso evita inflar a porta plain IMotorDiarizacao (ISP ≤5 métodos) com
+// métodos de gestão nominal que só o orquestrador implementa.
 
 void Foundation::fundirFalantes(const QString& origem, const QString& destino) {
     if (auto* py = dynamic_cast<MotorDiarizacaoPyannoteCpp*>(pimpl_->diarizacao.get())) {

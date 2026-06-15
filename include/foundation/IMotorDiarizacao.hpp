@@ -8,7 +8,7 @@
  * @brief Port: contrato de diarização de falantes.
  *
  * Camada: Foundation (porta de entrada para Backend Diarização)
- * Implementado por: MotorDiarizacao
+ * Implementado por: MotorDiarizacaoPyannoteCpp (ID-302 removeu o motor legado)
  * ISP: ≤5 métodos de responsabilidade única (identificação de falantes).
  */
 class IMotorDiarizacao {
@@ -25,4 +25,3 @@ public:
     virtual void registrarMedico(const std::vector<float>& embedding) = 0;
     virtual QString identificarFalante(const std::vector<float>& embedding) = 0;
 };
-
