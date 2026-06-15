@@ -62,18 +62,47 @@ private slots:
         QVERIFY(!vad.detectarVoz({}));
     }
 
-    void tdd_DetectarVozSinalFracoAbaixoThreshold() {
-        ProcessadorVAD vad;
-        vad.inicializar();
-        // 0.04f < ruídoFundo(0.01) + threshold(0.05) = 0.06 → silêncio
-        QVERIFY(!vad.detectarVoz(amostras(480, 0.04f)));
-    }
-
     void tdd_DetectarVozSinalAcimaThreshold() {
         ProcessadorVAD vad;
         vad.inicializar();
-        // 0.1f > 0.01 + 0.05 = 0.06 → voz
+        // 0.1f bem acima do piso absoluto (~0.008) → voz
         QVERIFY(vad.detectarVoz(amostras(480, 0.1f)));
+    }
+
+    // ─── ID-311: limiar robusto para hardware distribuível ────────────────────
+    //
+    // O limiar antigo era ABSOLUTO e alto (rms > ruido_fundo + 0.05). Mic interno
+    // de notebook (Alder Lake, medido na máquina do líder) entrega fala com pico
+    // de RMS ~0.02–0.04 — ABAIXO do limiar antigo (0.05+), então o whisper nunca
+    // disparava. O novo critério é HÍBRIDO: rms > max(PISO_ABSOLUTO, ruido_fundo*FATOR)
+    // com PISO ≈ 0.008 e FATOR ≈ 3.5, captando fala de mic fraco e rejeitando o
+    // silêncio/ruído de fundo (~0.0007 medido).
+
+    // RED→GREEN: fala típica de mic interno (rms 0.02) DEVE abrir o gate.
+    void tdd_DetectarVozFalaMicInternoNivelBaixo() {
+        ProcessadorVAD vad;
+        vad.inicializar(16000);
+        // 480 amostras (30ms) de fala fraca de mic interno: rms ~0.02.
+        QVERIFY2(vad.detectarVoz(amostras(480, 0.02f)),
+                 "Fala de mic interno (rms~0.02) deve ser detectada como voz");
+    }
+
+    // RED→GREEN: fala de pico de mic interno (rms 0.04) DEVE abrir o gate.
+    void tdd_DetectarVozFalaMicInternoPico() {
+        ProcessadorVAD vad;
+        vad.inicializar(16000);
+        QVERIFY2(vad.detectarVoz(amostras(480, 0.04f)),
+                 "Fala de pico de mic interno (rms~0.04) deve ser detectada como voz");
+    }
+
+    // RED→GREEN: silêncio / ruído de fundo real (rms ~0.0007) NÃO deve abrir.
+    void tdd_DetectarVozSilencioRuidoFundoReal() {
+        ProcessadorVAD vad;
+        vad.inicializar(16000);
+        // Drena o hangover com silêncio antes de avaliar (uma janela só não basta
+        // se a máquina de estados vier de uma detecção anterior — aqui é início).
+        QVERIFY2(!vad.detectarVoz(amostras(480, 0.0007f)),
+                 "Ruído de fundo de mic silencioso (rms~0.0007) NÃO é voz");
     }
 
     // ─── Hangover (Hysteresis) ────────────────────────────────────────────────
@@ -182,14 +211,19 @@ private slots:
     // ─── ID-311: gate fatiado (fala com pausas sobre bloco de 3s) ─────────────
     //
     // Gera um bloco de 3s @16kHz (48000 amostras) de "fala com pausas naturais":
-    // rajadas curtas de senoide (amplitude ~0.45, ~150ms) separadas por trechos
-    // longos de silêncio (~600ms). A energia da voz é DILUÍDA pelo silêncio na
-    // média de 3s → o RMS único do bloco inteiro cai abaixo de ruido_fundo+0.05.
+    // UMA rajada curta de senoide (30ms) afogada em ~2.97s de silêncio. A energia
+    // da voz é tão DILUÍDA na média de 3s que o RMS único do bloco inteiro cai
+    // ABAIXO do piso absoluto do limiar robusto novo (~0.008).
     //
-    // PROVA DO DEFEITO: detectarVoz(blocoInteiro) calcula UM RMS sobre 3s e
-    // retorna FALSE (silêncio) — é o gate de produção atual em foundation.cpp:390,
-    // por isso o whisper nunca é chamado. O gate fatiado temVozNoBloco() fatia em
-    // frames de 30ms e abre se QUALQUER frame tiver voz → retorna TRUE.
+    // PROVA DO DEFEITO/RECONCILIAÇÃO (ID-311): detectarVoz(blocoInteiro) calcula UM
+    // RMS sobre 3s e retorna FALSE — é o gate de produção que rodava sobre o bloco
+    // inteiro, por isso o whisper nunca era chamado. O gate fatiado temVozNoBloco()
+    // fatia em frames de 30ms e abre porque o frame da rajada tem RMS bem acima do
+    // piso → retorna TRUE. A intenção do teste é preservada; só a CALIBRAÇÃO do
+    // sinal mudou para acompanhar o novo limiar (antes 0.05 absoluto; agora
+    // max(0.008, ruido_fundo*3.5)). Com o limiar menor, a fração de voz precisa ser
+    // ainda menor para que o RMS médio do bloco fique sob o piso — daí 1 rajada
+    // curta em vez das 3 antigas.
     void tdd_GateFatiadoAbreComFalaEntremeadaDePausas() {
         ProcessadorVAD vad;
         vad.inicializar(16000);
@@ -198,21 +232,17 @@ private slots:
         const int totalAmostras = sr * 3; // 48000 amostras = 3s
         std::vector<float> bloco(static_cast<size_t>(totalAmostras), 0.0f);
 
-        // Rajadas de voz: 60ms de senoide @300Hz, a cada 1000ms (=> 940ms de
-        // silêncio entre rajadas). 3 rajadas em 3s → ~180ms de voz vs ~2.82s de
-        // silêncio (fração de voz ~6%). A energia da voz é tão diluída na média
-        // de 3s que o RMS do bloco inteiro (~0.052) fica ABAIXO do limiar (~0.06),
-        // enquanto um frame de 30ms dentro da rajada tem RMS ~0.21, bem acima.
-        const int rajadaAmostras = (sr * 60) / 1000;  // 960 amostras = 60ms (2 frames)
-        const int passoAmostras = (sr * 1000) / 1000; // 16000 amostras = 1s
-        const float amplitude = 0.3f;                 // RMS senoide = 0.3/√2 ≈ 0.212
+        // UMA rajada de voz: 30ms de senoide @300Hz no início. 30ms de voz vs
+        // ~2.97s de silêncio (fração de voz ~1%). O RMS do bloco inteiro fica
+        // ~0.0057 (ABAIXO do piso 0.008 → reprova), enquanto o frame de 30ms da
+        // rajada tem RMS ~0.057 (~7× acima do piso → passa folgado).
+        const int rajadaAmostras = (sr * 30) / 1000; // 480 amostras = 30ms (1 frame)
+        const float amplitude = 0.08f;               // RMS senoide = 0.08/√2 ≈ 0.057
         const double freq = 300.0;
-        for (int inicio = 0; inicio + rajadaAmostras <= totalAmostras; inicio += passoAmostras) {
-            for (int j = 0; j < rajadaAmostras; ++j) {
-                const double t = static_cast<double>(j) / sr;
-                bloco[static_cast<size_t>(inicio + j)] =
-                    amplitude * static_cast<float>(std::sin(2.0 * M_PI * freq * t));
-            }
+        for (int j = 0; j < rajadaAmostras; ++j) {
+            const double t = static_cast<double>(j) / sr;
+            bloco[static_cast<size_t>(j)] =
+                amplitude * static_cast<float>(std::sin(2.0 * M_PI * freq * t));
         }
 
         // Confirma a premissa do bug: o RMS único do bloco inteiro reprovaria o
@@ -223,11 +253,11 @@ private slots:
             vadGateAntigo.inicializar(16000);
             QVERIFY2(!vadGateAntigo.detectarVoz(bloco),
                      "Premissa do bug: detectarVoz sobre o bloco de 3s inteiro deve "
-                     "reprovar (RMS médio diluído pelas pausas < limiar)");
+                     "reprovar (RMS médio diluído pelas pausas < piso absoluto)");
         }
 
-        // O NOVO gate fatiado deve ABRIR: há frames de 30ms claramente acima do
-        // limiar dentro das rajadas.
+        // O NOVO gate fatiado deve ABRIR: há um frame de 30ms claramente acima do
+        // piso dentro da rajada.
         QVERIFY2(vad.temVozNoBloco(bloco),
                  "Gate fatiado (30ms) deve abrir quando há voz em qualquer frame");
     }

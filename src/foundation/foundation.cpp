@@ -253,6 +253,12 @@ bool Foundation::inicializar() {
         if (!pimpl_->supressor) {
             pimpl_->ownedSupressor = std::make_unique<SupressorRuido>();
             pimpl_->ownedSupressor->inicializar(16000);
+            // ID-311: supressor RNNoise entra DESLIGADO em produção (bypass). O
+            // caminho zero-pad 160→480 atenuava a voz ~400× (RMS pós-supressor
+            // ~0.0001), fechando o gate do VAD e impedindo o whisper de disparar.
+            // Default do concreto já é false; explícito aqui como contrato do
+            // composition root. Religar só após conserto com resample real 48k.
+            pimpl_->ownedSupressor->definirHabilitado(false);
             pimpl_->supressor = pimpl_->ownedSupressor.get();
         }
 

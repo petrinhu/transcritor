@@ -31,7 +31,6 @@
 #include "middleware/supressor_ruido.hpp"
 #include <QtTest>
 #include <cmath>
-#include <numeric>
 #include <vector>
 
 class TestSupressorRuido : public QObject {
@@ -66,6 +65,7 @@ private slots:
         // arrange
         SupressorRuido sup;
         QVERIFY(sup.inicializar(16000));
+        sup.definirHabilitado(true); // ID-311: exercita o caminho RNNoise
         std::vector<float> vazio;
 
         // act
@@ -81,6 +81,7 @@ private slots:
         // arrange
         SupressorRuido sup;
         QVERIFY(sup.inicializar(16000));
+        sup.definirHabilitado(true); // ID-311: exercita o caminho RNNoise
         std::vector<float> buf = senoide(160, 0.3f, 8.0f);
 
         // act
@@ -97,6 +98,7 @@ private slots:
         // arrange
         SupressorRuido sup;
         QVERIFY(sup.inicializar(16000));
+        sup.definirHabilitado(true); // ID-311: exercita o caminho RNNoise
         std::vector<float> buf = senoide(200, 0.3f, 10.0f);
         const size_t tamanhoEntrada = buf.size();
 
@@ -117,6 +119,7 @@ private slots:
         // arrange
         SupressorRuido sup;
         QVERIFY(sup.inicializar(16000));
+        sup.definirHabilitado(true); // ID-311: exercita o caminho RNNoise
         // Frame cheio (160) garante entrada no loop de processamento.
         std::vector<float> buf = senoide(160, 0.5f, 16.0f);
         QVERIFY(algumNaoZero(buf)); // pre-condicao: entrada nao e toda-zero
@@ -136,6 +139,7 @@ private slots:
         // arrange
         SupressorRuido sup;
         QVERIFY(sup.inicializar(16000));
+        sup.definirHabilitado(true); // ID-311: exercita o caminho RNNoise
 
         // 1a chamada: 170 amostras = 1 frame de 160 + 10 de borda.
         std::vector<float> buf1 = senoide(170, 0.3f, 8.0f);
@@ -165,6 +169,7 @@ private slots:
         // arrange — deixa 10 amostras retidas em buffer_sobra_.
         SupressorRuido sup;
         QVERIFY(sup.inicializar(16000));
+        sup.definirHabilitado(true); // ID-311: exercita o caminho RNNoise
         std::vector<float> buf1 = senoide(170, 0.3f, 8.0f);
         sup.processar(buf1);
         QCOMPARE(buf1.size(), static_cast<size_t>(160)); // 10 retidas
@@ -187,10 +192,13 @@ private slots:
         // construtor e a lib e dependencia REQUIRED. O que e observavel e que
         // `processar()` NAO depende de `inicializar()` (checa `st`, criado no
         // ctor). Documentamos esse comportamento: processar sem inicializar e
-        // seguro e mantem o tamanho.
+        // seguro e mantem o tamanho. (Com o bypass default do ID-311, processar
+        // tambem deixa o buffer intacto — habilitamos o RNNoise para exercitar o
+        // caminho que ESTE teste documenta.)
 
         // arrange — deliberadamente SEM chamar inicializar()
         SupressorRuido sup;
+        sup.definirHabilitado(true); // ID-311: exercita o caminho RNNoise
         std::vector<float> buf = senoide(160, 0.4f, 8.0f);
         const size_t tamanhoEntrada = buf.size();
 
@@ -211,6 +219,58 @@ private slots:
                      "publica (sem porta/DIP para injetar backend ausente).",
                      Continue);
         QVERIFY2(false, "fallback gracioso sem RNNoise nao implementado/observavel");
+    }
+
+    // ─── ID-311: bypass default (RNNoise DESLIGADO) deixa o sinal INTACTO ───────
+    //
+    // Causa-raiz do ID-311: o RNNoise rodando com zero-pad 160→480 atenuava a voz
+    // ~400× (RMS pos-supressor ~0.0001 medido), fechando o gate do VAD. Decisao do
+    // lider: supressor entra DESLIGADO por default ate o conserto com resample 48k.
+    // Estes testes provam o contrato do bypass.
+
+    // Default = desligado: `habilitado()` retorna false sem nenhuma chamada.
+    void tdd_bypassDefaultDesligado() {
+        SupressorRuido sup;
+        QVERIFY(sup.inicializar(16000));
+        QVERIFY2(!sup.habilitado(), "ID-311: supressor deve nascer DESLIGADO (bypass) por default");
+    }
+
+    // Bypass preserva BIT-A-BIT o sinal: nem tamanho nem amostras mudam. Sem isso,
+    // a voz de mic interno sairia destruida (causa do whisper nunca disparar).
+    void tdd_bypassDeixaSinalIntacto() {
+        SupressorRuido sup;
+        QVERIFY(sup.inicializar(16000));
+        // NAO chama definirHabilitado → fica no bypass default.
+
+        // 200 amostras (nao-multiplo de 160): com RNNoise ligado a saida seria 160;
+        // com bypass deve permanecer 200, byte a byte igual.
+        std::vector<float> buf = senoide(200, 0.4f, 10.0f);
+        const std::vector<float> esperado = buf; // copia para comparar
+
+        sup.processar(buf);
+
+        QCOMPARE(buf.size(), static_cast<size_t>(200)); // sem resize de frame
+        QCOMPARE(buf, esperado);                        // sinal inalterado
+    }
+
+    // Religar/desligar em runtime alterna o comportamento corretamente.
+    void tdd_bypassReligavelEmRuntime() {
+        SupressorRuido sup;
+        QVERIFY(sup.inicializar(16000));
+
+        sup.definirHabilitado(true);
+        QVERIFY(sup.habilitado());
+        std::vector<float> bufLigado = senoide(200, 0.4f, 10.0f);
+        sup.processar(bufLigado);
+        // Com RNNoise ligado, a saida e recortada ao multiplo de 160 (streaming).
+        QCOMPARE(bufLigado.size(), static_cast<size_t>(160));
+
+        sup.definirHabilitado(false);
+        QVERIFY(!sup.habilitado());
+        std::vector<float> bufDesligado = senoide(200, 0.4f, 10.0f);
+        const std::vector<float> esperado = bufDesligado;
+        sup.processar(bufDesligado);
+        QCOMPARE(bufDesligado, esperado); // bypass: intacto
     }
 };
 

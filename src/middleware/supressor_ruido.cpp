@@ -6,6 +6,10 @@
 struct SupressorRuido::Impl {
     DenoiseState* st = nullptr;
     int taxa = 16000;
+    // ID-311: estágio RNNoise DESLIGADO por default (bypass). Ver definirHabilitado
+    // no header — o caminho zero-pad 160→480 destrói a voz; só religar após o
+    // conserto com resample real 48k. Em produção, foundation.cpp mantém desligado.
+    bool habilitado = false;
     // Amostras que sobraram da última chamada por não completarem um frame de
     // 160. São PCM biométrico (voz) → devem ser zeradas com OPENSSL_cleanse
     // antes de liberar a memória (reset/dtor).
@@ -37,7 +41,21 @@ bool SupressorRuido::inicializar(int taxaAmostragem) {
     return pimpl_->st != nullptr;
 }
 
+void SupressorRuido::definirHabilitado(bool habilitado) {
+    pimpl_->habilitado = habilitado;
+}
+
+bool SupressorRuido::habilitado() const {
+    return pimpl_->habilitado;
+}
+
 void SupressorRuido::processar(std::vector<float>& amostras) {
+    // ID-311: bypass quando desligado (default). Deixa `amostras` INTACTO — sem
+    // RNNoise, sem resize, sem tocar o buffer_sobra_. O conserto correto (resample
+    // real 16k↔48k) é item futuro; até lá o zero-pad 160→480 destruía a voz.
+    if (!pimpl_->habilitado)
+        return;
+
     if (!pimpl_->st)
         return;
 
