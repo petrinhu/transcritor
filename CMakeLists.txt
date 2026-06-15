@@ -517,6 +517,18 @@ if(BUILD_F4_EVAL_TOOL)
     message(STATUS "F4: f4_eval_embeddings habilitado (bancada de EER, nao vai pra CI).")
 endif()
 
+# ── Harness de screenshots da UI (revisão de design, fora do produto) ─────────
+# Renderiza as telas com dados fictícios e salva PNGs em docs/ui_review/ via
+# QT_QPA_PLATFORM=offscreen. NÃO entra no produto nem no CI (OFF por default).
+# Ligar: cmake -B build -DBUILD_UI_SCREENSHOTS=ON && cmake --build build --target ui_screenshots
+#        QT_QPA_PLATFORM=offscreen ./build/ui_screenshots "${PWD}/docs/ui_review"
+option(BUILD_UI_SCREENSHOTS "Compila tools/ui_screenshots (captura de telas p/ revisão)" OFF)
+if(BUILD_UI_SCREENSHOTS)
+    add_executable(ui_screenshots tools/ui_screenshots.cpp)
+    target_link_libraries(ui_screenshots PRIVATE transcritor_core)
+    message(STATUS "UI: ui_screenshots habilitado (captura de telas, nao vai pra CI).")
+endif()
+
 # ── Tests ─────────────────────────────────────────────────────────────────────
 enable_testing()
 add_subdirectory(tests)
