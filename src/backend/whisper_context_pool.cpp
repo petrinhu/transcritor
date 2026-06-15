@@ -1,8 +1,8 @@
 #include "backend/whisper_context_pool.hpp"
+#include "backend/motor_whisper.hpp" // OVERHEAD_INFERENCIA_MB (fonte única — ID-305/307)
 #include "middleware/detector_gpu.hpp"
 #include <algorithm>
 #include <chrono>
-#include <cmath>
 #include <whisper.h>
 
 // -- ContextGuard -----------------------------------------------------------
@@ -44,7 +44,19 @@ void ContextGuard::marcarDoente() {
 int WhisperContextPool::calcularCapacidade(int vram_mb, int modelo_mb) {
     if (vram_mb <= 0 || modelo_mb <= 0)
         return 1;
-    int n = static_cast<int>(std::floor((vram_mb / static_cast<double>(modelo_mb)) * 0.8));
+    // ── Fix do SIGSEGV/OOM (ID-307) ──────────────────────────────────────────────
+    // CADA slot do pool carrega uma cópia COMPLETA do modelo na VRAM E aloca os buffers
+    // de inferência (kv-cache + compute buffers ≈ OVERHEAD_INFERENCIA_MB por contexto).
+    // A fórmula antiga `(vram/modelo)*0.8` contava só o tamanho do modelo e IGNORAVA o
+    // overhead por slot → na RTX 3050 (4096MB) com medium (1533MB) dava floor(2.13)=2
+    // slots: 2×1533 (modelo) + 2×~1500 (inferência) ≈ 6GB num device de 4GB → OOM no
+    // 2º contexto → SIGSEGV dentro do ggml-vulkan.
+    //
+    // Custo real por slot = modelo_mb + OVERHEAD_INFERENCIA_MB. A constante é a MESMA
+    // que MotorWhisper::avaliarModeloNaGpu usa para decidir GPU vs CPU (ID-305) — fonte
+    // única, sem número mágico duplicado. Invariante garantida: n*(modelo+overhead)<=vram.
+    const int custo_por_slot = modelo_mb + MotorWhisper::OVERHEAD_INFERENCIA_MB;
+    int n = vram_mb / custo_por_slot; // divisão inteira: nunca superestima
     return std::clamp(n, 1, 4);
 }
 
