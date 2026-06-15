@@ -319,6 +319,8 @@ set(SOURCES
     src/frontend/dialogo_sessao.cpp
     src/frontend/preview_audio.cpp
     src/frontend/lista_falantes.cpp
+    src/frontend/gate_revisao_falantes.cpp
+    src/frontend/dialogo_revisao_falantes.cpp
     src/frontend/mini_painel.cpp
     src/frontend/controle_max_falantes.cpp
     src/frontend/janela_ajuda.cpp
@@ -398,6 +400,8 @@ set(HEADERS
     include/frontend/dialogo_sessao.hpp
     include/frontend/preview_audio.hpp
     include/frontend/lista_falantes.hpp
+    include/frontend/gate_revisao_falantes.hpp
+    include/frontend/dialogo_revisao_falantes.hpp
     include/frontend/janela_ajuda.hpp
     src/frontend/mini_painel.hpp
     src/frontend/controle_max_falantes.hpp

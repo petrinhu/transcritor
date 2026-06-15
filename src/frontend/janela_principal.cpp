@@ -43,6 +43,8 @@
 #include "foundation/IAudioCaptura.hpp"        // ID-230: porta QObject (connect tipado)
 #include "foundation/IProcessadorComandos.hpp"  // ID-183: porta só-sinais
 #include "frontend/lista_falantes.hpp"
+#include "frontend/gate_revisao_falantes.hpp"        // ID-293b: gate de revisão NO export
+#include "frontend/dialogo_revisao_falantes.hpp"     // ID-293b: diálogo modal bloqueante
 // capturador_audio.hpp removido — JanelaPrincipal acessa IAudioCaptura via Foundation (DIP)
 // motor_*.hpp aqui: composition root — factories usadas no EngineRegistry
 #include "mini_painel.hpp"
@@ -1248,6 +1250,28 @@ void JanelaPrincipal::exportarTranscricao() {
 
     QSettings settings;
 
+    // ID-293b: gate de revisão nominal obrigatória NO EXPORT. Invariante clínica:
+    // nenhum prontuário exportado pode conter falante de rótulo genérico
+    // (PACIENTE_N / MANUAL_N / Desconhecido). O gate age SOMENTE no export — o
+    // banco cifrado interno pode manter PACIENTE_N transitório. Falantes
+    // descartados como ruído têm seus segmentos filtrados do conjunto exportado.
+    // Roda antes do aviso LGPD: primeiro identifica-se quem fala, depois confirma-se
+    // o dado clínico em claro.
+    QStringList descartadosExport;
+    {
+        const QStringList pendentes = GateRevisaoFalantes::pendentes(
+            pimpl_->segmentosExibidos_, pimpl_->aliasesAtuais_);
+        if (!pendentes.isEmpty()) {
+            DialogoRevisaoFalantes dialogo(pendentes, pimpl_->aliasesAtuais_, this);
+            // Nomear no gate persiste no AliasMap cifrado pelo caminho existente.
+            connect(&dialogo, &DialogoRevisaoFalantes::falanteNomeado,
+                    this, &JanelaPrincipal::onFalanteRenomeado);
+            if (dialogo.exec() != QDialog::Accepted)
+                return;  // Cancelar aborta o export — nenhum arquivo é gerado.
+            descartadosExport = dialogo.descartados();
+        }
+    }
+
     // ID-171: export = dado médico em claro. A anonimização por regex (ID-145)
     // remove PII estruturada (CPF/RG/tel), mas texto clínico livre (nome, queixa,
     // diagnóstico) NÃO é desidentificável por regex. Exigir confirmação explícita
@@ -1315,8 +1339,13 @@ void JanelaPrincipal::exportarTranscricao() {
     // W5 ID-185 Fase 2: formatação + mascaramento de PII (ID-145) + escrita movidos
     // para o ControladorExport. A janela só extrai o estado da UI (segmentos, aliases,
     // formato escolhido, texto livre do editor) e traduz o resultado em feedback.
+    // ID-293b: segmentos de falantes descartados como ruído NÃO entram no arquivo
+    // exportado (filtro só no export — o banco interno não é tocado).
+    const QVector<SegmentoTranscricao> segmentosExport =
+        GateRevisaoFalantes::filtrarDescartados(pimpl_->segmentosExibidos_, descartadosExport);
+
     auto resultado = pimpl_->controladorExport_->exportar(
-        pimpl_->segmentosExibidos_,
+        segmentosExport,
         pimpl_->aliasesAtuais_,
         idFormato,
         pimpl_->editorTranscricao->toPlainText(),

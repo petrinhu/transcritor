@@ -30,6 +30,8 @@
 #include "foundation/IDownloadModelos.hpp"   // ID-287: FakeDownload p/ testar sinais
 #include "frontend/lista_falantes.hpp"
 #include "frontend/doctor_lock.hpp"
+#include "frontend/gate_revisao_falantes.hpp"       // ID-293b: lógica pura do gate de export
+#include "frontend/dialogo_revisao_falantes.hpp"    // ID-293b: diálogo modal bloqueante
 #include "frontend/dialogo_sessao.hpp"
 #include "frontend/painel_configuracoes.hpp"  // ID-276/ID-270
 #include "../src/frontend/controle_max_falantes.hpp"  // BUG 3: controle replicado na tela principal
@@ -1641,6 +1643,152 @@ private slots:
         QVERIFY(btn != nullptr);
         QVERIFY2(btn->isHidden(),
                  "com ao menos um modelo baixado, o botão do assistente fica oculto");
+    }
+
+    // ── ID-293b: Gate de revisão nominal obrigatória NO EXPORT ─────────────────
+    //
+    // O gate proíbe exportar um prontuário com falante de rótulo genérico
+    // (PACIENTE_N / MANUAL_N / Desconhecido). A janela inteira é inviável headless
+    // (ver notas ID-45/46/54), então cobrimos: (a) a LÓGICA pura do gate
+    // (GateRevisaoFalantes) e (b) o DIÁLOGO standalone (DialogoRevisaoFalantes),
+    // ambos headless-testáveis — o mesmo padrão de DoctorLock/PainelConfiguracoes.
+
+    static QVector<SegmentoTranscricao> segsExemplo() {
+        QVector<SegmentoTranscricao> v;
+        v.push_back({1000, "MEDICO",     "Bom dia.",        0.9f});
+        v.push_back({2000, "PACIENTE_2", "Dói aqui.",       0.9f});
+        v.push_back({3000, "MEDICO",     "Desde quando?",   0.9f});
+        v.push_back({4000, "PACIENTE_2", "Faz dois dias.",  0.9f});
+        return v;
+    }
+
+    // (1) Detecção: PACIENTE_N presente nos segmentos é pendente; MEDICO nomeado não.
+    void tdd_gateDetectaPendentePacienteN() {
+        QMap<QString, QString> aliases;
+        aliases["MEDICO"] = "Dr. Silva";  // médico nomeado → não pendente
+        // PACIENTE_2 sem alias real → display = id "PACIENTE_2" → pendente
+
+        const QStringList pend = GateRevisaoFalantes::pendentes(segsExemplo(), aliases);
+        QCOMPARE(pend.size(), 1);
+        QCOMPARE(pend.first(), QString("PACIENTE_2"));
+    }
+
+    // (1b) Predicado de rótulo genérico: casa PACIENTE_N/MANUAL_N/Desconhecido
+    //      (case-insensitive) e recusa rótulos clínicos reais.
+    void tdd_gatePredicadoRotuloGenerico() {
+        QVERIFY(GateRevisaoFalantes::ehRotuloGenerico("PACIENTE_1"));
+        QVERIFY(GateRevisaoFalantes::ehRotuloGenerico("paciente_42"));
+        QVERIFY(GateRevisaoFalantes::ehRotuloGenerico("MANUAL_3"));
+        QVERIFY(GateRevisaoFalantes::ehRotuloGenerico("Desconhecido"));
+        QVERIFY(GateRevisaoFalantes::ehRotuloGenerico("desconhecido"));
+
+        QVERIFY(!GateRevisaoFalantes::ehRotuloGenerico("Paciente"));        // rótulo clínico curto
+        QVERIFY(!GateRevisaoFalantes::ehRotuloGenerico("Acompanhante"));
+        QVERIFY(!GateRevisaoFalantes::ehRotuloGenerico("Mãe do paciente"));
+        QVERIFY(!GateRevisaoFalantes::ehRotuloGenerico("Dr. Silva"));
+        QVERIFY(!GateRevisaoFalantes::ehRotuloGenerico("PACIENTE_"));       // sem dígito
+        QVERIFY(!GateRevisaoFalantes::ehRotuloGenerico("PACIENTE_2 João")); // ancorado: não casa
+    }
+
+    // (2) Após nomear o pendente → gate libera (zero pendências).
+    void tdd_gateLiberaAposNomear() {
+        QMap<QString, QString> aliases;
+        aliases["MEDICO"]     = "Dr. Silva";
+        aliases["PACIENTE_2"] = "Paciente";  // rótulo clínico curto aplicado
+
+        const QStringList pend = GateRevisaoFalantes::pendentes(segsExemplo(), aliases);
+        QVERIFY2(pend.isEmpty(), "todos nomeados → gate deve liberar");
+    }
+
+    // (3) Descartar como ruído remove o falante e seus segmentos do export.
+    void tdd_gateFiltraDescartados() {
+        const QVector<SegmentoTranscricao> filtrados =
+            GateRevisaoFalantes::filtrarDescartados(segsExemplo(), {"PACIENTE_2"});
+
+        QCOMPARE(filtrados.size(), 2);  // só os 2 do MEDICO restam
+        for (const auto& s : filtrados)
+            QCOMPARE(s.falante_id, QString("MEDICO"));
+    }
+
+    // (5) Sem pendentes (todos nomeados) → lista vazia (gate passa direto).
+    void tdd_gateSemPendentesQuandoTudoNomeado() {
+        QMap<QString, QString> aliases;
+        aliases["MEDICO"]     = "Dr. Silva";
+        aliases["PACIENTE_2"] = "Acompanhante";
+        QVERIFY(GateRevisaoFalantes::pendentes(segsExemplo(), aliases).isEmpty());
+    }
+
+    // ── Diálogo standalone (headless sob offscreen) ────────────────────────────
+
+    // (2-UI) Exportar começa DESABILITADO com pendência; habilita ao nomear todos.
+    void tdd_dialogoExportarHabilitaAoNomear() {
+        if (qApp->platformName() == "minimal")
+            QSKIP("plataforma 'minimal' nao suporta QDialog; offscreen requerido.");
+
+        QMap<QString, QString> aliases;
+        aliases["MEDICO"] = "Dr. Silva";
+        DialogoRevisaoFalantes dlg({"PACIENTE_2"}, aliases);
+
+        auto* btnExportar = dlg.findChild<QPushButton*>("botaoExportar");
+        auto* campo       = dlg.findChild<QLineEdit*>("nome_PACIENTE_2");
+        auto* aplicar     = dlg.findChild<QPushButton*>("aplicar_PACIENTE_2");
+        QVERIFY(btnExportar && campo && aplicar);
+        QVERIFY2(!btnExportar->isEnabled(), "com pendência, Exportar começa desabilitado");
+
+        campo->setText("Paciente");
+        aplicar->click();
+        QVERIFY2(btnExportar->isEnabled(), "após nomear o último pendente, Exportar habilita");
+
+        const auto finais = dlg.aliasesFinais();
+        QCOMPARE(finais.value("PACIENTE_2"), QString("Paciente"));
+    }
+
+    // (2-UI) Nomear emite falanteNomeado para a janela persistir no AliasMap.
+    void tdd_dialogoEmiteFalanteNomeado() {
+        if (qApp->platformName() == "minimal")
+            QSKIP("plataforma 'minimal' nao suporta QDialog; offscreen requerido.");
+
+        DialogoRevisaoFalantes dlg({"PACIENTE_2"}, {});
+        QSignalSpy spy(&dlg, &DialogoRevisaoFalantes::falanteNomeado);
+
+        auto* campo   = dlg.findChild<QLineEdit*>("nome_PACIENTE_2");
+        auto* aplicar = dlg.findChild<QPushButton*>("aplicar_PACIENTE_2");
+        QVERIFY(campo && aplicar);
+        campo->setText("Mãe do paciente");
+        aplicar->click();
+
+        QCOMPARE(spy.count(), 1);
+        QCOMPARE(spy.at(0).at(0).toString(), QString("PACIENTE_2"));
+        QCOMPARE(spy.at(0).at(1).toString(), QString("Mãe do paciente"));
+    }
+
+    // (3-UI) Descartar como ruído habilita Exportar e registra o descarte.
+    void tdd_dialogoDescartarHabilitaExport() {
+        if (qApp->platformName() == "minimal")
+            QSKIP("plataforma 'minimal' nao suporta QDialog; offscreen requerido.");
+
+        DialogoRevisaoFalantes dlg({"PACIENTE_2"}, {});
+        auto* btnExportar = dlg.findChild<QPushButton*>("botaoExportar");
+        auto* descartar   = dlg.findChild<QPushButton*>("descartar_PACIENTE_2");
+        QVERIFY(btnExportar && descartar);
+        QVERIFY(!btnExportar->isEnabled());
+
+        descartar->click();
+        QVERIFY2(btnExportar->isEnabled(), "descartar a última pendência habilita Exportar");
+        QCOMPARE(dlg.descartados(), QStringList{"PACIENTE_2"});
+    }
+
+    // (4-UI) Cancelar rejeita o diálogo (a janela aborta o export).
+    void tdd_dialogoCancelarRejeita() {
+        if (qApp->platformName() == "minimal")
+            QSKIP("plataforma 'minimal' nao suporta QDialog; offscreen requerido.");
+
+        DialogoRevisaoFalantes dlg({"PACIENTE_2"}, {});
+        QSignalSpy spyRej(&dlg, &QDialog::rejected);
+        auto* btnCancelar = dlg.findChild<QPushButton*>("botaoCancelar");
+        QVERIFY(btnCancelar);
+        btnCancelar->click();
+        QCOMPARE(spyRej.count(), 1);
     }
 };
 
