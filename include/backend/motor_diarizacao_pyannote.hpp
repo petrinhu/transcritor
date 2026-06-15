@@ -3,6 +3,7 @@
 #include "foundation/IMotorDiarizacao.hpp"
 #include <QObject>
 #include <QString>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -55,11 +56,33 @@ public:
     QString identificarFalante(const std::vector<float>& embedding) override;
 
     /// Método extra do adapter (paridade com MotorDiarizacao): reinicia a sessão de
-    /// pacientes preservando o perfil vocal do médico (ID-10).
+    /// pacientes preservando o perfil vocal do médico (ID-10). Zera também o estado de
+    /// overflow do teto (ID-293a).
     void reset();
 
     /// Lê QSettings["diarizacao/motor"]; default "ecapa". Estático (testável sem instância).
     static QString motorSelecionado();
+
+    // ─── ID-293a: política de overflow clínico (teto = AVISO, não corte) ──────────
+    //
+    // A invariante clínica (decisão do líder, não-negociável) proíbe absorver a fala no
+    // falante mais próximo e proíbe "Desconhecido" para uma voz real: toda voz não
+    // reconhecida vira um novo PACIENTE_N rastreável, MESMO além do teto configurado
+    // (limiteFalantes() / kDiarizacaoMaxFalantes). O teto passa a ser apenas um LIMIAR DE
+    // AVISO. Estes membros expõem o aviso SEM forçar QObject sobre a porta plain
+    // IMotorDiarizacao (compartilhada com o motor legado, ISP ≤5). O wiring na UI é a fase
+    // 293c — via polling (tetoFoiExcedido/totalFalantesCriados) ou push (callback).
+
+    /// True assim que ≥1 PACIENTE_N foi criado ALÉM do teto na sessão atual. Thread-safe.
+    [[nodiscard]] bool tetoFoiExcedido() const;
+
+    /// Nº de PACIENTE_N distintos criados na sessão (médico é âncora à parte). Thread-safe.
+    [[nodiscard]] int totalFalantesCriados() const;
+
+    /// Registra um observador push-style do aviso de teto: callback(totalAtual, teto),
+    /// invocado a cada criação de falante além do teto. Chamar 1× na composição. O callback
+    /// roda sob o mutex interno — o consumidor deve apenas marshalar para a thread da UI.
+    void definirCallbackTetoExcedido(std::function<void(int, int)> cb);
 
 private:
     struct Impl;

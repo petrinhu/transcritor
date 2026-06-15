@@ -1087,18 +1087,26 @@ private slots:
         QCOMPARE(motor.identificarFalante(embBaixo), QString("PACIENTE_1"));
     }
 
+    // ─── ID-293a: política de overflow CLÍNICO (teto = AVISO, NÃO corte) ───────────
+    //
+    // INVARIANTE CLÍNICA (decisão do líder 2026-06-05, NÃO-negociável): num prontuário
+    // NUNCA se absorve a fala no falante mais próximo ("chute") e NUNCA "Desconhecido"
+    // para uma voz real. Toda voz não-reconhecida vira um novo PACIENTE_N RASTREÁVEL,
+    // MESMO além do teto configurado. O teto (kDiarizacaoMaxFalantes) deixou de CORTAR e
+    // passou a ser apenas LIMIAR DE AVISO. Estes testes provam:
+    //   1. estourar o teto cria um falante NOVO rastreável (não absorve);
+    //   2. o aviso de teto (estado consultável + callback) dispara nesse momento;
+    //   3. dentro do teto, o comportamento (match greedy + criação sequencial) é o mesmo.
+    // Os testes anteriores (ID-142/ID-285) que afirmavam absorção foram REESCRITOS aqui:
+    // a absorção era a violação que o ID-293a corrige.
+
     /**
-     * @brief ID-142 — Respeita o limite de 9 pacientes: o 10º falante distinto NÃO cria
-     * "PACIENTE_10"; recebe o slot existente mais próximo.
+     * @brief ID-293a — Estourar o teto cria um PACIENTE_N RASTREÁVEL (não absorve).
      *
-     * 9 embeddings ortogonais (bases canônicas e0..e8, 512-dim) preenchem os 9 slots.
-     * A 10ª tentativa (e9, ortogonal a todos) não tem espaço → o orquestrador devolve o
-     * falante de maior similaridade (qualquer um dos 9, todos com sim 0), nunca um nome
-     * "PACIENTE_10". O contrato assertado: o retorno É um dos 9 já criados.
+     * Com teto = 9 e 10 embeddings ortogonais distintos (e0..e9, baixa similaridade entre
+     * si), o 10º falante vira "PACIENTE_10" — não é absorvido em nenhum PACIENTE_1..9.
      */
-    void tdd_motorPyannoteCppRespeitaLimite9Pacientes() {
-        // ID-285: o teto agora vem de kDiarizacaoMaxFalantes (runtime). Fixa em 9
-        // (kDiarizacaoMaxFalantesMax) para preservar o cenario historico do limite.
+    void tdd_motorPyannoteCppOverflowCriaFalanteRastreavel() {
         QSettings s;
         s.setValue(SK::kDiarizacaoMaxFalantes, 9);
         s.sync();
@@ -1106,48 +1114,91 @@ private slots:
         MotorDiarizacaoPyannoteCpp motor;
         QVERIFY(motor.inicializar());
 
-        // Sem médico registrado, o PRIMEIRO embedding seria assumido como "MEDICO".
-        // Registramos um médico ortogonal a todos os pacientes (e511) para que nenhum
-        // dos 10 falantes de teste seja confundido com ele e o caminho de criação de
-        // PACIENTE_N seja exercitado puro.
+        // Médico ortogonal a todos os pacientes (e511) para isolar o caminho de criação.
         std::vector<float> embMedico(512, 0.0f);
         embMedico[511] = 1.0f;
         motor.registrarMedico(embMedico);
 
-        // 9 pacientes ortogonais entre si (e0..e8) → PACIENTE_1..PACIENTE_9.
+        // 9 pacientes ortogonais (e0..e8) → PACIENTE_1..PACIENTE_9 (dentro do teto).
         for (int i = 0; i < 9; ++i) {
             std::vector<float> emb(512, 0.0f);
             emb[static_cast<size_t>(i)] = 1.0f;
             QCOMPARE(motor.identificarFalante(emb), QString("PACIENTE_%1").arg(i + 1));
         }
+        QVERIFY2(!motor.tetoFoiExcedido(), "dentro do teto não há aviso de overflow");
 
-        // 10ª tentativa ortogonal (e9): slots cheios → devolve um dos 9 existentes,
-        // NUNCA "PACIENTE_10".
+        // 10º falante ortogonal (e9): ALÉM do teto → cria PACIENTE_10 rastreável,
+        // NUNCA é absorvido em um slot existente.
         std::vector<float> emb10(512, 0.0f);
         emb10[9] = 1.0f;
-        const QString r = motor.identificarFalante(emb10);
-        QVERIFY(r != QString("PACIENTE_10"));
-        // Deve ser um dos PACIENTE_1..PACIENTE_9 já criados.
-        bool ehExistente = false;
-        for (int i = 1; i <= 9; ++i) {
-            if (r == QString("PACIENTE_%1").arg(i)) { ehExistente = true; break; }
-        }
-        QVERIFY2(ehExistente, "10º falante deve receber um slot de paciente existente");
+        QCOMPARE(motor.identificarFalante(emb10), QString("PACIENTE_10"));
+        QCOMPARE(motor.totalFalantesCriados(), 10);
     }
 
-    // === ID-285: teto configuravel (runtime) no orquestrador pyannote ===
-    //
-    // Mesma fonte (kDiarizacaoMaxFalantes, lida em runtime) e mesmo clamp [1,9] do
-    // MotorDiarizacao. Diferenca de SEMANTICA preservada (ID-142): ao lotar o teto, o
-    // pyannote NAO retorna "Desconhecido"; devolve o slot de paciente mais proximo.
-    // Os testes abaixo provam que o NUMERO de slots criados (PACIENTE_N distintos)
-    // respeita o teto configurado.
+    /**
+     * @brief ID-293a — O aviso "teto excedido" dispara ao criar o falante além do teto.
+     *
+     * Cobre os DOIS canais do mecanismo de aviso (sem QObject na porta plain): o estado
+     * consultável tetoFoiExcedido() e o callback push-style definirCallbackTetoExcedido().
+     * Teto = 2, 3 falantes distintos: o aviso só acende no 3º (o 1º além do teto).
+     */
+    void tdd_motorPyannoteCppAvisoTetoExcedidoDispara() {
+        QSettings s;
+        s.setValue(SK::kDiarizacaoMaxFalantes, 2);
+        s.sync();
+
+        MotorDiarizacaoPyannoteCpp motor;
+        QVERIFY(motor.inicializar());
+
+        // Captura o callback: registra a ÚLTIMA notificação (totalAtual, teto) e a contagem.
+        int cbVezes = 0, cbTotal = 0, cbTeto = 0;
+        motor.definirCallbackTetoExcedido([&](int totalAtual, int teto) {
+            ++cbVezes;
+            cbTotal = totalAtual;
+            cbTeto  = teto;
+        });
+
+        std::vector<float> embMedico(512, 0.0f);
+        embMedico[511] = 1.0f;
+        motor.registrarMedico(embMedico);
+
+        // 2 falantes ortogonais (dentro do teto): nenhum aviso.
+        for (int i = 0; i < 2; ++i) {
+            std::vector<float> emb(512, 0.0f);
+            emb[static_cast<size_t>(i)] = 1.0f;
+            QCOMPARE(motor.identificarFalante(emb), QString("PACIENTE_%1").arg(i + 1));
+        }
+        QVERIFY2(!motor.tetoFoiExcedido(), "sem aviso enquanto dentro do teto");
+        QCOMPARE(cbVezes, 0);
+
+        // 3º falante ortogonal (1º além do teto = 2): cria PACIENTE_3 e ACENDE o aviso.
+        std::vector<float> emb3(512, 0.0f);
+        emb3[2] = 1.0f;
+        QCOMPARE(motor.identificarFalante(emb3), QString("PACIENTE_3"));
+        QVERIFY2(motor.tetoFoiExcedido(), "estado consultável deve sinalizar overflow");
+        QCOMPARE(cbVezes, 1);
+        QCOMPARE(cbTotal, 3);  // total atual de falantes
+        QCOMPARE(cbTeto, 2);   // teto configurado
+
+        // 4º falante: callback dispara de novo (atualiza a contagem na UI); estado segue true.
+        std::vector<float> emb4(512, 0.0f);
+        emb4[3] = 1.0f;
+        QCOMPARE(motor.identificarFalante(emb4), QString("PACIENTE_4"));
+        QCOMPARE(cbVezes, 2);
+        QCOMPARE(cbTotal, 4);
+        QVERIFY(motor.tetoFoiExcedido());
+
+        // reset() inicia nova sessão de pacientes → o aviso volta a apagar.
+        motor.reset();
+        QVERIFY2(!motor.tetoFoiExcedido(), "reset zera o estado de overflow do teto");
+        QCOMPARE(motor.totalFalantesCriados(), 0);
+    }
 
     /**
-     * @brief ID-285 - Com a chave = 3, criam-se no maximo 3 slots (PACIENTE_1..3);
-     * o 4o falante distinto NAO vira PACIENTE_4 (recebe um slot existente).
+     * @brief ID-293a (regressão) — DENTRO do teto, o comportamento é inalterado:
+     * match greedy reconhece o mesmo falante e a criação é sequencial, sem aviso.
      */
-    void tdd_motorPyannoteCppLimiteRespeitaQSettings() {
+    void tdd_motorPyannoteCppDentroDoTetoInalterado() {
         QSettings s;
         s.setValue(SK::kDiarizacaoMaxFalantes, 3);
         s.sync();
@@ -1155,61 +1206,31 @@ private slots:
         MotorDiarizacaoPyannoteCpp motor;
         QVERIFY(motor.inicializar());
 
-        // Medico ortogonal a todos (e511) para isolar o caminho de criacao de pacientes.
         std::vector<float> embMedico(512, 0.0f);
         embMedico[511] = 1.0f;
         motor.registrarMedico(embMedico);
 
-        // 3 pacientes ortogonais -> PACIENTE_1..PACIENTE_3.
-        for (int i = 0; i < 3; ++i) {
-            std::vector<float> emb(512, 0.0f);
-            emb[static_cast<size_t>(i)] = 1.0f;
-            QCOMPARE(motor.identificarFalante(emb), QString("PACIENTE_%1").arg(i + 1));
-        }
+        // e0 → PACIENTE_1; repetir e0 → match greedy devolve PACIENTE_1 (não cria novo).
+        std::vector<float> emb1(512, 0.0f);
+        emb1[0] = 1.0f;
+        QCOMPARE(motor.identificarFalante(emb1), QString("PACIENTE_1"));
+        QCOMPARE(motor.identificarFalante(emb1), QString("PACIENTE_1"));
 
-        // 4o falante ortogonal: teto (3) cheio -> NAO cria PACIENTE_4; devolve um existente.
-        std::vector<float> emb4(512, 0.0f);
-        emb4[3] = 1.0f;
-        const QString r = motor.identificarFalante(emb4);
-        QVERIFY(r != QString("PACIENTE_4"));
-        bool ehExistente = (r == QString("PACIENTE_1") || r == QString("PACIENTE_2")
-                            || r == QString("PACIENTE_3"));
-        QVERIFY2(ehExistente, "4o falante deve receber um slot de paciente existente (teto 3)");
+        // e1 distinto → PACIENTE_2 (criação sequencial).
+        std::vector<float> emb2(512, 0.0f);
+        emb2[1] = 1.0f;
+        QCOMPARE(motor.identificarFalante(emb2), QString("PACIENTE_2"));
+
+        QCOMPARE(motor.totalFalantesCriados(), 2);
+        QVERIFY2(!motor.tetoFoiExcedido(), "2 falantes com teto 3: sem overflow");
     }
 
     /**
-     * @brief ID-285 - Sem a chave gravada, vale o default 2: criam-se no maximo 2 slots;
-     * o 3o falante distinto NAO vira PACIENTE_3.
+     * @brief ID-293a — Leitura em RUNTIME do teto: começa com teto 1; o 2º falante
+     * distinto JÁ vira PACIENTE_2 rastreável (não é mais absorvido) e acende o aviso.
+     * Subir o teto depois apenas silencia avisos futuros — o falante já existe.
      */
-    void tdd_motorPyannoteCppLimiteDefaultDois() {
-        // init() ja removeu SK::kDiarizacaoMaxFalantes -> default 2.
-        MotorDiarizacaoPyannoteCpp motor;
-        QVERIFY(motor.inicializar());
-
-        std::vector<float> embMedico(512, 0.0f);
-        embMedico[511] = 1.0f;
-        motor.registrarMedico(embMedico);
-
-        for (int i = 0; i < 2; ++i) {
-            std::vector<float> emb(512, 0.0f);
-            emb[static_cast<size_t>(i)] = 1.0f;
-            QCOMPARE(motor.identificarFalante(emb), QString("PACIENTE_%1").arg(i + 1));
-        }
-
-        // 3o falante ortogonal: teto default (2) cheio -> nao cria PACIENTE_3.
-        std::vector<float> emb3(512, 0.0f);
-        emb3[2] = 1.0f;
-        const QString r = motor.identificarFalante(emb3);
-        QVERIFY(r != QString("PACIENTE_3"));
-        bool ehExistente = (r == QString("PACIENTE_1") || r == QString("PACIENTE_2"));
-        QVERIFY2(ehExistente, "3o falante deve receber um slot existente (teto default 2)");
-    }
-
-    /**
-     * @brief ID-285 - Leitura em RUNTIME no pyannote: comeca com teto 1, depois sobe
-     * para 2 sem recriar o motor; o falante antes absorvido vira um novo PACIENTE_2.
-     */
-    void tdd_motorPyannoteCppLimiteLeRuntime() {
+    void tdd_motorPyannoteCppOverflowLeRuntime() {
         QSettings s;
         s.setValue(SK::kDiarizacaoMaxFalantes, 1);
         s.sync();
@@ -1227,15 +1248,12 @@ private slots:
         emb2[1] = 1.0f;  // ortogonal
 
         QCOMPARE(motor.identificarFalante(emb1), QString("PACIENTE_1"));
-        // Teto 1 cheio -> o 2o falante distinto e absorvido pelo existente (nao PACIENTE_2).
-        QCOMPARE(motor.identificarFalante(emb2), QString("PACIENTE_1"));
+        QVERIFY(!motor.tetoFoiExcedido());
 
-        // Sobe o teto para 2 em runtime (sem recriar o motor).
-        s.setValue(SK::kDiarizacaoMaxFalantes, 2);
-        s.sync();
-
-        // Agora ha espaco -> o MESMO 2o falante cria PACIENTE_2.
+        // Teto 1 já está cheio → o 2º falante distinto vira PACIENTE_2 rastreável
+        // (ID-293a: NÃO é mais absorvido em PACIENTE_1) e acende o aviso.
         QCOMPARE(motor.identificarFalante(emb2), QString("PACIENTE_2"));
+        QVERIFY2(motor.tetoFoiExcedido(), "2º falante com teto 1 = overflow rastreável");
     }
 
     // ─── ID-112: DiarizacaoAsync (wrapper async paralelo ao STT + fallback) ────────

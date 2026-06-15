@@ -11,6 +11,7 @@
 #include <QStandardPaths>
 
 #include <algorithm>
+#include <functional>
 #include <mutex>
 #include <vector>
 
@@ -70,6 +71,21 @@ struct MotorDiarizacaoPyannoteCpp::Impl {
     std::vector<FalanteConhecido> falantes;
     mutable std::mutex mutexFalantes_;
 
+    // ─── ID-293a: política de overflow clínico (AVISO, não corte) ──────────────
+    // Invariante clínica (decisão do líder 2026-06-05, NÃO-negociável): num prontuário
+    // NUNCA se absorve a fala no falante mais próximo ("chute") e NUNCA "Desconhecido".
+    // Toda voz não-reconhecida = um novo PACIENTE_N rastreável. O teto (limiteFalantes())
+    // deixa de CORTAR e vira LIMIAR DE AVISO: quando criamos um falante além do teto,
+    // marcamos `tetoExcedido` e notificamos via callback (sem QObject — ver nota abaixo).
+    //
+    // Mecanismo de aviso: estado consultável + callback opcional. A porta IMotorDiarizacao
+    // é plain (não-QObject, ISP ≤5 métodos) e é compartilhada com o MotorDiarizacao legado;
+    // promovê-la a QObject (para um sinal Qt) mudaria o contrato de AMBOS os motores e a
+    // própria porta — fora do escopo cirúrgico do 293a. O callback é push-style e não força
+    // herança; o estado consultável serve o polling. O wiring na UI é a fase 293c.
+    bool                              tetoExcedido_ = false;   ///< já criou ≥1 falante além do teto?
+    std::function<void(int, int)>     onTetoExcedido_;          ///< callback(totalAtual, teto); opcional
+
     // Thresholds — decisão clínica (ver ID-10): assimetria evita confundir paciente
     // com o médico (falso-positivo do médico é pior que criar um slot de paciente).
     static constexpr float THRESHOLD_MEDICO   = 0.85f;
@@ -86,8 +102,11 @@ struct MotorDiarizacaoPyannoteCpp::Impl {
      * valor fora da faixa e clampado a [kDiarizacaoMaxFalantesMin, kDiarizacaoMaxFalantesMax]
      * = [1, 9]. QSettings e reentrante e nao toca mutexFalantes_; sem deadlock sob o lock.
      *
-     * NOTA: a SEMANTICA de overflow do pyannote (ID-142) e preservada; ao lotar o teto,
-     * devolve o slot existente mais proximo (nao "Desconhecido"). So a FONTE do numero mudou.
+     * NOTA (ID-293a): a SEMANTICA de overflow MUDOU. Ate o ID-285 o teto CORTAVA (ao lotar,
+     * devolvia o slot mais proximo, absorvendo a fala). Pela invariante clinica do lider,
+     * o teto agora e LIMIAR DE AVISO: ultrapassa-lo NAO corta — cria-se um PACIENTE_N
+     * rastreavel a mais e sinaliza-se tetoExcedido_. Esta funcao segue sendo a FONTE do
+     * numero (QSettings, runtime), so o que se faz com ele mudou (ver identificarFalante).
      */
     int limiteFalantes() const {
         QSettings s;
@@ -195,6 +214,11 @@ void MotorDiarizacaoPyannoteCpp::registrarMedico(const std::vector<float>& embed
 }
 
 QString MotorDiarizacaoPyannoteCpp::identificarFalante(const std::vector<float>& embedding) {
+    // CASO TÉCNICO (≠ overflow): embedding VAZIO é falha de INPUT (frame sem áudio /
+    // extração falhou), NÃO uma voz real a classificar. Devolver "Desconhecido" aqui é
+    // legítimo — não há fala para virar um PACIENTE_N rastreável. A invariante clínica de
+    // "nunca Desconhecido" do ID-293a vale para VOZES REAIS no overflow do teto (bloco 4
+    // adiante), não para este caso degenerado de ausência de sinal.
     if (embedding.empty()) return "Desconhecido";
     std::lock_guard<std::mutex> lk(pimpl_->mutexFalantes_);
 
@@ -216,26 +240,30 @@ QString MotorDiarizacaoPyannoteCpp::identificarFalante(const std::vector<float>&
         }
     }
 
-    // 4) Sem match e há espaço: cria novo PACIENTE_N.
-    //    ID-285: teto lido do QSettings em runtime (default 2; clampado a [1,9]).
-    if (static_cast<int>(pimpl_->falantes.size()) < pimpl_->limiteFalantes()) {
-        QString novoNome = QString("PACIENTE_%1").arg(pimpl_->falantes.size() + 1);
-        pimpl_->falantes.push_back({novoNome, embedding});
-        return novoNome;
-    }
+    // 4) Sem match: SEMPRE cria um novo PACIENTE_N rastreável (ID-293a).
+    //    Invariante clínica (líder, não-negociável): nunca absorver a fala no falante mais
+    //    próximo e nunca "Desconhecido". Toda voz não-reconhecida vira um falante distinto e
+    //    rastreável — mesmo ALÉM do teto. O antigo bloco 5 (absorção quando o teto enchia)
+    //    foi REMOVIDO por violar essa invariante.
+    const int teto = pimpl_->limiteFalantes();
+    QString novoNome = QString("PACIENTE_%1").arg(pimpl_->falantes.size() + 1);
+    pimpl_->falantes.push_back({novoNome, embedding});
 
-    // 5) Teto cheio: devolve o mais próximo (maior similaridade) em vez de
-    //    "Desconhecido" — evita perder o turno; o falante mais provável absorve a fala.
-    float melhorSim = -2.0f;
-    QString melhorNome = pimpl_->falantes.front().nome;
-    for (const auto& f : pimpl_->falantes) {
-        const float sim = compararEmbeddings(embedding, f.embedding);
-        if (sim > melhorSim) {
-            melhorSim   = sim;
-            melhorNome  = f.nome;
+    // O teto deixou de CORTAR e passou a ser LIMIAR DE AVISO. Se este falante é o
+    // (teto+1)-ésimo ou além, sinalizamos "teto excedido" SEM cortar: marca o estado
+    // consultável e dispara o callback opcional (push-style). A UI (fase 293c) observa
+    // por um destes dois canais. Disparamos o callback a CADA criação além do teto para que
+    // a UI possa atualizar a contagem (não só na primeira vez); o estado booleano é
+    // idempotente. O callback roda SOB o lock — o consumidor (293c) deve apenas marshalar
+    // para a thread da UI (ex.: QMetaObject::invokeMethod), nunca reentrar no motor.
+    const int totalAtual = static_cast<int>(pimpl_->falantes.size());
+    if (totalAtual > teto) {
+        pimpl_->tetoExcedido_ = true;
+        if (pimpl_->onTetoExcedido_) {
+            pimpl_->onTetoExcedido_(totalAtual, teto);
         }
     }
-    return melhorNome;
+    return novoNome;
 }
 
 void MotorDiarizacaoPyannoteCpp::reset() {
@@ -247,4 +275,28 @@ void MotorDiarizacaoPyannoteCpp::reset() {
         zeroarVetorFloat(f.embedding);
     }
     pimpl_->falantes.clear();
+    // ID-293a: nova sessão de pacientes ⇒ zera também o estado de overflow do teto.
+    pimpl_->tetoExcedido_ = false;
+}
+
+bool MotorDiarizacaoPyannoteCpp::tetoFoiExcedido() const {
+    // ID-293a: estado consultável (polling) do aviso de teto. Verdadeiro assim que ao menos
+    // um PACIENTE_N foi criado ALÉM do limiteFalantes() configurado na sessão atual.
+    std::lock_guard<std::mutex> lk(pimpl_->mutexFalantes_);
+    return pimpl_->tetoExcedido_;
+}
+
+int MotorDiarizacaoPyannoteCpp::totalFalantesCriados() const {
+    // ID-293a: nº de PACIENTE_N distintos criados na sessão (médico é âncora à parte).
+    std::lock_guard<std::mutex> lk(pimpl_->mutexFalantes_);
+    return static_cast<int>(pimpl_->falantes.size());
+}
+
+void MotorDiarizacaoPyannoteCpp::definirCallbackTetoExcedido(std::function<void(int, int)> cb) {
+    // ID-293a: registra o observador push-style do aviso de teto (mecanismo de aviso para a
+    // fase 293c). Chamado UMA vez na composição (composition root), antes do pipeline rodar.
+    // O callback é invocado SOB mutexFalantes_ a cada criação de falante além do teto — o
+    // consumidor deve apenas marshalar para a thread da UI, nunca reentrar no motor.
+    std::lock_guard<std::mutex> lk(pimpl_->mutexFalantes_);
+    pimpl_->onTetoExcedido_ = std::move(cb);
 }
