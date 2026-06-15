@@ -486,6 +486,22 @@ install(DIRECTORY config/ DESTINATION ${CMAKE_INSTALL_DATADIR}/${PROJECT_NAME}/c
 # Copia config/ ao lado do binário em build/ para facilitar execução sem install
 file(COPY ${CMAKE_SOURCE_DIR}/config/ DESTINATION ${CMAKE_BINARY_DIR}/config)
 
+# ── Compliance de licença no pacote (ID-298, deveres LGPL Qt6/FFmpeg) ─────────
+# Instala os avisos/licenças em share/doc/transcritor-medico/ — quem recebe SÓ o
+# RPM/TGZ passa a ver: licença do produto (AGPL-3.0), atribuições de terceiros,
+# guia de compliance e os deveres LGPL (substituibilidade + aviso + ponteiro de
+# fonte das libs LGPL). DESTINATION fixado no nome do PACOTE (transcritor-medico),
+# não em PROJECT_NAME (transcritor): CMAKE_INSTALL_DOCDIR usa PROJECT_NAME por
+# default e divergiria do path %doc esperado pelo RPM.
+install(FILES
+    "${CMAKE_SOURCE_DIR}/LICENSE.md"                  # AGPL-3.0 integral (produto)
+    "${CMAKE_SOURCE_DIR}/NOTICE"                      # atribuições consolidadas
+    "${CMAKE_SOURCE_DIR}/THIRD_PARTY_LICENSES.md"     # licenças + deveres LGPL + fonte
+    "${CMAKE_SOURCE_DIR}/docs/COMPLIANCE_LICENCAS.md" # guia de compliance
+    "${CMAKE_SOURCE_DIR}/packaging/LGPL_SOURCE_OFFER.md" # oferta de fonte das libs LGPL
+    DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/transcritor-medico"
+)
+
 # ── F4/ID-288: ferramenta de bancada para avaliação de modelos (EER) ──────────
 # Fora do produto e fora do CI (OFF por default). Liga só sob demanda para a
 # decisão de F4 (CAM++ vs WeSpeaker). Extrai embeddings pelo caminho REAL de
@@ -508,8 +524,9 @@ set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
 set(CPACK_PACKAGE_VENDOR "Dr. Petrus Silva Costa")
 set(CPACK_PACKAGE_CONTACT "petrus@transcritor")
 
-# Compliance de licença (ADR-0006 / F1): o produto é PolyForm Noncommercial
-# (NÃO-GPL). O runtime DEVE resolver o FFmpeg pela build LGPL `libavcodec-free`
+# Compliance de licença (ADR-0006 / F1): o produto é AGPL-3.0 (commit df5a011,
+# migrado de PolyForm Noncommercial). É NÃO-GPL-clássica nas DEPS de mídia:
+# o runtime DEVE resolver o FFmpeg pela build LGPL `libavcodec-free`
 # (Fedora `ffmpeg-free`, compilada SEM --enable-gpl, SEM x264/x265/xvidcore),
 # tanto no nosso link direto a libav quanto no plugin libffmpegmediaplugin.so do
 # Qt Multimedia. Exigimos `libavcodec-free` explicitamente em vez de deixar o Qt
@@ -519,4 +536,17 @@ set(CPACK_PACKAGE_CONTACT "petrus@transcritor")
 # sistema; Qt dinâmico). O empacotamento de release DEVE rodar
 # scripts/check_no_gpl_libs.sh em ambiente limpo (sem RPM Fusion) como guarda.
 set(CPACK_RPM_PACKAGE_REQUIRES "qt6-qtbase >= 6.4, qt6-qtmultimedia >= 6.4, libonnxruntime, libavcodec-free, libavformat-free, libavutil-free, libswresample-free")
+
+# ── Metadados de licença/distribuição (ID-298, dever LGPL 2: aviso no pacote) ──
+# CPACK_RESOURCE_FILE_LICENSE: TGZ copia o arquivo; RPM o usa como licença-base.
+set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_SOURCE_DIR}/LICENSE.md")
+# Tag License do RPM: convenção Fedora exige DECLARAR todas as licenças efetivas
+# do conteúdo distribuído (não só a do produto). AGPLv3 (produto), LGPLv3 (Qt6),
+# LGPLv2+ (FFmpeg-free), ASL 2.0 (ONNX Runtime/CAM++/Vosk), BSD (pocketfft/RNNoise/
+# OpenBLAS/QtKeychain), MIT (pyannote-seg). String fixada pelo devops-sre; o CLO
+# pode refinar a enumeração depois se necessário.
+set(CPACK_RPM_PACKAGE_LICENSE "AGPLv3 and LGPLv3 and LGPLv2+ and ASL 2.0 and BSD and MIT")
+set(CPACK_RPM_PACKAGE_URL "https://codeberg.org/petrinhu/transcritor")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Transcritor médico offline (STT + diarização, AGPL-3.0)")
+
 include(CPack)
