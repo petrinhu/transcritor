@@ -211,7 +211,18 @@ bool Foundation::inicializar() {
             const QString motorDiar =
                 QSettings().value(SK::kDiarizacaoMotor, "pyannote").toString();
             if (motorDiar == "pyannote") {
-                pimpl_->diarizacao = std::make_unique<MotorDiarizacaoPyannoteCpp>(this);
+                auto motorPy = std::make_unique<MotorDiarizacaoPyannoteCpp>(this);
+                // ID-293c: wira o aviso de teto (ID-293a) ao sinal Qt da Foundation. O
+                // callback roda SOB o mutex do motor, na thread do worker QtConcurrent que
+                // chama identificarFalante — por isso marshala via QueuedConnection (nunca
+                // emite direto, nunca reentra no motor). `this` é a Foundation (vive enquanto
+                // o motor existe: ambos no mesmo pimpl_). totalAtual/teto são by-value.
+                motorPy->definirCallbackTetoExcedido([this](int totalAtual, int teto) {
+                    QMetaObject::invokeMethod(this, [this, totalAtual, teto]() {
+                        emit tetoFalantesExcedido(totalAtual, teto);
+                    }, Qt::QueuedConnection);
+                });
+                pimpl_->diarizacao = std::move(motorPy);
             } else {
                 // ID-288/F5: caminho legado DEPRECADO, mantido só para QSettings
                 // antigos que escaparam da migração. Uso legítimo do composition
@@ -585,6 +596,33 @@ IMotorTranscricao* Foundation::motor() const {
 
 IMotorDiarizacao* Foundation::diarizacao() const {
     return pimpl_->diarizacao.get();
+}
+
+// ── ID-293c: gestão nominal de falantes (delega ao motor pyannote) ───────────────
+//
+// fundirFalantes/removerFalante vivem na IFoundation (a UI consome a porta) mas a
+// LÓGICA mora no MotorDiarizacaoPyannoteCpp (único que mantém a lista de embeddings e
+// a invariante clínica). A Foundation alcança o concreto via dynamic_cast: NO-OP seguro
+// quando o motor é o legado MotorDiarizacao (caminho "ecapa"), que não suporta gestão
+// nominal. Isso evita inflar a porta plain IMotorDiarizacao (ISP) com métodos que o
+// motor legado teria de stubbar.
+
+void Foundation::fundirFalantes(const QString& origem, const QString& destino) {
+    if (auto* py = dynamic_cast<MotorDiarizacaoPyannoteCpp*>(pimpl_->diarizacao.get())) {
+        py->fundirFalantes(origem, destino);
+    } else {
+        qWarning() << "Foundation::fundirFalantes: motor de diarizacao nao suporta gestao "
+                      "nominal (modo legado) — no-op";
+    }
+}
+
+void Foundation::removerFalante(const QString& id) {
+    if (auto* py = dynamic_cast<MotorDiarizacaoPyannoteCpp*>(pimpl_->diarizacao.get())) {
+        py->removerFalante(id);
+    } else {
+        qWarning() << "Foundation::removerFalante: motor de diarizacao nao suporta gestao "
+                      "nominal (modo legado) — no-op";
+    }
 }
 
 IAudioCaptura* Foundation::capturador() const {

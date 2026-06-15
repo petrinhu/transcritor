@@ -94,6 +94,10 @@ public:
     IGerenciadorModelos* gerenciadorModelos() const override;
     IProcessadorComandos* comandos()          const override; // ID-183: porta só-sinais
 
+    // ID-293c: gestão nominal de falantes (delega ao motor pyannote via dynamic_cast).
+    void fundirFalantes(const QString& origem, const QString& destino) override;
+    void removerFalante(const QString& id) override;
+
     // Setters de ports — wiring de composição (fora da IFoundation; só composition root)
     // ID-232: depreciados em favor do overload inicializar(factory, repo, alias) — o
     // overload os usa internamente; só o uso EXTERNO direto fica desencorajado (o
@@ -160,4 +164,3 @@ private:
     struct Impl;
     std::unique_ptr<Impl> pimpl_;
 };
-

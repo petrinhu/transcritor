@@ -84,6 +84,36 @@ public:
     /// roda sob o mutex interno — o consumidor deve apenas marshalar para a thread da UI.
     void definirCallbackTetoExcedido(std::function<void(int, int)> cb);
 
+    // ─── ID-293c: gestão nominal de falantes em runtime ───────────────────────────
+    //
+    // Operações de gestão da lista nominal disparadas pelo médico durante a sessão.
+    // Vivem no CONCRETO (não na porta plain IMotorDiarizacao), pois só o orquestrador
+    // pyannote mantém a lista de embeddings e a invariante clínica (ID-293a); promovê-las
+    // à porta forçaria um stub no motor legado e inflaria o ISP. A Foundation as alcança
+    // via dynamic_cast (no-op seguro quando o motor é o legado). Thread-safe (mutexFalantes_).
+
+    /**
+     * @brief Funde o falante `origem` no `destino`: o destino passa a reconhecer também
+     * as falas do origem; o origem é removido da lista.
+     *
+     * Mecanismo: MULTI-EMBEDDING. O destino acumula os embeddings de AMBOS e
+     * identificarFalante() casa se QUALQUER um deles bater o THRESHOLD_PACIENTE. NÃO se
+     * faz média: as duas vozes viraram slots separados por serem distintas; o centroide
+     * cairia abaixo do limiar para ambas (decisão do líder, spec ID-293 item 7 — funde
+     * embeddings para o falante não "ressuscitar" na fala seguinte).
+     *
+     * Idempotente/seguro: no-op se origem/destino não existem ou se origem == destino.
+     */
+    void fundirFalantes(const QString& origem, const QString& destino);
+
+    /**
+     * @brief Remove o falante `id` da lista (ex.: descarte de ruído).
+     *
+     * LGPD/ID-175: OPENSSL_cleanse de TODOS os embeddings biométricos do falante antes de
+     * soltar o slot. No-op seguro se o id não existe.
+     */
+    void removerFalante(const QString& id);
+
 private:
     struct Impl;
     std::unique_ptr<Impl> pimpl_;

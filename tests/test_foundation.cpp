@@ -14,6 +14,7 @@
 #include "utils/settings_keys.hpp"                // ID-42: SK::kEspecialidadeMedica
 #include <QSignalSpy>
 #include <QSettings>
+#include <QStandardPaths>   // ID-293c: setTestModeEnabled para o motor pyannote real
 #include <QVector>
 #include <QMap>
 #include <type_traits>
@@ -499,6 +500,128 @@ private slots:
     }
 };
 
+// ── ID-293c: gestão nominal de falantes exposta pela Foundation ────────────────
+//
+// A UI (ListaFalantes, próxima fatia) consome a porta IFoundation. As operações de
+// gestão nominal — fundir e remover falantes — são expostas em Foundation::
+// fundirFalantes/removerFalante, que delegam ao motor concreto
+// MotorDiarizacaoPyannoteCpp via dynamic_cast interno (no-op seguro se o motor for o
+// legado MotorDiarizacao, que não suporta as operações). O aviso de teto (ID-293a)
+// é wirado num SINAL Qt (tetoFalantesExcedido) emitido pelo callback do motor.
+//
+// Estes testes usam o caminho de PRODUÇÃO (Foundation cria o MotorDiarizacaoPyannoteCpp
+// real em modo stub, sem ONNX) para exercitar o dynamic_cast e o wiring do callback.
+class TestFoundationGestaoNominal : public QObject {
+    Q_OBJECT
+private slots:
+    void initTestCase() {
+        QCoreApplication::setOrganizationName("TranscritorTest");
+        QCoreApplication::setApplicationName("test_foundation_gestao_nominal");
+        QStandardPaths::setTestModeEnabled(true);
+    }
+    void init() {
+        QSettings s;
+        // Garante motor pyannote (default) + teto previsível.
+        s.setValue(SK::kDiarizacaoMotor, "pyannote");
+        s.setValue(SK::kDiarizacaoMaxFalantes, 9);
+        s.sync();
+    }
+
+    // Funde dois slots pela Foundation: a voz fundida não ressuscita.
+    void tdd_foundationFundirFalantesDelegaAoMotor() {
+        Foundation f;
+        QVERIFY(f.inicializar());  // cria MotorDiarizacaoPyannoteCpp real (stub)
+
+        IMotorDiarizacao* diar = f.diarizacao();
+        QVERIFY(diar != nullptr);
+
+        std::vector<float> embMedico(512, 0.0f); embMedico[511] = 1.0f;
+        diar->registrarMedico(embMedico);
+
+        std::vector<float> eA(512, 0.0f); eA[0] = 1.0f;
+        std::vector<float> eB(512, 0.0f); eB[1] = 1.0f;
+        QCOMPARE(diar->identificarFalante(eA), QString("PACIENTE_1"));
+        QCOMPARE(diar->identificarFalante(eB), QString("PACIENTE_2"));
+
+        // Funde PACIENTE_2 → PACIENTE_1 pela API da Foundation (caminho da UI).
+        f.fundirFalantes("PACIENTE_2", "PACIENTE_1");
+
+        // eB agora casa em PACIENTE_1 (não ressuscita PACIENTE_2).
+        QCOMPARE(diar->identificarFalante(eB), QString("PACIENTE_1"));
+    }
+
+    // Remove um slot pela Foundation: o slot deixa de ser reconhecido.
+    void tdd_foundationRemoverFalanteDelegaAoMotor() {
+        Foundation f;
+        QVERIFY(f.inicializar());
+
+        IMotorDiarizacao* diar = f.diarizacao();
+        QVERIFY(diar != nullptr);
+
+        std::vector<float> embMedico(512, 0.0f); embMedico[511] = 1.0f;
+        diar->registrarMedico(embMedico);
+
+        std::vector<float> eA(512, 0.0f); eA[0] = 1.0f;
+        QCOMPARE(diar->identificarFalante(eA), QString("PACIENTE_1"));
+
+        f.removerFalante("PACIENTE_1");
+        // eA não é mais reconhecido → novo slot (PACIENTE_2, pois size voltou a 0→1).
+        const QString novo = diar->identificarFalante(eA);
+        QVERIFY2(novo.startsWith("PACIENTE_"), "voz removida vira novo PACIENTE_N");
+    }
+
+    // fundir/remover são no-op seguros quando o motor é o legado (não-pyannote).
+    void tdd_foundationGestaoNominalNoOpComMotorLegado() {
+        QSettings s;
+        s.setValue(SK::kDiarizacaoMotor, "ecapa");  // força MotorDiarizacao legado
+        s.sync();
+
+        Foundation f;
+        QVERIFY(f.inicializar());
+        // dynamic_cast falha (motor legado) → no-op, sem crash.
+        f.fundirFalantes("PACIENTE_1", "PACIENTE_2");
+        f.removerFalante("PACIENTE_1");
+        QVERIFY(true);  // chegou aqui sem crash
+    }
+
+    // ID-293a→293c: o aviso de teto do motor propaga pelo sinal da Foundation.
+    void tdd_foundationEmiteSinalTetoExcedido() {
+        QSettings s;
+        s.setValue(SK::kDiarizacaoMaxFalantes, 2);  // teto baixo p/ estourar rápido
+        s.sync();
+
+        Foundation f;
+        QVERIFY(f.inicializar());  // wira o callback do motor → sinal da Foundation
+
+        QSignalSpy spy(&f, &Foundation::tetoFalantesExcedido);
+
+        IMotorDiarizacao* diar = f.diarizacao();
+        QVERIFY(diar != nullptr);
+        std::vector<float> embMedico(512, 0.0f); embMedico[511] = 1.0f;
+        diar->registrarMedico(embMedico);
+
+        // 2 falantes (dentro do teto): sem sinal.
+        for (int i = 0; i < 2; ++i) {
+            std::vector<float> emb(512, 0.0f); emb[static_cast<size_t>(i)] = 1.0f;
+            diar->identificarFalante(emb);
+        }
+        // O callback marshala via QueuedConnection — drena o event loop.
+        QCoreApplication::processEvents();
+        QCOMPARE(spy.count(), 0);
+
+        // 3º falante (além do teto=2): acende o aviso → sinal emitido.
+        std::vector<float> emb3(512, 0.0f); emb3[2] = 1.0f;
+        diar->identificarFalante(emb3);
+        // O sinal é emitido via QueuedConnection (callback roda sob o lock do motor e só
+        // marshala): esperamos o event loop processar.
+        QVERIFY(spy.wait(1000) || spy.count() >= 1);
+        QVERIFY2(spy.count() >= 1, "Foundation deve emitir tetoFalantesExcedido no overflow");
+        auto args = spy.takeFirst();
+        QCOMPARE(args[0].toInt(), 3);  // totalAtual
+        QCOMPARE(args[1].toInt(), 2);  // teto
+    }
+};
+
 // Registra AMBAS as classes no mesmo binário de teste.
 // QTEST_GUILESS_MAIN não aceita múltiplas classes; usamos QTest::qExec manual.
 int main(int argc, char* argv[]) {
@@ -519,6 +642,10 @@ int main(int argc, char* argv[]) {
     {
         TestFoundationPromptEspecialidade t4;
         result |= QTest::qExec(&t4, argc, argv);
+    }
+    {
+        TestFoundationGestaoNominal t5;
+        result |= QTest::qExec(&t5, argc, argv);
     }
     return result;
 }

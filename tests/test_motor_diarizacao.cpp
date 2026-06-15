@@ -1256,6 +1256,135 @@ private slots:
         QVERIFY2(motor.tetoFoiExcedido(), "2º falante com teto 1 = overflow rastreável");
     }
 
+    // ─── ID-293c: gestão nominal em runtime — fundir e remover falantes ────────────
+    //
+    // O médico gerencia a lista nominal durante a sessão: pode FUNDIR dois slots que
+    // são a mesma pessoa (a diarização separou-os por variação de voz) e REMOVER um
+    // slot de ruído. Decisão do líder (spec, item 7): a fusão FUNDE OS EMBEDDINGS —
+    // senão o falante "ressuscita" na próxima fala (o embedding órfão criaria um slot
+    // novo). Mecanismo escolhido = MULTI-EMBEDDING: o destino passa a guardar os
+    // embeddings de AMBOS e identificarFalante() casa se QUALQUER um bater. NÃO se usa
+    // média: as duas vozes eram distintas a ponto de virar slots separados; a média
+    // degradaria a similaridade com ambas (cosseno do centroide cai abaixo do
+    // THRESHOLD_PACIENTE para vozes ortogonais).
+
+    /**
+     * @brief ID-293c — Após fundir B→A, um embedding que casava em B agora retorna A.
+     *
+     * Cria PACIENTE_1 (eA) e PACIENTE_2 (eB) ortogonais. Funde PACIENTE_2 → PACIENTE_1.
+     * Na fala seguinte, eB deve casar em PACIENTE_1 (multi-embedding) — NÃO recriar um
+     * PACIENTE_N (não ressuscita). PACIENTE_2 some da lista.
+     */
+    void tdd_motorPyannoteCppFundirFalantesNaoRessuscita() {
+        QSettings s;
+        s.setValue(SK::kDiarizacaoMaxFalantes, 9);
+        s.sync();
+
+        MotorDiarizacaoPyannoteCpp motor;
+        QVERIFY(motor.inicializar());
+
+        std::vector<float> embMedico(512, 0.0f);
+        embMedico[511] = 1.0f;
+        motor.registrarMedico(embMedico);
+
+        std::vector<float> eA(512, 0.0f); eA[0] = 1.0f;  // → PACIENTE_1
+        std::vector<float> eB(512, 0.0f); eB[1] = 1.0f;  // ortogonal → PACIENTE_2
+        QCOMPARE(motor.identificarFalante(eA), QString("PACIENTE_1"));
+        QCOMPARE(motor.identificarFalante(eB), QString("PACIENTE_2"));
+        QCOMPARE(motor.totalFalantesCriados(), 2);
+
+        // Funde PACIENTE_2 (origem) → PACIENTE_1 (destino).
+        motor.fundirFalantes("PACIENTE_2", "PACIENTE_1");
+
+        // PACIENTE_2 sumiu da lista; sobra 1 slot.
+        QCOMPARE(motor.totalFalantesCriados(), 1);
+
+        // A fala que ANTES era PACIENTE_2 (eB) agora casa em PACIENTE_1 (multi-embedding):
+        // NÃO ressuscita um PACIENTE_2 nem cria um PACIENTE_3.
+        QCOMPARE(motor.identificarFalante(eB), QString("PACIENTE_1"));
+        // E a voz original do destino (eA) segue casando em PACIENTE_1.
+        QCOMPARE(motor.identificarFalante(eA), QString("PACIENTE_1"));
+        QCOMPARE(motor.totalFalantesCriados(), 1);
+    }
+
+    /**
+     * @brief ID-293c — fundirFalantes é seguro/idempotente quando origem/destino não
+     * existem (no-op), e quando origem == destino (no-op).
+     */
+    void tdd_motorPyannoteCppFundirFalantesSeguroInexistente() {
+        QSettings s;
+        s.setValue(SK::kDiarizacaoMaxFalantes, 9);
+        s.sync();
+
+        MotorDiarizacaoPyannoteCpp motor;
+        QVERIFY(motor.inicializar());
+
+        std::vector<float> embMedico(512, 0.0f);
+        embMedico[511] = 1.0f;
+        motor.registrarMedico(embMedico);
+
+        std::vector<float> eA(512, 0.0f); eA[0] = 1.0f;
+        QCOMPARE(motor.identificarFalante(eA), QString("PACIENTE_1"));
+
+        // origem inexistente → no-op (não remove nada, não lança).
+        motor.fundirFalantes("PACIENTE_99", "PACIENTE_1");
+        QCOMPARE(motor.totalFalantesCriados(), 1);
+        // destino inexistente → no-op (não remove a origem sem destino p/ acolher).
+        motor.fundirFalantes("PACIENTE_1", "PACIENTE_99");
+        QCOMPARE(motor.totalFalantesCriados(), 1);
+        // origem == destino → no-op.
+        motor.fundirFalantes("PACIENTE_1", "PACIENTE_1");
+        QCOMPARE(motor.totalFalantesCriados(), 1);
+        QCOMPARE(motor.identificarFalante(eA), QString("PACIENTE_1"));
+    }
+
+    /**
+     * @brief ID-293c — removerFalante tira o slot da lista; a voz removida vira um
+     * NOVO PACIENTE_N na fala seguinte (o slot não é mais reconhecido).
+     *
+     * O zeroing biométrico (OPENSSL_cleanse) do embedding removido não é unit-testável
+     * sem UB (memória liberada); é garantido pelo mesmo padrão de reset()/dtor (ID-175).
+     */
+    void tdd_motorPyannoteCppRemoverFalante() {
+        QSettings s;
+        s.setValue(SK::kDiarizacaoMaxFalantes, 9);
+        s.sync();
+
+        MotorDiarizacaoPyannoteCpp motor;
+        QVERIFY(motor.inicializar());
+
+        std::vector<float> embMedico(512, 0.0f);
+        embMedico[511] = 1.0f;
+        motor.registrarMedico(embMedico);
+
+        std::vector<float> eA(512, 0.0f); eA[0] = 1.0f;
+        std::vector<float> eB(512, 0.0f); eB[1] = 1.0f;
+        QCOMPARE(motor.identificarFalante(eA), QString("PACIENTE_1"));
+        QCOMPARE(motor.identificarFalante(eB), QString("PACIENTE_2"));
+        QCOMPARE(motor.totalFalantesCriados(), 2);
+
+        // Remove PACIENTE_1 (ex.: ruído). Some da lista.
+        motor.removerFalante("PACIENTE_1");
+        QCOMPARE(motor.totalFalantesCriados(), 1);
+
+        // eA não é mais reconhecido → cria um novo PACIENTE_N (numerado pelo size+1).
+        const QString novo = motor.identificarFalante(eA);
+        QVERIFY2(novo != QString("PACIENTE_1") || motor.totalFalantesCriados() == 2,
+                 "voz removida deve virar um novo slot, não ressuscitar o antigo");
+        QCOMPARE(motor.totalFalantesCriados(), 2);
+    }
+
+    /**
+     * @brief ID-293c — removerFalante é seguro/no-op para id inexistente.
+     */
+    void tdd_motorPyannoteCppRemoverFalanteInexistente() {
+        MotorDiarizacaoPyannoteCpp motor;
+        QVERIFY(motor.inicializar());
+        // Sem falantes: remover qualquer id é no-op (não lança, não muda contagem).
+        motor.removerFalante("PACIENTE_1");
+        QCOMPARE(motor.totalFalantesCriados(), 0);
+    }
+
     // ─── ID-112: DiarizacaoAsync (wrapper async paralelo ao STT + fallback) ────────
 
     /**

@@ -71,6 +71,12 @@ private slots:
     void onFalanteRenomeado(const QString& falanteId, const QString& novoNome);
     void onHistoricoItemClicado(QListWidgetItem* item);
 
+    // ID-293c: gestão nominal em runtime + reconciliação reversível.
+    void onFalanteAdicionadoManual(const QString& falanteId, const QString& displayName);
+    void onFalanteRemovido(const QString& falanteId);
+    void onFalantesFundidos(const QString& idOrigem, const QString& idDestino);
+    void desfazerUltimoMerge();
+
 private:
     void setupActions();
     void setupUI();
@@ -86,4 +92,3 @@ private:
     struct Impl;
     std::unique_ptr<Impl> pimpl_;
 };
-

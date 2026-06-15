@@ -5,6 +5,10 @@
 #include <QPainter>
 #include <QApplication>
 #include <QTimer>
+#include <QMenu>
+#include <QAction>
+#include <QInputDialog>
+#include <QContextMenuEvent>
 
 class FalanteDelegate : public QStyledItemDelegate {
 public:
@@ -80,6 +84,128 @@ void ListaFalantes::renomearFalante(const QString& falanteId,
     }
 }
 
+QString ListaFalantes::adicionarFalanteManual(const QString& displayName) {
+    // Id sintético rastreável. O gate 293b trata MANUAL_\d+ como genérico: se o
+    // médico já forneceu um nome real aqui, o display NÃO é genérico e passa; se
+    // veio vazio, cai no fallback MANUAL_N e o gate exige nomear depois.
+    const QString id = QStringLiteral("MANUAL_%1").arg(++contadorManual_);
+    const QString nome = displayName.trimmed().isEmpty() ? id : displayName.trimmed();
+
+    // Cor estável derivada do índice manual (HSV espalhado pela roda de cores).
+    QColor cor = QColor::fromHsv((contadorManual_ * 47) % 360, 180, 210);
+    adicionarFalante(id, nome, cor);
+    emit falanteAdicionadoManual(id, nome);
+    return id;
+}
+
+void ListaFalantes::removerFalante(const QString& falanteId) {
+    for (int i = 0; i < count(); ++i) {
+        if (item(i)->data(Qt::UserRole).toString() == falanteId) {
+            const bool ehMedico =
+                falanteId.compare("MEDICO", Qt::CaseInsensitive) == 0;
+            const bool ehEstourado =
+                falanteId.compare("Desconhecido", Qt::CaseInsensitive) == 0;
+            if (!ehMedico && !ehEstourado && pacientes_ > 0) --pacientes_;
+
+            // LGPD: zera a chave do mapa de cores antes de remover.
+            if (auto it = cores_.find(falanteId); it != cores_.end()) {
+                const_cast<QString&>(it.key()).fill(QChar(0));
+                cores_.erase(it);
+            }
+            delete takeItem(i);
+            emit falanteRemovido(falanteId);
+            return;
+        }
+    }
+}
+
+void ListaFalantes::fundirFalantes(const QString& idOrigem, const QString& idDestino) {
+    if (idOrigem == idDestino) return;
+    // Tira o item de origem da lista (a fala migra para o destino via redirect
+    // na janela). Não decrementa pacientes_ além do que removerFalante já faz:
+    // reusa a remoção para manter contadores e LGPD coerentes, mas emite o sinal
+    // de FUSÃO (não o de remoção) para a janela aplicar o redirect reversível.
+    for (int i = 0; i < count(); ++i) {
+        if (item(i)->data(Qt::UserRole).toString() == idOrigem) {
+            const bool ehMedico =
+                idOrigem.compare("MEDICO", Qt::CaseInsensitive) == 0;
+            const bool ehEstourado =
+                idOrigem.compare("Desconhecido", Qt::CaseInsensitive) == 0;
+            if (!ehMedico && !ehEstourado && pacientes_ > 0) --pacientes_;
+
+            if (auto it = cores_.find(idOrigem); it != cores_.end()) {
+                const_cast<QString&>(it.key()).fill(QChar(0));
+                cores_.erase(it);
+            }
+            delete takeItem(i);
+            break;
+        }
+    }
+    emit falantesFundidos(idOrigem, idDestino);
+}
+
+void ListaFalantes::aplicarRealceAvisoTeto() {
+    // Aviso visual FORTE e não-bloqueante (spec #5): borda âmbar no widget todo.
+    // Não usa modal nem desabilita nada. Reversível ao limpar().
+    setStyleSheet(QStringLiteral(
+        "ListaFalantes { border: 2px solid #e67e22; "
+        "background-color: rgba(230,126,34,0.06); }"));
+}
+
+void ListaFalantes::contextMenuEvent(QContextMenuEvent* event) {
+    QMenu menu(this);
+    menu.setObjectName("menuFalantes");
+
+    auto* actAdicionar = menu.addAction(
+        QString::fromUtf8("Adicionar falante\xe2\x80\xa6"));
+    actAdicionar->setObjectName("actAdicionarFalante");
+
+    QListWidgetItem* alvo = itemAt(event->pos());
+    QAction* actRemover = nullptr;
+    QMenu*   subFundir  = nullptr;
+    if (alvo) {
+        const QString idAlvo = alvo->data(Qt::UserRole).toString();
+        menu.addSeparator();
+
+        actRemover = menu.addAction(QStringLiteral("Remover"));
+        actRemover->setObjectName("actRemoverFalante");
+
+        subFundir = menu.addMenu(
+            QString::fromUtf8("Fundir com\xe2\x80\xa6"));
+        subFundir->setObjectName("menuFundirCom");
+        for (int i = 0; i < count(); ++i) {
+            const QString idDestino = item(i)->data(Qt::UserRole).toString();
+            if (idDestino == idAlvo) continue;
+            QAction* aDest = subFundir->addAction(item(i)->text());
+            aDest->setData(idDestino);
+        }
+        if (subFundir->isEmpty())
+            subFundir->setEnabled(false);
+    }
+
+    QAction* escolhido = menu.exec(event->globalPos());
+    if (!escolhido) return;
+
+    if (escolhido == actAdicionar) {
+        bool ok = false;
+        const QString nome = QInputDialog::getText(
+            this, QStringLiteral("Adicionar falante"),
+            QStringLiteral("Nome do falante:"), QLineEdit::Normal,
+            QString(), &ok);
+        if (ok) adicionarFalanteManual(nome);
+        return;
+    }
+    if (alvo && escolhido == actRemover) {
+        removerFalante(alvo->data(Qt::UserRole).toString());
+        return;
+    }
+    if (alvo && subFundir && escolhido->parent() == subFundir) {
+        fundirFalantes(alvo->data(Qt::UserRole).toString(),
+                       escolhido->data().toString());
+        return;
+    }
+}
+
 void ListaFalantes::setFalanteAtivo(const QString& falanteId) {
     for (int i = 0; i < count(); ++i) {
         if (item(i)->data(Qt::UserRole).toString() == falanteId) {
@@ -134,8 +260,10 @@ void ListaFalantes::limpar() {
     if (pulseTimer_) pulseTimer_->stop();
     pulseRow_      = -1;
     pulseFundoOrig_ = QBrush();
-    pacientes_     = 0;
-    avisoEmitido_  = false;
+    pacientes_      = 0;
+    avisoEmitido_   = false;
+    contadorManual_ = 0;
+    setStyleSheet(QString());  // ID-293c: remove o realce de aviso de teto
     // LGPD: zerar chaves (falanteId) antes de desalocar
     for (auto it = cores_.begin(); it != cores_.end(); ++it)
         const_cast<QString&>(it.key()).fill(QChar(0));

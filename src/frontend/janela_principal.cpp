@@ -76,6 +76,7 @@
 #include <sstream>
 #include <algorithm>  // ID-45: std::max para clamp do intervalo de auto-save
 #include "foundation/IAliasMapCache.hpp"
+#include "frontend/reconciliador_falantes.hpp"   // ID-293c: redirect reversível de merge
 #include "utils/settings_keys.hpp"
 
 // Headers de Formatação
@@ -168,6 +169,10 @@ struct JanelaPrincipal::Impl {
     // ID-27-28-29: data model for session display
     QVector<SegmentoTranscricao> segmentosExibidos_;
     QMap<QString,QString>        aliasesAtuais_;
+    // ID-293c: redirect REVERSÍVEL de merge (origem→destino). Aplicado só na
+    // resolução do falante na renderização/export; nunca reescreve os segmentos.
+    QMap<QString,QString>        redirectsFalante_;
+    QStringList                  pilhaMerges_;  // ordem dos merges para "desfazer último"
     IAliasMapCache*              aliasCache_    = nullptr;  // não-owning (dono = AppBootstrap)
     int                          sessaoAtualId_ = -1;
     int                          paletteIdx_    = 0;
@@ -616,6 +621,26 @@ void JanelaPrincipal::setupConexoes() {
             this, [this](const QString& aviso) {
                 pimpl_->labelStatus->setText(aviso);
             });
+
+    // ID-293c: gestão nominal em runtime (add/remove/merge via menu de contexto).
+    connect(pimpl_->listaFalantes, &ListaFalantes::falanteAdicionadoManual,
+            this, &JanelaPrincipal::onFalanteAdicionadoManual);
+    connect(pimpl_->listaFalantes, &ListaFalantes::falanteRemovido,
+            this, &JanelaPrincipal::onFalanteRemovido);
+    connect(pimpl_->listaFalantes, &ListaFalantes::falantesFundidos,
+            this, &JanelaPrincipal::onFalantesFundidos);
+
+    // ID-293c: aviso de teto excedido — VISUAL FORTE, NÃO-BLOQUEANTE (spec #5). O
+    // backend cria o (teto+1)-ésimo falante rastreável e só AVISA; aqui realça a
+    // lista (borda âmbar) + mensagem na status bar, sem bloquear nada.
+    connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::tetoFalantesExcedido,
+            this, [this](int totalAtual, int teto) {
+                pimpl_->listaFalantes->aplicarRealceAvisoTeto();
+                pimpl_->labelStatus->setText(
+                    QString::fromUtf8("\xe2\x9a\xa0 Teto de falantes excedido "
+                                      "(%1/%2) \xe2\x80\x94 todos rastreados; revise antes de salvar.")
+                        .arg(totalAtual).arg(teto));
+            });
     // ID-29: clique no histórico de sessões
     connect(pimpl_->listaHistorico, &QListWidget::itemClicked,
             this, &JanelaPrincipal::onHistoricoItemClicado);
@@ -816,6 +841,8 @@ void JanelaPrincipal::iniciarGravacao() {
         zeroarMapPII(pimpl_->aliasesAtuais_);
         for (auto& s : pimpl_->segmentosExibidos_) { s.texto.fill(QChar(0)); s.falante_id.fill(QChar(0)); }
         pimpl_->segmentosExibidos_.clear();
+        pimpl_->redirectsFalante_.clear();  // ID-293c: zera merges da sessão anterior
+        pimpl_->pilhaMerges_.clear();
         pimpl_->paletteIdx_ = 0;
         pimpl_->listaFalantes->limpar();
         pimpl_->editorTranscricao->clear();
@@ -889,8 +916,12 @@ void JanelaPrincipal::_renderizarEditor() {
     pimpl_->editorTranscricao->clear();
     QTextCursor cursor(pimpl_->editorTranscricao->document());
     for (const auto& seg : pimpl_->segmentosExibidos_) {
-        QString displayName = pimpl_->aliasesAtuais_.value(seg.falante_id, seg.falante_id);
-        QColor  cor = pimpl_->listaFalantes->corDoFalante(seg.falante_id);
+        // ID-293c: resolve o falante efetivo pelos redirects de merge ativos
+        // (reversível — os segmentos não são reescritos aqui).
+        const QString fidEfetivo =
+            ReconciliadorFalantes::resolver(seg.falante_id, pimpl_->redirectsFalante_);
+        QString displayName = pimpl_->aliasesAtuais_.value(fidEfetivo, fidEfetivo);
+        QColor  cor = pimpl_->listaFalantes->corDoFalante(fidEfetivo);
 
         QTextCharFormat fmtTs;
         fmtTs.setForeground(Qt::gray);
@@ -898,7 +929,7 @@ void JanelaPrincipal::_renderizarEditor() {
         cursor.insertText(dt.toString("[HH:mm:ss] - "), fmtTs);
 
         // W8 ID-54: bold só para o médico (mesma regra do append incremental).
-        const bool ehMedico = seg.falante_id.compare("MEDICO", Qt::CaseInsensitive) == 0;
+        const bool ehMedico = fidEfetivo.compare("MEDICO", Qt::CaseInsensitive) == 0;
         QTextCharFormat fmtNome;
         fmtNome.setForeground(cor);
         fmtNome.setFontWeight(ehMedico ? QFont::Bold : QFont::Normal);
@@ -921,6 +952,8 @@ void JanelaPrincipal::onSessaoCarregada(QVector<SegmentoTranscricao> segs,
     pimpl_->aliasesAtuais_     = aliases;
     pimpl_->segmentosExibidos_ = segs;
     pimpl_->paletteIdx_        = 0;
+    pimpl_->redirectsFalante_.clear();  // ID-293c: sessão carregada começa sem merges
+    pimpl_->pilhaMerges_.clear();
 
     pimpl_->listaFalantes->limpar();
 
@@ -946,6 +979,77 @@ void JanelaPrincipal::onFalanteRenomeado(const QString& falanteId,
     pimpl_->aliasesAtuais_[falanteId] = novoNome;
     if (pimpl_->sessaoAtualId_ >= 0 && pimpl_->aliasCache_)
         pimpl_->aliasCache_->escreverAlias(pimpl_->sessaoAtualId_, falanteId, novoNome);
+    _renderizarEditor();
+}
+
+void JanelaPrincipal::onFalanteAdicionadoManual(const QString& falanteId,
+                                                const QString& displayName) {
+    // Registra o alias do falante manual; persiste se há sessão ativa. O id já
+    // foi inserido na ListaFalantes (com cor) por adicionarFalanteManual().
+    if (pimpl_->aliasesAtuais_.contains(falanteId))
+        pimpl_->aliasesAtuais_[falanteId].fill(QChar(0));
+    pimpl_->aliasesAtuais_[falanteId] = displayName;
+    if (pimpl_->sessaoAtualId_ >= 0 && pimpl_->aliasCache_)
+        pimpl_->aliasCache_->escreverAlias(pimpl_->sessaoAtualId_, falanteId, displayName);
+}
+
+void JanelaPrincipal::onFalanteRemovido(const QString& falanteId) {
+    // Oculta os segmentos do falante na exibição/export e funde-o no backend
+    // (zera o template biométrico). Reversível NÃO se aplica a remoção: é um
+    // descarte explícito (ex.: ruído) — por isso os dados em claro são zerados.
+    QVector<SegmentoTranscricao> mantidos;
+    mantidos.reserve(pimpl_->segmentosExibidos_.size());
+    for (auto& s : pimpl_->segmentosExibidos_) {
+        const QString fidEfetivo =
+            ReconciliadorFalantes::resolver(s.falante_id, pimpl_->redirectsFalante_);
+        if (fidEfetivo == falanteId) {
+            s.texto.fill(QChar(0));       // LGPD: zera PII do segmento removido
+            s.falante_id.fill(QChar(0));
+        } else {
+            mantidos.append(s);
+        }
+    }
+    pimpl_->segmentosExibidos_ = mantidos;
+
+    if (pimpl_->aliasesAtuais_.contains(falanteId))
+        pimpl_->aliasesAtuais_[falanteId].fill(QChar(0));
+    pimpl_->aliasesAtuais_.remove(falanteId);
+    pimpl_->redirectsFalante_.remove(falanteId);
+
+    if (pimpl_->foundation)
+        pimpl_->foundation->removerFalante(falanteId);
+
+    _renderizarEditor();
+}
+
+void JanelaPrincipal::onFalantesFundidos(const QString& idOrigem,
+                                         const QString& idDestino) {
+    // Reconciliação REVERSÍVEL: registra o redirect (não reescreve segmentos) e
+    // re-renderiza — a fala da origem passa a exibir o destino. Empilha o merge
+    // para "desfazer último". O backend funde os EMBEDDINGS de fato (cobre a fala
+    // futura, evitando a "ressurreição" do falante na gravação contínua).
+    ReconciliadorFalantes::fundir(pimpl_->redirectsFalante_, idOrigem, idDestino);
+    pimpl_->pilhaMerges_.append(idOrigem);
+
+    if (pimpl_->foundation)
+        pimpl_->foundation->fundirFalantes(idOrigem, idDestino);
+
+    _renderizarEditor();
+}
+
+void JanelaPrincipal::desfazerUltimoMerge() {
+    if (pimpl_->pilhaMerges_.isEmpty()) return;
+    const QString origem = pimpl_->pilhaMerges_.takeLast();
+    if (!ReconciliadorFalantes::desfazer(pimpl_->redirectsFalante_, origem))
+        return;
+
+    // O falante voltou à exibição: reinsere o item na lista se sumiu (a cor é
+    // recuperada pela paleta round-robin). Os segmentos da origem reaparecem.
+    if (pimpl_->listaFalantes->corDoFalante(origem) == QColor(Qt::gray)) {
+        QColor cor = kPaletaFalantes[pimpl_->paletteIdx_++ % kPaletaFalantes.size()];
+        pimpl_->listaFalantes->adicionarFalante(
+            origem, pimpl_->aliasesAtuais_.value(origem, origem), cor);
+    }
     _renderizarEditor();
 }
 

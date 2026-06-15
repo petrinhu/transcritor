@@ -44,6 +44,19 @@ void zeroarVetorFloat(std::vector<float>& v) {
     v.shrink_to_fit();
 }
 
+/**
+ * @brief ID-293c/ID-175: zera fisicamente TODOS os templates biométricos de um falante
+ * multi-embedding antes de soltar o slot. Cada vetor é OPENSSL_cleanse'd e o container
+ * externo é esvaziado/encolhido.
+ */
+void zeroarEmbeddingsFalante(std::vector<std::vector<float>>& embeddings) {
+    for (auto& e : embeddings) {
+        zeroarVetorFloat(e);
+    }
+    embeddings.clear();
+    embeddings.shrink_to_fit();
+}
+
 /// Diretório canônico de modelos ONNX (mesmo de MotorDiarizacao/GerenciadorModelos).
 QString diretorioModelos() {
     return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/models";
@@ -66,7 +79,12 @@ struct MotorDiarizacaoPyannoteCpp::Impl {
     std::vector<float> embeddingMedico;
     struct FalanteConhecido {
         QString nome;
-        std::vector<float> embedding;
+        // ID-293c: MULTI-EMBEDDING. Um falante pode acumular vários templates de voz —
+        // tanto pela fusão (fundirFalantes funde os embeddings de origem no destino) quanto,
+        // futuramente, por enrolamento incremental. identificarFalante() casa se QUALQUER
+        // um bater. O caso comum (1 voz) é um vector de tamanho 1. Cada embedding é dado
+        // biométrico (LGPD art. 11) e é zerado (OPENSSL_cleanse) ao ser solto (ID-175).
+        std::vector<std::vector<float>> embeddings;
     };
     std::vector<FalanteConhecido> falantes;
     mutable std::mutex mutexFalantes_;
@@ -130,7 +148,7 @@ MotorDiarizacaoPyannoteCpp::~MotorDiarizacaoPyannoteCpp() {
         std::lock_guard<std::mutex> lk(pimpl_->mutexFalantes_);
         zeroarVetorFloat(pimpl_->embeddingMedico);
         for (auto& f : pimpl_->falantes) {
-            zeroarVetorFloat(f.embedding);
+            zeroarEmbeddingsFalante(f.embeddings);
         }
         pimpl_->falantes.clear();
     }
@@ -234,9 +252,14 @@ QString MotorDiarizacaoPyannoteCpp::identificarFalante(const std::vector<float>&
     }
 
     // 3) Match greedy com pacientes conhecidos (> 0.70 ⇒ mesmo falante).
+    //    ID-293c: cada falante é MULTI-EMBEDDING (fusão acumula templates). Casa se
+    //    QUALQUER um dos templates do falante bater o THRESHOLD_PACIENTE — assim a fala
+    //    de uma voz fundida (origem) reconhece o slot destino sem ressuscitar a origem.
     for (const auto& f : pimpl_->falantes) {
-        if (compararEmbeddings(embedding, f.embedding) > Impl::THRESHOLD_PACIENTE) {
-            return f.nome;
+        for (const auto& tmpl : f.embeddings) {
+            if (compararEmbeddings(embedding, tmpl) > Impl::THRESHOLD_PACIENTE) {
+                return f.nome;
+            }
         }
     }
 
@@ -247,7 +270,8 @@ QString MotorDiarizacaoPyannoteCpp::identificarFalante(const std::vector<float>&
     //    foi REMOVIDO por violar essa invariante.
     const int teto = pimpl_->limiteFalantes();
     QString novoNome = QString("PACIENTE_%1").arg(pimpl_->falantes.size() + 1);
-    pimpl_->falantes.push_back({novoNome, embedding});
+    // ID-293c: novo falante começa com 1 template (multi-embedding de tamanho 1).
+    pimpl_->falantes.push_back({novoNome, {embedding}});
 
     // O teto deixou de CORTAR e passou a ser LIMIAR DE AVISO. Se este falante é o
     // (teto+1)-ésimo ou além, sinalizamos "teto excedido" SEM cortar: marca o estado
@@ -272,7 +296,7 @@ void MotorDiarizacaoPyannoteCpp::reset() {
     // embeddingMedico é PRESERVADO por design (ID-10): reinicia a sessão de pacientes
     // sem perder o perfil vocal do médico configurado.
     for (auto& f : pimpl_->falantes) {
-        zeroarVetorFloat(f.embedding);
+        zeroarEmbeddingsFalante(f.embeddings);
     }
     pimpl_->falantes.clear();
     // ID-293a: nova sessão de pacientes ⇒ zera também o estado de overflow do teto.
@@ -299,4 +323,48 @@ void MotorDiarizacaoPyannoteCpp::definirCallbackTetoExcedido(std::function<void(
     // consumidor deve apenas marshalar para a thread da UI, nunca reentrar no motor.
     std::lock_guard<std::mutex> lk(pimpl_->mutexFalantes_);
     pimpl_->onTetoExcedido_ = std::move(cb);
+}
+
+void MotorDiarizacaoPyannoteCpp::fundirFalantes(const QString& origem, const QString& destino) {
+    // ID-293c: funde `origem` em `destino` (multi-embedding). O destino acumula os
+    // templates de ambos; identificarFalante() casa se QUALQUER um bater — assim a voz da
+    // origem reconhece o destino sem ressuscitar (decisão do líder, spec item 7). Não se faz
+    // média: as vozes eram distintas o bastante para virar slots separados; o centroide
+    // cairia abaixo do THRESHOLD_PACIENTE para ambas.
+    if (origem == destino) return;  // no-op: nada a fundir
+
+    std::lock_guard<std::mutex> lk(pimpl_->mutexFalantes_);
+
+    auto itDestino = std::find_if(pimpl_->falantes.begin(), pimpl_->falantes.end(),
+                                  [&](const Impl::FalanteConhecido& f) { return f.nome == destino; });
+    auto itOrigem = std::find_if(pimpl_->falantes.begin(), pimpl_->falantes.end(),
+                                 [&](const Impl::FalanteConhecido& f) { return f.nome == origem; });
+
+    // Idempotente/seguro: só funde quando AMBOS existem. Sem destino para acolher, remover a
+    // origem perderia o template — preferimos no-op (a UI consolida apenas pares válidos).
+    if (itDestino == pimpl_->falantes.end() || itOrigem == pimpl_->falantes.end()) {
+        return;
+    }
+
+    // Move (não copia) os templates da origem para o destino — o move transfere o ponteiro
+    // de heap sem duplicar o dado biométrico em claro. Os vetores movidos ficam vazios na
+    // origem (sem resíduo a zerar); o slot da origem é apagado em seguida.
+    for (auto& tmpl : itOrigem->embeddings) {
+        itDestino->embeddings.push_back(std::move(tmpl));
+    }
+    // itOrigem->embeddings agora contém vetores em estado movido-de (vazios). Apaga o slot.
+    pimpl_->falantes.erase(itOrigem);
+}
+
+void MotorDiarizacaoPyannoteCpp::removerFalante(const QString& id) {
+    // ID-293c: remove o slot `id` (ex.: descarte de ruído). ID-175: zera (OPENSSL_cleanse)
+    // todos os templates biométricos do falante ANTES de soltar o slot. No-op se não existe.
+    std::lock_guard<std::mutex> lk(pimpl_->mutexFalantes_);
+
+    auto it = std::find_if(pimpl_->falantes.begin(), pimpl_->falantes.end(),
+                           [&](const Impl::FalanteConhecido& f) { return f.nome == id; });
+    if (it == pimpl_->falantes.end()) return;
+
+    zeroarEmbeddingsFalante(it->embeddings);
+    pimpl_->falantes.erase(it);
 }

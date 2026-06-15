@@ -123,6 +123,73 @@ private slots:
         QCOMPARE(spy.count(), 1);
     }
 
+    // ID-293c: adicionarFalanteManual cria item com id sintético MANUAL_N e
+    // emite o sinal com o id gerado e o nome dado.
+    void tdd_adicionarFalanteManualCriaItemEEmite() {
+        ListaFalantes lista;
+        QSignalSpy spy(&lista, &ListaFalantes::falanteAdicionadoManual);
+
+        const QString id = lista.adicionarFalanteManual("Acompanhante");
+
+        QCOMPARE(id, QString("MANUAL_1"));
+        QCOMPARE(lista.count(), 1);
+        QCOMPARE(lista.item(0)->text(), QString("Acompanhante"));
+        QCOMPARE(lista.item(0)->data(Qt::UserRole).toString(), QString("MANUAL_1"));
+        QCOMPARE(spy.count(), 1);
+        auto args = spy.takeFirst();
+        QCOMPARE(args[0].toString(), QString("MANUAL_1"));
+        QCOMPARE(args[1].toString(), QString("Acompanhante"));
+    }
+
+    // ID-293c: nome vazio cai no fallback MANUAL_N (gate 293b pega depois).
+    void tdd_adicionarFalanteManualVazioUsaIdComoNome() {
+        ListaFalantes lista;
+        const QString id = lista.adicionarFalanteManual("   ");
+        QCOMPARE(id, QString("MANUAL_1"));
+        QCOMPARE(lista.item(0)->text(), QString("MANUAL_1"));
+    }
+
+    // ID-293c: removerFalante tira o item e emite falanteRemovido.
+    void tdd_removerFalanteEmiteSinal() {
+        ListaFalantes lista;
+        lista.adicionarFalante("PACIENTE_1", "João", Qt::green);
+        lista.adicionarFalante("PACIENTE_2", "Maria", Qt::red);
+        QSignalSpy spy(&lista, &ListaFalantes::falanteRemovido);
+
+        lista.removerFalante("PACIENTE_1");
+
+        QCOMPARE(spy.count(), 1);
+        QCOMPARE(spy.takeFirst().at(0).toString(), QString("PACIENTE_1"));
+        QCOMPARE(lista.count(), 1);
+        QCOMPARE(lista.item(0)->data(Qt::UserRole).toString(), QString("PACIENTE_2"));
+        QCOMPARE(lista.totalPacientes(), 1);  // decrementou
+    }
+
+    // ID-293c: fundirFalantes remove a origem e emite falantesFundidos(o,d).
+    void tdd_fundirFalantesRemoveOrigemEEmite() {
+        ListaFalantes lista;
+        lista.adicionarFalante("PACIENTE_1", "João", Qt::green);
+        lista.adicionarFalante("PACIENTE_2", "João S.", Qt::red);
+        QSignalSpy spy(&lista, &ListaFalantes::falantesFundidos);
+
+        lista.fundirFalantes("PACIENTE_2", "PACIENTE_1");
+
+        QCOMPARE(spy.count(), 1);
+        auto args = spy.takeFirst();
+        QCOMPARE(args[0].toString(), QString("PACIENTE_2"));  // origem
+        QCOMPARE(args[1].toString(), QString("PACIENTE_1"));  // destino
+        QCOMPARE(lista.count(), 1);                            // origem sumiu
+        QCOMPARE(lista.item(0)->data(Qt::UserRole).toString(), QString("PACIENTE_1"));
+    }
+
+    // ID-293c: fundir com origem == destino é no-op (não remove nem emite garbage).
+    void tdd_fundirMesmoIdNaoRemove() {
+        ListaFalantes lista;
+        lista.adicionarFalante("PACIENTE_1", "João", Qt::green);
+        lista.fundirFalantes("PACIENTE_1", "PACIENTE_1");
+        QCOMPARE(lista.count(), 1);
+    }
+
     // ID-67: smoke test — setFalanteAtivo aplica/agenda o pulse sem crashar,
     // inclusive em sequência rápida (troca de ativo antes do timeout).
     void tdd_pulseAnimationNaoCrasha() {

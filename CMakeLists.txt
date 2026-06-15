@@ -320,6 +320,7 @@ set(SOURCES
     src/frontend/preview_audio.cpp
     src/frontend/lista_falantes.cpp
     src/frontend/gate_revisao_falantes.cpp
+    src/frontend/reconciliador_falantes.cpp
     src/frontend/dialogo_revisao_falantes.cpp
     src/frontend/mini_painel.cpp
     src/frontend/controle_max_falantes.cpp
@@ -401,6 +402,7 @@ set(HEADERS
     include/frontend/preview_audio.hpp
     include/frontend/lista_falantes.hpp
     include/frontend/gate_revisao_falantes.hpp
+    include/frontend/reconciliador_falantes.hpp
     include/frontend/dialogo_revisao_falantes.hpp
     include/frontend/janela_ajuda.hpp
     src/frontend/mini_painel.hpp
