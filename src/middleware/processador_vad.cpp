@@ -2,7 +2,6 @@
 #include <QDebug>
 #include <algorithm>
 #include <cmath>
-#include <numeric>
 
 // ID-311: logging diagnóstico atrás de TRANSCRITOR_DEBUG_AUDIO. Prova se o VAD está
 // descartando o áudio por nível baixo (rms vs limiar dinâmico).
@@ -94,6 +93,30 @@ bool ProcessadorVAD::detectarVoz(const std::vector<float>& amostras) {
     }
 
     return pimpl_->estadoVoz;
+}
+
+bool ProcessadorVAD::temVozNoBloco(const std::vector<float>& amostras) {
+    if (!pimpl_->inicializado || amostras.empty())
+        return false;
+
+    // ID-311: gate fatiado. Fatia em janelas de 30 ms (sampleRate real) e abre se
+    // QUALQUER janela tiver voz. Resolve o falso-negativo do gate de produção que
+    // chamava detectarVoz sobre o bloco INTEIRO de ~3 s (RMS médio diluído pelas
+    // pausas naturais da fala → gate fechava eternamente). A granularidade de 30 ms
+    // é a mesma de extrairSegmentosVoz; cada janela evolui a máquina de estados
+    // (ruido_fundo + hangover) frame a frame, como foi projetada.
+    const size_t tamanhoJanela = (static_cast<size_t>(pimpl_->sampleRate) * 30) / 1000;
+    if (tamanhoJanela == 0 || amostras.size() < tamanhoJanela)
+        return detectarVoz(amostras);
+
+    for (size_t i = 0; i + tamanhoJanela <= amostras.size(); i += tamanhoJanela) {
+        const std::vector<float> janela(amostras.begin() + static_cast<std::ptrdiff_t>(i),
+                                        amostras.begin() +
+                                            static_cast<std::ptrdiff_t>(i + tamanhoJanela));
+        if (detectarVoz(janela))
+            return true;
+    }
+    return false;
 }
 
 std::vector<std::pair<int64_t, int64_t>>

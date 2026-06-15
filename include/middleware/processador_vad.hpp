@@ -32,6 +32,16 @@ public:
     bool detectarVoz(const std::vector<float>& amostras) override;
 
     /**
+     * @brief Gate de despacho fatiado (ID-311): há voz em algum frame de 30 ms?
+     *
+     * Sobrescreve a default da porta para usar o sampleRate real configurado em
+     * inicializar() (a default da porta assume 16 kHz). Fatia em janelas de 30 ms
+     * e retorna true se qualquer janela passar detectarVoz — a MESMA granularidade
+     * usada por extrairSegmentosVoz, sem inflar a interface (ISP).
+     */
+    bool temVozNoBloco(const std::vector<float>& amostras) override;
+
+    /**
      * @brief Processa chunk e retorna segmentos de voz
      * @param amostras Áudio completo
      * @return Lista de (inicio_ms, fim_ms) dos segmentos de voz

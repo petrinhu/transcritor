@@ -387,7 +387,11 @@ void Foundation::processarBufferCompleto(IAudioFrame frame) {
     // ID-311: prova que o worker de 3s ENTROU. Se este log nunca aparece: o worker não
     // é disparado (buffer não enche / backpressure). Se aparece mas "vad passou" não:
     // o VAD está descartando (ver [DEBUG_AUDIO] VAD).
-    const bool vadPassou = pimpl_->vad->detectarVoz(vadInput.vector());
+    // ID-311: gate fatiado. O bloco aqui é o acúmulo INTEIRO de ~3 s. Chamar
+    // detectarVoz() sobre 3 s reprova fala com pausas (RMS médio diluído < limiar)
+    // → whisper nunca era chamado. temVozNoBloco() fatia em frames de 30 ms e abre
+    // se QUALQUER frame tiver voz (decisão do líder: falso-negativo > falso-positivo).
+    const bool vadPassou = pimpl_->vad->temVozNoBloco(vadInput.vector());
     if (debugAudioAtivo()) {
         qInfo().noquote() << "[DEBUG_AUDIO] Foundation::processarBufferCompleto: ENTROU"
                           << "| pcm=" << frame.pcm.size() << "amostras"
