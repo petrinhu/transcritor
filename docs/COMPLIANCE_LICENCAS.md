@@ -9,9 +9,13 @@
 
 ## TL;DR
 
-- Licença do produto: **PolyForm Noncommercial 1.0.0** (source-available,
-  **não-comercial**, **não é GPL nem GPL-compatível**).
-- **2 conflitos copyleft GPL identificados — AMBOS REMEDIADOS** (A1+F1/ADR-0006):
+- Licença do produto: **AGPL-3.0-or-later** (copyleft **forte**, **GPL-compatível**,
+  com cláusula de rede §13). Uso comercial **permitido** sob os deveres copyleft.
+  > **Atualização:** era **PolyForm Noncommercial 1.0.0** quando este doc foi
+  > escrito; migrado para AGPL-3.0 no commit `df5a011`. Isso **dissolve a raiz**
+  > dos conflitos GPL (AGPL é compatível com GPL-2.0/3.0); a remediação A1+F1
+  > segue em vigor por **dever LGPL** (Qt6/FFmpeg-core), não por incompatibilidade.
+- **2 cadeias copyleft GPL identificadas — AMBAS REMEDIADAS** (A1+F1/ADR-0006):
   1. **FFTW3/FFTW3F** (GPL-2.0-or-later, sem exceção de linkagem) — ✅ **RESOLVIDO**
      (A1): trocado por **pocketfft** (BSD-3), já commitado.
   2. **FFmpeg** na build RPM Fusion está **GPL-enabled** (puxa x264/x265/xvidcore
@@ -24,22 +28,33 @@
 - Modelos de runtime (CAM++ Apache, pyannote MIT, Silero MIT, Whisper ggml MIT,
   Vosk Apache) são compatíveis e atribuídos no `NOTICE`.
 
-## Por que GPL é incompatível com PolyForm Noncommercial
+## Histórico: por que GPL era incompatível com PolyForm Noncommercial (resolvido pela migração AGPL-3.0)
 
-A GPL é copyleft "forte": qualquer obra combinada que linke código GPL e seja
-**distribuída** deve, ela mesma, ser licenciada sob a GPL e ter o código-fonte
-disponível para redistribuição (inclusive comercial por terceiros). A PolyForm
-Noncommercial:
-- proíbe uso comercial (cláusula "Commercial Purposes"), o que **contradiz** a
-  liberdade de redistribuição comercial que a GPL garante a quem recebe a obra;
-- não concede as liberdades GPL.
+> **NOTA (pós-migração):** esta seção descreve o conflito que existia sob a
+> licença **anterior** (PolyForm Noncommercial). Com a migração para **AGPL-3.0**
+> (commit `df5a011`), a AGPL é **GPL-compatível** (FSF: compatível com GPL-3.0 e
+> GPL-2.0-or-later) e o conflito de licença do projeto **deixou de existir**. A
+> análise abaixo é mantida por rastreabilidade; a remediação A1+F1 segue em vigor
+> agora por **dever LGPL** (substituibilidade Qt6/FFmpeg-core), não por
+> incompatibilidade copyleft.
 
-Logo, **um único arquivo que linke FFTW (GPL) já contamina** o binário
-distribuído. O problema é de **distribuição**, não de uso interno: compilar e
-rodar localmente não viola; **entregar o binário a terceiros viola** (binário
-avulso, pacote RPM/TGZ do CPack, instalador — gratuito ou não, comercial ou não).
+Sob PolyForm Noncommercial, a GPL era incompatível: a GPL é copyleft "forte" —
+qualquer obra combinada que linke código GPL e seja **distribuída** deve, ela
+mesma, ser licenciada sob a GPL e ter o código-fonte disponível para
+redistribuição (inclusive comercial por terceiros). A PolyForm Noncommercial
+proibia uso comercial (cláusula "Commercial Purposes"), o que **contradizia** a
+liberdade de redistribuição comercial que a GPL garante a quem recebe a obra, e
+não concedia as liberdades GPL.
 
-**Defesas que NÃO funcionam aqui (analisadas e descartadas):**
+Sob **AGPL-3.0** isso não se aplica: o produto agora concede as liberdades
+copyleft e permite uso comercial. **Um arquivo que linke código GPL não contamina
+mais** — combina-se legitimamente sob AGPL-3.0. O dever que permanece é o
+**copyleft padrão** (entregar o fonte sob AGPL-3.0 a quem recebe o binário) e,
+sob §13, a usuários que interajam via **rede** com versão modificada — gatilho
+inerte no modelo desktop-offline deste produto.
+
+**Defesas que NÃO funcionavam sob PolyForm (análise histórica — hoje irrelevantes,
+pois a AGPL-3.0 já é GPL-compatível):**
 - *Exceção de biblioteca de sistema (GPLv2 §3):* dispensa o distribuidor de uma
   obra **GPL** de incluir o fonte de componentes do SO (compilador, kernel, etc.).
   Ela **não** autoriza linkar GPL num produto **não-GPL** — é sobre *qual fonte
@@ -51,9 +66,11 @@ avulso, pacote RPM/TGZ do CPack, instalador — gratuito ou não, comercial ou n
   (ao contrário da LGPL). "Mera agregação" descreve obras independentes no mesmo
   meio; um featurizer que chama `fftwf_*` NÃO é agregação, é uso funcional.
   Não socorre o caso.
-- *Uso comercial vedado pela PolyForm:* não ajuda — a GPL é violada
-  independentemente de o produto ser comercial; e a própria proibição comercial é
-  uma restrição que a GPL não admite impor a quem recebe a obra combinada.
+- *Uso comercial vedado pela PolyForm:* não ajudava — a GPL era violada
+  independentemente de o produto ser comercial; e a própria proibição comercial
+  era uma restrição que a GPL não admite impor a quem recebe a obra combinada.
+  **(Obsoleto pós-migração: a AGPL-3.0 permite uso comercial e não impõe tal
+  restrição, então essa tensão desapareceu.)**
 
 ## Achado 1 — FFTW3/FFTW3F (CRÍTICO)
 
@@ -70,8 +87,11 @@ avulso, pacote RPM/TGZ do CPack, instalador — gratuito ou não, comercial ou n
   (zero dependência nova). Uso é um r2c real→complexo de tamanho fixo (n_fft=512);
   migração de ~4 call sites. Esforço médio, custo recorrente zero.
 - **A2:** comprar licença comercial FFTW. Custo; mantém o código.
-- **A3:** relicenciar o produto sob GPL. Indesejável p/ produto médico
-  proprietário (obrigaria abrir código e permitir redistribuição comercial).
+- **A3:** ~~relicenciar o produto sob GPL~~ — **na época** julgada indesejável p/
+  produto proprietário (obrigaria abrir código). **Pós-migração:** foi exatamente
+  o caminho adotado (abrir sob **AGPL-3.0**), o que **dissolve a raiz** do conflito
+  GPL. A1 (FFT permissiva) seguiu mesmo assim, por reduzir dependência e cumprir
+  deveres LGPL — não mais por incompatibilidade.
 
 ## Achado 2 — FFmpeg GPL-enabled na build atual — ✅ MITIGADO (F1/ADR-0006)
 
@@ -152,6 +172,26 @@ construído em ambiente limpo (sem RPM Fusion) e a guarda em exit 0, o veredito 
 aberto os itens não-GPL da seção "Pendências" (atribuição CAM++/pyannote,
 política WeSpeaker, linkagem dinâmica Qt confirmada no pacote final).
 
+**Atualização (migração AGPL-3.0 — revisão CLO, ID-297):** a licença do produto
+mudou de **PolyForm Noncommercial 1.0.0** para **AGPL-3.0-or-later** (commit
+`df5a011`). Consequências jurídicas para este doc:
+- O **achado crítico de incompatibilidade GPL deixou de existir na raiz**: a
+  AGPL-3.0 é copyleft forte e **GPL-compatível** (FSF — compatível com GPL-3.0 e
+  GPL-2.0-or-later). Conter código GPL não viola mais a licença do projeto.
+- **Uso comercial passa a ser permitido** (incl. uso clínico remunerado), sob os
+  deveres copyleft (fonte sob AGPL-3.0 a quem recebe o binário).
+- A **guarda anti-GPL no empacotamento (`check_no_gpl_libs.sh`, job
+  `release-gpl-guard`) permanece útil e mantida** — agora protege os **deveres
+  LGPL** do Qt6/FFmpeg-core (substituibilidade das libs) e evita shipar
+  encoders GPL (x264/x265/xvid) que não usamos, não a licença do projeto.
+- **AGPL §13 (cláusula de rede):** o produto é desktop 100% offline (zero-cloud
+  por contrato), então o gatilho de "usuário interagindo via rede" **não dispara**
+  no desenho atual. Reavaliar **se e quando** o produto for exposto como serviço
+  de rede. Confirmar com advogado.
+- Pendências remanescentes (atribuição CAM++/pyannote, política WeSpeaker CC-BY,
+  linkagem dinâmica Qt confirmada no pacote final, deveres LGPL do FFmpeg/ID-298)
+  **seguem válidas** — independem da licença do projeto.
+
 > Orientação técnica de compliance para alinhamento com advogado externo. **Não
 > constitui aconselhamento jurídico vinculante.** As decisões de remediação,
 > escolha de licença do produto e go/no-go de distribuição são do líder do
@@ -165,6 +205,8 @@ política WeSpeaker, linkagem dinâmica Qt confirmada no pacote final).
 - FSF GPL-FAQ (linkagem dinâmica forma obra derivada): https://www.gnu.org/licenses/gpl-faq.html#GPLStaticVsDynamic
 - LGPL-3.0 (Qt): https://www.gnu.org/licenses/lgpl-3.0.html
 - Apache-2.0: https://www.apache.org/licenses/LICENSE-2.0
-- PolyForm Noncommercial 1.0.0: https://polyformproject.org/licenses/noncommercial/1.0.0
+- AGPL-3.0 (licença atual do produto): https://www.gnu.org/licenses/agpl-3.0.html
+- Compatibilidade AGPL-3.0 ↔ GPL (FSF): https://www.gnu.org/licenses/license-list.html#AGPLv3.0
+- PolyForm Noncommercial 1.0.0 (licença ANTERIOR — histórico): https://polyformproject.org/licenses/noncommercial/1.0.0
 - moodycamel ConcurrentQueue (dual BSD-2 / Boost-1.0): https://github.com/cameron314/concurrentqueue/blob/master/LICENSE.md
 - pyannote/segmentation-3.0 (MIT, gated): https://huggingface.co/pyannote/segmentation-3.0

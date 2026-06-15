@@ -1,6 +1,8 @@
 # Licenças de Terceiros — Transcritor Médico
 
-> **Licença do produto:** PolyForm Noncommercial License 1.0.0 (ver `LICENSE.md`).
+> **Licença do produto:** GNU Affero General Public License v3.0
+> (AGPL-3.0-or-later — ver `LICENSE.md`). Copyleft FORTE, com cláusula de rede
+> (§13). Uso comercial permitido sob os deveres copyleft.
 > Copyright 2026 Dr. Petrus Silva Costa.
 >
 > **Disclaimer:** Este documento é **orientação técnica de compliance** preparada
@@ -12,39 +14,50 @@
 
 ---
 
-## 🚨 ACHADO CRÍTICO DE COMPLIANCE — incompatibilidade copyleft GPL
+## ✅ ACHADO HISTÓRICO DE COMPLIANCE — cadeias copyleft GPL (reenquadrado pós-AGPL-3.0)
 
-**Severidade: CRÍTICA (bloqueante para distribuição).**
+**Severidade ATUAL: BAIXA (deveres LGPL a cumprir, sem incompatibilidade de licença do projeto).**
 
-A licença deste produto — **PolyForm Noncommercial 1.0.0** — **não é GPL nem
-GPL-compatível**. É uma licença *source-available* proprietária (proíbe uso
-comercial e proíbe sublicenciar; ver `LICENSE.md` §"Commercial Purposes" e §"No
-Other Rights"). Distribuir um binário que linka código GPL sob uma licença
-não-GPL é **violação da GPL** (a GPL exige que o todo combinado seja distribuído
-sob a própria GPL). A incompatibilidade é dupla: (a) a PolyForm não concede as
-liberdades GPL aos destinatários; (b) a PolyForm proíbe o uso comercial que a GPL
-expressamente garante a quem recebe a obra — duas cláusulas que a GPL não admite
-sobrepor.
+> **NOTA DE ATUALIZAÇÃO (migração AGPL-3.0):** este bloco foi originalmente
+> redigido quando a licença do produto era **PolyForm Noncommercial 1.0.0**
+> (source-available, não-comercial, **não-GPL e não-GPL-compatível**), e a
+> presença de qualquer lib GPL no binário era um **conflito CRÍTICO de licença**.
+> Com a **migração para AGPL-3.0** (copyleft forte, **GPL-compatível** pela FSF —
+> compatível com GPL-3.0 e GPL-2.0-or-later), **esse conflito de licença do
+> projeto deixou de existir**: o produto agora PODE conter código GPL sem violar
+> a própria licença. O registro histórico é mantido abaixo por rastreabilidade;
+> a análise técnica das libs permanece válida e a remediação A1+F1 continua em
+> vigor, agora por motivos de **dever LGPL** (substituibilidade do Qt6/FFmpeg-core),
+> não de incompatibilidade.
 
-**Quando dispara (gatilho exato):** a obrigação copyleft é acionada pela
-**distribuição** da obra combinada a terceiros (binário avulso, pacote RPM/TGZ
-do CPack, instalador, imagem). NÃO é acionada pelo *build* nem pelo *uso local*
-do próprio desenvolvedor/titular. Logo o bloqueio é de **DISTRIBUIÇÃO**, não de
-desenvolvimento — pode-se continuar desenvolvendo e usando internamente.
+Sob a licença anterior (PolyForm Noncommercial), distribuir um binário que linka
+código GPL era violação da GPL. **Isso não se aplica mais sob AGPL-3.0** — a
+AGPL-3.0 é uma das licenças de destino compatíveis da GPL. A migração resolve a
+raiz do achado crítico original.
 
-**Linkagem dinâmica não salva:** o `transcritor_core` é estático, mas FFTW e
-FFmpeg entram via `pkg_check_modules(... IMPORTED_TARGET)` (linkagem dinâmica a
-`.so` do sistema). Isso NÃO afasta o conflito: a posição da FSF (e a leitura
-conservadora padrão de compliance) é que um programa que linka uma biblioteca
-GPL — estática OU dinamicamente — forma uma obra derivada sujeita à GPL. A FFTW
-**não tem exceção de linkagem** (confirmado em fftw.org), ao contrário da LGPL.
-Apostar na tese minoritária de que linkagem dinâmica + "mera agregação" afastaria
-a GPL é risco jurídico que NÃO se recomenda assumir num produto médico.
+**O que permanece válido e por quê (deveres LGPL, não licença do projeto):** o
+Qt6 (LGPL-3.0) e o FFmpeg-core (LGPL-2.1+) impõem deveres de **substituibilidade
+das libs** (linkagem dinâmica + permitir relink/troca) + aviso + fonte. A build
+**RPM Fusion `--enable-gpl`** arrasta **x264/x265/xvidcore** (encoders de VÍDEO
+que o app NÃO usa — só decodificamos áudio), transformando o libav LGPL em GPL e
+puxando para a distribuição encoders que não queremos shipar. Por isso o
+**release** continua sendo construído em ambiente limpo contra
+`ffmpeg-free`/`libavcodec-free` (LGPL) com a guarda `scripts/check_no_gpl_libs.sh`
+bloqueando x264/x265/xvidcore e libav* da RPM Fusion. **A guarda anti-GPL no
+empacotamento permanece útil** — protege os deveres LGPL, não a licença do
+projeto.
+
+**Quando dispara (gatilho do copyleft):** a obrigação de disponibilizar fonte
+é acionada pela **distribuição** da obra a terceiros (binário avulso, pacote
+RPM/TGZ do CPack, instalador, imagem) e, sob AGPL-3.0 §13, também pela
+**disponibilização do programa modificado a usuários através de uma rede**. NÃO é
+acionada pelo *build* nem pelo *uso local* do próprio desenvolvedor. (Sobre §13 e
+o modelo desktop-offline deste produto, ver nota na seção de pendências.)
 
 Foram encontradas **duas** cadeias GPL no produto distribuído. **O Achado 1
 (FFTW) foi RESOLVIDO** (A1/ADR-0006); o **Achado 2 (FFmpeg) está MITIGADO**
 (F1/ADR-0006): documentado em ADR-0006 + guarda de empacotamento
-`scripts/check_no_gpl_libs.sh`. Dev/uso local usa a build RPM Fusion (legal); o
+`scripts/check_no_gpl_libs.sh`. Dev/uso local usa a build RPM Fusion; o
 **release** é construído em ambiente limpo contra `ffmpeg-free`/`libavcodec-free`
 (LGPL) e a guarda `ldd` bloqueia x264/x265/xvidcore e libav* da RPM Fusion.
 
@@ -117,7 +130,7 @@ Foram encontradas **duas** cadeias GPL no produto distribuído. **O Achado 1
 |---|---|---|---|
 | **A1** | **Trocar FFTW por FFT permissiva** (pffft BSD, kissfft BSD, pocketfft BSD, ou o KissFFT que **já vem dentro do whisper.cpp/ggml**). Atinge os 4 arquivos com `fftwf_*`. | Médio (reimplementar ~4 call sites de `fftwf_plan_dft_r2c_1d`/`execute`; r2c de tamanho fixo n_fft=512). | Remove a dependência GPL com custo de engenharia baixo-médio. **Recomendada tecnicamente** (zero custo recorrente, mantém produto não-GPL). pocketfft tende a casar acurácia; reusar o KissFFT do ggml evita nova dependência. |
 | **A2** | **Comprar licença comercial da FFTW** (MIT TLO). | Baixo (negociação). | Custo recorrente/único; mantém o código como está. Não resolve o Achado 2 (FFmpeg). |
-| **A3** | **Relicenciar o produto sob GPL.** | Baixo (trocar `LICENSE.md`). | **Provavelmente indesejável**: produto médico que se pretende comercial/proprietário; GPL obrigaria abrir o código e permitiria redistribuição comercial por terceiros. Conflita com a escolha de PolyForm Noncommercial. |
+| **A3** | ~~**Relicenciar o produto sob GPL.**~~ (registro histórico) | Baixo (trocar `LICENSE.md`). | **DESATUALIZADO pós-migração:** o projeto **efetivamente migrou para AGPL-3.0** (commit `df5a011`), que é copyleft forte e GPL-compatível. Na época, sob PolyForm Noncommercial, esta opção era "indesejável" por obrigar abrir o código; a decisão do líder foi justamente abrir (AGPL-3.0), o que **resolve a raiz** da incompatibilidade GPL. A1/F1 seguem em vigor por dever LGPL. |
 | **F1** ✅ | **(ESCOLHIDA) (FFmpeg) Trocar para build LGPL** (Fedora `ffmpeg-free`/`libavcodec-free`, sem `--enable-gpl`) **+ linkagem dinâmica** + cumprir obrigações LGPL (substituibilidade, aviso, fonte) + **guarda `check_no_gpl_libs.sh`** no empacotamento. | Médio (mudar dependência de pacote; release em ambiente limpo). | **Adotada (ADR-0006).** Mantém o decodificador libav (cobre mp3/m4a/ogg), legal num produto não-GPL. Linkagem dinâmica (já é o caso) + guarda ldd. |
 | **F2** ⏸️ | **(PARQUEADA) (FFmpeg) Substituir FFmpeg** por libsndfile (LGPL) / dr_libs (public domain) / minimp3. | Médio-alto. | **Parqueada** — NÃO necessária para compliance (libav já é LGPL). **Perderia formatos comprimidos** (mp3/m4a/ogg). Fica como melhoria opcional de longo prazo (reduzir superfície de dependência), não roadmap. |
 
@@ -218,7 +231,7 @@ texto da permissão** acompanhem a distribuição (cobertos pelo `NOTICE`). LGPL
 e GPL-2.0 exigem o **texto integral** da licença na distribuição. Incluir no
 pacote (ex.: `licenses/`):
 
-- `LICENSE.md` (PolyForm Noncommercial 1.0.0 — produto)
+- `LICENSE.md` (AGPL-3.0-or-later — produto; texto integral da AGPL-3.0)
 - `NOTICE` (atribuições consolidadas, inclui o texto BSD-3 do pocketfft)
 - Apache-2.0 (OpenSSL, CAM++, Vosk) — http://www.apache.org/licenses/LICENSE-2.0
 - LGPL-3.0 (Qt) — https://www.gnu.org/licenses/lgpl-3.0.txt
@@ -245,5 +258,18 @@ pacote (ex.: `licenses/`):
    remover do catálogo).
 5. Validar a atribuição exata exigida pelo card do **CAM++ advanced** e do
    **pyannote** (textos NOTICE/citação) com o jurídico.
-6. Confirmar compatibilidade da própria escolha **PolyForm Noncommercial** com o
-   modelo de negócio pretendido (é não-comercial por design).
+6. ✅ **RESOLVIDO (migração AGPL-3.0):** a escolha de licença do produto agora é
+   **AGPL-3.0-or-later** (commit `df5a011`). Uso comercial **é permitido** (incl.
+   uso clínico remunerado), sob os deveres copyleft (disponibilizar o fonte sob
+   AGPL-3.0 a quem recebe o binário, e — §13 — a usuários que interajam via rede
+   com uma versão modificada). Avaliar a interação da §13 com o modelo de
+   distribuição **desktop-offline** (ver nota no item 7 abaixo).
+7. **AGPL §13 vs. modelo desktop-offline (avaliar):** o Transcritor é um app
+   desktop 100% offline (zero-cloud por contrato), não um serviço de rede. A
+   cláusula §13 da AGPL obriga ofertar o fonte a usuários que interajam com o
+   programa **remotamente através de uma rede**. Num app desktop local, esse
+   gatilho **normalmente não dispara** (não há usuário remoto interagindo via
+   rede). A §13 passaria a importar apenas se, no futuro, o produto for exposto
+   como serviço de rede (ex.: modo servidor, API remota). Manter o desenho
+   offline mantém a obrigação §13 inerte; o dever copyleft padrão (fonte a quem
+   recebe o binário) permanece. **Confirmar com advogado.**

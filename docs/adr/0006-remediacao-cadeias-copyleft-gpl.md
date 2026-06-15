@@ -1,23 +1,38 @@
 # ADR-0006: Remediação das cadeias copyleft GPL (FFTW e FFmpeg)
 
-- **Status:** Aceito
-- **Data:** 2026-06-06
+- **Status:** Aceito (atualizado pós-migração AGPL-3.0 — ver nota abaixo)
+- **Data:** 2026-06-06 · **Atualizado:** 2026-06-15 (ID-297, migração AGPL-3.0)
 - **Decisores:** Petrus (líder supremo / CLO + CTO) — veredito do General Counsel
   registrado em `docs/COMPLIANCE_LICENCAS.md` (2026-06-06).
 - **Contexto técnico:** Achados de compliance 1 (FFTW) e 2 (FFmpeg) em
   `docs/COMPLIANCE_LICENCAS.md`, `NOTICE`, `THIRD_PARTY_LICENSES.md`. Precedente
-  de licença do produto: **PolyForm Noncommercial 1.0.0** (source-available,
-  não-comercial, **não-GPL e não-GPL-compatível**).
+  de licença do produto **à época da decisão**: **PolyForm Noncommercial 1.0.0**
+  (source-available, não-comercial, não-GPL e não-GPL-compatível).
+
+> **NOTA DE ATUALIZAÇÃO (2026-06-15 — migração AGPL-3.0, commit `df5a011`):** a
+> licença do produto migrou de PolyForm Noncommercial 1.0.0 para **AGPL-3.0-or-later**.
+> Isso **dissolve a motivação original** deste ADR (incompatibilidade de licença
+> do projeto com GPL): a AGPL-3.0 é copyleft forte e **GPL-compatível**. A decisão
+> A1+F1 **permanece em vigor**, mas o *motivo* mudou: deixa de ser "remover GPL
+> para não violar a licença do projeto" e passa a ser "cumprir os **deveres LGPL**
+> do Qt6/FFmpeg-core (substituibilidade das libs) e não shipar encoders GPL
+> (x264/x265/xvid) que o app não usa". A guarda `check_no_gpl_libs.sh` segue útil.
+> O texto original abaixo é preservado como registro histórico da decisão.
 
 ## Contexto
 
-A licença do produto é **PolyForm Noncommercial 1.0.0**. A GPL é copyleft forte:
-qualquer obra combinada que linke código GPL e seja **distribuída** teria de ser,
-ela mesma, licenciada sob a GPL (com fonte disponível, inclusive para
-redistribuição comercial por terceiros). A PolyForm nem concede as liberdades
-GPL, nem permite o uso comercial que a GPL garante a quem recebe a obra — são
-incompatíveis. Logo, **um único componente GPL linkado contamina o binário
-distribuído**.
+> *Parágrafo histórico (licença à época = PolyForm Noncommercial). Sob a AGPL-3.0
+> atual, o raciocínio de incompatibilidade abaixo não se aplica mais — ver NOTA
+> DE ATUALIZAÇÃO no topo.*
+
+A licença do produto **era** **PolyForm Noncommercial 1.0.0**. A GPL é copyleft
+forte: qualquer obra combinada que linke código GPL e seja **distribuída** teria
+de ser, ela mesma, licenciada sob a GPL (com fonte disponível, inclusive para
+redistribuição comercial por terceiros). A PolyForm nem concedia as liberdades
+GPL, nem permitia o uso comercial que a GPL garante a quem recebe a obra — eram
+incompatíveis. Logo, **um único componente GPL linkado contaminava o binário
+distribuído**. *(Com a migração para AGPL-3.0, GPL-compatível, essa contaminação
+deixou de existir; a remediação seguiu por dever LGPL.)*
 
 O gatilho do copyleft é a **distribuição** a terceiros (binário avulso, pacote
 RPM/TGZ do CPack, instalador — gratuito ou pago), **não** o build nem o uso
@@ -86,9 +101,12 @@ distribuição**, não de código:
    recorrente, mantém o produto não-GPL. Casa acurácia com a FFTW.
 2. **(A2 — rejeitada) Comprar licença comercial FFTW.** Custo recorrente/único;
    não resolve o Achado 2 (FFmpeg). Mantém uma dependência paga sem ganho.
-3. **(A3 — rejeitada) Relicenciar o produto sob GPL.** Obrigaria abrir o código
-   e permitir redistribuição comercial por terceiros — conflita com a escolha
-   deliberada de PolyForm Noncommercial para um produto médico proprietário.
+3. **(A3 — rejeitada à época, depois efetivamente adotada) Relicenciar o produto
+   sob licença copyleft.** Em 2026-06-06 foi rejeitada por obrigar abrir o código
+   — conflitava com a escolha de então (PolyForm Noncommercial). **Pós-migração
+   (2026-06-15):** o líder optou justamente por abrir o código sob **AGPL-3.0**,
+   o que **resolve a raiz** do conflito GPL. A1 seguiu mesmo assim (reduz
+   dependência, cumpre deveres LGPL).
 4. **(F1 — escolhida p/ FFmpeg) Build LGPL (`ffmpeg-free`) + linkagem dinâmica +
    guarda ldd.** Mantém o decodificador libav (cobre os formatos comprimidos),
    elimina a cadeia GPL na distribuição, custo recorrente zero. Move o problema
@@ -103,8 +121,10 @@ distribuição**, não de código:
 
 **Positivas:**
 
-- Ambas as cadeias copyleft (FFTW + FFmpeg) saem do **produto distribuído**,
-  mantendo a licença não-GPL sem custo recorrente.
+- Ambas as cadeias copyleft (FFTW + FFmpeg) saem do **produto distribuído**, sem
+  custo recorrente. *(Originalmente para manter a licença não-GPL; pós-migração
+  AGPL-3.0, para cumprir os deveres LGPL do Qt6/FFmpeg-core e evitar shipar
+  encoders GPL não usados.)*
 - O decodificador de áudio (libav, LGPL) e os formatos suportados ficam
   **inalterados** — F1 não toca `src/backend/leitor_escritor_arquivos.cpp`.
 - A guarda `check_no_gpl_libs.sh` torna a verificação **mecânica e auditável** no
