@@ -37,10 +37,10 @@
  * próprio teste de cardinalidade (tdd_listarEspecialidadesNaoVazia).
  */
 
-#include <QtTest>
+#include "middleware/gerenciador_prompts.hpp"
 #include <QString>
 #include <QStringList>
-#include "middleware/gerenciador_prompts.hpp"
+#include <QtTest>
 
 class TestGerenciadorPrompts : public QObject {
     Q_OBJECT
@@ -52,15 +52,9 @@ class TestGerenciadorPrompts : public QObject {
     // atualizar AQUI mantém os testes de invariante alinhados ao contrato.
     static QList<Especialidade> todasEspecialidades() {
         return {
-            Especialidade::Geral,
-            Especialidade::Cardiologia,
-            Especialidade::Neurologia,
-            Especialidade::Psiquiatria,
-            Especialidade::Ortopedia,
-            Especialidade::Pediatria,
-            Especialidade::Cirurgia,
-            Especialidade::Ginecologia,
-            Especialidade::Dermatologia,
+            Especialidade::Geral,        Especialidade::Cardiologia, Especialidade::Neurologia,
+            Especialidade::Psiquiatria,  Especialidade::Ortopedia,   Especialidade::Pediatria,
+            Especialidade::Cirurgia,     Especialidade::Ginecologia, Especialidade::Dermatologia,
             Especialidade::Oftalmologia,
         };
     }
@@ -77,9 +71,8 @@ private slots:
         const QString prompt = gp.obterPrompt(Especialidade::Cardiologia);
 
         // assert
-        QVERIFY2(!prompt.isEmpty(),
-                 "Prompt de Cardiologia veio vazio — o Whisper perderia o "
-                 "vocabulário cardiológico de contexto.");
+        QVERIFY2(!prompt.isEmpty(), "Prompt de Cardiologia veio vazio — o Whisper perderia o "
+                                    "vocabulário cardiológico de contexto.");
     }
 
     // GAP-1: Especialidade::Pneumologia NÃO existe no enum (ver cabeçalho).
@@ -93,9 +86,8 @@ private slots:
         const QString prompt = gp.obterPrompt(Especialidade::Neurologia);
 
         // assert
-        QVERIFY2(!prompt.isEmpty(),
-                 "Prompt de Neurologia veio vazio (substituto de Pneumologia, "
-                 "que não existe no enum — GAP-1 no cabeçalho).");
+        QVERIFY2(!prompt.isEmpty(), "Prompt de Neurologia veio vazio (substituto de Pneumologia, "
+                                    "que não existe no enum — GAP-1 no cabeçalho).");
     }
 
     // ─── Fail-safe: especialidade desconhecida cai no default, sem crashar ────
@@ -113,12 +105,10 @@ private slots:
         const QString prompt = gp.obterPrompt(invalida);
 
         // assert
-        QVERIFY2(!prompt.isNull(),
-                 "Especialidade fora do range retornou QString nulo — o "
-                 "fallback deveria entregar o prompt default (Geral).");
-        QVERIFY2(!prompt.isEmpty(),
-                 "Fallback de especialidade desconhecida veio vazio — esperado "
-                 "o prompt default (Geral) não-vazio.");
+        QVERIFY2(!prompt.isNull(), "Especialidade fora do range retornou QString nulo — o "
+                                   "fallback deveria entregar o prompt default (Geral).");
+        QVERIFY2(!prompt.isEmpty(), "Fallback de especialidade desconhecida veio vazio — esperado "
+                                    "o prompt default (Geral) não-vazio.");
         QCOMPARE(prompt, gp.obterPrompt(Especialidade::Geral));
     }
 
@@ -150,7 +140,8 @@ private slots:
         QVERIFY2(nomes.size() >= 2,
                  qPrintable(QStringLiteral("listarEspecialidades() retornou %1 "
                                            "entradas; esperado >= 2 para popular "
-                                           "o seletor da UI.").arg(nomes.size())));
+                                           "o seletor da UI.")
+                                .arg(nomes.size())));
         // Reforço: nenhum nome de UI vazio (item em branco no combo é defeito).
         for (const QString& nome : nomes) {
             QVERIFY2(!nome.trimmed().isEmpty(),
@@ -174,9 +165,9 @@ private slots:
             const QString prompt = gp.obterPrompt(esp);
             const int codigo = static_cast<int>(esp);
 
-            QVERIFY2(!prompt.isEmpty(),
-                     qPrintable(QStringLiteral("Prompt vazio para especialidade "
-                                               "de código %1.").arg(codigo)));
+            QVERIFY2(!prompt.isEmpty(), qPrintable(QStringLiteral("Prompt vazio para especialidade "
+                                                                  "de código %1.")
+                                                       .arg(codigo)));
 
             QVERIFY2(!prompt.endsWith(QLatin1Char('\n')),
                      qPrintable(QStringLiteral("Prompt da especialidade %1 "
@@ -193,16 +184,16 @@ private slots:
                                     .arg(codigo)));
 
             QString semTrailing = prompt;
-            while (!semTrailing.isEmpty() &&
-                   (semTrailing.back() == QLatin1Char(' ') ||
-                    semTrailing.back() == QLatin1Char('\t'))) {
+            while (!semTrailing.isEmpty() && (semTrailing.back() == QLatin1Char(' ') ||
+                                              semTrailing.back() == QLatin1Char('\t'))) {
                 semTrailing.chop(1);
             }
             QVERIFY2(!semTrailing.endsWith(QLatin1Char('\n')) &&
                          !semTrailing.endsWith(QLatin1Char('\r')),
                      qPrintable(QStringLiteral("Prompt da especialidade %1 tem "
                                                "newline mascarada por espaços "
-                                               "no fim.").arg(codigo)));
+                                               "no fim.")
+                                    .arg(codigo)));
         }
     }
 };

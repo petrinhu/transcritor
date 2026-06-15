@@ -1,10 +1,10 @@
 #pragma once
 
-#include <QString>
 #include <QDateTime>
+#include <QMap>
+#include <QString>
 #include <QTimeZone>
 #include <QVector>
-#include <QMap>
 #include <cstdint>
 
 /**
@@ -19,10 +19,10 @@
  * Deve ser registrado como metatype para uso em sinais Qt cross-thread.
  */
 struct SegmentoTranscricao {
-    int64_t ts_ms     = 0;    ///< Timestamp Unix em milissegundos
-    QString falante_id;        ///< ID do falante (ex: "MEDICO", "PACIENTE_1")
-    QString texto;             ///< Texto transcrito
-    float   confianca = 0.0f; ///< Confiança da transcrição [0.0, 1.0]
+    int64_t ts_ms = 0;      ///< Timestamp Unix em milissegundos
+    QString falante_id;     ///< ID do falante (ex: "MEDICO", "PACIENTE_1")
+    QString texto;          ///< Texto transcrito
+    float confianca = 0.0f; ///< Confiança da transcrição [0.0, 1.0]
 
     /**
      * @brief Formata o segmento para exibição na UI.
@@ -39,14 +39,10 @@ struct SegmentoTranscricao {
         int offset_hours = dt.offsetFromUtc() / 3600;
 
         QString data = dt.toString("ddMMyyyy");
-        QString hora = dt.toString("HH:mm:ss") + "." +
-                       QString::number(dt.time().msec() / 100);
-        QString utc  = QString("utc%1%2")
-                           .arg(offset_hours >= 0 ? "+" : "")
-                           .arg(offset_hours);
+        QString hora = dt.toString("HH:mm:ss") + "." + QString::number(dt.time().msec() / 100);
+        QString utc = QString("utc%1%2").arg(offset_hours >= 0 ? "+" : "").arg(offset_hours);
 
-        return QString("[%1 - %2 - %3] - [%4]: %5")
-                   .arg(data, hora, utc, nome_display, texto);
+        return QString("[%1 - %2 - %3] - [%4]: %5").arg(data, hora, utc, nome_display, texto);
     }
 
     bool operator==(const SegmentoTranscricao&) const = default;
@@ -54,4 +50,3 @@ struct SegmentoTranscricao {
 
 Q_DECLARE_METATYPE(SegmentoTranscricao)
 Q_DECLARE_METATYPE(QVector<SegmentoTranscricao>)
-

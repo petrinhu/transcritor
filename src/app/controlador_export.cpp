@@ -1,7 +1,7 @@
 #include "app/controlador_export.hpp"
 
-#include "utils/iformatador.hpp"
 #include "middleware/anonimizador_lgpd.hpp"
+#include "utils/iformatador.hpp"
 #include "utils/logger.hpp"
 
 #include <QFile>
@@ -12,12 +12,10 @@ ControladorExport::ControladorExport(
     const std::map<int, std::unique_ptr<IFormatador>>* formatadores)
     : formatadores_(formatadores) {}
 
-std::expected<QString, ErroExport> ControladorExport::exportar(
-    const QVector<SegmentoTranscricao>& segmentos,
-    const QMap<QString,QString>&        aliases,
-    int                                 idFormato,
-    const QString&                      textoFallback,
-    const QString&                      pathDestino) {
+std::expected<QString, ErroExport>
+ControladorExport::exportar(const QVector<SegmentoTranscricao>& segmentos,
+                            const QMap<QString, QString>& aliases, int idFormato,
+                            const QString& textoFallback, const QString& pathDestino) {
 
     if (pathDestino.isEmpty())
         return std::unexpected(ErroExport::PathVazio);

@@ -3,8 +3,8 @@
 #include <QTextStream>
 
 QString FormatadorTXT::formatar(const QVector<SegmentoTranscricao>& segs,
-                                const QMap<QString,QString>&        aliases,
-                                const QString&                      titulo) const {
+                                const QMap<QString, QString>& aliases,
+                                const QString& titulo) const {
     QString out;
     QTextStream ts(&out);
 

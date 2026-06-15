@@ -1,21 +1,21 @@
 #include "backend/gerenciador_banco.hpp"
 // ID-157: headers concretos (e o OpenSSL transitivo) confinados ao .cpp.
 #include "backend/derivador_argon2id.hpp"
+#include "foundation/secure_memory.hpp" // ID-231: SecureString na borda Qt↔std
 #include "utils/criptografia.hpp"
-#include "foundation/secure_memory.hpp"  // ID-231: SecureString na borda Qt↔std
-#include "utils/settings_keys.hpp"  // ID-47: SK::kRetencaoDias
-#include <utility>  // ID-231: std::move da DEK SecureString
-#include <QtSql/QSqlDatabase>
-#include <QtSql/QSqlQuery>
-#include <QtSql/QSqlError>
+#include "utils/settings_keys.hpp" // ID-47: SK::kRetencaoDias
 #include <QDateTime>
 #include <QDebug>
 #include <QFile>
 #include <QFileDevice>
-#include <QSettings>   // ID-47: política de retenção (expurgo automático no abrir)
+#include <QSettings> // ID-47: política de retenção (expurgo automático no abrir)
 #include <QVariant>
-#include <openssl/rand.h>
+#include <QtSql/QSqlDatabase>
+#include <QtSql/QSqlError>
+#include <QtSql/QSqlQuery>
 #include <openssl/crypto.h>
+#include <openssl/rand.h>
+#include <utility> // ID-231: std::move da DEK SecureString
 
 /**
  * @file gerenciador_banco.cpp
@@ -31,15 +31,15 @@
 // ── Construtor / Destrutor ────────────────────────────────────────────────────
 
 GerenciadorBanco::GerenciadorBanco(IDerivadorChave* derivador, QObject* parent)
-    : QObject(parent)
-    , connectionName_("transcritor_" + QString::number(reinterpret_cast<quintptr>(this)))
-    // ID-157: duas instâncias concretas DISTINTAS criadas aqui (no .cpp) — KEK e DEK.
-    , criptoKek_(std::make_unique<Criptografia>())
-    , criptoDek_(std::make_unique<Criptografia>())
-    // ID-90: ownership duplo — cria DerivadorArgon2id próprio só se nenhum foi injetado.
-    , ownedDerivador_(derivador ? nullptr : std::make_unique<DerivadorArgon2id>())
-    , derivador_(derivador ? derivador : ownedDerivador_.get())
-{}
+    : QObject(parent),
+      connectionName_("transcritor_" + QString::number(reinterpret_cast<quintptr>(this)))
+      // ID-157: duas instâncias concretas DISTINTAS criadas aqui (no .cpp) — KEK e DEK.
+      ,
+      criptoKek_(std::make_unique<Criptografia>()), criptoDek_(std::make_unique<Criptografia>())
+      // ID-90: ownership duplo — cria DerivadorArgon2id próprio só se nenhum foi injetado.
+      ,
+      ownedDerivador_(derivador ? nullptr : std::make_unique<DerivadorArgon2id>()),
+      derivador_(derivador ? derivador : ownedDerivador_.get()) {}
 
 GerenciadorBanco::~GerenciadorBanco() {
     if (!kek_.isEmpty()) {
@@ -48,7 +48,8 @@ GerenciadorBanco::~GerenciadorBanco() {
     }
     {
         QSqlDatabase db = QSqlDatabase::database(connectionName_, false);
-        if (db.isValid() && db.isOpen()) db.close();
+        if (db.isValid() && db.isOpen())
+            db.close();
     }
     QSqlDatabase::removeDatabase(connectionName_);
 }
@@ -60,8 +61,9 @@ GerenciadorBanco::~GerenciadorBanco() {
 // que de fato será destruída; sem isso o base64 da chave fica residual no heap até
 // a realocação do allocator. Espelha o OPENSSL_cleanse já aplicado aos QByteArray.
 static void cleanseQString(QString& s) {
-    if (s.isEmpty()) return;
-    QChar* raw = s.data();  // detach: zera a instância própria, não um buffer COW partilhado
+    if (s.isEmpty())
+        return;
+    QChar* raw = s.data(); // detach: zera a instância própria, não um buffer COW partilhado
     OPENSSL_cleanse(raw, static_cast<size_t>(s.size()) * sizeof(QChar));
     s.clear();
 }
@@ -72,7 +74,8 @@ static void cleanseQString(QString& s) {
 static SecureString secureFromQString(const QString& s) {
     QByteArray utf8 = s.toUtf8();
     SecureString out(utf8.constData(), static_cast<size_t>(utf8.size()));
-    if (!utf8.isEmpty()) OPENSSL_cleanse(utf8.data(), static_cast<size_t>(utf8.size()));
+    if (!utf8.isEmpty())
+        OPENSSL_cleanse(utf8.data(), static_cast<size_t>(utf8.size()));
     return out;
 }
 
@@ -82,7 +85,8 @@ static bool colunaExiste(QSqlDatabase& db, const QString& tabela, const QString&
     q.prepare(QString("PRAGMA table_info(%1)").arg(tabela));
     q.exec();
     while (q.next())
-        if (q.value(1).toString() == coluna) return true;
+        if (q.value(1).toString() == coluna)
+            return true;
     return false;
 }
 
@@ -176,7 +180,8 @@ static QString lerConfig(QSqlDatabase& db, const QString& chave) {
     QSqlQuery q(db);
     q.prepare("SELECT valor FROM config WHERE chave=?");
     q.addBindValue(chave);
-    if (q.exec() && q.next()) return q.value(0).toString();
+    if (q.exec() && q.next())
+        return q.value(0).toString();
     return {};
 }
 
@@ -202,15 +207,16 @@ void GerenciadorBanco::registrarAudit(const QString& operacao, int sessaoId,
     // ID-34: falha de gravação do audit NÃO é fatal — log e segue. A trilha de
     // auditoria é defense-in-depth; não pode reverter nem bloquear o negócio.
     if (!q.exec())
-        qWarning() << "Banco: falha ao gravar audit_log (não fatal) op=" << operacao
-                   << ":" << q.lastError().text();
+        qWarning() << "Banco: falha ao gravar audit_log (não fatal) op=" << operacao << ":"
+                   << q.lastError().text();
 }
 
 QList<AuditEntry> GerenciadorBanco::listarAuditLog(int limiteRegistros) const {
     QList<AuditEntry> entradas;
     QSqlDatabase db = QSqlDatabase::database(connectionName_);
     // Não falível: banco indisponível → lista vazia (auditoria nunca derruba o chamador).
-    if (!db.isValid() || !db.isOpen()) return entradas;
+    if (!db.isValid() || !db.isOpen())
+        return entradas;
 
     // Limite não-positivo seria SQL inválido; normaliza para o default de contrato.
     const int limite = limiteRegistros > 0 ? limiteRegistros : 100;
@@ -228,10 +234,10 @@ QList<AuditEntry> GerenciadorBanco::listarAuditLog(int limiteRegistros) const {
     while (q.next()) {
         AuditEntry e;
         e.timestamp = q.value(0).toString();
-        e.operacao  = q.value(1).toString();
+        e.operacao = q.value(1).toString();
         // sessao_id NULL → isNull() true → mantém o default -1 (operação sem sessão).
-        e.sessaoId  = q.value(2).isNull() ? -1 : q.value(2).toInt();
-        e.detalhes  = q.value(3).toString();
+        e.sessaoId = q.value(2).isNull() ? -1 : q.value(2).toInt();
+        e.detalhes = q.value(3).toString();
         entradas.append(e);
     }
     return entradas;
@@ -239,7 +245,8 @@ QList<AuditEntry> GerenciadorBanco::listarAuditLog(int limiteRegistros) const {
 
 // ── IRepositorioSessao ────────────────────────────────────────────────────────
 
-std::expected<void, ErroDb> GerenciadorBanco::abrirBanco(const QString& caminho, const QString& senha) {
+std::expected<void, ErroDb> GerenciadorBanco::abrirBanco(const QString& caminho,
+                                                         const QString& senha) {
     // ID-172/118: senha vazia derivaria KEK determinística fraca; rejeitar antes de
     // qualquer I/O. SenhaVazia (não IoFalhou) diz ao chamador "exija uma senha".
     if (senha.trimmed().isEmpty()) {
@@ -307,16 +314,16 @@ std::expected<void, ErroDb> GerenciadorBanco::abrirBanco(const QString& caminho,
         if (RAND_bytes(reinterpret_cast<unsigned char*>(salt.data()), 16) != 1) {
             qCritical() << "Banco: RAND_bytes falhou ao gerar salt KDF — abortando (fail-secure)";
             db.close();
-            return std::unexpected(ErroDb::IoFalhou);  // entropia/I/O indisponível
+            return std::unexpected(ErroDb::IoFalhou); // entropia/I/O indisponível
         }
         inserirConfig(db, "kdf_salt", QString::fromLatin1(salt.toBase64()));
     }
 
     // ── Gravar metadados do KDF (Argon2id — CONTRACT.md §8.3) ─────────────────
-    inserirConfig(db, "kdf_algorithm",  "argon2id");
-    inserirConfig(db, "argon2_m_cost",  QString::number(DerivadorArgon2id::M_COST));
-    inserirConfig(db, "argon2_t_cost",  QString::number(DerivadorArgon2id::T_COST));
-    inserirConfig(db, "argon2_p_cost",  QString::number(DerivadorArgon2id::P_COST));
+    inserirConfig(db, "kdf_algorithm", "argon2id");
+    inserirConfig(db, "argon2_m_cost", QString::number(DerivadorArgon2id::M_COST));
+    inserirConfig(db, "argon2_t_cost", QString::number(DerivadorArgon2id::T_COST));
+    inserirConfig(db, "argon2_p_cost", QString::number(DerivadorArgon2id::P_COST));
 
     // ── Derivar KEK via IDerivadorChave (injetável — ID-90) ──────────────────
     kek_ = derivador_->derivarChave(senha, salt);
@@ -343,7 +350,7 @@ std::expected<void, ErroDb> GerenciadorBanco::abrirBanco(const QString& caminho,
     //   (3) genuinamente novo (sem salt)     → CRIAR o marcador IMEDIATAMENTE (item B)
     QString kekCheckB64 = lerConfig(db, "kek_check");
 
-    auto descartarKek = [&]() {  // higiene de chave em todos os ramos de saída por erro
+    auto descartarKek = [&]() { // higiene de chave em todos os ramos de saída por erro
         OPENSSL_cleanse(kek_.data(), static_cast<size_t>(kek_.size()));
         kek_.clear();
     };
@@ -411,14 +418,16 @@ std::expected<void, ErroDb> GerenciadorBanco::abrirBanco(const QString& caminho,
     if (diasRetencao > 0) {
         if (auto exp = expurgarSessoesAntigas(diasRetencao); !exp) {
             qWarning() << "Banco: expurgo de retenção LGPD falhou na abertura "
-                          "(banco segue aberto); retenção:" << diasRetencao << "dias";
+                          "(banco segue aberto); retenção:"
+                       << diasRetencao << "dias";
         }
     }
 
-    return {};  // sucesso (std::expected<void> com valor presente)
+    return {}; // sucesso (std::expected<void> com valor presente)
 }
 
-std::expected<void, ErroDb> GerenciadorBanco::salvarSessao(const QString& nomeSessao, const QString& nomeMedico) {
+std::expected<void, ErroDb> GerenciadorBanco::salvarSessao(const QString& nomeSessao,
+                                                           const QString& nomeMedico) {
     QByteArray dek(32, 0);
     auto limparDek = [&]() { OPENSSL_cleanse(dek.data(), static_cast<size_t>(dek.size())); };
 
@@ -426,7 +435,7 @@ std::expected<void, ErroDb> GerenciadorBanco::salvarSessao(const QString& nomeSe
     if (RAND_bytes(reinterpret_cast<unsigned char*>(dek.data()), 32) != 1) {
         qCritical() << "Banco: RAND_bytes falhou ao gerar DEK — abortando (fail-secure)";
         limparDek();
-        return std::unexpected(ErroDb::IoFalhou);  // entropia indisponível
+        return std::unexpected(ErroDb::IoFalhou); // entropia indisponível
     }
     QString dekB64 = QString::fromLatin1(dek.toBase64());
 
@@ -467,7 +476,8 @@ std::expected<void, ErroDb> GerenciadorBanco::salvarSessao(const QString& nomeSe
     q.prepare("INSERT INTO sessoes (data, titulo, titulo_enc, dek_enc, nome_medico_enc)"
               " VALUES (?, ?, ?, ?, ?)");
     q.addBindValue(QDateTime::currentDateTime().toString(Qt::ISODate));
-    q.addBindValue(QString::fromLatin1(""));  // titulo plaintext vazio NÃO-nulo (satisfaz NOT NULL legado)
+    q.addBindValue(
+        QString::fromLatin1("")); // titulo plaintext vazio NÃO-nulo (satisfaz NOT NULL legado)
     q.addBindValue(tituloEnc);
     q.addBindValue(dekEnc);
     q.addBindValue(nomeMedicoEnc.isEmpty() ? QVariant() : nomeMedicoEnc);
@@ -482,7 +492,7 @@ std::expected<void, ErroDb> GerenciadorBanco::salvarSessao(const QString& nomeSe
     // ID-231: DEK em base64 → SecureString na borda; setChaveMestre recebe por move.
     criptoDek_->setChaveMestre(secureFromQString(dekB64));
     limparDek();
-    cleanseQString(dekB64);  // ID-182: base64 da DEK (QString) viveu todo o escopo — zerar
+    cleanseQString(dekB64); // ID-182: base64 da DEK (QString) viveu todo o escopo — zerar
 
     // ID-34: trilha LGPD — só o id da sessão e a flag de presença do nome médico
     // (metadado booleano, NÃO o nome em si). nomeSessao/nomeMedico NUNCA entram aqui.
@@ -499,14 +509,17 @@ std::expected<void, ErroDb> GerenciadorBanco::carregarSessao(int id) {
 
     // ID-118: distinguir "query falhou" (I/O) de "sessão não existe" (NaoEncontrado).
     // O exec falha → IoFalhou; exec OK mas sem linha → NaoEncontrado (id inexistente).
-    if (!q.exec()) return std::unexpected(ErroDb::IoFalhou);
-    if (!q.next()) return std::unexpected(ErroDb::NaoEncontrado);
+    if (!q.exec())
+        return std::unexpected(ErroDb::IoFalhou);
+    if (!q.next())
+        return std::unexpected(ErroDb::NaoEncontrado);
 
     // ID-118: DEK ilegível (senha/KEK errada, corrupção) → CifraFalhou. DEK válida nunca
     // é vazia (32 bytes em base64), então qualquer falha de decifra aqui é acesso negado.
     // ID-231: descriptografarTexto devolve SecureString — a DEK em base64 já é auto-zerável.
     auto dekB64 = criptoKek_->descriptografarTexto(q.value(0).toByteArray());
-    if (!dekB64) return std::unexpected(ErroDb::CifraFalhou);
+    if (!dekB64)
+        return std::unexpected(ErroDb::CifraFalhou);
 
     currentSessaoId_ = id;
     // ID-231: repassa a DEK por move (SecureString→SecureString); o cleanse manual sai —
@@ -521,7 +534,8 @@ std::expected<QStringList, ErroDb> GerenciadorBanco::listarSessoes() const {
     q.prepare("SELECT id, data, titulo, titulo_enc FROM sessoes ORDER BY data DESC");
     // ID-118: falha de leitura (banco fechado/corrompido) → IoFalhou, distinto de
     // "sem sessões" (Ok com lista vazia). Vazio legítimo NUNCA é erro.
-    if (!q.exec()) return std::unexpected(ErroDb::IoFalhou);
+    if (!q.exec())
+        return std::unexpected(ErroDb::IoFalhou);
     while (q.next()) {
         // ID-216: titulo_enc cifrado com KEK; fallback p/ titulo plaintext (linhas legadas).
         // ID-118: se titulo_enc existe mas não decifra (corrupção/KEK errada), cai no
@@ -538,11 +552,11 @@ std::expected<QStringList, ErroDb> GerenciadorBanco::listarSessoes() const {
             titulo = q.value(2).toString();
         }
         lista << QString("%1: %2 (%3)")
-                 .arg(q.value(0).toInt())
-                 .arg(titulo)
-                 .arg(q.value(1).toString());
+                     .arg(q.value(0).toInt())
+                     .arg(titulo)
+                     .arg(q.value(1).toString());
     }
-    return lista;  // Ok(lista) — pode ser vazia (banco sem sessões), e isso é sucesso
+    return lista; // Ok(lista) — pode ser vazia (banco sem sessões), e isso é sucesso
 }
 
 std::expected<void, ErroDb> GerenciadorBanco::deletarSessao(int id) {
@@ -551,7 +565,8 @@ std::expected<void, ErroDb> GerenciadorBanco::deletarSessao(int id) {
     q.prepare("DELETE FROM sessoes WHERE id = ?");
     q.addBindValue(id);
     // CASCADE remove segmentos + alias_map; secure_delete zera as páginas.
-    if (!q.exec()) return std::unexpected(ErroDb::IoFalhou);
+    if (!q.exec())
+        return std::unexpected(ErroDb::IoFalhou);
     // ID-152: VACUUM reconstrói o arquivo, eliminando free-list/WAL remanescentes
     // que poderiam reter PII cifrada após o expurgo.
     // (deletarSessao NÃO abre transação explícita — VACUUM e wal_checkpoint exigem
@@ -578,7 +593,8 @@ std::expected<void, ErroDb> GerenciadorBanco::deletarSessao(int id) {
 std::expected<int, ErroDb> GerenciadorBanco::expurgarSessoesAntigas(int diasRetencao) {
     // diasRetencao <= 0 → retenção automática desligada (default do produto). No-op
     // explícito ANTES de qualquer I/O: 0 dias não significa "apagar tudo".
-    if (diasRetencao <= 0) return 0;
+    if (diasRetencao <= 0)
+        return 0;
 
     QSqlDatabase db = QSqlDatabase::database(connectionName_);
 
@@ -606,7 +622,8 @@ std::expected<int, ErroDb> GerenciadorBanco::expurgarSessoesAntigas(int diasRete
     }
 
     QList<int> ids;
-    while (sel.next()) ids.append(sel.value(0).toInt());
+    while (sel.next())
+        ids.append(sel.value(0).toInt());
 
     // Tolerância a falha parcial: acumula erro de uma sessão e segue nas demais.
     // O expurgo é best-effort por sessão — uma sessão presa não deve impedir o
@@ -623,19 +640,21 @@ std::expected<int, ErroDb> GerenciadorBanco::expurgarSessoesAntigas(int diasRete
 
     // PII de paciente NÃO entra no log: apenas a contagem e a política (dias).
     qInfo().noquote() << QString("expurgo LGPD: %1 sessões deletadas (retenção: %2 dias)")
-                             .arg(deletadas).arg(diasRetencao);
+                             .arg(deletadas)
+                             .arg(diasRetencao);
     return deletadas;
 }
 
 // ── IRepositorioSegmentos (ID-26) ──────────────────────────────────────────
 
 std::expected<void, ErroDb> GerenciadorBanco::salvarSegmento(int sessaoId, int64_t ts_ms,
-                                      const QString& falanteId,
-                                      const QString& texto,
-                                      const QString& audioRefEnc) {
+                                                             const QString& falanteId,
+                                                             const QString& texto,
+                                                             const QString& audioRefEnc) {
     // ID-118: precondição de contrato (sessaoId > 0). SessaoInvalida distingue
     // "id fora de contrato" de "I/O falhou" — o chamador sabe que é bug de uso.
-    if (sessaoId <= 0) return std::unexpected(ErroDb::SessaoInvalida);
+    if (sessaoId <= 0)
+        return std::unexpected(ErroDb::SessaoInvalida);
 
     auto textoEncR = criptoDek_->criptografarTexto(texto);
     // ID-237/118: cifra falhou → gravar BLOB vazio seria perda silenciosa de PII
@@ -657,13 +676,15 @@ std::expected<void, ErroDb> GerenciadorBanco::salvarSegmento(int sessaoId, int64
     q.addBindValue(textoEnc);
     q.addBindValue(audioRefEncBytes.isEmpty() ? QVariant() : audioRefEncBytes);
 
-    if (!q.exec()) return std::unexpected(ErroDb::IoFalhou);
+    if (!q.exec())
+        return std::unexpected(ErroDb::IoFalhou);
     return {};
 }
 
 // ── IRepositorioSegmentos: carregarSegmentos (ID-27) ──────────────────────────
 
-std::expected<QVector<SegmentoTranscricao>, ErroDb> GerenciadorBanco::carregarSegmentos(int sessaoId) {
+std::expected<QVector<SegmentoTranscricao>, ErroDb>
+GerenciadorBanco::carregarSegmentos(int sessaoId) {
     // confianca not persisted — always 0.0f on reload (not stored in segmentos table)
     QVector<SegmentoTranscricao> lista;
     QSqlQuery q(QSqlDatabase::database(connectionName_));
@@ -672,7 +693,8 @@ std::expected<QVector<SegmentoTranscricao>, ErroDb> GerenciadorBanco::carregarSe
     q.addBindValue(sessaoId);
 
     // ID-118: falha de leitura → IoFalhou (distinto de "sessão sem segmentos" = Ok({})).
-    if (!q.exec()) return std::unexpected(ErroDb::IoFalhou);  // QSqlQuery::exec — not shell exec
+    if (!q.exec())
+        return std::unexpected(ErroDb::IoFalhou); // QSqlQuery::exec — not shell exec
     while (q.next()) {
         // ID-118: decifra falhou (DEK errada / BLOB corrompido) → unexpected.
         // Pular o segmento ilegível (não inserir "" mascarando corrupção como
@@ -683,13 +705,13 @@ std::expected<QVector<SegmentoTranscricao>, ErroDb> GerenciadorBanco::carregarSe
             continue;
         }
         SegmentoTranscricao seg;
-        seg.ts_ms      = q.value(0).toLongLong();
+        seg.ts_ms = q.value(0).toLongLong();
         seg.falante_id = q.value(1).toString();
         // ID-231: borda SecureString→QString (SegmentoTranscricao::texto é QString).
-        seg.texto      = QString::fromUtf8(dec->data(), static_cast<int>(dec->size()));
+        seg.texto = QString::fromUtf8(dec->data(), static_cast<int>(dec->size()));
         lista.append(seg);
     }
-    return lista;  // Ok(lista) — vazio é sucesso (sessão sem segmentos)
+    return lista; // Ok(lista) — vazio é sucesso (sessão sem segmentos)
 }
 
 int GerenciadorBanco::sessaoAtualId() const {
@@ -713,9 +735,10 @@ bool GerenciadorBanco::secureDeleteAtivo() const {
 // ── AliasMap (ID-16) ──────────────────────────────────────────────────────────
 
 std::expected<void, ErroDb> GerenciadorBanco::salvarAlias(int sessaoId, const QString& falanteId,
-                                   const QString& displayName) {
+                                                          const QString& displayName) {
     QSqlDatabase db = QSqlDatabase::database(connectionName_);
-    if (!db.isOpen()) return std::unexpected(ErroDb::BancoNaoAberto);
+    if (!db.isOpen())
+        return std::unexpected(ErroDb::BancoNaoAberto);
 
     auto encR = criptoDek_->criptografarTexto(displayName);
     // ID-237/118: cifra falhou → nunca gravar alias vazio (PII do falante perdida).
@@ -730,18 +753,21 @@ std::expected<void, ErroDb> GerenciadorBanco::salvarAlias(int sessaoId, const QS
     q.addBindValue(sessaoId);
     q.addBindValue(falanteId);
     q.addBindValue(enc);
-    if (!q.exec()) return std::unexpected(ErroDb::IoFalhou);
+    if (!q.exec())
+        return std::unexpected(ErroDb::IoFalhou);
     return {};
 }
 
 std::expected<void, ErroDb> GerenciadorBanco::atualizarAlias(int sessaoId, const QString& falanteId,
-                                      const QString& novoNome) {
+                                                             const QString& novoNome) {
     QSqlDatabase db = QSqlDatabase::database(connectionName_);
-    if (!db.isOpen()) return std::unexpected(ErroDb::BancoNaoAberto);
+    if (!db.isOpen())
+        return std::unexpected(ErroDb::BancoNaoAberto);
 
     auto encR = criptoDek_->criptografarTexto(novoNome);
-    if (!encR) {  // ID-237/118
-        qWarning() << "Banco: falha ao cifrar alias (update) — descartado (sessao" << sessaoId << ")";
+    if (!encR) { // ID-237/118
+        qWarning() << "Banco: falha ao cifrar alias (update) — descartado (sessao" << sessaoId
+                   << ")";
         return std::unexpected(ErroDb::CifraFalhou);
     }
     QByteArray enc = *encR;
@@ -751,7 +777,8 @@ std::expected<void, ErroDb> GerenciadorBanco::atualizarAlias(int sessaoId, const
     q.addBindValue(sessaoId);
     q.addBindValue(falanteId);
     q.addBindValue(enc);
-    if (!q.exec()) return std::unexpected(ErroDb::IoFalhou);
+    if (!q.exec())
+        return std::unexpected(ErroDb::IoFalhou);
     return {};
 }
 
@@ -760,13 +787,15 @@ std::expected<QMap<QString, QString>, ErroDb> GerenciadorBanco::carregarAliasMap
     QSqlDatabase db = QSqlDatabase::database(connectionName_);
     // ID-118: banco fechado é falha de leitura (BancoNaoAberto), distinta de "sessão
     // sem aliases" (Ok({})). Não confundir indisponibilidade com ausência de dados.
-    if (!db.isOpen()) return std::unexpected(ErroDb::BancoNaoAberto);
+    if (!db.isOpen())
+        return std::unexpected(ErroDb::BancoNaoAberto);
 
     QSqlQuery q(db);
     q.prepare("SELECT falante_id, display_name_enc FROM alias_map WHERE sessao_id = ?");
     q.addBindValue(sessaoId);
 
-    if (!q.exec()) return std::unexpected(ErroDb::IoFalhou);
+    if (!q.exec())
+        return std::unexpected(ErroDb::IoFalhou);
     while (q.next()) {
         QString falanteId = q.value(0).toString();
         // ID-118: alias ilegível (DEK errada / BLOB corrompido) → pular (não inserir
@@ -777,7 +806,8 @@ std::expected<QMap<QString, QString>, ErroDb> GerenciadorBanco::carregarAliasMap
             continue;
         }
         // ID-231: borda SecureString→QString (alias map de domínio é QString).
-        mapa[falanteId] = QString::fromUtf8(displayName->data(), static_cast<int>(displayName->size()));
+        mapa[falanteId] =
+            QString::fromUtf8(displayName->data(), static_cast<int>(displayName->size()));
     }
-    return mapa;  // Ok(mapa) — vazio é sucesso (sessão sem aliases)
+    return mapa; // Ok(mapa) — vazio é sucesso (sessão sem aliases)
 }

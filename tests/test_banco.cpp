@@ -9,18 +9,18 @@
  *       Cada teste usa QTemporaryDir para banco isolado.
  */
 
-#include <QtTest>
-#include <QTemporaryDir>
-#include <QFile>
-#include <QFileInfo>
-#include <QFileDevice>
-#include <QSettings>
-#include <QtSql/QSqlDatabase>
-#include <QtSql/QSqlQuery>
 #include "backend/gerenciador_banco.hpp"
 #include "foundation/IRepositorioSessao.hpp"
 #include "foundation/erros_db.hpp"
 #include "utils/settings_keys.hpp"
+#include <QFile>
+#include <QFileDevice>
+#include <QFileInfo>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QtSql/QSqlDatabase>
+#include <QtSql/QSqlQuery>
+#include <QtTest>
 
 class TestBanco : public QObject {
     Q_OBJECT
@@ -36,9 +36,7 @@ private slots:
     // Zerar antes de CADA teste evita contaminação: um teste que configura a
     // retenção (ou um resíduo do ambiente) não pode alterar o comportamento de
     // abrirBanco nos demais (mesmo padrão de isolamento do ID-17).
-    void init() {
-        QSettings().remove(SK::kRetencaoDias);
-    }
+    void init() { QSettings().remove(SK::kRetencaoDias); }
 
     // --- ATDD: KDF Argon2id --------------------------------------------------
 
@@ -143,7 +141,10 @@ private slots:
     void tdd_bancoNovoNaoAbreComSenhaDiferente() {
         QTemporaryDir dir;
         const QString path = dir.filePath("test.db");
-        { GerenciadorBanco b; QVERIFY(b.abrirBanco(path, "senha-original").has_value()); }
+        {
+            GerenciadorBanco b;
+            QVERIFY(b.abrirBanco(path, "senha-original").has_value());
+        }
         GerenciadorBanco b2;
         QVERIFY2(!b2.abrirBanco(path, "senha-invasora").has_value(),
                  "Banco inicializado com senha-A deve rejeitar senha-B");
@@ -171,7 +172,7 @@ private slots:
         {
             GerenciadorBanco banco;
             QVERIFY(banco.abrirBanco(dbPath, "senha").has_value());
-        }  // fecha a conexão interna antes de auditar o arquivo
+        } // fecha a conexão interna antes de auditar o arquivo
 
         const QString connName = "kekcheck_" + QString::number(QDateTime::currentMSecsSinceEpoch());
         {
@@ -180,11 +181,10 @@ private slots:
             QVERIFY(db.open());
             QSqlQuery q(db);
             q.prepare("SELECT valor FROM config WHERE chave = ?");
-            q.addBindValue("kek_check");  // bind → sem concatenação de string no SQL
+            q.addBindValue("kek_check"); // bind → sem concatenação de string no SQL
             QVERIFY2(q.exec(), "SELECT kek_check falhou");
-            QVERIFY2(q.next(),
-                     "kek_check AUSENTE após abrirBanco de banco novo (ID-172 item B): "
-                     "uma reabertura cairia em BancoSemMarcador (fail-secure)");
+            QVERIFY2(q.next(), "kek_check AUSENTE após abrirBanco de banco novo (ID-172 item B): "
+                               "uma reabertura cairia em BancoSemMarcador (fail-secure)");
             QVERIFY2(!q.value(0).toString().isEmpty(),
                      "kek_check presente mas vazio — marcador inválido (ID-172)");
             db.close();
@@ -202,7 +202,10 @@ private slots:
         QTemporaryDir dir;
         const QString dbPath = dir.filePath("test.db");
         // 1) Cria banco íntegro (gera salt + kek_check).
-        { GerenciadorBanco b; QVERIFY(b.abrirBanco(dbPath, "senha").has_value()); }
+        {
+            GerenciadorBanco b;
+            QVERIFY(b.abrirBanco(dbPath, "senha").has_value());
+        }
 
         // 2) Adultera: remove SOMENTE a linha kek_check, preservando o salt (kdf_salt).
         //    Simula corrupção/adulteração — não um banco novo (que não teria salt).
@@ -266,7 +269,8 @@ private slots:
         GerenciadorBanco banco;
         QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
         QVERIFY(banco.salvarSessao("Teste").has_value());
-        QVERIFY(banco.salvarSegmento(banco.sessaoAtualId(), 1000, "MEDICO", "Paciente refere dor").has_value());
+        QVERIFY(banco.salvarSegmento(banco.sessaoAtualId(), 1000, "MEDICO", "Paciente refere dor")
+                    .has_value());
         QVERIFY(banco.carregarSessao(banco.sessaoAtualId()).has_value());
         auto segs = banco.carregarSegmentos(banco.sessaoAtualId());
         QVERIFY(segs.has_value());
@@ -286,7 +290,7 @@ private slots:
         auto lista = banco.listarSessoes();
         QVERIFY(lista.has_value());
         QVERIFY(lista->isEmpty());
-        auto segs = banco.carregarSegmentos(id);  // CASCADE removeu segmentos
+        auto segs = banco.carregarSegmentos(id); // CASCADE removeu segmentos
         QVERIFY(segs.has_value());
         QVERIFY(segs->isEmpty());
     }
@@ -306,14 +310,17 @@ private slots:
         const QString dbPath = dir.filePath("test.db");
         GerenciadorBanco banco;
         QVERIFY(banco.abrirBanco(dbPath, "senha").has_value());
-        QCOMPARE(banco.journalMode(), QString("wal"));  // pré-condição: o fix só importa em WAL
+        QCOMPARE(banco.journalMode(), QString("wal")); // pré-condição: o fix só importa em WAL
 
         QVERIFY(banco.salvarSessao("Sessao com PII a expurgar").has_value());
         const int id = banco.sessaoAtualId();
         // Vários segmentos forçam escrita real de páginas no -wal (PII cifrada).
         for (int i = 0; i < 8; ++i) {
-            QVERIFY(banco.salvarSegmento(id, i * 1000, "MEDICO",
-                        QString("Paciente refere dor cronica e ansiedade #%1").arg(i)).has_value());
+            QVERIFY(
+                banco
+                    .salvarSegmento(id, i * 1000, "MEDICO",
+                                    QString("Paciente refere dor cronica e ansiedade #%1").arg(i))
+                    .has_value());
         }
 
         const QString walPath = dbPath + "-wal";
@@ -332,7 +339,8 @@ private slots:
         const qint64 walSize = QFile::exists(walPath) ? QFileInfo(walPath).size() : 0;
         QVERIFY2(walSize < 4096,
                  qPrintable(QString("-wal nao truncado apos deletarSessao: %1 bytes "
-                                    "(PII cifrada residual no WAL -- ID-173)").arg(walSize)));
+                                    "(PII cifrada residual no WAL -- ID-173)")
+                                .arg(walSize)));
     }
 
     // ID-201: deletarSessao() não verificava IRRECUPERABILIDADE do ciphertext.
@@ -364,13 +372,15 @@ private slots:
         // Sentinel único: facilita auditar o RAW dump e prova que NEM o plaintext
         // (não deve estar lá — é cifrado) NEM o ciphertext sobrevivem.
         const QByteArray sentinel = "SENTINEL_DE_TESTE_12345";
-        QVERIFY(banco.salvarSegmento(sessaoId, 0, "MEDICO", QString::fromLatin1(sentinel)).has_value());
+        QVERIFY(
+            banco.salvarSegmento(sessaoId, 0, "MEDICO", QString::fromLatin1(sentinel)).has_value());
 
         // ── Captura o ciphertext REAL via conexão SQLite direta ao arquivo ──
         // (a conexão interna do GerenciadorBanco não é exposta; seguimos o padrão
         //  dos demais testes que auditam o arquivo). bind no sessao_id → sem concat.
         QByteArray ciphertext;
-        const QString connName = "captura_ct_" + QString::number(QDateTime::currentMSecsSinceEpoch());
+        const QString connName =
+            "captura_ct_" + QString::number(QDateTime::currentMSecsSinceEpoch());
         {
             QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", connName);
             db.setDatabaseName(dbPath);
@@ -431,14 +441,16 @@ private slots:
         const QString dbPath = dir.filePath("test.db");
         GerenciadorBanco banco;
         QVERIFY(banco.abrirBanco(dbPath, "senha").has_value());
-        QCOMPARE(banco.journalMode(), QString("wal"));  // o -wal só existe em WAL
+        QCOMPARE(banco.journalMode(), QString("wal")); // o -wal só existe em WAL
 
         QVERIFY(banco.salvarSessao("Sessao com WAL residual").has_value());
         const int sessaoId = banco.sessaoAtualId();
         // Vários segmentos forçam escrita real de páginas (PII cifrada) no -wal.
         for (int i = 0; i < 8; ++i) {
-            QVERIFY(banco.salvarSegmento(sessaoId, i * 1000, "MEDICO",
-                        QString("Paciente refere dor cronica #%1").arg(i)).has_value());
+            QVERIFY(banco
+                        .salvarSegmento(sessaoId, i * 1000, "MEDICO",
+                                        QString("Paciente refere dor cronica #%1").arg(i))
+                        .has_value());
         }
 
         const QString walPath = dbPath + "-wal";
@@ -456,7 +468,8 @@ private slots:
         QVERIFY2(walAusenteOuVazio || walDepois < walAntes,
                  qPrintable(QString("-wal não encolheu após deletarSessao: antes=%1 depois=%2 "
                                     "(resíduo de PII cifrada no journal — ID-201)")
-                                .arg(walAntes).arg(walDepois)));
+                                .arg(walAntes)
+                                .arg(walDepois)));
     }
 
     // ID-152: secure_delete=ON zera páginas liberadas → PII não recuperável.
@@ -474,7 +487,8 @@ private slots:
             GerenciadorBanco banco;
             QVERIFY(banco.abrirBanco(dbPath, "senha").has_value());
             QVERIFY(banco.salvarSessao("Teste").has_value());
-            QVERIFY(banco.salvarSegmento(banco.sessaoAtualId(), 0, "MEDICO", "texto secreto unico").has_value());
+            QVERIFY(banco.salvarSegmento(banco.sessaoAtualId(), 0, "MEDICO", "texto secreto unico")
+                        .has_value());
         }
         QFile f(dbPath);
         QVERIFY(f.open(QIODevice::ReadOnly));
@@ -500,22 +514,22 @@ private slots:
         // exato: no Linux o Qt espelha o acesso do dono nas faixas Owner E User
         // (0x6600 = rw-------), então um QCOMPARE com ReadOwner|WriteOwner seria
         // frágil/incorreto. O que importa é que group/other não têm acesso.
-        QVERIFY2(!(perms & QFileDevice::ReadGroup),  ".db legível pelo grupo (ID-211)");
+        QVERIFY2(!(perms & QFileDevice::ReadGroup), ".db legível pelo grupo (ID-211)");
         QVERIFY2(!(perms & QFileDevice::WriteGroup), ".db gravável pelo grupo (ID-211)");
-        QVERIFY2(!(perms & QFileDevice::ReadOther),  ".db legível por outros (ID-211)");
+        QVERIFY2(!(perms & QFileDevice::ReadOther), ".db legível por outros (ID-211)");
         QVERIFY2(!(perms & QFileDevice::WriteOther), ".db gravável por outros (ID-211)");
-        QVERIFY2(!(perms & QFileDevice::ExeGroup),   ".db executável pelo grupo (ID-211)");
-        QVERIFY2(!(perms & QFileDevice::ExeOther),   ".db executável por outros (ID-211)");
+        QVERIFY2(!(perms & QFileDevice::ExeGroup), ".db executável pelo grupo (ID-211)");
+        QVERIFY2(!(perms & QFileDevice::ExeOther), ".db executável por outros (ID-211)");
         // E o dono mantém leitura/escrita (não pode ter zerado o acesso).
-        QVERIFY2(perms & QFileDevice::ReadOwner,  "dono perdeu leitura do .db (ID-211)");
+        QVERIFY2(perms & QFileDevice::ReadOwner, "dono perdeu leitura do .db (ID-211)");
         QVERIFY2(perms & QFileDevice::WriteOwner, "dono perdeu escrita do .db (ID-211)");
 
         // O write-ahead log (-wal) também guarda PII cifrada antes do checkpoint.
         const QString walPath = dbPath + "-wal";
         if (QFile::exists(walPath)) {
             const QFile::Permissions permsWal = QFile::permissions(walPath);
-            QVERIFY2(!(permsWal & QFileDevice::ReadGroup),  "-wal legível pelo grupo (ID-211)");
-            QVERIFY2(!(permsWal & QFileDevice::ReadOther),  "-wal legível por outros (ID-211)");
+            QVERIFY2(!(permsWal & QFileDevice::ReadGroup), "-wal legível pelo grupo (ID-211)");
+            QVERIFY2(!(permsWal & QFileDevice::ReadOther), "-wal legível por outros (ID-211)");
             QVERIFY2(!(permsWal & QFileDevice::WriteGroup), "-wal gravável pelo grupo (ID-211)");
             QVERIFY2(!(permsWal & QFileDevice::WriteOther), "-wal gravável por outros (ID-211)");
         }
@@ -533,7 +547,8 @@ private slots:
             QVERIFY(banco.salvarSessao(marcador).has_value());
             // round-trip: listarSessoes decifra o titulo_enc com a KEK
             const auto sessoes = banco.listarSessoes();
-            QVERIFY2(sessoes.has_value() && sessoes->size() == 1 && sessoes->first().contains(marcador),
+            QVERIFY2(sessoes.has_value() && sessoes->size() == 1 &&
+                         sessoes->first().contains(marcador),
                      "listarSessoes nao recuperou o titulo decifrado (round-trip KEK falhou)");
         }
         QFile f(dbPath);
@@ -567,9 +582,8 @@ private slots:
             q.prepare("SELECT name FROM pragma_table_info('sessoes') WHERE name = ?");
             q.addBindValue("data");
             QVERIFY2(q.exec(), "pragma_table_info('sessoes') falhou");
-            QVERIFY2(q.next(),
-                     "Coluna 'data' ausente em sessoes -- ID-228: e metadado tecnico "
-                     "EM CLARO exigido pelo expurgo ID-47 (ver docs/RIPD_NOTAS.md)");
+            QVERIFY2(q.next(), "Coluna 'data' ausente em sessoes -- ID-228: e metadado tecnico "
+                               "EM CLARO exigido pelo expurgo ID-47 (ver docs/RIPD_NOTAS.md)");
             QCOMPARE(q.value(0).toString(), QString("data"));
 
             db.close();
@@ -593,7 +607,10 @@ private slots:
     void tdd_senhaErradaRetornaErroSenhaIncorreta() {
         QTemporaryDir dir;
         const QString path = dir.filePath("test.db");
-        { GerenciadorBanco b; QVERIFY(b.abrirBanco(path, "senha-certa").has_value()); }
+        {
+            GerenciadorBanco b;
+            QVERIFY(b.abrirBanco(path, "senha-certa").has_value());
+        }
         GerenciadorBanco banco2;
         auto r = banco2.abrirBanco(path, "senha-errada");
         QVERIFY2(!r.has_value(), "Senha errada deve falhar");
@@ -617,7 +634,8 @@ private slots:
         GerenciadorBanco banco;
         QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
         auto r = banco.listarSessoes();
-        QVERIFY2(r.has_value(), "listarSessoes em banco vazio deve ser sucesso (lista vazia), não erro");
+        QVERIFY2(r.has_value(),
+                 "listarSessoes em banco vazio deve ser sucesso (lista vazia), não erro");
         QVERIFY(r->isEmpty());
     }
 
@@ -638,9 +656,9 @@ private slots:
         QTemporaryDir dir;
         GerenciadorBanco banco;
         QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
-        const int idAntes = banco.sessaoAtualId();  // -1 em banco recém-aberto
+        const int idAntes = banco.sessaoAtualId(); // -1 em banco recém-aberto
 
-        auto r = banco.carregarSessao(99999);  // id que nunca foi inserido
+        auto r = banco.carregarSessao(99999); // id que nunca foi inserido
         QVERIFY2(!r.has_value(), "carregarSessao de id inexistente deve falhar (não Ok)");
         QCOMPARE(r.error(), ErroDb::NaoEncontrado);
         // O ramo de erro não pode contaminar o estado da sessão ativa.
@@ -683,8 +701,7 @@ private slots:
         // Nenhuma sessão criada → id 99999 (> 0, mas órfão) viola a FK no INSERT.
 
         auto r = banco.salvarSegmento(99999, 0, "MEDICO", "texto");
-        QVERIFY2(!r.has_value(),
-                 "salvarSegmento em sessão inexistente deve falhar (FK violation)");
+        QVERIFY2(!r.has_value(), "salvarSegmento em sessão inexistente deve falhar (FK violation)");
         QCOMPARE(r.error(), ErroDb::IoFalhou);
     }
 
@@ -773,7 +790,8 @@ private slots:
 
         QVERIFY(banco.salvarSessao("Consulta antiga").has_value());
         const int idAntiga = banco.sessaoAtualId();
-        QVERIFY(banco.salvarSegmento(idAntiga, 0, "MEDICO", "PII a expurgar por retencao").has_value());
+        QVERIFY(
+            banco.salvarSegmento(idAntiga, 0, "MEDICO", "PII a expurgar por retencao").has_value());
 
         QVERIFY(banco.salvarSessao("Consulta recente").has_value());
 
@@ -781,7 +799,8 @@ private slots:
         // formato gravado pelo salvarSessao), via conexão SQLite direta ao arquivo.
         const QString antiga = QDateTime::currentDateTime().addDays(-10).toString(Qt::ISODate);
         {
-            const QString connName = "envelhece_" + QString::number(QDateTime::currentMSecsSinceEpoch());
+            const QString connName =
+                "envelhece_" + QString::number(QDateTime::currentMSecsSinceEpoch());
             {
                 QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", connName);
                 db.setDatabaseName(dbPath);
@@ -830,7 +849,8 @@ private slots:
         }
         const QString antiga = QDateTime::currentDateTime().addDays(-40).toString(Qt::ISODate);
         {
-            const QString connName = "envelhece_auto_" + QString::number(QDateTime::currentMSecsSinceEpoch());
+            const QString connName =
+                "envelhece_auto_" + QString::number(QDateTime::currentMSecsSinceEpoch());
             {
                 QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", connName);
                 db.setDatabaseName(dbPath);

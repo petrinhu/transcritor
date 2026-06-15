@@ -1,14 +1,14 @@
 #include "backend/gerenciador_download.hpp"
 
-#include <QNetworkAccessManager>
-#include <QNetworkRequest>
-#include <QNetworkReply>
+#include <QCryptographicHash>
+#include <QDebug>
 #include <QFile>
 #include <QFileInfo>
-#include <QCryptographicHash>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QPointer>
 #include <QTimer>
-#include <QDebug>
 
 #include <functional>
 #include <memory>
@@ -33,15 +33,15 @@
 //     conteúdo não verificado no caminho de destino).
 struct GerenciadorDownload::Impl {
     QNetworkAccessManager manager_;
-    QPointer<QNetworkReply> reply_;          // QPointer: zera sozinho se deletado
+    QPointer<QNetworkReply> reply_; // QPointer: zera sozinho se deletado
     QString destino_;
-    QString sha256_;                          // esperado (lowercase hex); vazio = sem verificação
+    QString sha256_; // esperado (lowercase hex); vazio = sem verificação
     QUrl url_;
-    int tentativas_ = 0;                      // tentativas já consumidas
-    int maxTentativas_ = 10;                  // 0 = infinito
-    QFile arquivoTemp_;                       // grava em destino_ + ".part"
+    int tentativas_ = 0;     // tentativas já consumidas
+    int maxTentativas_ = 10; // 0 = infinito
+    QFile arquivoTemp_;      // grava em destino_ + ".part"
     bool cancelado_ = false;
-    bool retryAgendado_ = false;              // QTimer::singleShot de backoff pendente
+    bool retryAgendado_ = false; // QTimer::singleShot de backoff pendente
 
     // Closure de disparo do GET; reentrante (cada retry chama de novo). Vive em
     // shared_ptr para se auto-referenciar com segurança nos QTimer/connect.
@@ -69,10 +69,7 @@ struct GerenciadorDownload::Impl {
 // ============================================================
 
 GerenciadorDownload::GerenciadorDownload(QObject* parent)
-    : QObject(parent)
-    , pimpl_(std::make_unique<Impl>())
-{
-}
+    : QObject(parent), pimpl_(std::make_unique<Impl>()) {}
 
 GerenciadorDownload::~GerenciadorDownload() {
     // RAII: aborta qualquer download pendente e fecha o arquivo. QPointer evita
@@ -119,12 +116,12 @@ void GerenciadorDownload::iniciarDownload(const QUrl& url, const QString& caminh
 
     // Setup do estado. SHA esperado normalizado para lowercase (comparação
     // case-insensitive contra QCryptographicHash::result().toHex()).
-    impl.cancelado_     = false;
+    impl.cancelado_ = false;
     impl.retryAgendado_ = false;
-    impl.url_           = url;
-    impl.destino_       = caminhoDestino;
-    impl.sha256_        = sha256Esperado.trimmed().toLower();
-    impl.tentativas_    = 0;
+    impl.url_ = url;
+    impl.destino_ = caminhoDestino;
+    impl.sha256_ = sha256Esperado.trimmed().toLower();
+    impl.tentativas_ = 0;
     impl.maxTentativas_ = (maxTentativas < 0) ? 0 : maxTentativas;
 
     // Começa o .part do zero. Este downloader não faz resume parcial — o escopo do
@@ -137,7 +134,8 @@ void GerenciadorDownload::iniciarDownload(const QUrl& url, const QString& caminh
     auto disparar = impl.disparar_; // cópia local do shared_ptr para capturar
     *disparar = [this, disparar]() {
         auto& impl = *pimpl_;
-        if (impl.cancelado_) return;
+        if (impl.cancelado_)
+            return;
         impl.retryAgendado_ = false;
 
         impl.arquivoTemp_.setFileName(impl.caminhoTemp());
@@ -157,10 +155,9 @@ void GerenciadorDownload::iniciarDownload(const QUrl& url, const QString& caminh
 
         impl.reply_ = impl.manager_.get(request);
 
-        connect(impl.reply_, &QNetworkReply::downloadProgress, this,
-                [this](qint64 recebido, qint64 total) {
-                    emit progressoAtualizado(recebido, total);
-                });
+        connect(
+            impl.reply_, &QNetworkReply::downloadProgress, this,
+            [this](qint64 recebido, qint64 total) { emit progressoAtualizado(recebido, total); });
 
         // Grava em streaming (modelos chegam a centenas de MB; não buferizar tudo).
         connect(impl.reply_, &QNetworkReply::readyRead, this, [this]() {
@@ -172,10 +169,12 @@ void GerenciadorDownload::iniciarDownload(const QUrl& url, const QString& caminh
 
         connect(impl.reply_, &QNetworkReply::finished, this, [this, disparar]() {
             auto& impl = *pimpl_;
-            if (impl.cancelado_) return;
+            if (impl.cancelado_)
+                return;
 
             QNetworkReply* reply = impl.reply_;
-            if (!reply) return;
+            if (!reply)
+                return;
 
             const bool temErro = reply->error() != QNetworkReply::NoError;
             const int httpStatus =
@@ -193,8 +192,7 @@ void GerenciadorDownload::iniciarDownload(const QUrl& url, const QString& caminh
 
             // httpStatus == 0 ocorre em esquemas sem código HTTP; com erro de rede
             // temErro já cobre. Para HTTPS, exigimos 200.
-            const bool sucessoHttp =
-                !temErro && (httpStatus == 200 || httpStatus == 0);
+            const bool sucessoHttp = !temErro && (httpStatus == 200 || httpStatus == 0);
 
             if (!sucessoHttp) {
                 // ── Retry com backoff linear (2s × tentativa) ──
@@ -203,8 +201,7 @@ void GerenciadorDownload::iniciarDownload(const QUrl& url, const QString& caminh
                     (impl.maxTentativas_ == 0) || (impl.tentativas_ < impl.maxTentativas_);
                 if (podeRetry) {
                     const int backoffMs = 2000 * impl.tentativas_;
-                    qWarning() << "GerenciadorDownload: tentativa" << impl.tentativas_
-                               << "falhou ("
+                    qWarning() << "GerenciadorDownload: tentativa" << impl.tentativas_ << "falhou ("
                                << (temErro ? msgRede : QString::number(httpStatus))
                                << ") — retry em" << backoffMs << "ms";
                     QFile::remove(impl.caminhoTemp());
@@ -215,8 +212,7 @@ void GerenciadorDownload::iniciarDownload(const QUrl& url, const QString& caminh
                 QFile::remove(impl.caminhoTemp());
                 emit erro(QStringLiteral("Falha após %1 tentativa(s): %2")
                               .arg(impl.tentativas_)
-                              .arg(temErro ? msgRede
-                                           : QStringLiteral("HTTP %1").arg(httpStatus)));
+                              .arg(temErro ? msgRede : QStringLiteral("HTTP %1").arg(httpStatus)));
                 return;
             }
 
@@ -225,7 +221,8 @@ void GerenciadorDownload::iniciarDownload(const QUrl& url, const QString& caminh
                 QFile f(impl.caminhoTemp());
                 if (!f.open(QIODevice::ReadOnly)) {
                     QFile::remove(impl.caminhoTemp());
-                    emit erro(QStringLiteral("Não foi possível reabrir o arquivo para verificação"));
+                    emit erro(
+                        QStringLiteral("Não foi possível reabrir o arquivo para verificação"));
                     return;
                 }
                 QCryptographicHash hash(QCryptographicHash::Sha256);
@@ -241,7 +238,8 @@ void GerenciadorDownload::iniciarDownload(const QUrl& url, const QString& caminh
                     qCritical() << "GerenciadorDownload: SHA-256 divergente — esperado"
                                 << impl.sha256_ << "obtido" << calculado;
                     QFile::remove(impl.caminhoTemp());
-                    emit erro(QStringLiteral("SHA-256 inválido — arquivo corrompido ou adulterado"));
+                    emit erro(
+                        QStringLiteral("SHA-256 inválido — arquivo corrompido ou adulterado"));
                     return;
                 }
             }
@@ -263,7 +261,7 @@ void GerenciadorDownload::iniciarDownload(const QUrl& url, const QString& caminh
 
 void GerenciadorDownload::cancelar() {
     auto& impl = *pimpl_;
-    impl.cancelado_     = true;
+    impl.cancelado_ = true;
     impl.retryAgendado_ = false;
     impl.encerrarReply();
     // Cancelamento não deixa lixo parcial no disco.

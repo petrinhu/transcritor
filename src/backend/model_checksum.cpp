@@ -1,8 +1,8 @@
 #include "backend/model_checksum.hpp"
-#include <QFile>
 #include <QCryptographicHash>
-#include <QMap>
 #include <QDebug>
+#include <QFile>
+#include <QMap>
 
 QString ModelChecksum::calcularSHA256(const QString& caminhoArquivo) {
     QFile file(caminhoArquivo);
@@ -18,7 +18,8 @@ QString ModelChecksum::calcularSHA256(const QString& caminhoArquivo) {
 
     while (true) {
         qint64 lidos = file.read(buffer.data(), BLOCO);
-        if (lidos <= 0) break;
+        if (lidos <= 0)
+            break;
         hash.addData(QByteArrayView(buffer.data(), static_cast<qsizetype>(lidos)));
     }
     return hash.result().toHex();
@@ -30,7 +31,8 @@ bool ModelChecksum::validar(const QString& caminhoArquivo, const QString& hashEs
     // não havia hash de referência, anulando a verificação de integridade /
     // proteção de supply-chain do modelo (CWE-494/CWE-345). Recusa explícita.
     if (hashEsperado.isEmpty()) {
-        qWarning() << "ModelChecksum: Sem hash de referência pinado — recusando (fail-secure) para" << caminhoArquivo;
+        qWarning() << "ModelChecksum: Sem hash de referência pinado — recusando (fail-secure) para"
+                   << caminhoArquivo;
         return false; // hash não pinado = recusa (ID-178)
     }
     QString hashCalculado = calcularSHA256(caminhoArquivo);
@@ -40,8 +42,7 @@ bool ModelChecksum::validar(const QString& caminhoArquivo, const QString& hashEs
     bool ok = hashCalculado.compare(hashEsperado, Qt::CaseInsensitive) == 0;
     if (!ok) {
         qWarning() << "ModelChecksum: Hash mismatch para" << caminhoArquivo
-                   << "\n  Esperado:" << hashEsperado
-                   << "\n  Calculado:" << hashCalculado;
+                   << "\n  Esperado:" << hashEsperado << "\n  Calculado:" << hashCalculado;
     }
     return ok;
 }
@@ -63,11 +64,11 @@ QString ModelChecksum::getHashEsperado(const QString& nomeModelo) {
     // pior que fail-open. Para customizados via URL, o pin local em .hashes cobre.
     static const QMap<QString, QString> hashes = {
         // Modelos multilinguagem Whisper (ggml-*.bin — sem .en) — VERIFICADOS via LFS.
-        {"tiny",      "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21"},
-        {"base",      "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe"},
-        {"small",     "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b"},
-        {"medium",    "6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208"},
-        {"large-v3",  "64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2"},
+        {"tiny", "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21"},
+        {"base", "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe"},
+        {"small", "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b"},
+        {"medium", "6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208"},
+        {"large-v3", "64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2"},
 
         // ID-288/F5 — modelo de diarização "diarizacao": CAM++ advanced (3D-Speaker,
         // 16k common, dim 192). Licença Apache-2.0. Artefato OFICIAL e estável

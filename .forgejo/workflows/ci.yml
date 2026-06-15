@@ -82,6 +82,32 @@ jobs:
             -I include/middleware -I include/frontend -I include/utils -I include/app \
             src/
 
+  # ── Style check (clang-format) — job leve, falha CEDO sem build pesado ───────
+  # ID-283: após o sweep `clang-format -i` (183 arquivos), este gate barra
+  # qualquer desvio de estilo no servidor. NÃO precisa das deps de build (Qt,
+  # whisper, onnxruntime): só do clang-format + checkout, então roda em paralelo
+  # com build-test e dá feedback de formatação em segundos. Espelha o hook
+  # pre-commit `clang-format-check` (.pre-commit-config.yaml) e o step do .woodpecker.yml.
+  format:
+    runs-on: docker
+    container:
+      image: registry.fedoraproject.org/fedora:44
+    steps:
+      - name: Instalar clang-format + node (p/ checkout)
+        run: dnf -y install clang-tools-extra nodejs git
+      - uses: actions/checkout@v4
+      - name: clang-format (dry-run, falha em desvio de estilo)
+        # Seleção determinística: arquivos VERSIONADOS sob src/include/tests/tools
+        # com extensão C/C++, excluindo código de terceiros. --dry-run --Werror
+        # NÃO reescreve nada — só falha (exit!=0) e aponta o diff, como o pre-commit.
+        run: |
+          mapfile -t files < <(git ls-files 'src/**' 'include/**' 'tests/**' 'tools/**' \
+            | grep -E '\.(cpp|cxx|cc|hpp|hxx|h)$' \
+            | grep -vE '(^|/)(exemplo|third_party|build)/')
+          echo "Verificando ${#files[@]} arquivos com clang-format --style=file"
+          clang-format --version
+          clang-format --dry-run --Werror --style=file "${files[@]}"
+
   # ── Scan de secrets (job independente, leve, sem deps de build) ──────────────
   secrets:
     runs-on: docker

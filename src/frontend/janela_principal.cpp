@@ -1,108 +1,103 @@
-#include "foundation/foundation.hpp"
 #include "frontend/janela_principal.hpp"
 #include "app/app_bootstrap.hpp"
-#include <QMenuBar>
-#include <QMenu>
+#include "foundation/foundation.hpp"
 #include <QAction>
-#include <QToolBar>
-#include <QStatusBar>
-#include <QTextEdit>
-#include <QPushButton>
-#include <QVBoxLayout>
-#include <QHBoxLayout>
-#include <QLabel>
-#include <QMessageBox>
-#include <QFileDialog>
 #include <QApplication>
-#include <QDebug>
-#include <QSplitter>
-#include <QGroupBox>
-#include <QRadioButton>
 #include <QButtonGroup>
-#include <QToolButton>
-#include <QFrame>
-#include <QSettings>
-#include <QClipboard>
-#include <QToolTip>
-#include <QTimer>
-#include <QStandardPaths>
-#include <QDir>
-#include <QFileInfo>          // ID-76: tamanho original do slot p/ wipe pré-remove
-#include <QProgressBar>
-#include <QListWidget>
 #include <QCheckBox>
-#include <QTemporaryFile>
-#include <QKeyEvent>
-#include <QInputDialog>
+#include <QClipboard>
+#include <QDebug>
+#include <QDialog>          // ID-76: dialog customizado de crash recovery
+#include <QDialogButtonBox> // ID-76: Retomar (AcceptRole) / Descartar (RejectRole)
+#include <QDir>
+#include <QFileDialog>
+#include <QFileInfo> // ID-76: tamanho original do slot p/ wipe pré-remove
+#include <QFrame>
 #include <QGraphicsEffect>
-#include <QDialog>             // ID-76: dialog customizado de crash recovery
-#include <QDialogButtonBox>    // ID-76: Retomar (AcceptRole) / Descartar (RejectRole)
-#include <QStyle>              // ID-76: SP_MessageBoxWarning via standardIcon
-#include <QIcon>               // ID-76: pixmap do ícone de aviso no dialog
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QIcon> // ID-76: pixmap do ícone de aviso no dialog
+#include <QInputDialog>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QListWidget>
+#include <QMenu>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QRadioButton>
+#include <QSettings>
+#include <QSplitter>
+#include <QStandardPaths>
+#include <QStatusBar>
+#include <QStyle> // ID-76: SP_MessageBoxWarning via standardIcon
+#include <QTemporaryFile>
+#include <QTextEdit>
+#include <QTimer>
+#include <QToolBar>
+#include <QToolButton>
+#include <QToolTip>
+#include <QVBoxLayout>
 
-#include "foundation/IAudioCaptura.hpp"        // ID-230: porta QObject (connect tipado)
-#include "foundation/IProcessadorComandos.hpp"  // ID-183: porta só-sinais
+#include "foundation/IAudioCaptura.hpp"          // ID-230: porta QObject (connect tipado)
+#include "foundation/IProcessadorComandos.hpp"   // ID-183: porta só-sinais
+#include "frontend/dialogo_revisao_falantes.hpp" // ID-293b: diálogo modal bloqueante
+#include "frontend/gate_revisao_falantes.hpp"    // ID-293b: gate de revisão NO export
 #include "frontend/lista_falantes.hpp"
-#include "frontend/gate_revisao_falantes.hpp"        // ID-293b: gate de revisão NO export
-#include "frontend/dialogo_revisao_falantes.hpp"     // ID-293b: diálogo modal bloqueante
 // capturador_audio.hpp removido — JanelaPrincipal acessa IAudioCaptura via Foundation (DIP)
 // motor_*.hpp aqui: composition root — factories usadas no EngineRegistry
-#include "mini_painel.hpp"
-#include "controle_max_falantes.hpp"  // BUG 3: ajuste rápido de máx. falantes pré-gravação
-#include "utils/theme_manager.hpp"
-#include "frontend/preview_audio.hpp"
-#include "utils/criptografia.hpp"
+#include "controle_max_falantes.hpp" // BUG 3: ajuste rápido de máx. falantes pré-gravação
 #include "frontend/painel_configuracoes.hpp"
+#include "frontend/preview_audio.hpp"
+#include "mini_painel.hpp"
+#include "utils/criptografia.hpp"
+#include "utils/theme_manager.hpp"
 // middleware/gerenciador_dicionario.hpp — removido (A02: dead include, usa IGerenciadorDicionario)
 #include "foundation/IGerenciadorDicionario.hpp"
 // middleware/processador_comandos.hpp — removido (A02: dead include, usa IProcessadorComandos)
 // middleware/sanitizador_medico.hpp — removido (A02: dead include, usado via Foundation)
-#include "middleware/anonimizador_lgpd.hpp"
-#include "app/controlador_export.hpp"  // W5 ID-185 Fase 2: lógica de export extraída
-#include "utils/logger.hpp"
-#include "frontend/doctor_lock.hpp"
+#include "app/controlador_export.hpp" // W5 ID-185 Fase 2: lógica de export extraída
 #include "frontend/dialogo_sessao.hpp"
+#include "frontend/doctor_lock.hpp"
+#include "middleware/anonimizador_lgpd.hpp"
+#include "utils/logger.hpp"
 
-#include "frontend/janela_ajuda.hpp"
 #include "backend/gerenciador_banco.hpp"
+#include "frontend/janela_ajuda.hpp"
 // backend/resolvedor_chave_mestra.hpp — removido (A02: dead include, no AppBootstrap)
 // middleware/alias_map_lru_cache.hpp — removido (A02: dead include, no AppBootstrap)
+#include "foundation/IAliasMapCache.hpp"
+#include "frontend/reconciliador_falantes.hpp" // ID-293c: redirect reversível de merge
 #include "frontend/setup_wizard.hpp"
+#include "utils/settings_keys.hpp"
 #include <QFutureWatcher>
-#include <QtConcurrent/QtConcurrent>
-#include <QTextCursor>
 #include <QTextCharFormat>
+#include <QTextCursor>
+#include <QtConcurrent/QtConcurrent>
+#include <algorithm> // ID-45: std::max para clamp do intervalo de auto-save
 #include <fstream>
 #include <sstream>
-#include <algorithm>  // ID-45: std::max para clamp do intervalo de auto-save
-#include "foundation/IAliasMapCache.hpp"
-#include "frontend/reconciliador_falantes.hpp"   // ID-293c: redirect reversível de merge
-#include "utils/settings_keys.hpp"
 
 // Headers de Formatação
+#include "utils/formatador_json.hpp"
 #include "utils/formatador_markdown.hpp"
+#include "utils/formatador_pdf.hpp"
 #include "utils/formatador_srt.hpp"
 #include "utils/formatador_txt.hpp"
-#include "utils/formatador_json.hpp"
-#include "utils/formatador_pdf.hpp"
-#include <openssl/rand.h>
 #include <openssl/crypto.h>
+#include <openssl/rand.h>
 
 // ID-27-29: paleta de cores para falantes (file-local, não acessível de fora)
 namespace {
-static const QList<QColor> kPaletaFalantes = {
-    Qt::blue,
-    QColor("#5cd674"),
-    QColor("#d4a44a"),
-    QColor("#a44ad4"),
-    QColor("#d4d44a"),
-    QColor("#d44a9e")
-};
+static const QList<QColor> kPaletaFalantes = {Qt::blue,          QColor("#5cd674"),
+                                              QColor("#d4a44a"), QColor("#a44ad4"),
+                                              QColor("#d4d44a"), QColor("#d44a9e")};
 
 // LGPD: zera chaves e valores de um QMap<QString,QString> antes de clear().
 // const_cast nas chaves é seguro aqui: clear() vem imediatamente depois,
 // então a invariante da BST nunca é usada novamente com os dados corrompidos.
-static void zeroarMapPII(QMap<QString,QString>& map) {
+static void zeroarMapPII(QMap<QString, QString>& map) {
     for (auto it = map.begin(); it != map.end(); ++it) {
         const_cast<QString&>(it.key()).fill(QChar(0));
         it.value().fill(QChar(0));
@@ -139,51 +134,52 @@ struct JanelaPrincipal::Impl {
     // W5 ID-185: composição extraída para AppBootstrap. Estes ponteiros são
     // NÃO-owning — apontam para objetos cujo dono é o AppBootstrap (bootstrapOwned_
     // no ctor legado, ou o bootstrap externo no ctor por injeção).
-    IFoundation* foundation = nullptr;   // antes unique_ptr<Foundation>; usos são via interface
+    IFoundation* foundation = nullptr; // antes unique_ptr<Foundation>; usos são via interface
     ThemeManager* themeMgr = nullptr;
-    std::unique_ptr<MiniPainel> miniPainel;  // ID-192: owned; raw sem dono vazava no destrutor do Impl
-    DoctorLock* doctorLock_ = nullptr;  // ID-18+19: DoctorLock para calibração de médico
+    std::unique_ptr<MiniPainel>
+        miniPainel;                    // ID-192: owned; raw sem dono vazava no destrutor do Impl
+    DoctorLock* doctorLock_ = nullptr; // ID-18+19: DoctorLock para calibração de médico
     QButtonGroup* grupoFormatos = nullptr;
     QPushButton* botaoExportar = nullptr;
     QCheckBox* checkSalvarAudio = nullptr;
-    ControleMaxFalantes* controleMaxFalantes = nullptr;  // BUG 3: ajuste rápido pré-gravação
+    ControleMaxFalantes* controleMaxFalantes = nullptr; // BUG 3: ajuste rápido pré-gravação
 
     bool gravando = false;
-    bool sessaoSuja_ = false;  // ID-46: dirty flag — true = novos segmentos desde o último backup
+    bool sessaoSuja_ = false; // ID-46: dirty flag — true = novos segmentos desde o último backup
     std::map<int, std::unique_ptr<IFormatador>> formatadores;
 
     QTimer* timerBackup = nullptr;
     QTimer* timerHardware = nullptr;
     const QString arquivoBackup = "session_recovery.enc";
-    ICriptografia* criptoBkp_ = nullptr;  // W5 ID-185: não-owning (dono = AppBootstrap)
+    ICriptografia* criptoBkp_ = nullptr; // W5 ID-185: não-owning (dono = AppBootstrap)
 
     // ID-124: estado persistente para cálculo de delta de CPU (lido em worker thread)
-    long long cpuLastUser    = 0;
+    long long cpuLastUser = 0;
     long long cpuLastUserLow = 0;
-    long long cpuLastSys     = 0;
-    long long cpuLastIdle    = 0;
+    long long cpuLastSys = 0;
+    long long cpuLastIdle = 0;
 
     // ID-125: instância única de blur — criada lazily, Qt toma ownership via setGraphicsEffect
     QGraphicsBlurEffect* blurEffect_ = nullptr;
 
     // ID-27-28-29: data model for session display
     QVector<SegmentoTranscricao> segmentosExibidos_;
-    QMap<QString,QString>        aliasesAtuais_;
+    QMap<QString, QString> aliasesAtuais_;
     // ID-293c: redirect REVERSÍVEL de merge (origem→destino). Aplicado só na
     // resolução do falante na renderização/export; nunca reescreve os segmentos.
-    QMap<QString,QString>        redirectsFalante_;
-    QStringList                  pilhaMerges_;  // ordem dos merges para "desfazer último"
-    IAliasMapCache*              aliasCache_    = nullptr;  // não-owning (dono = AppBootstrap)
-    int                          sessaoAtualId_ = -1;
-    int                          paletteIdx_    = 0;
+    QMap<QString, QString> redirectsFalante_;
+    QStringList pilhaMerges_;              // ordem dos merges para "desfazer último"
+    IAliasMapCache* aliasCache_ = nullptr; // não-owning (dono = AppBootstrap)
+    int sessaoAtualId_ = -1;
+    int paletteIdx_ = 0;
 
     // W5 ID-185: banco SQLite cifrado — não-owning. Concreto (não a porta) porque
     // iniciarGravacao() lê sessaoAtualId(), método fora de IRepositorioSessao (ISP ≤5).
     // O acoplamento ao concreto já existia antes da extração; não foi introduzido aqui.
-    GerenciadorBanco*            banco_      = nullptr;
+    GerenciadorBanco* banco_ = nullptr;
 
     // ID-156: dicionário acessado pela porta (DIP). W5 ID-185: não-owning.
-    IGerenciadorDicionario*      dicionario_ = nullptr;
+    IGerenciadorDicionario* dicionario_ = nullptr;
 
     // W5 ID-185: composition root owned apenas pelo ctor legado JanelaPrincipal().
     // O ctor por injeção deixa isto nulo (o bootstrap externo é o dono).
@@ -196,20 +192,17 @@ struct JanelaPrincipal::Impl {
     std::unique_ptr<ControladorExport> controladorExport_;
 };
 
-
 JanelaPrincipal::JanelaPrincipal(QWidget* parent)
-    : QMainWindow(parent)
-    , pimpl_(std::make_unique<Impl>())
-{
+    : QMainWindow(parent), pimpl_(std::make_unique<Impl>()) {
     // W5 ID-185: ctor legado é composition root auto-contido — cria e possui o bootstrap.
     pimpl_->bootstrapOwned_ = std::make_unique<AppBootstrap>();
     if (!pimpl_->bootstrapOwned_->montar())
         qCritical() << "JanelaPrincipal: keyring inacessível — modo degradado";
 
     // Wire ponteiros não-owning a partir do bootstrap.
-    pimpl_->foundation  = pimpl_->bootstrapOwned_->foundation();
-    pimpl_->criptoBkp_  = pimpl_->bootstrapOwned_->criptoBackup();
-    pimpl_->banco_      = dynamic_cast<GerenciadorBanco*>(pimpl_->bootstrapOwned_->repoSessao());
+    pimpl_->foundation = pimpl_->bootstrapOwned_->foundation();
+    pimpl_->criptoBkp_ = pimpl_->bootstrapOwned_->criptoBackup();
+    pimpl_->banco_ = dynamic_cast<GerenciadorBanco*>(pimpl_->bootstrapOwned_->repoSessao());
     pimpl_->aliasCache_ = pimpl_->bootstrapOwned_->aliasCache();
     pimpl_->dicionario_ = pimpl_->bootstrapOwned_->dicionario();
     pimpl_->formatadores = std::move(pimpl_->bootstrapOwned_->formatadores());
@@ -220,15 +213,17 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
     pimpl_->gravando = false;
     pimpl_->themeMgr = new ThemeManager(this);
     pimpl_->timerBackup = new QTimer(this);
-    connect(pimpl_->timerBackup, &QTimer::timeout, this, &JanelaPrincipal::realizarBackupEmergencia);
+    connect(pimpl_->timerBackup, &QTimer::timeout, this,
+            &JanelaPrincipal::realizarBackupEmergencia);
     pimpl_->timerHardware = new QTimer(this);
-    connect(pimpl_->timerHardware, &QTimer::timeout, this, &JanelaPrincipal::atualizarStatusHardware);
+    connect(pimpl_->timerHardware, &QTimer::timeout, this,
+            &JanelaPrincipal::atualizarStatusHardware);
     pimpl_->timerHardware->start(2000);
     // ID-189: passa a porta de Foundation para o DoctorLock recusar calibração quando
     // estaAtiva()==true (sessão usando o mesmo capturador).
-    pimpl_->doctorLock_ = new DoctorLock(pimpl_->foundation->diarizacao(),
-                                         pimpl_->foundation->capturador(),
-                                         pimpl_->foundation, this);
+    pimpl_->doctorLock_ =
+        new DoctorLock(pimpl_->foundation->diarizacao(), pimpl_->foundation->capturador(),
+                       pimpl_->foundation, this);
 
     setupActions();
     setupUI();
@@ -243,13 +238,11 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
 }
 
 JanelaPrincipal::JanelaPrincipal(AppBootstrap* bootstrap, QWidget* parent)
-    : QMainWindow(parent)
-    , pimpl_(std::make_unique<Impl>())
-{
+    : QMainWindow(parent), pimpl_(std::make_unique<Impl>()) {
     // W5 ID-185: bootstrap externo — janela NÃO assume ownership (bootstrapOwned_ fica nulo).
-    pimpl_->foundation  = bootstrap->foundation();
-    pimpl_->criptoBkp_  = bootstrap->criptoBackup();
-    pimpl_->banco_      = dynamic_cast<GerenciadorBanco*>(bootstrap->repoSessao());
+    pimpl_->foundation = bootstrap->foundation();
+    pimpl_->criptoBkp_ = bootstrap->criptoBackup();
+    pimpl_->banco_ = dynamic_cast<GerenciadorBanco*>(bootstrap->repoSessao());
     pimpl_->aliasCache_ = bootstrap->aliasCache();
     pimpl_->dicionario_ = bootstrap->dicionario();
     pimpl_->formatadores = std::move(bootstrap->formatadores());
@@ -260,15 +253,17 @@ JanelaPrincipal::JanelaPrincipal(AppBootstrap* bootstrap, QWidget* parent)
     pimpl_->gravando = false;
     pimpl_->themeMgr = new ThemeManager(this);
     pimpl_->timerBackup = new QTimer(this);
-    connect(pimpl_->timerBackup, &QTimer::timeout, this, &JanelaPrincipal::realizarBackupEmergencia);
+    connect(pimpl_->timerBackup, &QTimer::timeout, this,
+            &JanelaPrincipal::realizarBackupEmergencia);
     pimpl_->timerHardware = new QTimer(this);
-    connect(pimpl_->timerHardware, &QTimer::timeout, this, &JanelaPrincipal::atualizarStatusHardware);
+    connect(pimpl_->timerHardware, &QTimer::timeout, this,
+            &JanelaPrincipal::atualizarStatusHardware);
     pimpl_->timerHardware->start(2000);
     // ID-189: passa a porta de Foundation para o DoctorLock recusar calibração quando
     // estaAtiva()==true (sessão usando o mesmo capturador).
-    pimpl_->doctorLock_ = new DoctorLock(pimpl_->foundation->diarizacao(),
-                                         pimpl_->foundation->capturador(),
-                                         pimpl_->foundation, this);
+    pimpl_->doctorLock_ =
+        new DoctorLock(pimpl_->foundation->diarizacao(), pimpl_->foundation->capturador(),
+                       pimpl_->foundation, this);
 
     setupActions();
     setupUI();
@@ -325,13 +320,15 @@ void JanelaPrincipal::setupActions() {
     pimpl_->actPrivacidade->setToolTip("Modo Privacidade");
     pimpl_->actPrivacidade->setStatusTip("Desfoca o texto para ocultar informações sensíveis");
     pimpl_->actPrivacidade->setCheckable(true);
-    connect(pimpl_->actPrivacidade, &QAction::triggered, this, &JanelaPrincipal::alternarPrivacidade);
+    connect(pimpl_->actPrivacidade, &QAction::triggered, this,
+            &JanelaPrincipal::alternarPrivacidade);
 
     pimpl_->actDicionario = new QAction("📖 Dicionário", this);
     pimpl_->actDicionario->setShortcut(QKeySequence("Ctrl+D"));
     pimpl_->actDicionario->setToolTip("Editor de termos médicos");
     pimpl_->actDicionario->setStatusTip("Abre o editor para adicionar siglas e medicamentos");
-    connect(pimpl_->actDicionario, &QAction::triggered, this, &JanelaPrincipal::adicionarTermoDicionario);
+    connect(pimpl_->actDicionario, &QAction::triggered, this,
+            &JanelaPrincipal::adicionarTermoDicionario);
 
     pimpl_->actConfig = new QAction("⚙ Configurações", this);
     connect(pimpl_->actConfig, &QAction::triggered, this, &JanelaPrincipal::abrirConfiguracoes);
@@ -423,27 +420,26 @@ void JanelaPrincipal::setupUI() {
     pimpl_->indicadorVolume->setFixedSize(12, 100);
     pimpl_->indicadorVolume->setRange(0, 100);
     pimpl_->indicadorVolume->setTextVisible(false);
-    pimpl_->indicadorVolume->setStyleSheet("QProgressBar::chunk { background-color: #27ae60; border-radius: 2px; }");
+    pimpl_->indicadorVolume->setStyleSheet(
+        "QProgressBar::chunk { background-color: #27ae60; border-radius: 2px; }");
 
     auto* btnStack = new QVBoxLayout();
     pimpl_->botaoGravar = new QPushButton("🎤 Gravar");
     pimpl_->botaoGravar->setFixedSize(150, 45);
     pimpl_->botaoGravar->setToolTip("Clique para iniciar a gravação de áudio (Ctrl+R)");
-    pimpl_->botaoGravar->setStyleSheet(
-        "QPushButton { background-color: #27ae60; color: white; font-weight: bold; border-radius: 4px; }"
-        "QPushButton:hover { background-color: #2ecc71; }"
-        "QPushButton:pressed { background-color: #1e8449; }"
-    );
+    pimpl_->botaoGravar->setStyleSheet("QPushButton { background-color: #27ae60; color: white; "
+                                       "font-weight: bold; border-radius: 4px; }"
+                                       "QPushButton:hover { background-color: #2ecc71; }"
+                                       "QPushButton:pressed { background-color: #1e8449; }");
     pimpl_->botaoParar = new QPushButton("⏹ Parar");
     pimpl_->botaoParar->setFixedSize(150, 45);
     pimpl_->botaoParar->setToolTip("Clique para parar ou pausar a gravação (Ctrl+T)");
     pimpl_->botaoParar->setEnabled(false);
-    pimpl_->botaoParar->setStyleSheet(
-        "QPushButton { background-color: #c0392b; color: white; font-weight: bold; border-radius: 4px; }"
-        "QPushButton:hover { background-color: #e74c3c; }"
-        "QPushButton:pressed { background-color: #962d22; }"
-        "QPushButton:disabled { background-color: #7f8c8d; }"
-    );
+    pimpl_->botaoParar->setStyleSheet("QPushButton { background-color: #c0392b; color: white; "
+                                      "font-weight: bold; border-radius: 4px; }"
+                                      "QPushButton:hover { background-color: #e74c3c; }"
+                                      "QPushButton:pressed { background-color: #962d22; }"
+                                      "QPushButton:disabled { background-color: #7f8c8d; }");
     btnStack->addWidget(pimpl_->botaoGravar);
     btnStack->addWidget(pimpl_->botaoParar);
 
@@ -479,11 +475,10 @@ void JanelaPrincipal::setupUI() {
     pimpl_->botaoExportar = new QPushButton("💾 Salvar ▾");
     pimpl_->botaoExportar->setToolTip("Exportar transcrição para o formato selecionado (Ctrl+S)");
     pimpl_->botaoExportar->setMinimumHeight(35);
-    pimpl_->botaoExportar->setStyleSheet(
-        "QPushButton { background-color: #3daee9; color: white; font-weight: bold; border-radius: 4px; }"
-        "QPushButton:hover { background-color: #52b7ea; }"
-        "QPushButton:pressed { background-color: #2a8abd; }"
-    );
+    pimpl_->botaoExportar->setStyleSheet("QPushButton { background-color: #3daee9; color: white; "
+                                         "font-weight: bold; border-radius: 4px; }"
+                                         "QPushButton:hover { background-color: #52b7ea; }"
+                                         "QPushButton:pressed { background-color: #2a8abd; }");
     btnLayout->addWidget(btnCopiar);
     btnLayout->addWidget(pimpl_->botaoExportar);
 
@@ -533,134 +528,144 @@ void JanelaPrincipal::setupConexoes() {
     // ID-230: IAudioCaptura é porta QObject — connect tipado via ponteiro-de-membro
     // (sem IQObjectAdapter/dynamic_cast).
     if (IAudioCaptura* cap = pimpl_->foundation->capturador()) {
-        connect(cap, &IAudioCaptura::capturaIniciada,         this, &JanelaPrincipal::onCapturaIniciada);
-        connect(cap, &IAudioCaptura::capturaParada,           this, &JanelaPrincipal::onCapturaParada);
-        connect(cap, &IAudioCaptura::erro,                    this, &JanelaPrincipal::onCapturaErro);
-        connect(cap, &IAudioCaptura::dispositivoDesconectado, this, &JanelaPrincipal::onDispositivoDesconectado);
-        connect(cap, &IAudioCaptura::amostrasProntas,         this, &JanelaPrincipal::onAmostrasProntas);
+        connect(cap, &IAudioCaptura::capturaIniciada, this, &JanelaPrincipal::onCapturaIniciada);
+        connect(cap, &IAudioCaptura::capturaParada, this, &JanelaPrincipal::onCapturaParada);
+        connect(cap, &IAudioCaptura::erro, this, &JanelaPrincipal::onCapturaErro);
+        connect(cap, &IAudioCaptura::dispositivoDesconectado, this,
+                &JanelaPrincipal::onDispositivoDesconectado);
+        connect(cap, &IAudioCaptura::amostrasProntas, this, &JanelaPrincipal::onAmostrasProntas);
     }
 
     // Conexões de comandos (ID-183: sinais vêm da porta IProcessadorComandos)
-    connect(pimpl_->foundation->comandos(), &IProcessadorComandos::pausarSolicitado, this, [this]() {
-        if (pimpl_->gravando && !pimpl_->labelStatus->text().contains("Pausado")) {
-            pimpl_->foundation->capturador()->pausar();
-            pimpl_->labelStatus->setText("⏸ Pausado (Comando de Voz)");
-        }
-    });
-
-    connect(pimpl_->foundation->comandos(), &IProcessadorComandos::continuarSolicitado, this, [this]() {
-        if (pimpl_->gravando && pimpl_->labelStatus->text().contains("Pausado")) {
-            pimpl_->foundation->capturador()->retomar();
-            pimpl_->labelStatus->setText("🎤 Gravando...");
-        }
-    });
-
-    connect(pimpl_->foundation->comandos(), &IProcessadorComandos::apagarUltimaSolicitado, this, [this]() {
-        QString texto = pimpl_->editorTranscricao->toPlainText();
-        qsizetype lastPonto = texto.lastIndexOf(".");
-        if (lastPonto != -1) {
-            texto = texto.left(lastPonto + 1);
-            pimpl_->editorTranscricao->setPlainText(texto);
-        }
-    });
-
-    connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::ajudaSolicitada, this, &JanelaPrincipal::abrirAjuda);
-    connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::falanteAtivoAlterado, pimpl_->listaFalantes, &ListaFalantes::setFalanteAtivo);
-
-    connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::novaTranscricao, this, [this](const SegmentoTranscricao& seg) {
-        // ID-46: novo segmento chegou → marca a sessão como suja. O timer de backup
-        // (realizarBackupEmergencia) só grava se este flag estiver true, evitando
-        // I/O cifrado redundante quando nada mudou desde o último backup.
-        pimpl_->sessaoSuja_ = true;
-        // Adicionar ao data model — verificar se falante já tem cor
-        if (pimpl_->listaFalantes->corDoFalante(seg.falante_id) == QColor(Qt::gray)) {
-            QColor cor = kPaletaFalantes[pimpl_->paletteIdx_ % kPaletaFalantes.size()];
-            ++pimpl_->paletteIdx_;
-            QString nome = pimpl_->aliasesAtuais_.value(seg.falante_id, seg.falante_id);
-            pimpl_->listaFalantes->adicionarFalante(seg.falante_id, nome, cor);
-        }
-        pimpl_->segmentosExibidos_.append(seg);
-        pimpl_->listaFalantes->setFalanteAtivo(seg.falante_id);
-
-        // Append incremental com rich-text (evita re-render completo)
-        QString displayName = pimpl_->aliasesAtuais_.value(seg.falante_id, seg.falante_id);
-        QColor  cor         = pimpl_->listaFalantes->corDoFalante(seg.falante_id);
-        QTextCursor cursor(pimpl_->editorTranscricao->document());
-        cursor.movePosition(QTextCursor::End);
-
-        QTextCharFormat fmtTs;
-        fmtTs.setForeground(Qt::gray);
-        QDateTime dt = QDateTime::fromMSecsSinceEpoch(seg.ts_ms);
-        cursor.insertText(dt.toString("[HH:mm:ss] - "), fmtTs);
-
-        // W8 ID-54: o nome do MÉDICO recebe peso bold; o paciente, peso normal.
-        // A cor já distingue cada falante (paleta); o bold passa a ser o marcador
-        // semântico exclusivo do médico ("MEDICO" = id sintético do MotorDiarizacao).
-        const bool ehMedico = seg.falante_id.compare("MEDICO", Qt::CaseInsensitive) == 0;
-        QTextCharFormat fmtNome;
-        fmtNome.setForeground(cor);
-        fmtNome.setFontWeight(ehMedico ? QFont::Bold : QFont::Normal);
-        cursor.insertText("[" + displayName + "]: ", fmtNome);
-
-        QTextCharFormat fmtTexto;
-        fmtTexto.setForeground(QApplication::palette().text().color());
-        cursor.insertText(seg.texto + "\n", fmtTexto);
-
-        pimpl_->labelStatus->setText(QString("🎤 Capturando... (Confiança: %1%)").arg(static_cast<int>(seg.confianca * 100)));
-    }, Qt::QueuedConnection);
-
-    // ID-27: sinal sessaoCarregada da Foundation
-    connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::sessaoCarregada,
-            this, &JanelaPrincipal::onSessaoCarregada);
-    // ID-28: renomear falante na lista
-    connect(pimpl_->listaFalantes, &ListaFalantes::falanteRenomeado,
-            this, &JanelaPrincipal::onFalanteRenomeado);
-    // ID-30: aviso visual ao atingir o teto de pacientes (9). A ListaFalantes
-    // emite a mensagem pronta; a JanelaPrincipal apenas a exibe no labelStatus.
-    connect(pimpl_->listaFalantes, &ListaFalantes::limiteFalantesAtingido,
-            this, [this](const QString& aviso) {
-                pimpl_->labelStatus->setText(aviso);
+    connect(pimpl_->foundation->comandos(), &IProcessadorComandos::pausarSolicitado, this,
+            [this]() {
+                if (pimpl_->gravando && !pimpl_->labelStatus->text().contains("Pausado")) {
+                    pimpl_->foundation->capturador()->pausar();
+                    pimpl_->labelStatus->setText("⏸ Pausado (Comando de Voz)");
+                }
             });
 
+    connect(pimpl_->foundation->comandos(), &IProcessadorComandos::continuarSolicitado, this,
+            [this]() {
+                if (pimpl_->gravando && pimpl_->labelStatus->text().contains("Pausado")) {
+                    pimpl_->foundation->capturador()->retomar();
+                    pimpl_->labelStatus->setText("🎤 Gravando...");
+                }
+            });
+
+    connect(pimpl_->foundation->comandos(), &IProcessadorComandos::apagarUltimaSolicitado, this,
+            [this]() {
+                QString texto = pimpl_->editorTranscricao->toPlainText();
+                qsizetype lastPonto = texto.lastIndexOf(".");
+                if (lastPonto != -1) {
+                    texto = texto.left(lastPonto + 1);
+                    pimpl_->editorTranscricao->setPlainText(texto);
+                }
+            });
+
+    connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::ajudaSolicitada, this,
+            &JanelaPrincipal::abrirAjuda);
+    connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::falanteAtivoAlterado,
+            pimpl_->listaFalantes, &ListaFalantes::setFalanteAtivo);
+
+    connect(
+        static_cast<Foundation*>(pimpl_->foundation), &Foundation::novaTranscricao, this,
+        [this](const SegmentoTranscricao& seg) {
+            // ID-46: novo segmento chegou → marca a sessão como suja. O timer de backup
+            // (realizarBackupEmergencia) só grava se este flag estiver true, evitando
+            // I/O cifrado redundante quando nada mudou desde o último backup.
+            pimpl_->sessaoSuja_ = true;
+            // Adicionar ao data model — verificar se falante já tem cor
+            if (pimpl_->listaFalantes->corDoFalante(seg.falante_id) == QColor(Qt::gray)) {
+                QColor cor = kPaletaFalantes[pimpl_->paletteIdx_ % kPaletaFalantes.size()];
+                ++pimpl_->paletteIdx_;
+                QString nome = pimpl_->aliasesAtuais_.value(seg.falante_id, seg.falante_id);
+                pimpl_->listaFalantes->adicionarFalante(seg.falante_id, nome, cor);
+            }
+            pimpl_->segmentosExibidos_.append(seg);
+            pimpl_->listaFalantes->setFalanteAtivo(seg.falante_id);
+
+            // Append incremental com rich-text (evita re-render completo)
+            QString displayName = pimpl_->aliasesAtuais_.value(seg.falante_id, seg.falante_id);
+            QColor cor = pimpl_->listaFalantes->corDoFalante(seg.falante_id);
+            QTextCursor cursor(pimpl_->editorTranscricao->document());
+            cursor.movePosition(QTextCursor::End);
+
+            QTextCharFormat fmtTs;
+            fmtTs.setForeground(Qt::gray);
+            QDateTime dt = QDateTime::fromMSecsSinceEpoch(seg.ts_ms);
+            cursor.insertText(dt.toString("[HH:mm:ss] - "), fmtTs);
+
+            // W8 ID-54: o nome do MÉDICO recebe peso bold; o paciente, peso normal.
+            // A cor já distingue cada falante (paleta); o bold passa a ser o marcador
+            // semântico exclusivo do médico ("MEDICO" = id sintético do MotorDiarizacao).
+            const bool ehMedico = seg.falante_id.compare("MEDICO", Qt::CaseInsensitive) == 0;
+            QTextCharFormat fmtNome;
+            fmtNome.setForeground(cor);
+            fmtNome.setFontWeight(ehMedico ? QFont::Bold : QFont::Normal);
+            cursor.insertText("[" + displayName + "]: ", fmtNome);
+
+            QTextCharFormat fmtTexto;
+            fmtTexto.setForeground(QApplication::palette().text().color());
+            cursor.insertText(seg.texto + "\n", fmtTexto);
+
+            pimpl_->labelStatus->setText(QString("🎤 Capturando... (Confiança: %1%)")
+                                             .arg(static_cast<int>(seg.confianca * 100)));
+        },
+        Qt::QueuedConnection);
+
+    // ID-27: sinal sessaoCarregada da Foundation
+    connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::sessaoCarregada, this,
+            &JanelaPrincipal::onSessaoCarregada);
+    // ID-28: renomear falante na lista
+    connect(pimpl_->listaFalantes, &ListaFalantes::falanteRenomeado, this,
+            &JanelaPrincipal::onFalanteRenomeado);
+    // ID-30: aviso visual ao atingir o teto de pacientes (9). A ListaFalantes
+    // emite a mensagem pronta; a JanelaPrincipal apenas a exibe no labelStatus.
+    connect(pimpl_->listaFalantes, &ListaFalantes::limiteFalantesAtingido, this,
+            [this](const QString& aviso) { pimpl_->labelStatus->setText(aviso); });
+
     // ID-293c: gestão nominal em runtime (add/remove/merge via menu de contexto).
-    connect(pimpl_->listaFalantes, &ListaFalantes::falanteAdicionadoManual,
-            this, &JanelaPrincipal::onFalanteAdicionadoManual);
-    connect(pimpl_->listaFalantes, &ListaFalantes::falanteRemovido,
-            this, &JanelaPrincipal::onFalanteRemovido);
-    connect(pimpl_->listaFalantes, &ListaFalantes::falantesFundidos,
-            this, &JanelaPrincipal::onFalantesFundidos);
+    connect(pimpl_->listaFalantes, &ListaFalantes::falanteAdicionadoManual, this,
+            &JanelaPrincipal::onFalanteAdicionadoManual);
+    connect(pimpl_->listaFalantes, &ListaFalantes::falanteRemovido, this,
+            &JanelaPrincipal::onFalanteRemovido);
+    connect(pimpl_->listaFalantes, &ListaFalantes::falantesFundidos, this,
+            &JanelaPrincipal::onFalantesFundidos);
 
     // ID-293c: aviso de teto excedido — VISUAL FORTE, NÃO-BLOQUEANTE (spec #5). O
     // backend cria o (teto+1)-ésimo falante rastreável e só AVISA; aqui realça a
     // lista (borda âmbar) + mensagem na status bar, sem bloquear nada.
-    connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::tetoFalantesExcedido,
-            this, [this](int totalAtual, int teto) {
-                pimpl_->listaFalantes->aplicarRealceAvisoTeto();
-                pimpl_->labelStatus->setText(
-                    QString::fromUtf8("\xe2\x9a\xa0 Teto de falantes excedido "
-                                      "(%1/%2) \xe2\x80\x94 todos rastreados; revise antes de salvar.")
-                        .arg(totalAtual).arg(teto));
-            });
+    connect(
+        static_cast<Foundation*>(pimpl_->foundation), &Foundation::tetoFalantesExcedido, this,
+        [this](int totalAtual, int teto) {
+            pimpl_->listaFalantes->aplicarRealceAvisoTeto();
+            pimpl_->labelStatus->setText(
+                QString::fromUtf8("\xe2\x9a\xa0 Teto de falantes excedido "
+                                  "(%1/%2) \xe2\x80\x94 todos rastreados; revise antes de salvar.")
+                    .arg(totalAtual)
+                    .arg(teto));
+        });
     // ID-29: clique no histórico de sessões
-    connect(pimpl_->listaHistorico, &QListWidget::itemClicked,
-            this, &JanelaPrincipal::onHistoricoItemClicado);
+    connect(pimpl_->listaHistorico, &QListWidget::itemClicked, this,
+            &JanelaPrincipal::onHistoricoItemClicado);
 
     // ID-18+19: Conectar DoctorLock calibração ao slot registrarMedico em Foundation
     connect(pimpl_->doctorLock_,
             QOverload<float, const std::vector<float>&>::of(&DoctorLock::calibracaoConcluida),
-            static_cast<Foundation*>(pimpl_->foundation),
-            &Foundation::registrarMedico);
-
+            static_cast<Foundation*>(pimpl_->foundation), &Foundation::registrarMedico);
 }
-
-
 
 void JanelaPrincipal::onCapturaIniciada() {
     pimpl_->labelStatus->setText("🎤 Gravando...");
     pimpl_->botaoGravar->setEnabled(false);
     pimpl_->botaoParar->setEnabled(true);
-    pimpl_->botaoGravar->setStyleSheet("background-color: #e74c3c; color: white; font-weight: bold; border-radius: 4px;"); // Vermelho para Parar
-    pimpl_->botaoParar->setStyleSheet("background-color: #c0392b; color: white; font-weight: bold; border-radius: 4px;");
+    pimpl_->botaoGravar->setStyleSheet("background-color: #e74c3c; color: white; font-weight: "
+                                       "bold; border-radius: 4px;"); // Vermelho
+                                                                     // para
+                                                                     // Parar
+    pimpl_->botaoParar->setStyleSheet(
+        "background-color: #c0392b; color: white; font-weight: bold; border-radius: 4px;");
     pimpl_->actGravar->setEnabled(false);
     pimpl_->actParar->setEnabled(true);
 }
@@ -669,8 +674,10 @@ void JanelaPrincipal::onCapturaParada() {
     pimpl_->labelStatus->setText("⏹ Parado");
     pimpl_->botaoGravar->setEnabled(true);
     pimpl_->botaoParar->setEnabled(false);
-    pimpl_->botaoGravar->setStyleSheet("background-color: #27ae60; color: white; font-weight: bold; border-radius: 4px;"); // Verde para Gravar
-    pimpl_->botaoParar->setStyleSheet("background-color: #c0392b; color: white; font-weight: bold; border-radius: 4px;");
+    pimpl_->botaoGravar->setStyleSheet("background-color: #27ae60; color: white; font-weight: "
+                                       "bold; border-radius: 4px;"); // Verde para Gravar
+    pimpl_->botaoParar->setStyleSheet(
+        "background-color: #c0392b; color: white; font-weight: bold; border-radius: 4px;");
     pimpl_->actGravar->setEnabled(true);
     pimpl_->actParar->setEnabled(false);
 }
@@ -703,7 +710,8 @@ void JanelaPrincipal::keyPressEvent(QKeyEvent* event) {
                 pimpl_->labelStatus->setText("⏸ Pausado (Espaço para retomar)");
                 pimpl_->botaoParar->setText("▶ Retomar");
             }
-            if (pimpl_->miniPainel) pimpl_->miniPainel->setGravando(!estaPausado);
+            if (pimpl_->miniPainel)
+                pimpl_->miniPainel->setGravando(!estaPausado);
             return;
         }
     }
@@ -715,11 +723,13 @@ void JanelaPrincipal::alternarModoMini() {
         pimpl_->miniPainel = std::make_unique<MiniPainel>();
         // ID-230: connect tipado via porta IAudioCaptura (sem IQObjectAdapter).
         if (IAudioCaptura* cap = pimpl_->foundation->capturador()) {
-            connect(cap, &IAudioCaptura::nivelVolume,
-                    pimpl_->miniPainel.get(), &MiniPainel::atualizarVolume);
+            connect(cap, &IAudioCaptura::nivelVolume, pimpl_->miniPainel.get(),
+                    &MiniPainel::atualizarVolume);
         }
-        connect(pimpl_->miniPainel.get(), &MiniPainel::solicitarGravacao, this, &JanelaPrincipal::iniciarGravacao);
-        connect(pimpl_->miniPainel.get(), &MiniPainel::solicitarParada, this, &JanelaPrincipal::pararGravacao);
+        connect(pimpl_->miniPainel.get(), &MiniPainel::solicitarGravacao, this,
+                &JanelaPrincipal::iniciarGravacao);
+        connect(pimpl_->miniPainel.get(), &MiniPainel::solicitarParada, this,
+                &JanelaPrincipal::pararGravacao);
         connect(pimpl_->miniPainel.get(), &MiniPainel::solicitarRestaurar, this, [this]() {
             pimpl_->miniPainel->hide();
             this->show();
@@ -733,10 +743,11 @@ void JanelaPrincipal::alternarModoMini() {
 void JanelaPrincipal::mostrarDialogoSessaoInicial() {
     // ID-25: verificar se há sessão salva anterior
     QSettings s;
-    s.remove(SK::kSessaoUltimaDescricao);  // ID-216: expurga título em claro legado do QSettings
+    s.remove(SK::kSessaoUltimaDescricao); // ID-216: expurga título em claro legado do QSettings
 
     int ultimaId = s.value(SK::kSessaoUltimaId, -1).toInt();
-    if (ultimaId <= 0 || !pimpl_->banco_) return;  // sem sessão anterior
+    if (ultimaId <= 0 || !pimpl_->banco_)
+        return; // sem sessão anterior
 
     // ID-216: descrição derivada do banco (titulo cifrado, decifrado pela KEK em memória),
     // não de uma cópia em claro no QSettings.
@@ -745,13 +756,18 @@ void JanelaPrincipal::mostrarDialogoSessaoInicial() {
     QString descricao;
     const QString prefixo = QString::number(ultimaId) + ": ";
     auto sessoesR = pimpl_->banco_->listarSessoes();
-    if (!sessoesR) return;
+    if (!sessoesR)
+        return;
     for (const QString& linha : *sessoesR) {
-        if (linha.startsWith(prefixo)) { descricao = linha; break; }
+        if (linha.startsWith(prefixo)) {
+            descricao = linha;
+            break;
+        }
     }
-    if (descricao.isEmpty()) return;  // sessão não existe mais no banco
+    if (descricao.isEmpty())
+        return; // sessão não existe mais no banco
 
-    QStringList sessoes = { descricao };
+    QStringList sessoes = {descricao};
     DialogoSessao dlg(sessoes, this);
 
     if (dlg.exec() == QDialog::Accepted) {
@@ -813,8 +829,10 @@ void JanelaPrincipal::iniciarGravacao() {
             // em vez de instanciar Criptografia concreto local.
             // ID-118: falha de decifra mantém nomeMedico vazio → cai no fallback abaixo.
             // ID-231: *dec é SecureString → borda para QString (nomeMedico de domínio).
-            auto dec = pimpl_->criptoBkp_->descriptografarTexto(QByteArray::fromBase64(enc.toLatin1()));
-            if (dec) nomeMedico = QString::fromUtf8(dec->data(), static_cast<int>(dec->size()));
+            auto dec =
+                pimpl_->criptoBkp_->descriptografarTexto(QByteArray::fromBase64(enc.toLatin1()));
+            if (dec)
+                nomeMedico = QString::fromUtf8(dec->data(), static_cast<int>(dec->size()));
         }
         if (nomeMedico.isEmpty())
             nomeMedico = s.value(SK::kDoctorNomeMedico, "MÉDICO").toString();
@@ -828,7 +846,7 @@ void JanelaPrincipal::iniciarGravacao() {
             // Persistir só o ID p/ retomada. ID-216: NÃO gravar a descrição em claro
             // no QSettings (pode conter PII); ela é derivada do banco (titulo cifrado).
             s.setValue(SK::kSessaoUltimaId, id);
-            s.remove(SK::kSessaoUltimaDescricao);  // expurga título em claro legado
+            s.remove(SK::kSessaoUltimaDescricao); // expurga título em claro legado
         } else {
             qWarning() << "JanelaPrincipal: falha ao criar sessão no banco (erro"
                        << static_cast<int>(r.error()) << ") — segmentos não persistidos";
@@ -839,9 +857,12 @@ void JanelaPrincipal::iniciarGravacao() {
         pimpl_->gravando = true;
         // LGPD zeroing antes de limpar dados da sessão anterior
         zeroarMapPII(pimpl_->aliasesAtuais_);
-        for (auto& s : pimpl_->segmentosExibidos_) { s.texto.fill(QChar(0)); s.falante_id.fill(QChar(0)); }
+        for (auto& s : pimpl_->segmentosExibidos_) {
+            s.texto.fill(QChar(0));
+            s.falante_id.fill(QChar(0));
+        }
         pimpl_->segmentosExibidos_.clear();
-        pimpl_->redirectsFalante_.clear();  // ID-293c: zera merges da sessão anterior
+        pimpl_->redirectsFalante_.clear(); // ID-293c: zera merges da sessão anterior
         pimpl_->pilhaMerges_.clear();
         pimpl_->paletteIdx_ = 0;
         pimpl_->listaFalantes->limpar();
@@ -858,8 +879,8 @@ void JanelaPrincipal::iniciarGravacao() {
         // QSettings local (settingsAutoSave): o 's' acima é local ao bloco do banco
         // e foi sombreado pelo loop de zeroing de segmentos — não reaproveitar.
         QSettings settingsAutoSave;
-        const int intervaloConfig = settingsAutoSave.value(SK::kAutoSaveIntervalMs,
-                                            SK::kAutoSaveIntervalDefaultMs).toInt();
+        const int intervaloConfig =
+            settingsAutoSave.value(SK::kAutoSaveIntervalMs, SK::kAutoSaveIntervalDefaultMs).toInt();
         const int intervaloEfetivo = std::max(intervaloConfig, SK::kAutoSaveIntervalMinMs);
         pimpl_->timerBackup->start(intervaloEfetivo);
     }
@@ -877,22 +898,24 @@ void JanelaPrincipal::pararGravacao() {
     // ID-46: expurga os N arquivos de backup de emergência. OPENSSL_cleanse do
     // conteúdo cifrado ANTES de remover — embora seja ciphertext (não PII em claro),
     // sobrescrever as páginas reduz o resíduo recuperável em disco (defense in depth).
-    const QString dir  = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     const QString base = dir + "/" + pimpl_->arquivoBackup;
-    const int n = std::max(1, QSettings().value(SK::kNumBackupSessoes,
-                                                 SK::kNumBackupSessoesDefault).toInt());
+    const int n =
+        std::max(1, QSettings().value(SK::kNumBackupSessoes, SK::kNumBackupSessoesDefault).toInt());
     QStringList backups;
-    for (int i = 0; i < n; ++i) backups << base + "_" + QString::number(i);
-    backups << base;  // legado sem sufixo
+    for (int i = 0; i < n; ++i)
+        backups << base + "_" + QString::number(i);
+    backups << base; // legado sem sufixo
     for (const QString& path : backups) {
-        if (!QFile::exists(path)) continue;
+        if (!QFile::exists(path))
+            continue;
         QFile f(path);
         // Sobrescreve com zeros (tamanho exato) e força ao disco, depois remove.
         if (f.open(QIODevice::ReadWrite)) {
             const qint64 tam = f.size();
             if (tam > 0) {
                 QByteArray zeros(static_cast<int>(tam), '\0');
-                OPENSSL_cleanse(zeros.data(), zeros.size());  // garante padrão zerado
+                OPENSSL_cleanse(zeros.data(), zeros.size()); // garante padrão zerado
                 f.seek(0);
                 f.write(zeros);
                 f.flush();
@@ -904,10 +927,13 @@ void JanelaPrincipal::pararGravacao() {
 
     // LGPD: zero in-memory patient data
     zeroarMapPII(pimpl_->aliasesAtuais_);
-    for (auto& s : pimpl_->segmentosExibidos_) { s.texto.fill(QChar(0)); s.falante_id.fill(QChar(0)); }
+    for (auto& s : pimpl_->segmentosExibidos_) {
+        s.texto.fill(QChar(0));
+        s.falante_id.fill(QChar(0));
+    }
     pimpl_->segmentosExibidos_.clear();
     pimpl_->sessaoAtualId_ = -1;
-    pimpl_->paletteIdx_    = 0;
+    pimpl_->paletteIdx_ = 0;
     pimpl_->listaFalantes->limpar();
 }
 
@@ -921,7 +947,7 @@ void JanelaPrincipal::_renderizarEditor() {
         const QString fidEfetivo =
             ReconciliadorFalantes::resolver(seg.falante_id, pimpl_->redirectsFalante_);
         QString displayName = pimpl_->aliasesAtuais_.value(fidEfetivo, fidEfetivo);
-        QColor  cor = pimpl_->listaFalantes->corDoFalante(fidEfetivo);
+        QColor cor = pimpl_->listaFalantes->corDoFalante(fidEfetivo);
 
         QTextCharFormat fmtTs;
         fmtTs.setForeground(Qt::gray);
@@ -943,16 +969,19 @@ void JanelaPrincipal::_renderizarEditor() {
 }
 
 void JanelaPrincipal::onSessaoCarregada(QVector<SegmentoTranscricao> segs,
-                                         QMap<QString,QString> aliases) {
+                                        QMap<QString, QString> aliases) {
     // LGPD zeroing antes de substituir dados
     zeroarMapPII(pimpl_->aliasesAtuais_);
-    for (auto& s : pimpl_->segmentosExibidos_) { s.texto.fill(QChar(0)); s.falante_id.fill(QChar(0)); }
+    for (auto& s : pimpl_->segmentosExibidos_) {
+        s.texto.fill(QChar(0));
+        s.falante_id.fill(QChar(0));
+    }
     pimpl_->segmentosExibidos_.clear();
 
-    pimpl_->aliasesAtuais_     = aliases;
+    pimpl_->aliasesAtuais_ = aliases;
     pimpl_->segmentosExibidos_ = segs;
-    pimpl_->paletteIdx_        = 0;
-    pimpl_->redirectsFalante_.clear();  // ID-293c: sessão carregada começa sem merges
+    pimpl_->paletteIdx_ = 0;
+    pimpl_->redirectsFalante_.clear(); // ID-293c: sessão carregada começa sem merges
     pimpl_->pilhaMerges_.clear();
 
     pimpl_->listaFalantes->limpar();
@@ -968,12 +997,14 @@ void JanelaPrincipal::onSessaoCarregada(QVector<SegmentoTranscricao> segs,
     }
     _renderizarEditor();
     // LGPD: zerar cópias by-value dos parâmetros antes de sair do escopo
-    for (auto& s : segs) { s.texto.fill(QChar(0)); s.falante_id.fill(QChar(0)); }
+    for (auto& s : segs) {
+        s.texto.fill(QChar(0));
+        s.falante_id.fill(QChar(0));
+    }
     zeroarMapPII(aliases);
 }
 
-void JanelaPrincipal::onFalanteRenomeado(const QString& falanteId,
-                                          const QString& novoNome) {
+void JanelaPrincipal::onFalanteRenomeado(const QString& falanteId, const QString& novoNome) {
     if (pimpl_->aliasesAtuais_.contains(falanteId))
         pimpl_->aliasesAtuais_[falanteId].fill(QChar(0));
     pimpl_->aliasesAtuais_[falanteId] = novoNome;
@@ -1003,7 +1034,7 @@ void JanelaPrincipal::onFalanteRemovido(const QString& falanteId) {
         const QString fidEfetivo =
             ReconciliadorFalantes::resolver(s.falante_id, pimpl_->redirectsFalante_);
         if (fidEfetivo == falanteId) {
-            s.texto.fill(QChar(0));       // LGPD: zera PII do segmento removido
+            s.texto.fill(QChar(0)); // LGPD: zera PII do segmento removido
             s.falante_id.fill(QChar(0));
         } else {
             mantidos.append(s);
@@ -1022,8 +1053,7 @@ void JanelaPrincipal::onFalanteRemovido(const QString& falanteId) {
     _renderizarEditor();
 }
 
-void JanelaPrincipal::onFalantesFundidos(const QString& idOrigem,
-                                         const QString& idDestino) {
+void JanelaPrincipal::onFalantesFundidos(const QString& idOrigem, const QString& idDestino) {
     // Reconciliação REVERSÍVEL: registra o redirect (não reescreve segmentos) e
     // re-renderiza — a fala da origem passa a exibir o destino. Empilha o merge
     // para "desfazer último". O backend funde os EMBEDDINGS de fato (cobre a fala
@@ -1038,7 +1068,8 @@ void JanelaPrincipal::onFalantesFundidos(const QString& idOrigem,
 }
 
 void JanelaPrincipal::desfazerUltimoMerge() {
-    if (pimpl_->pilhaMerges_.isEmpty()) return;
+    if (pimpl_->pilhaMerges_.isEmpty())
+        return;
     const QString origem = pimpl_->pilhaMerges_.takeLast();
     if (!ReconciliadorFalantes::desfazer(pimpl_->redirectsFalante_, origem))
         return;
@@ -1047,16 +1078,18 @@ void JanelaPrincipal::desfazerUltimoMerge() {
     // recuperada pela paleta round-robin). Os segmentos da origem reaparecem.
     if (pimpl_->listaFalantes->corDoFalante(origem) == QColor(Qt::gray)) {
         QColor cor = kPaletaFalantes[pimpl_->paletteIdx_++ % kPaletaFalantes.size()];
-        pimpl_->listaFalantes->adicionarFalante(
-            origem, pimpl_->aliasesAtuais_.value(origem, origem), cor);
+        pimpl_->listaFalantes->adicionarFalante(origem,
+                                                pimpl_->aliasesAtuais_.value(origem, origem), cor);
     }
     _renderizarEditor();
 }
 
 void JanelaPrincipal::onHistoricoItemClicado(QListWidgetItem* item) {
-    if (!item) return;
+    if (!item)
+        return;
     int sessaoId = item->data(Qt::UserRole).toInt();
-    if (sessaoId <= 0) return;
+    if (sessaoId <= 0)
+        return;
 
     if (pimpl_->foundation->estaAtiva()) {
         QMessageBox::warning(this, "Gravação ativa",
@@ -1065,30 +1098,34 @@ void JanelaPrincipal::onHistoricoItemClicado(QListWidgetItem* item) {
     }
     if (!pimpl_->segmentosExibidos_.isEmpty()) {
         auto resposta = QMessageBox::question(this, "Descartar sessão atual?",
-            "A sessão atual será substituída. Continuar?",
-            QMessageBox::Yes | QMessageBox::No);
-        if (resposta == QMessageBox::No) return;
+                                              "A sessão atual será substituída. Continuar?",
+                                              QMessageBox::Yes | QMessageBox::No);
+        if (resposta == QMessageBox::No)
+            return;
     }
     pimpl_->sessaoAtualId_ = sessaoId;
     // ID-150: ativar DEK. ID-118: carregarSessao é [[nodiscard]]; loga causa se falhar.
     if (pimpl_->banco_) {
         if (auto r = pimpl_->banco_->carregarSessao(sessaoId); !r)
-            qWarning() << "JanelaPrincipal: falha ao ativar sessao" << sessaoId
-                       << "(erro" << static_cast<int>(r.error()) << ")";
+            qWarning() << "JanelaPrincipal: falha ao ativar sessao" << sessaoId << "(erro"
+                       << static_cast<int>(r.error()) << ")";
     }
     pimpl_->foundation->carregarSessao(sessaoId);
 }
 
 void JanelaPrincipal::realizarBackupEmergencia() {
-    if (!pimpl_->gravando || pimpl_->editorTranscricao->toPlainText().isEmpty()) return;
+    if (!pimpl_->gravando || pimpl_->editorTranscricao->toPlainText().isEmpty())
+        return;
     // ID-46: dirty flag — não gravar se nada mudou desde o último backup.
     // Evita I/O cifrado redundante a cada tick do timer quando a sessão está parada.
-    if (!pimpl_->sessaoSuja_) return;
+    if (!pimpl_->sessaoSuja_)
+        return;
 
     // ID-144: cifrar em memória — sem passar pelo disco em claro
     // ID-118: falha de cifra → não grava (evita backup vazio disfarçado de sucesso).
     auto cifragem = pimpl_->criptoBkp_->criptografarTexto(pimpl_->editorTranscricao->toPlainText());
-    if (!cifragem) return;
+    if (!cifragem)
+        return;
 
     const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     QDir().mkpath(dir);
@@ -1097,18 +1134,18 @@ void JanelaPrincipal::realizarBackupEmergencia() {
     // ID-46: profundidade histórica de recuperação. Mantém N backups cifrados em
     // rotação: slot _0 = mais recente, _N-1 = mais antigo. N clampado a >= 1
     // (fail-safe: valor 0/negativo desativaria a recuperação silenciosamente).
-    const int n = std::max(1, QSettings().value(SK::kNumBackupSessoes,
-                                                 SK::kNumBackupSessoesDefault).toInt());
+    const int n =
+        std::max(1, QSettings().value(SK::kNumBackupSessoes, SK::kNumBackupSessoesDefault).toInt());
     const auto slot = [&base](int i) { return base + "_" + QString::number(i); };
 
     // Shift do mais antigo para o mais novo: _N-2 -> _N-1, ..., _0 -> _1.
     // Iterar de cima para baixo evita sobrescrever um slot antes de movê-lo.
     // O conteúdo de _N-1 (mais antigo) é descartado por rename() sobre o destino.
     for (int i = n - 2; i >= 0; --i) {
-        const QString origem  = slot(i);
+        const QString origem = slot(i);
         const QString destino = slot(i + 1);
         if (QFile::exists(origem)) {
-            QFile::remove(destino);            // rename() não sobrescreve no Qt/POSIX
+            QFile::remove(destino); // rename() não sobrescreve no Qt/POSIX
             QFile::rename(origem, destino);
         }
     }
@@ -1124,28 +1161,34 @@ void JanelaPrincipal::realizarBackupEmergencia() {
     }
     // ID-46: só desarma o dirty flag se a gravação foi integral — uma falha de I/O
     // mantém a sessão suja para nova tentativa no próximo tick (fail-secure).
-    if (gravou) pimpl_->sessaoSuja_ = false;
+    if (gravou)
+        pimpl_->sessaoSuja_ = false;
 }
 
 void JanelaPrincipal::verificarSessaoPerdida() {
-    const QString dir  = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     const QString base = dir + "/" + pimpl_->arquivoBackup;
-    const int n = std::max(1, QSettings().value(SK::kNumBackupSessoes,
-                                                 SK::kNumBackupSessoesDefault).toInt());
+    const int n =
+        std::max(1, QSettings().value(SK::kNumBackupSessoes, SK::kNumBackupSessoesDefault).toInt());
 
     // ID-46: monta a lista de candidatos do mais recente ao mais antigo:
     // _0, _1, ..., _N-1, e por fim o arquivo legado sem sufixo (versões < ID-46).
     QStringList candidatos;
-    for (int i = 0; i < n; ++i) candidatos << base + "_" + QString::number(i);
-    candidatos << base;  // legado
+    for (int i = 0; i < n; ++i)
+        candidatos << base + "_" + QString::number(i);
+    candidatos << base; // legado
 
     // Descobre se há algo a recuperar antes de perguntar ao usuário.
     bool existeBackup = false;
     for (const QString& c : candidatos) {
-        if (QFile::exists(c)) { existeBackup = true; break; }
+        if (QFile::exists(c)) {
+            existeBackup = true;
+            break;
+        }
     }
 
-    if (!existeBackup) return;
+    if (!existeBackup)
+        return;
 
     // ID-76: wipe criptográfico do slot antes de remover. Sobrescreve o conteúdo
     // com zeros (mesmo tamanho original) e força flush ao disco ANTES do remove —
@@ -1171,21 +1214,24 @@ void JanelaPrincipal::verificarSessaoPerdida() {
         // ID-118: backup ilegível (corrupção/chave errada) → pula para o próximo.
         bool recuperou = false;
         for (const QString& c : candidatos) {
-            if (recuperou || !QFile::exists(c)) continue;
+            if (recuperou || !QFile::exists(c))
+                continue;
             QFile f(c);
-            if (!f.open(QIODevice::ReadOnly)) continue;
-            const qint64 tamanhoOriginal = f.size();  // ID-76: capturado p/ wipe
+            if (!f.open(QIODevice::ReadOnly))
+                continue;
+            const qint64 tamanhoOriginal = f.size(); // ID-76: capturado p/ wipe
             QByteArray cifrado = f.readAll();
             f.close();
             auto texto = pimpl_->criptoBkp_->descriptografarTexto(cifrado);
             // LGPD: zera o buffer cifrado lido (não é PII em claro, mas é higiene).
-            if (!cifrado.isEmpty()) OPENSSL_cleanse(cifrado.data(), cifrado.size());
+            if (!cifrado.isEmpty())
+                OPENSSL_cleanse(cifrado.data(), cifrado.size());
             // ID-231: *texto é SecureString → borda para QString no setPlainText. O
             // SecureString temporário se auto-zera ao fim da iteração.
             if (texto && !texto->empty()) {
                 pimpl_->editorTranscricao->setPlainText(
                     QString::fromUtf8(texto->data(), static_cast<int>(texto->size())));
-                recuperou = true;  // recuperou — não tentar slots mais antigos
+                recuperou = true; // recuperou — não tentar slots mais antigos
             }
             // ID-76: wipe do slot já lido (recuperado ou ilegível) antes de remover.
             wipeArquivo(c, tamanhoOriginal);
@@ -1195,7 +1241,8 @@ void JanelaPrincipal::verificarSessaoPerdida() {
     // Wipe + remove dos slots restantes (descartados, ou não tocados na retomada).
     // A recuperação é única: o crash recovery não persiste entre execuções.
     for (const QString& c : candidatos) {
-        if (!QFile::exists(c)) continue;
+        if (!QFile::exists(c))
+            continue;
         wipeArquivo(c, QFileInfo(c).size());
     }
 }
@@ -1209,7 +1256,7 @@ void JanelaPrincipal::verificarSessaoPerdida() {
 bool JanelaPrincipal::mostrarDialogoSessaoInterrompida() {
     QDialog dialog(this);
     dialog.setWindowTitle("Sessão Interrompida");
-    dialog.setMinimumWidth(400);  // responsivo: piso, não tamanho fixo
+    dialog.setMinimumWidth(400); // responsivo: piso, não tamanho fixo
 
     auto* layout = new QVBoxLayout(&dialog);
 
@@ -1220,10 +1267,9 @@ bool JanelaPrincipal::mostrarDialogoSessaoInterrompida() {
     iconeLabel->setPixmap(iconeAviso.pixmap(QSize(lado, lado)));
     iconeLabel->setAlignment(Qt::AlignTop);
 
-    auto* textoLabel = new QLabel(
-        "A última sessão foi interrompida de forma inesperada.\n\n"
-        "Deseja retomar a sessão salva ou descartá-la?",
-        &dialog);
+    auto* textoLabel = new QLabel("A última sessão foi interrompida de forma inesperada.\n\n"
+                                  "Deseja retomar a sessão salva ou descartá-la?",
+                                  &dialog);
     textoLabel->setWordWrap(true);
 
     linha->addWidget(iconeLabel);
@@ -1231,7 +1277,7 @@ bool JanelaPrincipal::mostrarDialogoSessaoInterrompida() {
     layout->addLayout(linha);
 
     auto* botoes = new QDialogButtonBox(&dialog);
-    auto* btnRetomar  = botoes->addButton("Retomar Sessão", QDialogButtonBox::AcceptRole);
+    auto* btnRetomar = botoes->addButton("Retomar Sessão", QDialogButtonBox::AcceptRole);
     botoes->addButton("Descartar", QDialogButtonBox::RejectRole);
     btnRetomar->setDefault(true);
     connect(botoes, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
@@ -1259,21 +1305,30 @@ void JanelaPrincipal::abrirConfiguracoes() {
 void JanelaPrincipal::adicionarTermoDicionario() {
     QStringList opcoes = {"Sigla", "Medicamento"};
     bool ok;
-    QString tipo = QInputDialog::getItem(this, "Adicionar ao Dicionário", "Tipo:", opcoes, 0, false, &ok);
-    if (!ok) return;
+    QString tipo =
+        QInputDialog::getItem(this, "Adicionar ao Dicionário", "Tipo:", opcoes, 0, false, &ok);
+    if (!ok)
+        return;
 
     if (tipo == "Sigla") {
-        QString sigla = QInputDialog::getText(this, "Nova Sigla", "Sigla (ex: PA):", QLineEdit::Normal, "", &ok);
-        if (!ok || sigla.isEmpty()) return;
-        QString significado = QInputDialog::getText(this, "Nova Sigla", "Significado:", QLineEdit::Normal, "", &ok);
-        if (!ok || significado.isEmpty()) return;
+        QString sigla = QInputDialog::getText(this, "Nova Sigla",
+                                              "Sigla (ex: PA):", QLineEdit::Normal, "", &ok);
+        if (!ok || sigla.isEmpty())
+            return;
+        QString significado =
+            QInputDialog::getText(this, "Nova Sigla", "Significado:", QLineEdit::Normal, "", &ok);
+        if (!ok || significado.isEmpty())
+            return;
 
         if (pimpl_->dicionario_->adicionarSigla(sigla, significado)) {
-            QMessageBox::information(this, "Sucesso", "Sigla adicionada. Reinicie a gravação para aplicar.");
+            QMessageBox::information(this, "Sucesso",
+                                     "Sigla adicionada. Reinicie a gravação para aplicar.");
         }
     } else {
-        QString nome = QInputDialog::getText(this, "Novo Medicamento", "Nome:", QLineEdit::Normal, "", &ok);
-        if (!ok || nome.isEmpty()) return;
+        QString nome =
+            QInputDialog::getText(this, "Novo Medicamento", "Nome:", QLineEdit::Normal, "", &ok);
+        if (!ok || nome.isEmpty())
+            return;
 
         if (pimpl_->dicionario_->adicionarMedicamento(nome)) {
             QMessageBox::information(this, "Sucesso", "Medicamento cadastrado.");
@@ -1293,9 +1348,10 @@ void JanelaPrincipal::copiarParaClipboard() {
         aviso.setWindowTitle("Copiar Dados Clínicos");
         auto* layout = new QVBoxLayout(&aviso);
 
-        auto* texto = new QLabel(
-            "O texto copiado pode conter dados médicos confidenciais.\n"
-            "Proteja o clipboard e não cole em sistemas externos não-autorizados.", &aviso);
+        auto* texto =
+            new QLabel("O texto copiado pode conter dados médicos confidenciais.\n"
+                       "Proteja o clipboard e não cole em sistemas externos não-autorizados.",
+                       &aviso);
         texto->setWordWrap(true);
         layout->addWidget(texto);
 
@@ -1315,7 +1371,7 @@ void JanelaPrincipal::copiarParaClipboard() {
         connect(botaoCancelar, &QPushButton::clicked, &aviso, &QDialog::reject);
 
         if (aviso.exec() != QDialog::Accepted) {
-            return;  // usuário abortou a cópia
+            return; // usuário abortou a cópia
         }
         if (naoMostrar->isChecked()) {
             settings.setValue(SK::kClipboardAvisoLgpd, QStringLiteral("nao_mostrar"));
@@ -1323,8 +1379,8 @@ void JanelaPrincipal::copiarParaClipboard() {
     }
 
     if (!pimpl_->segmentosExibidos_.isEmpty()) {
-        QString texto = pimpl_->formatadores.at(2)->formatar(
-            pimpl_->segmentosExibidos_, pimpl_->aliasesAtuais_);
+        QString texto = pimpl_->formatadores.at(2)->formatar(pimpl_->segmentosExibidos_,
+                                                             pimpl_->aliasesAtuais_);
         QGuiApplication::clipboard()->setText(texto);
     } else {
         QGuiApplication::clipboard()->setText(pimpl_->editorTranscricao->toPlainText());
@@ -1333,7 +1389,8 @@ void JanelaPrincipal::copiarParaClipboard() {
 }
 
 void JanelaPrincipal::sobre() {
-    QMessageBox::about(this, "Sobre o Transcritor Médico",
+    QMessageBox::about(
+        this, "Sobre o Transcritor Médico",
         "<h2>🩺 Transcritor Médico (voice-medical-transcriber)</h2>"
         "<p><b>Autor:</b> Dr. Petrus Silva Costa<br>"
         "<b>Início do Projeto:</b> 29/03/2026<br>"
@@ -1343,11 +1400,14 @@ void JanelaPrincipal::sobre() {
         "<p>Transcritor local de alta performance com diarização e supressão de ruído neural.<br>"
         "Focado em privacidade médica (LGPD) e produtividade clínica.</p>"
         "<p><b>Contato:</b> <a href='mailto:psilva.md@gmail.com'>psilva.md@gmail.com</a><br>"
-        "<b>Repositório:</b> <a href='https://codeberg.org/drpetrus/voice-medical-transcriber'>Codeberg (Forks & Sugestões)</a></p>");
+        "<b>Repositório:</b> <a "
+        "href='https://codeberg.org/drpetrus/voice-medical-transcriber'>Codeberg (Forks & "
+        "Sugestões)</a></p>");
 }
 void JanelaPrincipal::abrirArquivo() {}
 void JanelaPrincipal::exportarTranscricao() {
-    if (pimpl_->segmentosExibidos_.isEmpty() && pimpl_->editorTranscricao->toPlainText().isEmpty()) {
+    if (pimpl_->segmentosExibidos_.isEmpty() &&
+        pimpl_->editorTranscricao->toPlainText().isEmpty()) {
         QMessageBox::warning(this, "Aviso", "Não há texto para exportar.");
         return;
     }
@@ -1363,15 +1423,15 @@ void JanelaPrincipal::exportarTranscricao() {
     // o dado clínico em claro.
     QStringList descartadosExport;
     {
-        const QStringList pendentes = GateRevisaoFalantes::pendentes(
-            pimpl_->segmentosExibidos_, pimpl_->aliasesAtuais_);
+        const QStringList pendentes =
+            GateRevisaoFalantes::pendentes(pimpl_->segmentosExibidos_, pimpl_->aliasesAtuais_);
         if (!pendentes.isEmpty()) {
             DialogoRevisaoFalantes dialogo(pendentes, pimpl_->aliasesAtuais_, this);
             // Nomear no gate persiste no AliasMap cifrado pelo caminho existente.
-            connect(&dialogo, &DialogoRevisaoFalantes::falanteNomeado,
-                    this, &JanelaPrincipal::onFalanteRenomeado);
+            connect(&dialogo, &DialogoRevisaoFalantes::falanteNomeado, this,
+                    &JanelaPrincipal::onFalanteRenomeado);
             if (dialogo.exec() != QDialog::Accepted)
-                return;  // Cancelar aborta o export — nenhum arquivo é gerado.
+                return; // Cancelar aborta o export — nenhum arquivo é gerado.
             descartadosExport = dialogo.descartados();
         }
     }
@@ -1387,10 +1447,10 @@ void JanelaPrincipal::exportarTranscricao() {
         aviso.setWindowTitle("Atenção — Dados clínicos");
         auto* layout = new QVBoxLayout(&aviso);
 
-        auto* texto = new QLabel(
-            "Este arquivo conterá dados clínicos em texto claro.\n"
-            "Mascaramento por regex não substitui desidentificação. "
-            "Proteja o arquivo exportado.", &aviso);
+        auto* texto = new QLabel("Este arquivo conterá dados clínicos em texto claro.\n"
+                                 "Mascaramento por regex não substitui desidentificação. "
+                                 "Proteja o arquivo exportado.",
+                                 &aviso);
         texto->setWordWrap(true);
         layout->addWidget(texto);
 
@@ -1410,7 +1470,7 @@ void JanelaPrincipal::exportarTranscricao() {
         connect(botaoCancelar, &QPushButton::clicked, &aviso, &QDialog::reject);
 
         if (aviso.exec() != QDialog::Accepted) {
-            return;  // usuário abortou o export
+            return; // usuário abortou o export
         }
         if (naoMostrar->isChecked()) {
             settings.setValue(SK::kExportAvisoLgpd, QStringLiteral("nao_mostrar"));
@@ -1429,7 +1489,8 @@ void JanelaPrincipal::exportarTranscricao() {
     }
 
     int idFormato = pimpl_->grupoFormatos->checkedId();
-    if (idFormato < 0) idFormato = 0;
+    if (idFormato < 0)
+        idFormato = 0;
 
     QString extension = "txt";
     if (pimpl_->formatadores.count(idFormato)) {
@@ -1448,12 +1509,9 @@ void JanelaPrincipal::exportarTranscricao() {
     const QVector<SegmentoTranscricao> segmentosExport =
         GateRevisaoFalantes::filtrarDescartados(pimpl_->segmentosExibidos_, descartadosExport);
 
-    auto resultado = pimpl_->controladorExport_->exportar(
-        segmentosExport,
-        pimpl_->aliasesAtuais_,
-        idFormato,
-        pimpl_->editorTranscricao->toPlainText(),
-        filePath);
+    auto resultado =
+        pimpl_->controladorExport_->exportar(segmentosExport, pimpl_->aliasesAtuais_, idFormato,
+                                             pimpl_->editorTranscricao->toPlainText(), filePath);
 
     if (resultado) {
         QMessageBox::information(this, "Sucesso",
@@ -1463,9 +1521,15 @@ void JanelaPrincipal::exportarTranscricao() {
 
     QString erro;
     switch (resultado.error()) {
-        case ErroExport::PathVazio:    erro = "Destino do arquivo não definido."; break;
-        case ErroExport::SemConteudo:  erro = "Não há texto para exportar.";       break;
-        case ErroExport::FalhaEscrita: erro = "Falha ao criar o arquivo em:\n" + filePath; break;
+    case ErroExport::PathVazio:
+        erro = "Destino do arquivo não definido.";
+        break;
+    case ErroExport::SemConteudo:
+        erro = "Não há texto para exportar.";
+        break;
+    case ErroExport::FalhaEscrita:
+        erro = "Falha ao criar o arquivo em:\n" + filePath;
+        break;
     }
     QMessageBox::critical(this, "Erro", erro);
 }
@@ -1482,14 +1546,14 @@ namespace {
 
 struct HardwareStatus {
     double cpuPercent = 0.0;
-    long long user    = 0;
+    long long user = 0;
     long long userLow = 0;
-    long long sys     = 0;
-    long long idle    = 0;
+    long long sys = 0;
+    long long idle = 0;
 };
 
-HardwareStatus lerHardwareCPU(long long lastUser, long long lastUserLow,
-                               long long lastSys,  long long lastIdle) {
+HardwareStatus lerHardwareCPU(long long lastUser, long long lastUserLow, long long lastSys,
+                              long long lastIdle) {
     HardwareStatus s;
     std::ifstream file("/proc/stat");
     std::string line;
@@ -1500,10 +1564,10 @@ HardwareStatus lerHardwareCPU(long long lastUser, long long lastUserLow,
     }
 
     const long long totalDiff = (s.user - lastUser) + (s.userLow - lastUserLow) + (s.sys - lastSys);
-    const long long idleDiff  = s.idle - lastIdle;
+    const long long idleDiff = s.idle - lastIdle;
     if (totalDiff + idleDiff > 0) {
-        s.cpuPercent = (static_cast<double>(totalDiff) /
-                        static_cast<double>(totalDiff + idleDiff)) * 100.0;
+        s.cpuPercent =
+            (static_cast<double>(totalDiff) / static_cast<double>(totalDiff + idleDiff)) * 100.0;
     }
     return s;
 }
@@ -1513,37 +1577,40 @@ HardwareStatus lerHardwareCPU(long long lastUser, long long lastUserLow,
 // ID-124: leitura de /proc/stat movida para worker thread; apenas atualização
 // dos QLabels ocorre na UI thread (slot finished() via Qt::AutoConnection).
 void JanelaPrincipal::atualizarStatusHardware() {
-    const long long lu  = pimpl_->cpuLastUser;
+    const long long lu = pimpl_->cpuLastUser;
     const long long lul = pimpl_->cpuLastUserLow;
-    const long long ls  = pimpl_->cpuLastSys;
-    const long long li  = pimpl_->cpuLastIdle;
+    const long long ls = pimpl_->cpuLastSys;
+    const long long li = pimpl_->cpuLastIdle;
 
     auto* watcher = new QFutureWatcher<HardwareStatus>(this);
     // ID-193: lambda capturava `this` raw; se a janela for destruída antes de
     // `finished` disparar → acesso a pimpl_ destruído (UAF). QPointer garante no-op.
-    connect(watcher, &QFutureWatcher<HardwareStatus>::finished,
-            this, [guard = QPointer<JanelaPrincipal>(this), watcher]() {
-        if (!guard) { watcher->deleteLater(); return; }
-        const HardwareStatus s = watcher->result();
-        guard->pimpl_->cpuLastUser    = s.user;
-        guard->pimpl_->cpuLastUserLow = s.userLow;
-        guard->pimpl_->cpuLastSys     = s.sys;
-        guard->pimpl_->cpuLastIdle    = s.idle;
+    connect(watcher, &QFutureWatcher<HardwareStatus>::finished, this,
+            [guard = QPointer<JanelaPrincipal>(this), watcher]() {
+                if (!guard) {
+                    watcher->deleteLater();
+                    return;
+                }
+                const HardwareStatus s = watcher->result();
+                guard->pimpl_->cpuLastUser = s.user;
+                guard->pimpl_->cpuLastUserLow = s.userLow;
+                guard->pimpl_->cpuLastSys = s.sys;
+                guard->pimpl_->cpuLastIdle = s.idle;
 
-        QString gpu = guard->pimpl_->foundation->infoHardware();
-        // W8 ID-54: engine STT ativo na StatusBar. A escolha vive em
-        // QSettings[kAiEngine] (gravada pela ModelPage do Wizard); config = infra,
-        // ler aqui não viola clean arch (mesmo padrão de ID-17/ID-10) nem incha a
-        // porta IFoundation com um getter de nome de engine (ISP).
-        const QString engine =
-            QSettings{}.value(SK::kAiEngine, QStringLiteral("whisper")).toString();
-        guard->pimpl_->labelHardwareStatus->setText(
-            QString("🧠 %1 | 💻 CPU: %2% | 🚀 GPU: %3  ")
-                .arg(engine)
-                .arg(static_cast<int>(s.cpuPercent))
-                .arg(gpu));
-        watcher->deleteLater();
-    });
+                QString gpu = guard->pimpl_->foundation->infoHardware();
+                // W8 ID-54: engine STT ativo na StatusBar. A escolha vive em
+                // QSettings[kAiEngine] (gravada pela ModelPage do Wizard); config = infra,
+                // ler aqui não viola clean arch (mesmo padrão de ID-17/ID-10) nem incha a
+                // porta IFoundation com um getter de nome de engine (ISP).
+                const QString engine =
+                    QSettings{}.value(SK::kAiEngine, QStringLiteral("whisper")).toString();
+                guard->pimpl_->labelHardwareStatus->setText(
+                    QString("🧠 %1 | 💻 CPU: %2% | 🚀 GPU: %3  ")
+                        .arg(engine)
+                        .arg(static_cast<int>(s.cpuPercent))
+                        .arg(gpu));
+                watcher->deleteLater();
+            });
     watcher->setFuture(QtConcurrent::run(lerHardwareCPU, lu, lul, ls, li));
 }
 
@@ -1559,8 +1626,11 @@ void JanelaPrincipal::alternarPrivacidade() {
         pimpl_->blurEffect_->setEnabled(true);
         pimpl_->labelStatus->setText("🕶 Modo Stealth Ativo");
     } else {
-        if (pimpl_->blurEffect_) pimpl_->blurEffect_->setEnabled(false);
-        if (pimpl_->gravando) pimpl_->labelStatus->setText("🎤 Gravando...");
-        else pimpl_->labelStatus->setText("Pronto");
+        if (pimpl_->blurEffect_)
+            pimpl_->blurEffect_->setEnabled(false);
+        if (pimpl_->gravando)
+            pimpl_->labelStatus->setText("🎤 Gravando...");
+        else
+            pimpl_->labelStatus->setText("Pronto");
     }
 }

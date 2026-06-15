@@ -15,14 +15,14 @@
  *   - Mock injetado é efetivamente chamado durante abrirBanco()
  */
 
-#include <QtTest/QtTest>
 #include <QTemporaryDir>
 #include <QtSql/QSqlDatabase>
 #include <QtSql/QSqlQuery>
+#include <QtTest/QtTest>
 
-#include "foundation/IDerivadorChave.hpp"
 #include "backend/derivador_argon2id.hpp"
 #include "backend/gerenciador_banco.hpp"
+#include "foundation/IDerivadorChave.hpp"
 
 // ─── Test Double ─────────────────────────────────────────────────────────────
 
@@ -52,15 +52,17 @@ public:
 // ─── Helper ──────────────────────────────────────────────────────────────────
 
 static QByteArray lerConfigSQLite(const QString& dbPath, const QString& chave,
-                                   const QString& connName) {
+                                  const QString& connName) {
     QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", connName);
     db.setDatabaseName(dbPath);
-    if (!db.open()) return {};
+    if (!db.open())
+        return {};
     QSqlQuery q(db);
     q.prepare("SELECT valor FROM config WHERE chave=?");
     q.addBindValue(chave);
     QByteArray resultado;
-    if (q.exec() && q.next()) resultado = q.value(0).toByteArray();
+    if (q.exec() && q.next())
+        resultado = q.value(0).toByteArray();
     db.close();
     QSqlDatabase::removeDatabase(connName);
     return resultado;
@@ -172,8 +174,7 @@ void TestKdf::atdd_bancoAbreComDerivadorInjetado() {
     const bool abriu = banco.abrirBanco(dir.filePath("injetado.db"), "senha_medica").has_value();
 
     QVERIFY(abriu);
-    QVERIFY2(fake.numChamadas > 0,
-             "DerivadorFake injetado deve ser chamado durante abrirBanco()");
+    QVERIFY2(fake.numChamadas > 0, "DerivadorFake injetado deve ser chamado durante abrirBanco()");
 }
 
 void TestKdf::atdd_bancoAbreSemInjecao_UsaDerivadorPadrao() {
@@ -220,11 +221,10 @@ void TestKdf::atdd_novoBancoUsaKdfSaltNaoColunaLegada() {
     }
 
     // Verificar diretamente na tabela config
-    const QByteArray kdfSalt    = lerConfigSQLite(dbPath, "kdf_salt",    "check_novo_kdf");
+    const QByteArray kdfSalt = lerConfigSQLite(dbPath, "kdf_salt", "check_novo_kdf");
     const QByteArray pbkdf2Salt = lerConfigSQLite(dbPath, "pbkdf2_salt", "check_novo_pbk");
 
-    QVERIFY2(!kdfSalt.isEmpty(),
-             "Banco novo deve ter coluna 'kdf_salt' na tabela config");
+    QVERIFY2(!kdfSalt.isEmpty(), "Banco novo deve ter coluna 'kdf_salt' na tabela config");
     QVERIFY2(pbkdf2Salt.isEmpty(),
              "Banco novo NÃO deve ter coluna legada 'pbkdf2_salt' (apenas 'kdf_salt')");
 }
@@ -233,7 +233,7 @@ void TestKdf::atdd_bancoLegadoComPbkdf2SaltAindaAbre() {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     const QString dbPath = dir.filePath("legado.db");
-    const QString senha  = "senha_legada";
+    const QString senha = "senha_legada";
 
     // Passo 1: criar banco (escreve "kdf_salt")
     {

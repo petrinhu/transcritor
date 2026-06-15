@@ -6,16 +6,16 @@
  *            dados binários, texto vazio, múltiplas chaves.
  */
 
-#include <QtTest>
-#include <QTemporaryFile>
-#include <QFileInfo>
+#include "middleware/secure_buffer.hpp"
 #include "utils/criptografia.hpp"
 #include "utils/logger.hpp"
-#include "middleware/secure_buffer.hpp"
+#include <QFileInfo>
+#include <QTemporaryFile>
+#include <QtTest>
+#include <algorithm> // std::fill (ID-242)
+#include <cstring>   // std::memcpy / std::memcmp (ID-242)
 #include <openssl/rand.h>
-#include <algorithm>    // std::fill (ID-242)
-#include <cstring>      // std::memcpy / std::memcmp (ID-242)
-#include <type_traits>  // std::is_same_v (ID-233)
+#include <type_traits> // std::is_same_v (ID-233)
 
 // ID-231: descriptografarTexto agora devolve SecureString (segredo auto-zerável). Para
 // comparar com os literais QString dos testes, convertemos na borda (UTF-8 → QString).
@@ -46,7 +46,7 @@ private slots:
         QVERIFY(enc.has_value());
         auto dec = cripto.descriptografarTexto(*enc);
         QVERIFY(dec.has_value());
-        QCOMPARE(secToQS(*dec), original);  // ID-231: SecureString→QString na borda
+        QCOMPARE(secToQS(*dec), original); // ID-231: SecureString→QString na borda
     }
 
     void tdd_CriptografiaOutputDiferenteDoInput() {
@@ -72,7 +72,7 @@ private slots:
         QVERIFY(!enc->isEmpty());
         auto dec = cripto.descriptografarTexto(*enc);
         QVERIFY(dec.has_value());
-        QCOMPARE(secToQS(*dec), original);  // ID-231: SecureString→QString na borda
+        QCOMPARE(secToQS(*dec), original); // ID-231: SecureString→QString na borda
     }
 
     void tdd_CriptografiaTextoLongo() {
@@ -82,7 +82,7 @@ private slots:
         QVERIFY(enc.has_value());
         auto dec = cripto.descriptografarTexto(*enc);
         QVERIFY(dec.has_value());
-        QCOMPARE(secToQS(*dec), original);  // ID-231: SecureString→QString na borda
+        QCOMPARE(secToQS(*dec), original); // ID-231: SecureString→QString na borda
     }
 
     void tdd_CriptografiaChaveDiferenteNaoDecripta() {
@@ -100,14 +100,15 @@ private slots:
         QCOMPARE(dec.error(), ErroCripto::AutenticacaoFalhou);
     }
 
-    // ID-168: adulterar 1 byte do CIPHERTEXT → falha de autenticação → AutenticacaoFalhou, sem crash.
+    // ID-168: adulterar 1 byte do CIPHERTEXT → falha de autenticação → AutenticacaoFalhou, sem
+    // crash.
     void tdd_CriptografiaTamperCiphertextRejeitado() {
         Criptografia cripto;
         cripto.setChaveMestre("chave-med");
         auto enc = cripto.criptografarTexto("pressão arterial 120/80");
         QVERIFY(enc.has_value());
         QVERIFY(enc->size() > 12 + 16);
-        (*enc)[enc->size() - 1] = (*enc)[enc->size() - 1] ^ 0x01;  // flip último byte (ciphertext)
+        (*enc)[enc->size() - 1] = (*enc)[enc->size() - 1] ^ 0x01; // flip último byte (ciphertext)
         auto dec = cripto.descriptografarTexto(*enc);
         QVERIFY2(!dec.has_value(), "ciphertext adulterado deve falhar autenticação");
         QCOMPARE(dec.error(), ErroCripto::AutenticacaoFalhou);
@@ -119,13 +120,14 @@ private slots:
         cripto.setChaveMestre("chave-med");
         auto enc = cripto.criptografarTexto("diagnóstico reservado");
         QVERIFY(enc.has_value());
-        (*enc)[12] = (*enc)[12] ^ 0x01;  // tag começa após IV (12 bytes)
+        (*enc)[12] = (*enc)[12] ^ 0x01; // tag começa após IV (12 bytes)
         auto dec = cripto.descriptografarTexto(*enc);
         QVERIFY2(!dec.has_value(), "tag adulterada deve falhar autenticação");
         QCOMPARE(dec.error(), ErroCripto::AutenticacaoFalhou);
     }
 
-    // ID-168/238: blob menor que IV+TAG → FormatoInvalido; lixo de tamanho válido → AutenticacaoFalhou.
+    // ID-168/238: blob menor que IV+TAG → FormatoInvalido; lixo de tamanho válido →
+    // AutenticacaoFalhou.
     void tdd_CriptografiaBlobInvalidoNaoCrasha() {
         Criptografia cripto;
         cripto.setChaveMestre("k");
@@ -151,7 +153,7 @@ private slots:
         QVERIFY(enc.has_value());
         auto dec = cripto.descriptografarTexto(*enc);
         QVERIFY(dec.has_value());
-        QCOMPARE(secToQS(*dec), original);  // ID-231: SecureString→QString na borda
+        QCOMPARE(secToQS(*dec), original); // ID-231: SecureString→QString na borda
     }
 
     void tdd_CriptografiaEncriptacaoNaoDeterministica() {
@@ -168,8 +170,8 @@ private slots:
         auto dec2 = cripto.descriptografarTexto(*enc2);
         QVERIFY(dec1.has_value());
         QVERIFY(dec2.has_value());
-        QCOMPARE(secToQS(*dec1), msg);  // ID-231
-        QCOMPARE(secToQS(*dec2), msg);  // ID-231
+        QCOMPARE(secToQS(*dec1), msg); // ID-231
+        QCOMPARE(secToQS(*dec2), msg); // ID-231
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -228,10 +230,8 @@ private slots:
         // 0xED 0xA0 0x80 (surrogate UTF-16 codificado, inválido em UTF-8).
         // Construção com tamanho explícito: preserva o NUL embutido (QByteArray(const char*)
         // pararia nele) e copia os bytes (sem depender de lifetime, ao contrário de fromRawData).
-        const char bytes[] = {
-            char(0x80), char(0xFF), char(0x00), char(0xFE), char(0xC0),
-            char(0x01), char(0x02), char(0xED), char(0xA0), char(0x80)
-        };
+        const char bytes[] = {char(0x80), char(0xFF), char(0x00), char(0xFE), char(0xC0),
+                              char(0x01), char(0x02), char(0xED), char(0xA0), char(0x80)};
         const QByteArray original(bytes, sizeof(bytes));
         QCOMPARE(original.size(), 10);
         // Sanidade: provar que esta sequência É destruída pela ponte UTF-8 (o bug).
@@ -277,7 +277,7 @@ private slots:
         QVERIFY(enc.has_value());
         auto dec = cripto.descriptografarTexto(*enc);
         QVERIFY(dec.has_value());
-        QCOMPARE(secToQS(*dec), original);  // ID-231: SecureString→QString na borda
+        QCOMPARE(secToQS(*dec), original); // ID-231: SecureString→QString na borda
     }
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -331,7 +331,7 @@ private slots:
         QVERIFY(enc.has_value());
         auto dec = c2.descriptografarTexto(*enc);
         QVERIFY(dec.has_value());
-        QVERIFY(!dec->empty());  // ID-231: SecureString — empty() idiomático
+        QVERIFY(!dec->empty()); // ID-231: SecureString — empty() idiomático
     }
 
     // ID-238 (FECHADO): antes, descriptografarTexto retornava QString() tanto para
@@ -347,11 +347,12 @@ private slots:
         // (1) plaintext vazio legítimo: o contrato permite, e agora é Ok("").
         auto enc = cripto.criptografarTexto("");
         QVERIFY(enc.has_value());
-        QVERIFY(!enc->isEmpty());  // cifra não é vazia (tem IV+TAG mesmo com plaintext vazio)
+        QVERIFY(!enc->isEmpty()); // cifra não é vazia (tem IV+TAG mesmo com plaintext vazio)
 
         auto dec = cripto.descriptografarTexto(*enc);
         QVERIFY2(dec.has_value(), "plaintext vazio legítimo deve ser sucesso, não falha");
-        // ID-231: valor presente e vazio (SecureString) — NÃO é erro. empty() distingue de unexpected.
+        // ID-231: valor presente e vazio (SecureString) — NÃO é erro. empty() distingue de
+        // unexpected.
         QVERIFY2(dec->empty(), "plaintext vazio legítimo deve ser SecureString vazio (não falha)");
 
         // (2) tamper sobre a MESMA cifra de "" → falha de autenticação distinguível.
@@ -371,7 +372,8 @@ private slots:
         Criptografia c_material, c_vazia;
         // ID-231: borda QString→SecureString (mesmo IKM de antes: 64 bytes 'A' via UTF-8).
         const QByteArray ikm = QString(64, 'A').toUtf8();
-        c_material.setChaveMestre(SecureString(ikm.constData(), static_cast<size_t>(ikm.size())));  // IKM não-vazio
+        c_material.setChaveMestre(
+            SecureString(ikm.constData(), static_cast<size_t>(ikm.size()))); // IKM não-vazio
         // c_vazia usa IKM vazio (construtor)
 
         auto enc = c_material.criptografarTexto("texto medico");
@@ -380,7 +382,8 @@ private slots:
         // Se KDF tiver falhado silenciosamente em c_material → chave = buffer zero
         // = mesma chave que c_vazia → decifra cross. Deve falhar autenticação GCM.
         auto cross = c_vazia.descriptografarTexto(*enc);
-        QVERIFY2(!cross.has_value(), "KDF silenciosamente retornou chave zerada (EVP_KDF_derive ignorado)");
+        QVERIFY2(!cross.has_value(),
+                 "KDF silenciosamente retornou chave zerada (EVP_KDF_derive ignorado)");
         QCOMPARE(cross.error(), ErroCripto::AutenticacaoFalhou);
     }
 
@@ -399,7 +402,7 @@ private slots:
         QVERIFY(enc.has_value());
         auto dec = cripto.descriptografarTexto(*enc);
         QVERIFY(dec.has_value());
-        QCOMPARE(secToQS(*dec), original);  // ID-231: SecureString→QString na borda
+        QCOMPARE(secToQS(*dec), original); // ID-231: SecureString→QString na borda
     }
 
     /**
@@ -507,8 +510,7 @@ private slots:
      */
     void tdd_SecureBufferMoveZeraBytesOrigem() {
         SecureBuffer<unsigned char> origem(32);
-        std::fill(origem.vector().begin(), origem.vector().end(),
-                  static_cast<unsigned char>(0xAB));
+        std::fill(origem.vector().begin(), origem.vector().end(), static_cast<unsigned char>(0xAB));
 
         // (1) Snapshot ANTES do move: ponteiro de heap + cópia local dos bytes.
         const unsigned char* blocoOriginal = origem.data();
@@ -553,14 +555,13 @@ private slots:
      */
     void tdd_SecureBufferLimparZeraBytes0xFF() {
         SecureBuffer<unsigned char> buf(16);
-        std::fill(buf.vector().begin(), buf.vector().end(),
-                  static_cast<unsigned char>(0xFF));
+        std::fill(buf.vector().begin(), buf.vector().end(), static_cast<unsigned char>(0xFF));
 
         // Pré-condição: todos os 16 bytes setados.
         for (size_t i = 0; i < buf.tamanho(); ++i)
             QCOMPARE(buf.data()[i], static_cast<unsigned char>(0xFF));
 
-        buf.limpar();  // = OPENSSL_cleanse; é exatamente o que o dtor executa.
+        buf.limpar(); // = OPENSSL_cleanse; é exatamente o que o dtor executa.
 
         // limpar() preserva o tamanho (não esvazia) e zera CADA byte.
         QCOMPARE(buf.tamanho(), size_t(16));
@@ -593,8 +594,7 @@ private slots:
         // Escopo controlado: o dtor roda no fim do bloco.
         {
             SecureBuffer<unsigned char> b(16);
-            std::fill(b.vector().begin(), b.vector().end(),
-                      static_cast<unsigned char>(0xFF));
+            std::fill(b.vector().begin(), b.vector().end(), static_cast<unsigned char>(0xFF));
             QCOMPARE(b.data()[0], static_cast<unsigned char>(0xFF));
             // b destruído aqui → ~SecureBuffer() → limpar() → OPENSSL_cleanse.
         }
@@ -626,8 +626,7 @@ private slots:
      */
     void tdd_SecureBufferRedimensionarReallocPreservaEZera() {
         SecureBuffer<unsigned char> buf(8);
-        std::fill(buf.vector().begin(), buf.vector().end(),
-                  static_cast<unsigned char>(0xAB));
+        std::fill(buf.vector().begin(), buf.vector().end(), static_cast<unsigned char>(0xAB));
 
         // Força realloc: pedir muito além da capacidade típica de 8.
         const size_t novo = 4096;
@@ -639,8 +638,7 @@ private slots:
             QCOMPARE(buf.data()[i], static_cast<unsigned char>(0xAB));
         // (2) A cauda recém-criada [8, 4096) está zerada (sem lixo de heap).
         for (size_t i = 8; i < novo; ++i)
-            QVERIFY2(buf.data()[i] == 0x00,
-                     "cauda do crescimento deve ser zero, não lixo de heap");
+            QVERIFY2(buf.data()[i] == 0x00, "cauda do crescimento deve ser zero, não lixo de heap");
     }
 
     /**
@@ -658,9 +656,8 @@ private slots:
      */
     void tdd_SecureBufferRedimensionarEncolherZeraCauda() {
         SecureBuffer<unsigned char> buf(32);
-        std::fill(buf.vector().begin(), buf.vector().end(),
-                  static_cast<unsigned char>(0xFF));
-        unsigned char* bloco = buf.data();   // capturado antes (sem realloc ao encolher)
+        std::fill(buf.vector().begin(), buf.vector().end(), static_cast<unsigned char>(0xFF));
+        unsigned char* bloco = buf.data(); // capturado antes (sem realloc ao encolher)
 
         const size_t novo = 8;
         buf.redimensionar(novo);
@@ -668,8 +665,7 @@ private slots:
         QCOMPARE(buf.tamanho(), novo);
         // Reler a faixa que saiu do tamanho lógico mas ainda está na capacidade
         // do mesmo bloco (encolher não realoca → ponteiro válido, sem UB).
-        QVERIFY2(buf.data() == bloco,
-                 "encolher não deve realocar (mesmo bloco)");
+        QVERIFY2(buf.data() == bloco, "encolher não deve realocar (mesmo bloco)");
         for (size_t i = novo; i < 32; ++i)
             QVERIFY2(bloco[i] == 0x00,
                      "cauda removida deve ter sido zerada (OPENSSL_cleanse), não 0xFF residual");
@@ -717,9 +713,12 @@ private slots:
         QVERIFY2(buf.vector().data() == bloco,
                  "ponteiro do bloco deve ser estavel (sem realloc, sem orfao)");
         // (2) Conteúdo anexado íntegro e na ordem correta.
-        for (size_t i = 0;   i < 100; ++i) QCOMPARE(buf.data()[i], static_cast<unsigned char>(0x11));
-        for (size_t i = 100; i < 150; ++i) QCOMPARE(buf.data()[i], static_cast<unsigned char>(0x22));
-        for (size_t i = 150; i < 200; ++i) QCOMPARE(buf.data()[i], static_cast<unsigned char>(0x33));
+        for (size_t i = 0; i < 100; ++i)
+            QCOMPARE(buf.data()[i], static_cast<unsigned char>(0x11));
+        for (size_t i = 100; i < 150; ++i)
+            QCOMPARE(buf.data()[i], static_cast<unsigned char>(0x22));
+        for (size_t i = 150; i < 200; ++i)
+            QCOMPARE(buf.data()[i], static_cast<unsigned char>(0x33));
     }
 
     /**
@@ -735,8 +734,7 @@ private slots:
      */
     void tdd_SecureBufferAnexarReallocPreservaConteudo() {
         SecureBuffer<unsigned char> buf(4);
-        std::fill(buf.vector().begin(), buf.vector().end(),
-                  static_cast<unsigned char>(0xAA));
+        std::fill(buf.vector().begin(), buf.vector().end(), static_cast<unsigned char>(0xAA));
 
         // Excede largamente a capacidade típica de 4 → força realloc via redimensionar.
         std::vector<unsigned char> grande(5000, 0xCC);
@@ -773,7 +771,10 @@ private slots:
         // Conteúdo íntegro após todos os reallocs intermediários.
         bool integro = true;
         for (size_t i = 0; i < N; ++i)
-            if (sv[i] != static_cast<unsigned char>(i & 0xFF)) { integro = false; break; }
+            if (sv[i] != static_cast<unsigned char>(i & 0xFF)) {
+                integro = false;
+                break;
+            }
         QVERIFY2(integro, "conteúdo vivo deve sobreviver íntegro aos reallocs");
     }
 
@@ -814,12 +815,12 @@ private slots:
         static unsigned char snapshot[n];
         static bool capturado = false;
         capturado = false;
-        std::memset(snapshot, 0xEE, n);  // sentinela: garante que zeros vêm do cleanse
+        std::memset(snapshot, 0xEE, n); // sentinela: garante que zeros vêm do cleanse
 
         // Allocator-base que espia o conteúdo recebido antes de liberar.
         struct BaseEspia : std::allocator<unsigned char> {
             void deallocate(unsigned char* p, std::size_t cnt) {
-                std::memcpy(snapshot, p, cnt);   // estado no momento da entrega
+                std::memcpy(snapshot, p, cnt); // estado no momento da entrega
                 capturado = true;
                 std::allocator<unsigned char>::deallocate(p, cnt);
             }
@@ -829,21 +830,24 @@ private slots:
         unsigned char* p = base.allocate(n);
         QVERIFY(p != nullptr);
 
-        std::memset(p, 0xFF, n);  // dado sensível simulado
+        std::memset(p, 0xFF, n); // dado sensível simulado
         for (std::size_t i = 0; i < n; ++i)
             QCOMPARE(p[i], static_cast<unsigned char>(0xFF));
 
         // Reproduz EXATAMENTE a ordem de ZeroingAllocator::deallocate:
         //   1) OPENSSL_cleanse(p, n);  2) <allocator base>::deallocate(p, n);
         OPENSSL_cleanse(p, n * sizeof(unsigned char));
-        base.deallocate(p, n);   // espia: snapshot pega o estado pós-cleanse
+        base.deallocate(p, n); // espia: snapshot pega o estado pós-cleanse
 
         QVERIFY2(capturado, "o deallocate base deve ter sido alcançado");
         // O snapshot — tirado no instante da entrega ao base, ANTES de o glibc
         // tocar nos bytes — prova que o bloco chegou zerado.
         bool todosZero = true;
         for (std::size_t i = 0; i < n; ++i)
-            if (snapshot[i] != 0x00) { todosZero = false; break; }
+            if (snapshot[i] != 0x00) {
+                todosZero = false;
+                break;
+            }
         QVERIFY2(todosZero,
                  "no ponto de entrega ao allocator base o bloco deve estar zerado (cleanse rodou)");
     }

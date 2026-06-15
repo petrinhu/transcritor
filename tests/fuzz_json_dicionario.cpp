@@ -27,19 +27,19 @@
 //   - Sem rede, sem áudio, sem D-Bus.
 // ─────────────────────────────────────────────────────────────────────────────
 
-#include <cstdint>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 
 #include <QByteArray>
-#include <QString>
 #include <QCoreApplication>
-#include <QJsonDocument>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
-#include <QTemporaryDir>
 #include <QStandardPaths>
+#include <QString>
+#include <QTemporaryDir>
 
 #include "middleware/gerenciador_dicionario.hpp"
 
@@ -81,9 +81,9 @@ void exercitarExtracao(const QByteArray& bruto) {
             // Mesmas chaves lidas em SanitizadorMedico::carregarSiglasJson e em
             // GerenciadorDicionario::adicionarSigla (dedup por "chave").
             const QString chave = o.value(QStringLiteral("chave")).toString();
-            const QString sig   = o.value(QStringLiteral("significado")).toString();
-            (void)chave.toLower();
-            (void)sig.trimmed();
+            const QString sig = o.value(QStringLiteral("significado")).toString();
+            (void) chave.toLower();
+            (void) sig.trimmed();
         }
     }
 
@@ -92,8 +92,8 @@ void exercitarExtracao(const QByteArray& bruto) {
         const QJsonObject root = doc.object();
         for (auto it = root.constBegin(); it != root.constEnd(); ++it) {
             const QJsonObject det = it.value().toObject();
-            (void)det.value(QStringLiteral("var_fonetica")).toArray();
-            (void)det.value(QStringLiteral("marcas")).toArray();
+            (void) det.value(QStringLiteral("var_fonetica")).toArray();
+            (void) det.value(QStringLiteral("marcas")).toArray();
         }
     }
 }
@@ -104,8 +104,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* Data, size_t Size) {
     ensureApp();
 
     // 1) Parser cru — o alvo central. JSON malformado NÃO pode crashar.
-    const QByteArray bruto(reinterpret_cast<const char*>(Data),
-                           static_cast<int>(Size));
+    const QByteArray bruto(reinterpret_cast<const char*>(Data), static_cast<int>(Size));
     exercitarExtracao(bruto);
 
     // 2) Caminho de inserção: deriva uma string do input e empurra pelos guardas
@@ -115,16 +114,15 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* Data, size_t Size) {
     //    do parser/regex.
     if (Size > 0) {
         const int corte = static_cast<int>(Size > 512 ? 512 : Size);
-        const QString termo = QString::fromUtf8(
-            reinterpret_cast<const char*>(Data), corte);
+        const QString termo = QString::fromUtf8(reinterpret_cast<const char*>(Data), corte);
 
         GerenciadorDicionario dict;
         // adicionarMedicamento: regex anti-PII + dedup + roundtrip JSON objeto.
-        (void)dict.adicionarMedicamento(termo);
+        (void) dict.adicionarMedicamento(termo);
         // adicionarSigla: usa metade como sigla e metade como significado para
         // exercitar os dois ramos do guarda pareceIdentificadorPessoal().
         const int meio = termo.size() / 2;
-        (void)dict.adicionarSigla(termo.left(meio), termo.mid(meio));
+        (void) dict.adicionarSigla(termo.left(meio), termo.mid(meio));
     }
 
     return 0;

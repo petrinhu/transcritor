@@ -1,10 +1,10 @@
 #pragma once
 
+#include "foundation/erros_modelo.hpp"
 #include <QObject>
 #include <QString>
 #include <QStringList>
 #include <expected>
-#include "foundation/erros_modelo.hpp"
 
 /**
  * @brief Port: download de modelos com feedback de progresso (ID-155).
@@ -39,11 +39,11 @@ public:
     /// causa de falha de INÍCIO (ModeloDesconhecido/JaEmAndamento). Falhas durante
     /// o download seguem via sinal downloadErro.
     [[nodiscard]] virtual std::expected<void, ErroModelo>
-        baixarModelo(const QString& nomeModelo) = 0;
+    baixarModelo(const QString& nomeModelo) = 0;
 
     /// Inicia download de URL customizada. ID-118c: expected (UrlInvalida/JaEmAndamento).
     [[nodiscard]] virtual std::expected<void, ErroModelo>
-        baixarModeloDeUrl(const QString& nomeDestino, const QString& urlCustomizada) = 0;
+    baixarModeloDeUrl(const QString& nomeDestino, const QString& urlCustomizada) = 0;
 
 signals:
     /// Progresso do download (percentual 0.0 a 1.0).

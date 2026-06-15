@@ -1,12 +1,12 @@
 #pragma once
 
-#include <QString>
 #include <QMap>
+#include <QString>
 
 /**
  * @class GerenciadorPrompts
  * @brief Gerencia prompts contextuais para melhorar a precisão do Whisper
- * 
+ *
  * Camada: Middleware
  * Responsabilidade: Fornecer contextos médicos (initial prompts) para o motor
  */
@@ -44,4 +44,3 @@ private:
     QMap<Especialidade, QString> m_prompts;
     void inicializarPrompts();
 };
-

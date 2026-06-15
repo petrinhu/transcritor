@@ -1,9 +1,9 @@
 #pragma once
 
 #include "foundation/segmento_transcricao.hpp"
+#include <QMap>
 #include <QString>
 #include <QVector>
-#include <QMap>
 
 /**
  * @class ReconciliadorFalantes
@@ -52,9 +52,8 @@ public:
      * @param redirects Mapa origem→destino dos merges ativos.
      * @return Cópia dos segmentos com falante_id já resolvido.
      */
-    [[nodiscard]] static QVector<SegmentoTranscricao> aplicar(
-        const QVector<SegmentoTranscricao>& segmentos,
-        const QMap<QString, QString>&        redirects);
+    [[nodiscard]] static QVector<SegmentoTranscricao>
+    aplicar(const QVector<SegmentoTranscricao>& segmentos, const QMap<QString, QString>& redirects);
 
     /**
      * @brief Registra um merge origem→destino, normalizando a cadeia (reversível).
@@ -68,8 +67,8 @@ public:
      * @param origem    Falante_id absorvido.
      * @param destino   Falante_id que recebe.
      */
-    static void fundir(QMap<QString, QString>& redirects,
-                       const QString& origem, const QString& destino);
+    static void fundir(QMap<QString, QString>& redirects, const QString& origem,
+                       const QString& destino);
 
     /**
      * @brief Desfaz o último/qualquer merge cuja origem seja `origem` (reversível).

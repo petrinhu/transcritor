@@ -11,7 +11,7 @@ class QLabel;
 /**
  * @class MiniPainel
  * @brief Widget compacto e flutuante (Always-on-top) para o modo discreto
- * 
+ *
  * Camada: Frontend
  * Responsabilidade: UX minimalista para uso durante preenchimento de prontuário
  */
@@ -38,12 +38,12 @@ protected:
 
 private:
     void setupUI();
-    
+
     QPushButton* m_btnGravar;
     QPushButton* m_btnRestaurar;
     QProgressBar* m_barraVolume;
     QLabel* m_labelStatus;
-    
+
     QPoint m_dragPos;
 };
 

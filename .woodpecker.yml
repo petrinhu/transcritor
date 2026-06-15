@@ -117,6 +117,25 @@ steps:
           -I include/middleware -I include/frontend -I include/utils -I include/app
           src/
 
+  # ── 4b. Style check (clang-format) — independente, paralelo, falha CEDO ──────
+  # ID-283: após o sweep `clang-format -i` (183 arquivos), barra desvio de estilo.
+  # NÃO depende de build nem do volume de cache — só do clang-format + checkout do
+  # workspace. --dry-run --Werror não reescreve nada (só falha e aponta o diff).
+  # Espelha o hook pre-commit `clang-format-check` e o job `format` do ci.yml.
+  format:
+    image: *fedora_image
+    commands:
+      - dnf -y install clang-tools-extra git
+      - clang-format --version
+      # Arquivos VERSIONADOS sob src/include/tests/tools, extensão C/C++, sem
+      # código de terceiros (exemplo/, third_party/).
+      - |
+        mapfile -t files < <(git ls-files 'src/**' 'include/**' 'tests/**' 'tools/**' \
+          | grep -E '\.(cpp|cxx|cc|hpp|hxx|h)$' \
+          | grep -vE '(^|/)(exemplo|third_party|build)/')
+        echo "Verificando ${#files[@]} arquivos"
+        clang-format --dry-run --Werror --style=file "${files[@]}"
+
   # ── 5. Scan de secrets (gitleaks) — independente, paralelo ───────────────────
   secrets:
     image: zricethezav/gitleaks:latest
@@ -145,8 +164,10 @@ steps:
     commands:
       - dnf -y install curl tar gzip ca-certificates
       - cd /tmp
-      - curl -sSfL -o grype.tar.gz "https://github.com/anchore/grype/releases/download/v${GRYPE_VERSION}/grype_${GRYPE_VERSION}_linux_amd64.tar.gz"
-      - curl -sSfL -o grype_checksums.txt "https://github.com/anchore/grype/releases/download/v${GRYPE_VERSION}/grype_${GRYPE_VERSION}_checksums.txt"
+      # Base da release pinada (var local p/ manter as linhas curtas — yamllint).
+      - GRYPE_REL="https://github.com/anchore/grype/releases/download/v${GRYPE_VERSION}"
+      - curl -sSfL -o grype.tar.gz "${GRYPE_REL}/grype_${GRYPE_VERSION}_linux_amd64.tar.gz"
+      - curl -sSfL -o grype_checksums.txt "${GRYPE_REL}/grype_${GRYPE_VERSION}_checksums.txt"
       # Verificação de integridade: aborta (fail-secure) se o hash não bater.
       - grep "grype_${GRYPE_VERSION}_linux_amd64.tar.gz" grype_checksums.txt | sha256sum -c -
       - tar -xzf grype.tar.gz grype
@@ -155,7 +176,9 @@ steps:
       # Scan escopado: falha SOMENTE em Critical. Highs/Mediums viram achado triado
       # (patch cadence: alto <30d, médio <90d), não bloqueiam o merge.
       - cd "$CI_WORKSPACE"
-      - grype dir:. --exclude './build/**' --exclude './exemplo/**' --exclude './.git/**' --fail-on critical --output table
+      - grype dir:.
+          --exclude './build/**' --exclude './exemplo/**' --exclude './.git/**'
+          --fail-on critical --output table
 
 # Volume host persistente p/ o cache de FetchContent. Declarado no docker-compose
 # do agent Woodpecker OU criado com `docker volume create transcritor_deps`.

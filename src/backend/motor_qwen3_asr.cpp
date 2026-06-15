@@ -1,6 +1,6 @@
 #include "backend/motor_qwen3_asr.hpp"
-#include <QFile>
 #include <QDebug>
+#include <QFile>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -16,25 +16,25 @@
 // de bandas mel do front-end ECAPA (ID-10) e do MotorParakeet. O áudio de entrada
 // é float32 mono 16 kHz (default do IAudioFrame).
 static constexpr float kSampleRate = 16000.0f;
-static constexpr int   kNumMel     = 80;
+static constexpr int kNumMel = 80;
 
 // ── Impl (pimpl) ─────────────────────────────────────────────────────────────
 
 struct MotorQwen3ASR::Impl {
-    QString    caminho_;
-    QString    prompt_;          // Qwen3-ASR aceita prompt de contexto (vide nota)
-    bool       carregado_ = false;
+    QString caminho_;
+    QString prompt_; // Qwen3-ASR aceita prompt de contexto (vide nota)
+    bool carregado_ = false;
     std::mutex mutex_;
 
 #ifdef HAS_QWEN3
     // ONNX Runtime: o Env deve sobreviver à Session. Donos RAII (unique_ptr) —
     // liberados no dtor / ao recarregar (reset do session).
-    Ort::Env       env{ORT_LOGGING_LEVEL_WARNING, "Qwen3ASR"};
+    Ort::Env env{ORT_LOGGING_LEVEL_WARNING, "Qwen3ASR"};
     Ort::MemoryInfo memoryInfo = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
     std::unique_ptr<Ort::Session> session;
 
     void liberarRecursos() {
-        session.reset();  // RAII libera a sessão ONNX; o Env permanece reutilizável.
+        session.reset(); // RAII libera a sessão ONNX; o Env permanece reutilizável.
     }
 #endif
 
@@ -47,8 +47,7 @@ struct MotorQwen3ASR::Impl {
 
 // ── Construtor / Destrutor ────────────────────────────────────────────────────
 
-MotorQwen3ASR::MotorQwen3ASR()
-    : pimpl_(std::make_unique<Impl>()) {}
+MotorQwen3ASR::MotorQwen3ASR() : pimpl_(std::make_unique<Impl>()) {}
 
 MotorQwen3ASR::~MotorQwen3ASR() = default;
 
@@ -58,7 +57,8 @@ MotorQwen3ASR::~MotorQwen3ASR() = default;
 // Validamos a existência do arquivo antes de delegar ao ONNX Runtime.
 
 bool MotorQwen3ASR::carregarModelo(const QString& caminho) {
-    if (caminho.isEmpty()) return false;
+    if (caminho.isEmpty())
+        return false;
     if (!QFile::exists(caminho)) {
         qWarning() << "MotorQwen3ASR: arquivo do modelo não encontrado:" << caminho;
         return false;
@@ -76,10 +76,10 @@ bool MotorQwen3ASR::carregarModelo(const QString& caminho) {
         sessionOptions.SetIntraOpNumThreads(1);
         sessionOptions.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
 
-        pimpl_->session = std::make_unique<Ort::Session>(
-            pimpl_->env, caminho.toUtf8().constData(), sessionOptions);
+        pimpl_->session = std::make_unique<Ort::Session>(pimpl_->env, caminho.toUtf8().constData(),
+                                                         sessionOptions);
 
-        pimpl_->caminho_   = caminho;
+        pimpl_->caminho_ = caminho;
         pimpl_->carregado_ = true;
         qDebug() << "MotorQwen3ASR: modelo ONNX carregado:" << caminho;
         return true;
@@ -130,30 +130,23 @@ MotorQwen3ASR::transcrever(IAudioFrame&& frame, const QString& idioma) {
         // a matriz de features é preenchida pelo extrator (placeholder até o
         // utilitário comum de mel estar wired — TODO W6 follow-up).
         const int64_t numQuadros =
-            static_cast<int64_t>(amostras.size() / 160);  // hop de 10ms @16kHz
-        if (numQuadros <= 0) return std::nullopt;
+            static_cast<int64_t>(amostras.size() / 160); // hop de 10ms @16kHz
+        if (numQuadros <= 0)
+            return std::nullopt;
 
-        std::vector<float> features(static_cast<size_t>(kNumMel) *
-                                    static_cast<size_t>(numQuadros), 0.0f);
+        std::vector<float> features(static_cast<size_t>(kNumMel) * static_cast<size_t>(numQuadros),
+                                    0.0f);
         std::vector<int64_t> inputShape = {1, kNumMel, numQuadros};
 
-        Ort::Value inputTensor = Ort::Value::CreateTensor<float>(
-            pimpl_->memoryInfo,
-            features.data(),
-            features.size(),
-            inputShape.data(),
-            inputShape.size());
+        Ort::Value inputTensor =
+            Ort::Value::CreateTensor<float>(pimpl_->memoryInfo, features.data(), features.size(),
+                                            inputShape.data(), inputShape.size());
 
-        const char* inputNames[]  = {"input_features"};
+        const char* inputNames[] = {"input_features"};
         const char* outputNames[] = {"logits"};
 
-        auto outputTensors = pimpl_->session->Run(
-            Ort::RunOptions{nullptr},
-            inputNames,
-            &inputTensor,
-            1,
-            outputNames,
-            1);
+        auto outputTensors = pimpl_->session->Run(Ort::RunOptions{nullptr}, inputNames,
+                                                  &inputTensor, 1, outputNames, 1);
 
         // Qwen3-ASR emite logits sobre o vocabulário; a decodificação dos tokens
         // para texto (tokenizer/BPE do modelo) será adicionada junto com o

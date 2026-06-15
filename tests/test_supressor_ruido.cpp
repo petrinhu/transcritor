@@ -28,11 +28,11 @@
  *   pública. O teste abaixo DOCUMENTA o comportamento atual e marca o gap.
  */
 
-#include <QtTest>
-#include <vector>
-#include <numeric>
-#include <cmath>
 #include "middleware/supressor_ruido.hpp"
+#include <QtTest>
+#include <cmath>
+#include <numeric>
+#include <vector>
 
 class TestSupressorRuido : public QObject {
     Q_OBJECT
@@ -52,7 +52,8 @@ private:
     // Verdadeiro se ao menos uma amostra e diferente de zero.
     static bool algumNaoZero(const std::vector<float>& v) {
         for (float x : v) {
-            if (x != 0.0f) return true;
+            if (x != 0.0f)
+                return true;
         }
         return false;
     }
@@ -105,8 +106,8 @@ private slots:
         // assert — streaming stateful (ID-194): 200 = 1 frame de 160 + 40 de
         // borda. As 40 amostras residuais sao RETIDAS em buffer_sobra_ (nao
         // descartadas), entao a saida contem so o frame processado (160).
-        QVERIFY(buf.size() <= tamanhoEntrada);              // nunca cresce
-        QCOMPARE(buf.size(), static_cast<size_t>(160));     // multiplo de 160
+        QVERIFY(buf.size() <= tamanhoEntrada);          // nunca cresce
+        QCOMPARE(buf.size(), static_cast<size_t>(160)); // multiplo de 160
         // Sem crash com tamanho nao alinhado ao chunk de 160 (chega aqui = ok).
     }
 
@@ -206,9 +207,9 @@ private slots:
         // tornar isso verificavel seria preciso uma porta (DIP) que permita
         // injetar um backend ausente/fake. Registrar como item de pendencia.
         QEXPECT_FAIL("",
-            "ID-163: fallback de passagem sem RNNoise nao e observavel pela API "
-            "publica (sem porta/DIP para injetar backend ausente).",
-            Continue);
+                     "ID-163: fallback de passagem sem RNNoise nao e observavel pela API "
+                     "publica (sem porta/DIP para injetar backend ausente).",
+                     Continue);
         QVERIFY2(false, "fallback gracioso sem RNNoise nao implementado/observavel");
     }
 };

@@ -22,13 +22,13 @@
  * mascararem um defeito com um assert acomodado.
  */
 
-#include <QtTest>
-#include <QStandardPaths>
-#include <QFile>
-#include <QJsonDocument>
-#include <QJsonArray>
-#include <QJsonObject>
 #include "middleware/gerenciador_dicionario.hpp"
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QStandardPaths>
+#include <QtTest>
 
 class TestGerenciadorDicionario : public QObject {
     Q_OBJECT
@@ -50,8 +50,7 @@ private slots:
     // sob demanda por QIODevice::ReadWrite na primeira escrita — em ambos os
     // casos cada teste parte de um dicionário vazio.
     void init() {
-        const QString base =
-            QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+        const QString base = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
         QFile::remove(base + "/siglas.json");
         QFile::remove(base + "/medicamentos.json");
     }
@@ -90,14 +89,14 @@ private slots:
         // A validade no resource :/data/ é garantida pelo build (mesmo arquivo).
         // Caminho relativo ao diretório atual do processo de teste (build dir).
         // Alternativamente usa o path absoluto relativo ao source: CMAKE_SOURCE_DIR/resources/data
-        const QString base = QString("%1/resources/data")
-            .arg(QString(__FILE__).section('/', 0, -3)); // tests/../ → raiz do projeto
+        const QString base =
+            QString("%1/resources/data")
+                .arg(QString(__FILE__).section('/', 0, -3)); // tests/../ → raiz do projeto
         QFile fSiglas(base + "/siglas.json");
         QVERIFY2(fSiglas.open(QIODevice::ReadOnly),
                  qPrintable("siglas.json não encontrado em: " + base));
         QJsonParseError errS{};
-        const QJsonDocument docS =
-            QJsonDocument::fromJson(fSiglas.readAll(), &errS);
+        const QJsonDocument docS = QJsonDocument::fromJson(fSiglas.readAll(), &errS);
         fSiglas.close();
         QVERIFY2(errS.error == QJsonParseError::NoError,
                  qPrintable("siglas.json não parseável: " + errS.errorString()));
@@ -111,17 +110,13 @@ private slots:
         QVERIFY2(fMeds.open(QIODevice::ReadOnly),
                  qPrintable("medicamentos.json não encontrado em: " + base));
         QJsonParseError errM{};
-        const QJsonDocument docM =
-            QJsonDocument::fromJson(fMeds.readAll(), &errM);
+        const QJsonDocument docM = QJsonDocument::fromJson(fMeds.readAll(), &errM);
         fMeds.close();
         QVERIFY2(errM.error == QJsonParseError::NoError,
-                 qPrintable("medicamentos.json não parseável: " +
-                            errM.errorString()));
-        QVERIFY2(!docM.isNull(),
-                 "medicamentos.json virou QJsonDocument nulo (cerca?)");
+                 qPrintable("medicamentos.json não parseável: " + errM.errorString()));
+        QVERIFY2(!docM.isNull(), "medicamentos.json virou QJsonDocument nulo (cerca?)");
         QVERIFY2(docM.isObject(), "medicamentos.json deveria ser um QJsonObject");
-        QVERIFY2(!docM.object().isEmpty(),
-                 "medicamentos.json: dicionário vazio após parse");
+        QVERIFY2(!docM.object().isEmpty(), "medicamentos.json: dicionário vazio após parse");
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -137,20 +132,19 @@ private slots:
         GerenciadorDicionario dic;
 
         const bool primeira = dic.adicionarMedicamento("metformina");
-        const bool segunda  = dic.adicionarMedicamento("metformina");
+        const bool segunda = dic.adicionarMedicamento("metformina");
 
-        QVERIFY(primeira);          // 1ª insere
-        QVERIFY(!segunda);          // 2ª é rejeitada como duplicata (idempotente)
+        QVERIFY(primeira); // 1ª insere
+        QVERIFY(!segunda); // 2ª é rejeitada como duplicata (idempotente)
 
         // Invariante de persistência: a chave existe exatamente UMA vez no JSON.
-        const QString caminho =
-            QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
-            + "/medicamentos.json";
+        const QString caminho = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) +
+                                "/medicamentos.json";
         QFile f(caminho);
         QVERIFY(f.open(QIODevice::ReadOnly));
         const QJsonObject root = QJsonDocument::fromJson(f.readAll()).object();
         f.close();
-        QVERIFY(root.contains("metformina"));   // gravado em lower-case
+        QVERIFY(root.contains("metformina")); // gravado em lower-case
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -164,24 +158,23 @@ private slots:
     void tdd_dicionarioCaseInsensitive() {
         GerenciadorDicionario dic;
 
-        QVERIFY(dic.adicionarMedicamento("AMOXICILINA"));    // 1ª: aceita
-        QVERIFY(!dic.adicionarMedicamento("amoxicilina"));   // 2ª: mesma chave (lower)
+        QVERIFY(dic.adicionarMedicamento("AMOXICILINA"));  // 1ª: aceita
+        QVERIFY(!dic.adicionarMedicamento("amoxicilina")); // 2ª: mesma chave (lower)
 
         // Persistido sempre em lower-case, independente da caixa de entrada.
-        const QString caminho =
-            QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
-            + "/medicamentos.json";
+        const QString caminho = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) +
+                                "/medicamentos.json";
         QFile f(caminho);
         QVERIFY(f.open(QIODevice::ReadOnly));
         const QJsonObject root = QJsonDocument::fromJson(f.readAll()).object();
         f.close();
-        QVERIFY(root.contains("amoxicilina"));   // chave normalizada
-        QVERIFY(!root.contains("AMOXICILINA"));  // nunca grava a caixa original
+        QVERIFY(root.contains("amoxicilina"));  // chave normalizada
+        QVERIFY(!root.contains("AMOXICILINA")); // nunca grava a caixa original
 
         // O mesmo vale para siglas: a chave é comparada via toLower() na dedup
         // e armazenada via toUpper(). "fa" e "FA" colidem.
         QVERIFY(dic.adicionarSigla("fa", "Fibrilação Atrial"));
-        QVERIFY(!dic.adicionarSigla("FA", "outro significado"));  // mesma chave
+        QVERIFY(!dic.adicionarSigla("FA", "outro significado")); // mesma chave
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -203,10 +196,9 @@ private slots:
 
         // Comportamento REAL: sigla vazia é aceita (GAP — deveria ser rejeitada).
         const bool aceitouVazia = dic.adicionarSigla("", "vazio");
-        QVERIFY2(aceitouVazia,
-                 "GAP de contrato: sigla vazia foi ACEITA (esperado pela tarefa "
-                 "era rejeitar). Código não valida sigla.isEmpty(). Registrar no "
-                 "TODO um fix de validação; ao corrigir, inverter este assert.");
+        QVERIFY2(aceitouVazia, "GAP de contrato: sigla vazia foi ACEITA (esperado pela tarefa "
+                               "era rejeitar). Código não valida sigla.isEmpty(). Registrar no "
+                               "TODO um fix de validação; ao corrigir, inverter este assert.");
 
         // significado vazio: comportamento documentado — é ACEITO (não há
         // validação de significado vazio; só o guarda anti-PII roda). Sigla nova
@@ -232,8 +224,8 @@ private slots:
         for (int i = 0; i < 10; ++i) {
             // Nomes sintéticos sem dígitos isolados que disparem o guarda anti-PII
             // (sufixo alfabético em vez de numérico evita casar CPF/CNS/telefone).
-            nomes << QStringLiteral("medicamento_lote_")
-                     + QString(QChar('a' + i));   // medicamento_lote_a .. _j
+            nomes << QStringLiteral("medicamento_lote_") +
+                         QString(QChar('a' + i)); // medicamento_lote_a .. _j
         }
 
         for (const QString& nome : std::as_const(nomes)) {
@@ -242,9 +234,8 @@ private slots:
         }
 
         // Invariante final: as 10 chaves distintas estão todas persistidas.
-        const QString caminho =
-            QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
-            + "/medicamentos.json";
+        const QString caminho = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) +
+                                "/medicamentos.json";
         QFile f(caminho);
         QVERIFY(f.open(QIODevice::ReadOnly));
         const QJsonObject root = QJsonDocument::fromJson(f.readAll()).object();
@@ -271,10 +262,8 @@ private slots:
 
         const QStringList lista = dic.listarMedicamentos();
         QCOMPARE(lista.size(), 2);
-        QVERIFY2(lista.contains("dipirona"),
-                 "listarMedicamentos() deveria conter 'dipirona'");
-        QVERIFY2(lista.contains("ibuprofeno"),
-                 "listarMedicamentos() deveria conter 'ibuprofeno'");
+        QVERIFY2(lista.contains("dipirona"), "listarMedicamentos() deveria conter 'dipirona'");
+        QVERIFY2(lista.contains("ibuprofeno"), "listarMedicamentos() deveria conter 'ibuprofeno'");
     }
 
     // arrange: adiciona siglas / act: lista chaves / assert: lista não-vazia e
@@ -286,8 +275,7 @@ private slots:
 
         const QStringList chaves = dic.listarSiglas();
         QVERIFY2(!chaves.isEmpty(), "listarSiglas() não deveria ser vazia");
-        QVERIFY2(chaves.contains("IAM"),
-                 "listarSiglas() deveria conter a chave normalizada 'IAM'");
+        QVERIFY2(chaves.contains("IAM"), "listarSiglas() deveria conter a chave normalizada 'IAM'");
     }
 
     // arrange: adiciona + confirma presença / act: remove / assert: ausente na
@@ -322,8 +310,7 @@ private slots:
         const QStringList lista = dic.listarMedicamentos();
         QCOMPARE(lista.size(), 3);
         for (const QString& n : lote) {
-            QVERIFY2(lista.contains(n),
-                     qPrintable("Importado ausente na listagem: " + n));
+            QVERIFY2(lista.contains(n), qPrintable("Importado ausente na listagem: " + n));
         }
 
         // Reimportar o mesmo lote: nenhum adicionado (duplicatas rejeitadas).

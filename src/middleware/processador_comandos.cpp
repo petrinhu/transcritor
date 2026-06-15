@@ -1,11 +1,9 @@
 #include "middleware/processador_comandos.hpp"
-#include <QRegularExpression>
 #include <QDebug>
+#include <QRegularExpression>
 
 ProcessadorComandos::ProcessadorComandos(QObject* parent)
-    : IProcessadorComandos(parent)
-    , m_emLista(false)
-{
+    : IProcessadorComandos(parent), m_emLista(false) {
     inicializarDicionario();
 }
 
@@ -20,18 +18,18 @@ void ProcessadorComandos::inicializarDicionario() {
     m_comandosEstruturais[" ponto de interrogação "] = "? ";
     m_comandosEstruturais[" exclamação "] = "! ";
     m_comandosEstruturais[" ponto de exclamação "] = "! ";
-    
+
     // Comandos de Estrutura
     m_comandosEstruturais[" novo parágrafo "] = "\n\n";
-    m_comandosEstruturais[" parágrafo "] = "\n\n";   // ID-38: alias curto
+    m_comandosEstruturais[" parágrafo "] = "\n\n"; // ID-38: alias curto
     m_comandosEstruturais[" nova linha "] = "\n";
     m_comandosEstruturais[" pular linha "] = "\n";
 
     // ID-38: parênteses ditados. Sem espaço à direita do abre / à esquerda do
     // fecha — a limpeza de pontuação no final de processar() reabsorve sobras.
-    m_comandosEstruturais[" abre parênteses "]  = " (";
+    m_comandosEstruturais[" abre parênteses "] = " (";
     m_comandosEstruturais[" abrir parênteses "] = " (";
-    m_comandosEstruturais[" fecha parênteses "]  = ") ";
+    m_comandosEstruturais[" fecha parênteses "] = ") ";
     m_comandosEstruturais[" fechar parênteses "] = ") ";
 
     // Mapeamento de Seções Médicas (para conversão rápida)
@@ -50,33 +48,34 @@ void ProcessadorComandos::inicializarDicionario() {
     m_comandosEstruturais[" exame físico "] = "\n\n## EXAME FÍSICO\n";
     m_comandosEstruturais[" hipótese diagnóstica "] = "\n\n## HIPÓTESE DIAGNÓSTICA\n";
     m_comandosEstruturais[" conduta "] = "\n\n## CONDUTA\n";
-    m_comandosEstruturais[" plano de conduta "] = "\n\n## CONDUTA\n";  // ID-38: alias
+    m_comandosEstruturais[" plano de conduta "] = "\n\n## CONDUTA\n"; // ID-38: alias
     m_comandosEstruturais[" prescrição "] = "\n\n## PRESCRIÇÃO\n";
     // ID-38 FIX: chave era "evoluçao" (sem til) e NUNCA casava "evolução" ditado
     // — a regex \bevoluçao\b não bate \bevolução\b. Seção de evolução estava morta.
     m_comandosEstruturais[" evolução "] = "\n\n## EVOLUÇÃO\n";
-    m_comandosEstruturais[" evolução clínica "] = "\n\n## EVOLUÇÃO\n";  // ID-38: alias
+    m_comandosEstruturais[" evolução clínica "] = "\n\n## EVOLUÇÃO\n"; // ID-38: alias
 
     // ID-38: Números por extenso → dígito (suporte a dosagem ditada:
     // "dois comprimidos", "três vezes ao dia"). Mapa SEPARADO, aplicado APÓS os
     // comandos estruturais (ver processarNumeros / nota no header) para não
     // colidir com comandos compostos como "dois pontos". \b protege substrings
     // ("um" não casa "comum"/"documento"; "dez" não casa "dezembro").
-    m_numerosPorExtenso[" zero "]   = "0";
-    m_numerosPorExtenso[" um "]     = "1";
-    m_numerosPorExtenso[" dois "]   = "2";
-    m_numerosPorExtenso[" três "]   = "3";
+    m_numerosPorExtenso[" zero "] = "0";
+    m_numerosPorExtenso[" um "] = "1";
+    m_numerosPorExtenso[" dois "] = "2";
+    m_numerosPorExtenso[" três "] = "3";
     m_numerosPorExtenso[" quatro "] = "4";
-    m_numerosPorExtenso[" cinco "]  = "5";
-    m_numerosPorExtenso[" seis "]   = "6";
-    m_numerosPorExtenso[" sete "]   = "7";
-    m_numerosPorExtenso[" oito "]   = "8";
-    m_numerosPorExtenso[" nove "]   = "9";
-    m_numerosPorExtenso[" dez "]    = "10";
+    m_numerosPorExtenso[" cinco "] = "5";
+    m_numerosPorExtenso[" seis "] = "6";
+    m_numerosPorExtenso[" sete "] = "7";
+    m_numerosPorExtenso[" oito "] = "8";
+    m_numerosPorExtenso[" nove "] = "9";
+    m_numerosPorExtenso[" dez "] = "10";
 }
 
 QString ProcessadorComandos::processar(const QString& texto) {
-    if (texto.isEmpty()) return texto;
+    if (texto.isEmpty())
+        return texto;
 
     QString textoNormalizado = " " + texto.trimmed().toLower() + " ";
 
@@ -85,33 +84,43 @@ QString ProcessadorComandos::processar(const QString& texto) {
         emit comandoLimparSolicitado();
         return QString();
     }
-    
-    if (textoNormalizado.contains(" copiar tudo ") || textoNormalizado.contains(" copiar transcrição ")) {
+
+    if (textoNormalizado.contains(" copiar tudo ") ||
+        textoNormalizado.contains(" copiar transcrição ")) {
         emit comandoCopiarSolicitado();
         return QString();
     }
 
-    if (textoNormalizado.contains(" salvar transcrição ") || textoNormalizado.contains(" exportar tudo ")) {
+    if (textoNormalizado.contains(" salvar transcrição ") ||
+        textoNormalizado.contains(" exportar tudo ")) {
         emit comandoSalvarSolicitado();
         return QString();
     }
 
-    if (textoNormalizado.contains(" pausar gravação ") || textoNormalizado.contains(" suspender gravação ")) {
+    if (textoNormalizado.contains(" pausar gravação ") ||
+        textoNormalizado.contains(" suspender gravação ")) {
         emit pausarSolicitado();
         return QString();
     }
 
-    if (textoNormalizado.contains(" continuar gravação ") || textoNormalizado.contains(" retomar gravação ")) {
+    if (textoNormalizado.contains(" continuar gravação ") ||
+        textoNormalizado.contains(" retomar gravação ")) {
         emit continuarSolicitado();
         return QString();
     }
 
-    if (textoNormalizado.contains(" apagar última ") || textoNormalizado.contains(" apagar frase ") || textoNormalizado.contains(" apagar anterior ") || textoNormalizado.contains(" corrigir anterior ")) {
+    if (textoNormalizado.contains(" apagar última ") ||
+        textoNormalizado.contains(" apagar frase ") ||
+        textoNormalizado.contains(" apagar anterior ") ||
+        textoNormalizado.contains(" corrigir anterior ")) {
         emit apagarUltimaSolicitado();
         return QString();
     }
 
-    if (textoNormalizado.contains(" abrir ajuda ") || textoNormalizado.contains(" mostrar manual ") || textoNormalizado.contains(" abrir manual ") || textoNormalizado.contains(" comando de ajuda ")) {
+    if (textoNormalizado.contains(" abrir ajuda ") ||
+        textoNormalizado.contains(" mostrar manual ") ||
+        textoNormalizado.contains(" abrir manual ") ||
+        textoNormalizado.contains(" comando de ajuda ")) {
         emit ajudaSolicitada();
         return QString();
     }
@@ -124,7 +133,8 @@ QString ProcessadorComandos::processar(const QString& texto) {
 
     // 4. Substituir comandos estruturais dentro do texto (pontuação, etc)
     for (auto it = m_comandosEstruturais.cbegin(); it != m_comandosEstruturais.cend(); ++it) {
-        QRegularExpression re("\\b" + it.key().trimmed() + "\\b", QRegularExpression::CaseInsensitiveOption);
+        QRegularExpression re("\\b" + it.key().trimmed() + "\\b",
+                              QRegularExpression::CaseInsensitiveOption);
         resultado.replace(re, it.value());
     }
 
@@ -150,8 +160,9 @@ QString ProcessadorComandos::processar(const QString& texto) {
 QString ProcessadorComandos::processarSecoes(const QString& texto) {
     QString res = texto;
     // Regex para detectar "nova seção [nome]" ou "título [nome]"
-    QRegularExpression re("(?:nova seção|seção|título)\\s+([\\w\\s]+)", QRegularExpression::CaseInsensitiveOption);
-    
+    QRegularExpression re("(?:nova seção|seção|título)\\s+([\\w\\s]+)",
+                          QRegularExpression::CaseInsensitiveOption);
+
     auto match = re.globalMatch(res);
     while (match.hasNext()) {
         auto m = match.next();
@@ -163,22 +174,31 @@ QString ProcessadorComandos::processarSecoes(const QString& texto) {
 
 QString ProcessadorComandos::processarListas(const QString& texto) {
     QString res = texto;
-    
+
     // Iniciar lista
-    if (res.contains("iniciar lista", Qt::CaseInsensitive) || res.contains("começar lista", Qt::CaseInsensitive)) {
+    if (res.contains("iniciar lista", Qt::CaseInsensitive) ||
+        res.contains("começar lista", Qt::CaseInsensitive)) {
         m_emLista = true;
-        res.replace(QRegularExpression("(?:iniciar|começar) lista", QRegularExpression::CaseInsensitiveOption), "\n\n- ");
+        res.replace(QRegularExpression("(?:iniciar|começar) lista",
+                                       QRegularExpression::CaseInsensitiveOption),
+                    "\n\n- ");
     }
-    
+
     // Próximo item
-    if (m_emLista && (res.contains("próximo item", Qt::CaseInsensitive) || res.contains("novo item", Qt::CaseInsensitive))) {
-        res.replace(QRegularExpression("(?:próximo|novo) item", QRegularExpression::CaseInsensitiveOption), "\n- ");
+    if (m_emLista && (res.contains("próximo item", Qt::CaseInsensitive) ||
+                      res.contains("novo item", Qt::CaseInsensitive))) {
+        res.replace(
+            QRegularExpression("(?:próximo|novo) item", QRegularExpression::CaseInsensitiveOption),
+            "\n- ");
     }
-    
+
     // Fim da lista
-    if (res.contains("encerrar lista", Qt::CaseInsensitive) || res.contains("fim da lista", Qt::CaseInsensitive)) {
+    if (res.contains("encerrar lista", Qt::CaseInsensitive) ||
+        res.contains("fim da lista", Qt::CaseInsensitive)) {
         m_emLista = false;
-        res.replace(QRegularExpression("(?:encerrar|fim da) lista", QRegularExpression::CaseInsensitiveOption), "\n\n");
+        res.replace(QRegularExpression("(?:encerrar|fim da) lista",
+                                       QRegularExpression::CaseInsensitiveOption),
+                    "\n\n");
     }
 
     return res;

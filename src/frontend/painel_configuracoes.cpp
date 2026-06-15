@@ -1,38 +1,36 @@
 #include "frontend/painel_configuracoes.hpp"
-#include "frontend/setup_wizard.hpp"
 #include "foundation/IDownloadModelos.hpp"
+#include "frontend/setup_wizard.hpp"
 #include "middleware/gerenciador_dicionario.hpp"
 #include "middleware/gerenciador_embeddings.hpp"
 #include "utils/settings_keys.hpp"
-#include <QVBoxLayout>
-#include <QHBoxLayout>
-#include <QFormLayout>
-#include <QComboBox>
-#include <QLineEdit>
-#include <QPushButton>
-#include <QSpinBox>
-#include <QFileDialog>
-#include <QMessageBox>
-#include <QLabel>
-#include <QTabWidget>
 #include <QCheckBox>
-#include <QGroupBox>
-#include <QListWidget>
+#include <QComboBox>
 #include <QDir>
+#include <QFileDialog>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMessageBox>
+#include <QPushButton>
 #include <QSettings>
+#include <QSpinBox>
+#include <QTabWidget>
+#include <QVBoxLayout>
 
-#include <QRadioButton>
 #include <QButtonGroup>
-#include <QStandardPaths>
-#include <QStandardItemModel>
+#include <QRadioButton>
 #include <QStandardItem>
+#include <QStandardItemModel>
+#include <QStandardPaths>
 
-PainelConfiguracoes::PainelConfiguracoes(QWidget* parent,
-                                         GerenciadorDicionario* dicionario,
+PainelConfiguracoes::PainelConfiguracoes(QWidget* parent, GerenciadorDicionario* dicionario,
                                          GerenciadorEmbeddings* embeddings,
                                          IDownloadModelos* download)
-    : QDialog(parent), dicionario_(dicionario), embeddings_(embeddings),
-      download_(download) {
+    : QDialog(parent), dicionario_(dicionario), embeddings_(embeddings), download_(download) {
     // Fallback de composição: se a UI-mãe não injetou, criamos instâncias próprias.
     // dicionario_/embeddings_ sempre apontam para o objeto efetivamente usado.
     if (!dicionario_) {
@@ -72,7 +70,8 @@ void PainelConfiguracoes::setupUi() {
     auto* btnLayout = new QHBoxLayout();
     btnLayout->addStretch();
     auto* btnOk = new QPushButton("Salvar Configurações", this);
-    btnOk->setStyleSheet("background-color: #3daee9; color: white; padding: 8px 16px; font-weight: bold;");
+    btnOk->setStyleSheet(
+        "background-color: #3daee9; color: white; padding: 8px 16px; font-weight: bold;");
     auto* btnCancel = new QPushButton("Cancelar", this);
     btnLayout->addWidget(btnOk);
     btnLayout->addWidget(btnCancel);
@@ -108,18 +107,20 @@ QWidget* PainelConfiguracoes::createIATab() {
 
     comboModelo_ = new QComboBox(this);
     comboModelo_->setObjectName("comboModelo");
-    comboModelo_->setToolTip("Selecione o modelo de transcrição. Apenas modelos já baixados aparecem aqui.");
+    comboModelo_->setToolTip(
+        "Selecione o modelo de transcrição. Apenas modelos já baixados aparecem aqui.");
     layout->addRow("Modelo Whisper:", comboModelo_);
 
     // BUG 2: atalho para reabrir o assistente de download quando nenhum modelo está
     // baixado. Oculto por padrão; popularModelosBaixados() o revela se necessário.
     btnAbrirAssistenteModelos_ = new QPushButton("Abrir assistente", this);
     btnAbrirAssistenteModelos_->setObjectName("btnAbrirAssistenteModelos");
-    btnAbrirAssistenteModelos_->setToolTip("Abre o assistente para baixar um modelo de transcrição");
+    btnAbrirAssistenteModelos_->setToolTip(
+        "Abre o assistente para baixar um modelo de transcrição");
     btnAbrirAssistenteModelos_->hide();
     layout->addRow(QString(), btnAbrirAssistenteModelos_);
-    connect(btnAbrirAssistenteModelos_, &QPushButton::clicked,
-            this, &PainelConfiguracoes::abrirAssistenteModelos);
+    connect(btnAbrirAssistenteModelos_, &QPushButton::clicked, this,
+            &PainelConfiguracoes::abrirAssistenteModelos);
 
     editEmbeddingMedico_ = new QLineEdit(this);
     editEmbeddingMedico_->setPlaceholderText("Caminho para o arquivo .bin");
@@ -133,7 +134,8 @@ QWidget* PainelConfiguracoes::createIATab() {
     spinMaxFalantes_->setToolTip("Número máximo de pessoas conversando simultaneamente (Max 09)");
     layout->addRow("Máximo de Falantes:", spinMaxFalantes_);
 
-    auto* labelPrompt = new QLabel("<i>Prompt: 'Transcrição médica em PT-BR, terminologia técnica...'</i>");
+    auto* labelPrompt =
+        new QLabel("<i>Prompt: 'Transcrição médica em PT-BR, terminologia técnica...'</i>");
     labelPrompt->setToolTip("Instruções enviadas ao modelo para melhorar a precisão técnica");
     layout->addRow("Prompt Ativo:", labelPrompt);
 
@@ -175,7 +177,8 @@ QWidget* PainelConfiguracoes::createUITab() {
     auto* formExtras = new QFormLayout();
     checkAutoInjetar_ = new QCheckBox("Injetar texto automaticamente (DBus/Wayland)");
     checkAutoInjetar_->setChecked(true);
-    checkAutoInjetar_->setToolTip("Simula a digitação do texto transcrito diretamente no aplicativo em foco");
+    checkAutoInjetar_->setToolTip(
+        "Simula a digitação do texto transcrito diretamente no aplicativo em foco");
     formExtras->addRow("Automação:", checkAutoInjetar_);
 
     checkNotificacoes_ = new QCheckBox("Mostrar notificações de sistema");
@@ -185,10 +188,14 @@ QWidget* PainelConfiguracoes::createUITab() {
     layout->addLayout(formExtras);
     layout->addStretch();
 
-    connect(radioPastaPadrao_, &QRadioButton::toggled, this, &PainelConfiguracoes::atualizarEstadoPasta);
-    connect(radioPastaDesktop_, &QRadioButton::toggled, this, &PainelConfiguracoes::atualizarEstadoPasta);
-    connect(radioPastaCustom_, &QRadioButton::toggled, this, &PainelConfiguracoes::atualizarEstadoPasta);
-    connect(btnSelecionarPasta_, &QPushButton::clicked, this, &PainelConfiguracoes::selecionarPasta);
+    connect(radioPastaPadrao_, &QRadioButton::toggled, this,
+            &PainelConfiguracoes::atualizarEstadoPasta);
+    connect(radioPastaDesktop_, &QRadioButton::toggled, this,
+            &PainelConfiguracoes::atualizarEstadoPasta);
+    connect(radioPastaCustom_, &QRadioButton::toggled, this,
+            &PainelConfiguracoes::atualizarEstadoPasta);
+    connect(btnSelecionarPasta_, &QPushButton::clicked, this,
+            &PainelConfiguracoes::selecionarPasta);
 
     return tab;
 }
@@ -226,10 +233,10 @@ QWidget* PainelConfiguracoes::createDicionarioTab() {
     btnRemoverSigla_->setObjectName("btnRemoverSigla");
     layout->addWidget(btnRemoverSigla_);
 
-    connect(btnAdicionarSigla_, &QPushButton::clicked,
-            this, &PainelConfiguracoes::adicionarSiglaDicionario);
-    connect(btnRemoverSigla_, &QPushButton::clicked,
-            this, &PainelConfiguracoes::removerSiglaDicionario);
+    connect(btnAdicionarSigla_, &QPushButton::clicked, this,
+            &PainelConfiguracoes::adicionarSiglaDicionario);
+    connect(btnRemoverSigla_, &QPushButton::clicked, this,
+            &PainelConfiguracoes::removerSiglaDicionario);
 
     return tab;
 }
@@ -242,10 +249,10 @@ QWidget* PainelConfiguracoes::createPrivacidadeTab() {
     auto* group = new QGroupBox("Dado Biométrico (LGPD art. 11/18)", tab);
     auto* groupLayout = new QVBoxLayout(group);
 
-    auto* aviso = new QLabel(
-        "O perfil de voz do médico é dado biométrico sensível. Você pode "
-        "revogá-lo a qualquer momento (direito de eliminação, LGPD art. 18, VI).",
-        group);
+    auto* aviso =
+        new QLabel("O perfil de voz do médico é dado biométrico sensível. Você pode "
+                   "revogá-lo a qualquer momento (direito de eliminação, LGPD art. 18, VI).",
+                   group);
     aviso->setWordWrap(true);
     groupLayout->addWidget(aviso);
 
@@ -257,8 +264,7 @@ QWidget* PainelConfiguracoes::createPrivacidadeTab() {
         "background-color: #da4453; color: white; padding: 8px 16px; font-weight: bold;");
     groupLayout->addWidget(btnRevogarPerfil_);
 
-    connect(btnRevogarPerfil_, &QPushButton::clicked,
-            this, &PainelConfiguracoes::revogarPerfilVoz);
+    connect(btnRevogarPerfil_, &QPushButton::clicked, this, &PainelConfiguracoes::revogarPerfilVoz);
 
     layout->addWidget(group);
     layout->addStretch();
@@ -266,7 +272,8 @@ QWidget* PainelConfiguracoes::createPrivacidadeTab() {
 }
 
 void PainelConfiguracoes::recarregarListaSiglas() {
-    if (!listaSiglas_ || !dicionario_) return;
+    if (!listaSiglas_ || !dicionario_)
+        return;
     listaSiglas_->clear();
     // listarSiglas() devolve só as chaves (a porta não expõe o significado);
     // exibimos a chave — o significado é aplicado internamente pelo motor STT.
@@ -277,8 +284,7 @@ void PainelConfiguracoes::adicionarSiglaDicionario() {
     const QString sigla = editSigla_->text().trimmed();
     const QString significado = editSignificado_->text().trimmed();
     if (sigla.isEmpty() || significado.isEmpty()) {
-        QMessageBox::warning(this, "Campos obrigatórios",
-                             "Informe a sigla e o significado.");
+        QMessageBox::warning(this, "Campos obrigatórios", "Informe a sigla e o significado.");
         return;
     }
 
@@ -310,17 +316,18 @@ void PainelConfiguracoes::removerSiglaDicionario() {
 
 void PainelConfiguracoes::revogarPerfilVoz() {
     // Dupla confirmação — mesmo padrão do wipe de sessões (ação irreversível).
-    const auto r1 = QMessageBox::question(
-        this, "Revogar perfil de voz",
-        "Tem certeza? O perfil biométrico será permanentemente revogado.",
-        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-    if (r1 != QMessageBox::Yes) return;
+    const auto r1 =
+        QMessageBox::question(this, "Revogar perfil de voz",
+                              "Tem certeza? O perfil biométrico será permanentemente revogado.",
+                              QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (r1 != QMessageBox::Yes)
+        return;
 
-    const auto r2 = QMessageBox::warning(
-        this, "Confirmação final",
-        "Esta ação é irreversível. Confirmar revogação?",
-        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-    if (r2 != QMessageBox::Yes) return;
+    const auto r2 = QMessageBox::warning(this, "Confirmação final",
+                                         "Esta ação é irreversível. Confirmar revogação?",
+                                         QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (r2 != QMessageBox::Yes)
+        return;
 
     const auto resultado = embeddings_->revogarEmbeddingMedico();
     if (resultado) {
@@ -328,8 +335,7 @@ void PainelConfiguracoes::revogarPerfilVoz() {
                                  "O perfil de voz foi permanentemente removido.");
     } else {
         QMessageBox::warning(this, "Falha na revogação",
-                             "Não foi possível revogar o perfil de voz:\n" +
-                                 resultado.error());
+                             "Não foi possível revogar o perfil de voz:\n" + resultado.error());
     }
 }
 
@@ -343,8 +349,8 @@ void PainelConfiguracoes::carregarConfiguracoes() {
     // Máximo de falantes: chave compartilhada com o controle da tela principal
     // (BUG 3). Lê o valor corrente para refletir um ajuste feito na outra tela.
     if (spinMaxFalantes_) {
-        spinMaxFalantes_->setValue(settings.value(SK::kDiarizacaoMaxFalantes,
-                                                  SK::kDiarizacaoMaxFalantesDefault).toInt());
+        spinMaxFalantes_->setValue(
+            settings.value(SK::kDiarizacaoMaxFalantes, SK::kDiarizacaoMaxFalantesDefault).toInt());
     }
 
     if (tipoPasta == "desktop") {
@@ -361,8 +367,10 @@ void PainelConfiguracoes::aceitarConfig() {
     QSettings settings;
 
     QString tipo = "padrao";
-    if (radioPastaDesktop_->isChecked()) tipo = "desktop";
-    else if (radioPastaCustom_->isChecked()) tipo = "custom";
+    if (radioPastaDesktop_->isChecked())
+        tipo = "desktop";
+    else if (radioPastaCustom_->isChecked())
+        tipo = "custom";
 
     settings.setValue(SK::kUiTipoPastaSaida, tipo);
     settings.setValue(SK::kUiPastaSaida, editPastaSaida_->text());
@@ -388,7 +396,8 @@ void PainelConfiguracoes::detectarModelos() {
 }
 
 void PainelConfiguracoes::popularModelosBaixados() {
-    if (!comboModelo_) return;
+    if (!comboModelo_)
+        return;
 
     comboModelo_->clear();
 
@@ -396,13 +405,15 @@ void PainelConfiguracoes::popularModelosBaixados() {
     // lista estática dos modelos Whisper conhecidos, sem filtro de presença.
     if (!download_) {
         comboModelo_->addItems({"tiny", "base", "small", "medium", "large-v3"});
-        if (btnAbrirAssistenteModelos_) btnAbrirAssistenteModelos_->hide();
+        if (btnAbrirAssistenteModelos_)
+            btnAbrirAssistenteModelos_->hide();
         return;
     }
 
     QStringList baixados;
     for (const QString& nome : download_->listarModelosDisponiveis()) {
-        if (download_->modeloPresente(nome)) baixados << nome;
+        if (download_->modeloPresente(nome))
+            baixados << nome;
     }
 
     if (baixados.isEmpty()) {
@@ -413,12 +424,14 @@ void PainelConfiguracoes::popularModelosBaixados() {
                 item->setFlags(item->flags() & ~Qt::ItemIsEnabled);
             }
         }
-        if (btnAbrirAssistenteModelos_) btnAbrirAssistenteModelos_->show();
+        if (btnAbrirAssistenteModelos_)
+            btnAbrirAssistenteModelos_->show();
         return;
     }
 
     comboModelo_->addItems(baixados);
-    if (btnAbrirAssistenteModelos_) btnAbrirAssistenteModelos_->hide();
+    if (btnAbrirAssistenteModelos_)
+        btnAbrirAssistenteModelos_->hide();
 
     // Seleciona o modelo salvo se estiver baixado; senão cai no primeiro baixado
     // (nunca deixa a seleção apontando para um modelo ausente).
@@ -436,12 +449,18 @@ void PainelConfiguracoes::abrirAssistenteModelos() {
 }
 
 void PainelConfiguracoes::selecionarPasta() {
-    QString pasta = QFileDialog::getExistingDirectory(this, "Selecionar pasta", editPastaSaida_->text());
-    if (!pasta.isEmpty()) editPastaSaida_->setText(pasta);
+    QString pasta =
+        QFileDialog::getExistingDirectory(this, "Selecionar pasta", editPastaSaida_->text());
+    if (!pasta.isEmpty())
+        editPastaSaida_->setText(pasta);
 }
 
-QString PainelConfiguracoes::getMicrofone() const { return comboMicrofone_->currentText(); }
-QString PainelConfiguracoes::getModelo() const { return comboModelo_->currentText(); }
+QString PainelConfiguracoes::getMicrofone() const {
+    return comboMicrofone_->currentText();
+}
+QString PainelConfiguracoes::getModelo() const {
+    return comboModelo_->currentText();
+}
 
 QString PainelConfiguracoes::getPastaSaida() const {
     if (radioPastaDesktop_->isChecked()) {

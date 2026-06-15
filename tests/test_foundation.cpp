@@ -1,46 +1,46 @@
-#include <QtTest/QtTest>
-#include "foundation/foundation.hpp"
-#include "foundation/IRepositorioSegmentos.hpp"
 #include "foundation/IAliasMapCache.hpp"
-#include "foundation/IProcessadorComandos.hpp"  // ID-183: porta só-sinais
-#include "foundation/IAudioCaptura.hpp"          // ID-230: porta QObject
-#include "foundation/IMotorTranscricao.hpp"      // ID-176: fakes de pipeline
-#include "foundation/IMotorDiarizacao.hpp"
-#include "foundation/IAudioFrame.hpp"            // ID-13: quadro de áudio (ADR-0004)
+#include "foundation/IAudioCaptura.hpp" // ID-230: porta QObject
+#include "foundation/IAudioFrame.hpp"   // ID-13: quadro de áudio (ADR-0004)
 #include "foundation/ICriptografia.hpp"
-#include "foundation/IProcessadorVAD.hpp"        // ID-229: porta de estágio de pipeline
-#include "foundation/ISupressorRuido.hpp"        // ID-229: porta de estágio de pipeline
+#include "foundation/IMotorDiarizacao.hpp"
+#include "foundation/IMotorTranscricao.hpp"    // ID-176: fakes de pipeline
+#include "foundation/IProcessadorComandos.hpp" // ID-183: porta só-sinais
+#include "foundation/IProcessadorVAD.hpp"      // ID-229: porta de estágio de pipeline
+#include "foundation/IRepositorioSegmentos.hpp"
+#include "foundation/ISupressorRuido.hpp" // ID-229: porta de estágio de pipeline
+#include "foundation/foundation.hpp"
 #include "foundation/segmento_transcricao.hpp"
-#include "utils/settings_keys.hpp"                // ID-42: SK::kEspecialidadeMedica
-#include <QSignalSpy>
-#include <QSettings>
-#include <QStandardPaths>   // ID-293c: setTestModeEnabled para o motor pyannote real
-#include <QVector>
+#include "utils/settings_keys.hpp" // ID-42: SK::kEspecialidadeMedica
 #include <QMap>
+#include <QSettings>
+#include <QSignalSpy>
+#include <QStandardPaths> // ID-293c: setTestModeEnabled para o motor pyannote real
+#include <QVector>
+#include <QtTest/QtTest>
+#include <cmath>
+#include <cstdint>
+#include <thread> // ID-278: leitura concorrente de estaAtiva() (atomic<bool>)
 #include <type_traits>
 #include <vector>
-#include <cstdint>
-#include <cmath>
-#include <thread>   // ID-278: leitura concorrente de estaAtiva() (atomic<bool>)
 
 class FakeRepositorioSegmentos : public IRepositorioSegmentos {
 public:
-    std::expected<void, ErroDb>
-    salvarSegmento(int, int64_t, const QString&, const QString&, const QString&) override {
+    std::expected<void, ErroDb> salvarSegmento(int, int64_t, const QString&, const QString&,
+                                               const QString&) override {
         return {};
     }
     std::expected<QVector<SegmentoTranscricao>, ErroDb> carregarSegmentos(int) override {
         QVector<SegmentoTranscricao> segs;
         SegmentoTranscricao s1;
-        s1.ts_ms      = 1000;
+        s1.ts_ms = 1000;
         s1.falante_id = "MEDICO";
-        s1.texto      = "Olá";
-        s1.confianca  = 0.95f;
+        s1.texto = "Olá";
+        s1.confianca = 0.95f;
         SegmentoTranscricao s2;
-        s2.ts_ms      = 2000;
+        s2.ts_ms = 2000;
         s2.falante_id = "PACIENTE 1";
-        s2.texto      = "Bom dia";
-        s2.confianca  = 0.90f;
+        s2.texto = "Bom dia";
+        s2.confianca = 0.90f;
         segs << s1 << s2;
         return segs;
     }
@@ -63,8 +63,7 @@ class FakeMotorTranscricao : public IMotorTranscricao {
 public:
     bool carregarModelo(const QString&) override { return true; }
     bool modeloCarregado() const override { return true; }
-    std::optional<ResultadoTranscricao>
-    transcrever(IAudioFrame&&, const QString& = "pt") override {
+    std::optional<ResultadoTranscricao> transcrever(IAudioFrame&&, const QString& = "pt") override {
         return ResultadoTranscricao{"transcricao teste", 0.9f};
     }
     void definirPromptInicial(const QString&) override {}
@@ -74,9 +73,7 @@ public:
 class FakeMotorDiarizacao : public IMotorDiarizacao {
 public:
     bool inicializar() override { return true; }
-    std::vector<float> extrairEmbedding(const IAudioFrame&) override {
-        return {1.0f, 0.0f, 0.0f};
-    }
+    std::vector<float> extrairEmbedding(const IAudioFrame&) override { return {1.0f, 0.0f, 0.0f}; }
     float compararEmbeddings(const std::vector<float>&, const std::vector<float>&) override {
         return 1.0f;
     }
@@ -98,11 +95,19 @@ public:
 
 class FakeCriptografia : public ICriptografia {
 public:
-    void setChaveMestre(SecureString) override {}  // ID-231
-    std::expected<QByteArray, ErroCripto> criptografarTexto(const QString&) override { return QByteArray{}; }
-    std::expected<SecureString, ErroCripto> descriptografarTexto(const QByteArray&) override { return SecureString{}; }
-    std::expected<void, ErroCripto> criptografarArquivo(const QString&, const QString&) override { return {}; }
-    std::expected<QByteArray, ErroCripto> descriptografarArquivo(const QString&) override { return QByteArray{}; }
+    void setChaveMestre(SecureString) override {} // ID-231
+    std::expected<QByteArray, ErroCripto> criptografarTexto(const QString&) override {
+        return QByteArray{};
+    }
+    std::expected<SecureString, ErroCripto> descriptografarTexto(const QByteArray&) override {
+        return SecureString{};
+    }
+    std::expected<void, ErroCripto> criptografarArquivo(const QString&, const QString&) override {
+        return {};
+    }
+    std::expected<QByteArray, ErroCripto> descriptografarArquivo(const QString&) override {
+        return QByteArray{};
+    }
 };
 
 class TestFoundationCarregarSessao : public QObject {
@@ -120,8 +125,8 @@ private slots:
         f.carregarSessao(1);
 
         QCOMPARE(spy.count(), 1);
-        auto args    = spy.takeFirst();
-        auto segs    = args[0].value<QVector<SegmentoTranscricao>>();
+        auto args = spy.takeFirst();
+        auto segs = args[0].value<QVector<SegmentoTranscricao>>();
         auto aliases = args[1].value<QMap<QString, QString>>();
         QCOMPARE(segs.size(), 2);
         QCOMPARE(segs[0].falante_id, QString("MEDICO"));
@@ -138,19 +143,20 @@ private slots:
         f.carregarSessao(1);
 
         QCOMPARE(spy.count(), 1);
-        auto args    = spy.takeFirst();
+        auto args = spy.takeFirst();
         auto aliases = args[1].value<QMap<QString, QString>>();
-        QVERIFY(aliases.isEmpty());  // sem crash, aliases vazio
+        QVERIFY(aliases.isEmpty()); // sem crash, aliases vazio
     }
 
     void tdd_carregarSessaoRepositorioVazio() {
         struct FakeVazio : public IRepositorioSegmentos {
-            std::expected<void, ErroDb>
-            salvarSegmento(int, int64_t, const QString&, const QString&, const QString&) override {
+            std::expected<void, ErroDb> salvarSegmento(int, int64_t, const QString&, const QString&,
+                                                       const QString&) override {
                 return {};
             }
-            std::expected<QVector<SegmentoTranscricao>, ErroDb>
-            carregarSegmentos(int) override { return QVector<SegmentoTranscricao>{}; }
+            std::expected<QVector<SegmentoTranscricao>, ErroDb> carregarSegmentos(int) override {
+                return QVector<SegmentoTranscricao>{};
+            }
         } fakeVazio;
 
         Foundation f;
@@ -170,8 +176,7 @@ private slots:
     void tdd_comandosRetornaPortaQObject() {
         // Tipo de retorno do acessor da Foundation deve ser a PORTA, não o concreto.
         static_assert(
-            std::is_same_v<decltype(std::declval<Foundation>().comandos()),
-                           IProcessadorComandos*>,
+            std::is_same_v<decltype(std::declval<Foundation>().comandos()), IProcessadorComandos*>,
             "Foundation::comandos() deve retornar IProcessadorComandos* (ID-183)");
         // A porta deve ser um QObject (carrega os sinais via metaobject).
         static_assert(std::is_base_of_v<QObject, IProcessadorComandos>,
@@ -192,9 +197,7 @@ private slots:
         IProcessadorComandos* c = f.comandos();
         QVERIFY(c != nullptr);
 
-        auto conecta = [&](auto sinal) {
-            return QObject::connect(c, sinal, &f, [] {});
-        };
+        auto conecta = [&](auto sinal) { return QObject::connect(c, sinal, &f, [] {}); };
         QVERIFY(conecta(&IProcessadorComandos::comandoLimparSolicitado));
         QVERIFY(conecta(&IProcessadorComandos::comandoCopiarSolicitado));
         QVERIFY(conecta(&IProcessadorComandos::comandoSalvarSolicitado));
@@ -209,8 +212,7 @@ private slots:
     // A porta de captura é um QObject e Foundation::capturador() a retorna.
     void tdd_capturadorRetornaPortaQObject() {
         static_assert(
-            std::is_same_v<decltype(std::declval<Foundation>().capturador()),
-                           IAudioCaptura*>,
+            std::is_same_v<decltype(std::declval<Foundation>().capturador()), IAudioCaptura*>,
             "Foundation::capturador() deve retornar IAudioCaptura* (ID-230)");
         static_assert(std::is_base_of_v<QObject, IAudioCaptura>,
                       "IAudioCaptura deve ser QObject (porta com sinais, ADR-0001)");
@@ -224,14 +226,12 @@ private slots:
         QVERIFY(cap != nullptr);
 
         // amostrasProntas: const std::vector<int16_t>& — slot compatível.
-        bool c1 = QObject::connect(cap, &IAudioCaptura::amostrasProntas,
-                                   &f, [](const std::vector<int16_t>&) {});
-        bool c2 = QObject::connect(cap, &IAudioCaptura::nivelVolume,
-                                   &f, [](float) {});
+        bool c1 = QObject::connect(cap, &IAudioCaptura::amostrasProntas, &f,
+                                   [](const std::vector<int16_t>&) {});
+        bool c2 = QObject::connect(cap, &IAudioCaptura::nivelVolume, &f, [](float) {});
         bool c3 = QObject::connect(cap, &IAudioCaptura::capturaIniciada, &f, [] {});
         bool c4 = QObject::connect(cap, &IAudioCaptura::capturaParada, &f, [] {});
-        bool c5 = QObject::connect(cap, &IAudioCaptura::erro,
-                                   &f, [](const QString&) {});
+        bool c5 = QObject::connect(cap, &IAudioCaptura::erro, &f, [](const QString&) {});
         bool c6 = QObject::connect(cap, &IAudioCaptura::dispositivoDesconectado, &f, [] {});
         QVERIFY(c1 && c2 && c3 && c4 && c5 && c6);
     }
@@ -262,13 +262,11 @@ private slots:
     // sem regressão no caminho de acúmulo (abaixo do limiar de 3s o worker não
     // dispara — sem emissão espúria, sem crash) e o contrato de sessão se mantém.
     void tdd_processarAudio_AbaixoDoLimiarNaoEmiteNemCrasha() {
-        Foundation f(
-            std::make_unique<FakeMotorTranscricao>(),
-            std::make_unique<FakeMotorDiarizacao>(),
-            std::make_unique<FakeAudioCaptura>(),
-            std::make_unique<FakeCriptografia>());
+        Foundation f(std::make_unique<FakeMotorTranscricao>(),
+                     std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
+                     std::make_unique<FakeCriptografia>());
         QVERIFY(f.inicializar());
-        QVERIFY(f.iniciarSessao());  // arma pimpl_->ativa; sem isso processarAudio retorna cedo
+        QVERIFY(f.iniciarSessao()); // arma pimpl_->ativa; sem isso processarAudio retorna cedo
 
         QSignalSpy spy(&f, &Foundation::novaTranscricao);
 
@@ -286,7 +284,7 @@ private slots:
         QVERIFY(!spy.wait(300));
         QCOMPARE(spy.count(), 0);
 
-        f.pararSessao();          // zera bufferAcumulado (SecureBuffer::limpar) sem crash
+        f.pararSessao(); // zera bufferAcumulado (SecureBuffer::limpar) sem crash
         QVERIFY(!f.estaAtiva());
     }
 
@@ -310,7 +308,7 @@ private slots:
     // ID-190 (acesso de >1 thread sem laceração) é provada pela leitura paralela.
     void tdd_ativaAtomicaConcorrenciaBasica() {
         Foundation f;
-        QVERIFY(f.inicializar());   // path de produção; seguro headless (offscreen, ID-252)
+        QVERIFY(f.inicializar()); // path de produção; seguro headless (offscreen, ID-252)
 
         // 4 threads leem estaAtiva() simultaneamente, sem modificar o estado.
         // A leitura concorrente de um std::atomic<bool> é livre de data race; um
@@ -326,16 +324,18 @@ private slots:
                 for (int i = 0; i < kLeiturasPorThread; ++i) {
                     // Estado não foi iniciado (iniciarSessao não chamado) → deve ser
                     // sempre false; uma leitura lacerada/UB poderia divergir.
-                    if (f.estaAtiva()) falhou.store(true, std::memory_order_relaxed);
+                    if (f.estaAtiva())
+                        falhou.store(true, std::memory_order_relaxed);
                 }
             });
         }
-        for (auto& th : threads) th.join();
+        for (auto& th : threads)
+            th.join();
 
         // Chegar aqui sem crash já prova a segurança da leitura concorrente (ID-190).
         QVERIFY2(!falhou.load(),
                  "estaAtiva() retornou true sem sessao ativa (leitura inconsistente)");
-        QVERIFY(!f.estaAtiva());  // pós-condição: continua inativa, sem crash
+        QVERIFY(!f.estaAtiva()); // pós-condição: continua inativa, sem crash
     }
 };
 
@@ -405,7 +405,10 @@ private slots:
         // Foundation com VAD injetado deve usar o FakeVAD, não o ProcessadorVAD real.
         // Este teste FALHA EM COMPILAR pois Foundation não tem overload com VAD.
         struct FakeVAD : IProcessadorVAD {
-            bool detectarVoz(const std::vector<float>&) override { chamado = true; return true; }
+            bool detectarVoz(const std::vector<float>&) override {
+                chamado = true;
+                return true;
+            }
             bool chamado = false;
         };
         FakeVAD fakeVAD;
@@ -432,12 +435,16 @@ class TestFoundationPromptEspecialidade : public QObject {
         explicit FakeMotorComPrompt(QString* sink) : sink_(sink) {}
         bool carregarModelo(const QString&) override { return true; }
         bool modeloCarregado() const override { return true; }
-        std::optional<ResultadoTranscricao>
-        transcrever(IAudioFrame&&, const QString& = "pt") override {
+        std::optional<ResultadoTranscricao> transcrever(IAudioFrame&&,
+                                                        const QString& = "pt") override {
             return ResultadoTranscricao{"x", 0.9f};
         }
-        void definirPromptInicial(const QString& p) override { if (sink_) *sink_ = p; }
+        void definirPromptInicial(const QString& p) override {
+            if (sink_)
+                *sink_ = p;
+        }
         QString backendAtivo() const override { return "Fake"; }
+
     private:
         QString* sink_;
     };
@@ -456,11 +463,9 @@ private slots:
         QSettings().setValue(SK::kEspecialidadeMedica, "cardiologia");
         QSettings().sync();
 
-        Foundation f(
-            std::make_unique<FakeMotorComPrompt>(&promptRecebido),
-            std::make_unique<FakeMotorDiarizacao>(),
-            std::make_unique<FakeAudioCaptura>(),
-            std::make_unique<FakeCriptografia>());
+        Foundation f(std::make_unique<FakeMotorComPrompt>(&promptRecebido),
+                     std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
+                     std::make_unique<FakeCriptografia>());
         QVERIFY(f.inicializar());
 
         // inicializar() já deve ter aplicado o prompt da especialidade.
@@ -473,11 +478,9 @@ private slots:
     void tdd_promptGeralQuandoNaoConfigurado() {
         QString promptRecebido;
         // SK::kEspecialidadeMedica removido em init()
-        Foundation f(
-            std::make_unique<FakeMotorComPrompt>(&promptRecebido),
-            std::make_unique<FakeMotorDiarizacao>(),
-            std::make_unique<FakeAudioCaptura>(),
-            std::make_unique<FakeCriptografia>());
+        Foundation f(std::make_unique<FakeMotorComPrompt>(&promptRecebido),
+                     std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
+                     std::make_unique<FakeCriptografia>());
         QVERIFY(f.inicializar());
 
         QVERIFY2(!promptRecebido.isEmpty(),
@@ -490,13 +493,11 @@ private slots:
         QSettings().setValue(SK::kEspecialidadeMedica, "xpto_inexistente");
         QSettings().sync();
 
-        Foundation f(
-            std::make_unique<FakeMotorComPrompt>(&promptRecebido),
-            std::make_unique<FakeMotorDiarizacao>(),
-            std::make_unique<FakeAudioCaptura>(),
-            std::make_unique<FakeCriptografia>());
+        Foundation f(std::make_unique<FakeMotorComPrompt>(&promptRecebido),
+                     std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
+                     std::make_unique<FakeCriptografia>());
         QVERIFY(f.inicializar());
-        QVERIFY(!promptRecebido.isEmpty());  // fallback geral, sem crash
+        QVERIFY(!promptRecebido.isEmpty()); // fallback geral, sem crash
     }
 };
 
@@ -530,16 +531,19 @@ private slots:
     // Funde dois slots pela Foundation: a voz fundida não ressuscita.
     void tdd_foundationFundirFalantesDelegaAoMotor() {
         Foundation f;
-        QVERIFY(f.inicializar());  // cria MotorDiarizacaoPyannoteCpp real (stub)
+        QVERIFY(f.inicializar()); // cria MotorDiarizacaoPyannoteCpp real (stub)
 
         IMotorDiarizacao* diar = f.diarizacao();
         QVERIFY(diar != nullptr);
 
-        std::vector<float> embMedico(512, 0.0f); embMedico[511] = 1.0f;
+        std::vector<float> embMedico(512, 0.0f);
+        embMedico[511] = 1.0f;
         diar->registrarMedico(embMedico);
 
-        std::vector<float> eA(512, 0.0f); eA[0] = 1.0f;
-        std::vector<float> eB(512, 0.0f); eB[1] = 1.0f;
+        std::vector<float> eA(512, 0.0f);
+        eA[0] = 1.0f;
+        std::vector<float> eB(512, 0.0f);
+        eB[1] = 1.0f;
         QCOMPARE(diar->identificarFalante(eA), QString("PACIENTE_1"));
         QCOMPARE(diar->identificarFalante(eB), QString("PACIENTE_2"));
 
@@ -558,10 +562,12 @@ private slots:
         IMotorDiarizacao* diar = f.diarizacao();
         QVERIFY(diar != nullptr);
 
-        std::vector<float> embMedico(512, 0.0f); embMedico[511] = 1.0f;
+        std::vector<float> embMedico(512, 0.0f);
+        embMedico[511] = 1.0f;
         diar->registrarMedico(embMedico);
 
-        std::vector<float> eA(512, 0.0f); eA[0] = 1.0f;
+        std::vector<float> eA(512, 0.0f);
+        eA[0] = 1.0f;
         QCOMPARE(diar->identificarFalante(eA), QString("PACIENTE_1"));
 
         f.removerFalante("PACIENTE_1");
@@ -575,7 +581,7 @@ private slots:
     // O valor obsoleto é ignorado e a gestão nominal segue operante (sem crash, sem no-op).
     void tdd_foundationMotorLegadoIgnoradoUsaPyannote() {
         QSettings s;
-        s.setValue(SK::kDiarizacaoMotor, "ecapa");  // valor legado inválido → ignorado (ID-302)
+        s.setValue(SK::kDiarizacaoMotor, "ecapa"); // valor legado inválido → ignorado (ID-302)
         s.sync();
 
         Foundation f;
@@ -585,10 +591,13 @@ private slots:
         IMotorDiarizacao* diar = f.diarizacao();
         QVERIFY(diar != nullptr);
 
-        std::vector<float> embMedico(512, 0.0f); embMedico[511] = 1.0f;
+        std::vector<float> embMedico(512, 0.0f);
+        embMedico[511] = 1.0f;
         diar->registrarMedico(embMedico);
-        std::vector<float> eA(512, 0.0f); eA[0] = 1.0f;
-        std::vector<float> eB(512, 0.0f); eB[1] = 1.0f;
+        std::vector<float> eA(512, 0.0f);
+        eA[0] = 1.0f;
+        std::vector<float> eB(512, 0.0f);
+        eB[1] = 1.0f;
         QCOMPARE(diar->identificarFalante(eA), QString("PACIENTE_1"));
         QCOMPARE(diar->identificarFalante(eB), QString("PACIENTE_2"));
 
@@ -604,22 +613,24 @@ private slots:
     // ID-293a→293c: o aviso de teto do motor propaga pelo sinal da Foundation.
     void tdd_foundationEmiteSinalTetoExcedido() {
         QSettings s;
-        s.setValue(SK::kDiarizacaoMaxFalantes, 2);  // teto baixo p/ estourar rápido
+        s.setValue(SK::kDiarizacaoMaxFalantes, 2); // teto baixo p/ estourar rápido
         s.sync();
 
         Foundation f;
-        QVERIFY(f.inicializar());  // wira o callback do motor → sinal da Foundation
+        QVERIFY(f.inicializar()); // wira o callback do motor → sinal da Foundation
 
         QSignalSpy spy(&f, &Foundation::tetoFalantesExcedido);
 
         IMotorDiarizacao* diar = f.diarizacao();
         QVERIFY(diar != nullptr);
-        std::vector<float> embMedico(512, 0.0f); embMedico[511] = 1.0f;
+        std::vector<float> embMedico(512, 0.0f);
+        embMedico[511] = 1.0f;
         diar->registrarMedico(embMedico);
 
         // 2 falantes (dentro do teto): sem sinal.
         for (int i = 0; i < 2; ++i) {
-            std::vector<float> emb(512, 0.0f); emb[static_cast<size_t>(i)] = 1.0f;
+            std::vector<float> emb(512, 0.0f);
+            emb[static_cast<size_t>(i)] = 1.0f;
             diar->identificarFalante(emb);
         }
         // O callback marshala via QueuedConnection — drena o event loop.
@@ -627,15 +638,16 @@ private slots:
         QCOMPARE(spy.count(), 0);
 
         // 3º falante (além do teto=2): acende o aviso → sinal emitido.
-        std::vector<float> emb3(512, 0.0f); emb3[2] = 1.0f;
+        std::vector<float> emb3(512, 0.0f);
+        emb3[2] = 1.0f;
         diar->identificarFalante(emb3);
         // O sinal é emitido via QueuedConnection (callback roda sob o lock do motor e só
         // marshala): esperamos o event loop processar.
         QVERIFY(spy.wait(1000) || spy.count() >= 1);
         QVERIFY2(spy.count() >= 1, "Foundation deve emitir tetoFalantesExcedido no overflow");
         auto args = spy.takeFirst();
-        QCOMPARE(args[0].toInt(), 3);  // totalAtual
-        QCOMPARE(args[1].toInt(), 2);  // teto
+        QCOMPARE(args[0].toInt(), 3); // totalAtual
+        QCOMPARE(args[1].toInt(), 2); // teto
     }
 };
 

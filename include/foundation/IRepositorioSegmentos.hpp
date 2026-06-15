@@ -1,11 +1,11 @@
 #pragma once
 
+#include "foundation/erros_db.hpp"
+#include "foundation/segmento_transcricao.hpp"
 #include <QString>
 #include <QVector>
 #include <cstdint>
 #include <expected>
-#include "foundation/segmento_transcricao.hpp"
-#include "foundation/erros_db.hpp"
 
 /**
  * @class IRepositorioSegmentos
@@ -35,7 +35,8 @@ public:
      * @param audioRefEnc Referência de áudio criptografada (opcional, padrão vazio para ID-26)
      *
      * @return std::expected<void, ErroDb> (ID-118): sucesso vazio, ou erro tipado —
-     *         SessaoInvalida (sessaoId <= 0), CifraFalhou (DEK não cifrou), IoFalhou (INSERT falhou).
+     *         SessaoInvalida (sessaoId <= 0), CifraFalhou (DEK não cifrou), IoFalhou (INSERT
+     * falhou).
      *
      * Precondições:
      * - abrirBanco(caminho, senha) foi bem-sucedido
@@ -48,10 +49,8 @@ public:
      * - Isolamento por sessão (segmentos de outra sessão não acessíveis)
      */
     [[nodiscard]] virtual std::expected<void, ErroDb>
-        salvarSegmento(int sessaoId, int64_t ts_ms,
-                       const QString& falanteId,
-                       const QString& texto,
-                       const QString& audioRefEnc = {}) = 0;
+    salvarSegmento(int sessaoId, int64_t ts_ms, const QString& falanteId, const QString& texto,
+                   const QString& audioRefEnc = {}) = 0;
 
     /**
      * @brief Carrega todos os segmentos de uma sessão, em ordem crescente de ts_ms.
@@ -67,7 +66,5 @@ public:
      * - carregarSessao(sessaoId) foi chamado antes (DEK ativa)
      */
     [[nodiscard]] virtual std::expected<QVector<SegmentoTranscricao>, ErroDb>
-        carregarSegmentos(int sessaoId) = 0;
-
+    carregarSegmentos(int sessaoId) = 0;
 };
-

@@ -3,12 +3,12 @@
 #include "middleware/gerenciador_embeddings.hpp"
 #include "utils/settings_keys.hpp"
 
-#include <openssl/crypto.h>  // ID-175: OPENSSL_cleanse de embeddings biométricos (LGPD art. 11)
 #include <QDebug>
 #include <QDir>
 #include <QFile>
 #include <QSettings>
 #include <QStandardPaths>
+#include <openssl/crypto.h> // ID-175: OPENSSL_cleanse de embeddings biométricos (LGPD art. 11)
 
 #include <algorithm>
 #include <functional>
@@ -62,18 +62,18 @@ QString diretorioModelos() {
     return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/models";
 }
 
-}  // namespace
+} // namespace
 
 struct MotorDiarizacaoPyannoteCpp::Impl {
     // ─── Building blocks (C++ puro, ONNX Runtime) ──────────────────────────────
     // GerenciadorEmbeddings é o único bloco SEMPRE presente: extrai o embedding ECAPA
     // (ou 512 zeros em modo stub). O segmentador é opcional (modo "pyannote").
     GerenciadorEmbeddings embeddings;
-    std::unique_ptr<SegmentadorPyannote> segmentador;  // só no modo "pyannote"
+    std::unique_ptr<SegmentadorPyannote> segmentador; // só no modo "pyannote"
 
-    bool usaPyannote   = false;  ///< modo selecionado em inicializar()
-    bool onnxEmbedding = false;  ///< ECAPA ONNX carregado de verdade (não-stub)
-    bool segmentadorOk = false;  ///< pyannote ONNX carregado de verdade
+    bool usaPyannote = false;   ///< modo selecionado em inicializar()
+    bool onnxEmbedding = false; ///< ECAPA ONNX carregado de verdade (não-stub)
+    bool segmentadorOk = false; ///< pyannote ONNX carregado de verdade
 
     // ─── Estado de identificação (protegido por mutexFalantes_) ────────────────
     std::vector<float> embeddingMedico;
@@ -101,12 +101,12 @@ struct MotorDiarizacaoPyannoteCpp::Impl {
     // promovê-la a QObject (para um sinal Qt) mudaria o contrato de AMBOS os motores e a
     // própria porta — fora do escopo cirúrgico do 293a. O callback é push-style e não força
     // herança; o estado consultável serve o polling. O wiring na UI é a fase 293c.
-    bool                              tetoExcedido_ = false;   ///< já criou ≥1 falante além do teto?
-    std::function<void(int, int)>     onTetoExcedido_;          ///< callback(totalAtual, teto); opcional
+    bool tetoExcedido_ = false;                    ///< já criou ≥1 falante além do teto?
+    std::function<void(int, int)> onTetoExcedido_; ///< callback(totalAtual, teto); opcional
 
     // Thresholds — decisão clínica (ver ID-10): assimetria evita confundir paciente
     // com o médico (falso-positivo do médico é pior que criar um slot de paciente).
-    static constexpr float THRESHOLD_MEDICO   = 0.85f;
+    static constexpr float THRESHOLD_MEDICO = 0.85f;
     static constexpr float THRESHOLD_PACIENTE = 0.70f;
 
     /**
@@ -128,15 +128,13 @@ struct MotorDiarizacaoPyannoteCpp::Impl {
      */
     int limiteFalantes() const {
         QSettings s;
-        int v = s.value(SK::kDiarizacaoMaxFalantes,
-                        SK::kDiarizacaoMaxFalantesDefault).toInt();
+        int v = s.value(SK::kDiarizacaoMaxFalantes, SK::kDiarizacaoMaxFalantesDefault).toInt();
         return std::clamp(v, SK::kDiarizacaoMaxFalantesMin, SK::kDiarizacaoMaxFalantesMax);
     }
 };
 
 MotorDiarizacaoPyannoteCpp::MotorDiarizacaoPyannoteCpp(QObject* /*parent*/)
-    : pimpl_(std::make_unique<Impl>())
-{
+    : pimpl_(std::make_unique<Impl>()) {
     // O parâmetro `parent` faz parte do contrato de assinatura solicitado (paridade com
     // adapters QObject), mas IMotorDiarizacao NÃO é QObject — não há árvore de ownership
     // Qt a reparentar. O ciclo de vida é do unique_ptr<Impl> (RAII). Ignorado de propósito.
@@ -179,8 +177,8 @@ bool MotorDiarizacaoPyannoteCpp::inicializar() {
     pimpl_->onnxEmbedding = pimpl_->embeddings.inicializarONNX(caminhoEmbedding);
     if (!pimpl_->onnxEmbedding) {
         qWarning() << "MotorDiarizacaoPyannoteCpp: modelo de embedding (CAM++) "
-                      "ausente/inválido em" << caminhoEmbedding
-                   << "— modo DEGRADADO (embedding stub).";
+                      "ausente/inválido em"
+                   << caminhoEmbedding << "— modo DEGRADADO (embedding stub).";
     }
 
     // 2) Segmentador pyannote — só no modo "pyannote"; falha também é não-fatal.
@@ -190,8 +188,8 @@ bool MotorDiarizacaoPyannoteCpp::inicializar() {
         pimpl_->segmentadorOk = pimpl_->segmentador->inicializar(caminhoSeg);
         if (!pimpl_->segmentadorOk) {
             qWarning() << "MotorDiarizacaoPyannoteCpp: pyannote segmentation ONNX "
-                          "ausente/inválido em" << caminhoSeg
-                       << "— segmentação degradada (1 turno cobrindo o áudio).";
+                          "ausente/inválido em"
+                       << caminhoSeg << "— segmentação degradada (1 turno cobrindo o áudio).";
         } else {
             qDebug() << "MotorDiarizacaoPyannoteCpp: modo pyannote (segmentação + ECAPA) ativo.";
         }
@@ -216,7 +214,8 @@ float MotorDiarizacaoPyannoteCpp::compararEmbeddings(const std::vector<float>& e
                                                      const std::vector<float>& emb2) {
     // Produto interno (embeddings já L2-normalizados por extrairEmbedding). Defensivo
     // contra tamanhos distintos/vazios (mesmo contrato de MotorDiarizacao).
-    if (emb1.size() != emb2.size() || emb1.empty()) return 0.0f;
+    if (emb1.size() != emb2.size() || emb1.empty())
+        return 0.0f;
     float dot = 0.0f;
     for (size_t i = 0; i < emb1.size(); ++i) {
         dot += emb1[i] * emb2[i];
@@ -237,7 +236,8 @@ QString MotorDiarizacaoPyannoteCpp::identificarFalante(const std::vector<float>&
     // legítimo — não há fala para virar um PACIENTE_N rastreável. A invariante clínica de
     // "nunca Desconhecido" do ID-293a vale para VOZES REAIS no overflow do teto (bloco 4
     // adiante), não para este caso degenerado de ausência de sinal.
-    if (embedding.empty()) return "Desconhecido";
+    if (embedding.empty())
+        return "Desconhecido";
     std::lock_guard<std::mutex> lk(pimpl_->mutexFalantes_);
 
     // 1) Sem médico registrado: o primeiro falante é assumido como o médico (âncora).
@@ -331,12 +331,14 @@ void MotorDiarizacaoPyannoteCpp::fundirFalantes(const QString& origem, const QSt
     // origem reconhece o destino sem ressuscitar (decisão do líder, spec item 7). Não se faz
     // média: as vozes eram distintas o bastante para virar slots separados; o centroide
     // cairia abaixo do THRESHOLD_PACIENTE para ambas.
-    if (origem == destino) return;  // no-op: nada a fundir
+    if (origem == destino)
+        return; // no-op: nada a fundir
 
     std::lock_guard<std::mutex> lk(pimpl_->mutexFalantes_);
 
-    auto itDestino = std::find_if(pimpl_->falantes.begin(), pimpl_->falantes.end(),
-                                  [&](const Impl::FalanteConhecido& f) { return f.nome == destino; });
+    auto itDestino =
+        std::find_if(pimpl_->falantes.begin(), pimpl_->falantes.end(),
+                     [&](const Impl::FalanteConhecido& f) { return f.nome == destino; });
     auto itOrigem = std::find_if(pimpl_->falantes.begin(), pimpl_->falantes.end(),
                                  [&](const Impl::FalanteConhecido& f) { return f.nome == origem; });
 
@@ -363,7 +365,8 @@ void MotorDiarizacaoPyannoteCpp::removerFalante(const QString& id) {
 
     auto it = std::find_if(pimpl_->falantes.begin(), pimpl_->falantes.end(),
                            [&](const Impl::FalanteConhecido& f) { return f.nome == id; });
-    if (it == pimpl_->falantes.end()) return;
+    if (it == pimpl_->falantes.end())
+        return;
 
     zeroarEmbeddingsFalante(it->embeddings);
     pimpl_->falantes.erase(it);

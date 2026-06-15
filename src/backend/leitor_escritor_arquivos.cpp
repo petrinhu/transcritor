@@ -1,39 +1,39 @@
 #include "backend/leitor_escritor_arquivos.hpp"
+#include <QDataStream>
+#include <QDebug>
 #include <QFile>
 #include <QTextStream>
-#include <QDebug>
-#include <QDataStream>
 #include <cmath>
 
 extern "C" {
-#include <libavformat/avformat.h>
 #include <libavcodec/avcodec.h>
-#include <libswresample/swresample.h>
-#include <libavutil/opt.h>
+#include <libavformat/avformat.h>
 #include <libavutil/channel_layout.h>
+#include <libavutil/opt.h>
+#include <libswresample/swresample.h>
 }
 
 // Estrutura para o cabeçalho WAV
 struct WavHeader {
     char riff[4] = {'R', 'I', 'F', 'F'};
-    uint32_t fileSize;
+    uint32_t fileSize = 0;
     char wave[4] = {'W', 'A', 'V', 'E'};
     char fmt[4] = {'f', 'm', 't', ' '};
     uint32_t fmtSize = 16;
     uint16_t audioFormat = 1; // PCM
-    uint16_t numChannels;
-    uint32_t sampleRate;
-    uint32_t byteRate;
-    uint16_t blockAlign;
-    uint16_t bitsPerSample;
+    uint16_t numChannels = 0;
+    uint32_t sampleRate = 0;
+    uint32_t byteRate = 0;
+    uint16_t blockAlign = 0;
+    uint16_t bitsPerSample = 0;
     char data[4] = {'d', 'a', 't', 'a'};
-    uint32_t dataSize;
+    uint32_t dataSize = 0;
 };
 
 std::vector<float> LeitorEscritorArquivos::carregarAudio(const QString& caminho) const {
     std::vector<float> pcm;
     AVFormatContext* fmt_ctx = nullptr;
-    
+
     if (avformat_open_input(&fmt_ctx, caminho.toUtf8().constData(), nullptr, nullptr) < 0) {
         qWarning() << "FFmpeg: Falha ao abrir arquivo" << caminho;
         return {};
@@ -61,7 +61,8 @@ std::vector<float> LeitorEscritorArquivos::carregarAudio(const QString& caminho)
     // ID-188: codec desconhecido → nullptr; passar ao alloc/parameters/open = UB/crash
     const AVCodec* codec = avcodec_find_decoder(codecpar->codec_id);
     if (!codec) {
-        qWarning() << "LeitorEscritorArquivos: codec não suportado (id" << codecpar->codec_id << ")";
+        qWarning() << "LeitorEscritorArquivos: codec não suportado (id" << codecpar->codec_id
+                   << ")";
         avformat_close_input(&fmt_ctx);
         return {};
     }
@@ -108,12 +109,15 @@ std::vector<float> LeitorEscritorArquivos::carregarAudio(const QString& caminho)
             if (avcodec_send_packet(codec_ctx, pkt) >= 0) {
                 while (avcodec_receive_frame(codec_ctx, frame) >= 0) {
                     uint8_t* out_data[1];
-                    int out_samples = static_cast<int>(av_rescale_rnd(swr_get_delay(swr_ctx, codec_ctx->sample_rate) + frame->nb_samples, 16000, codec_ctx->sample_rate, AV_ROUND_UP));
-                    
+                    int out_samples = static_cast<int>(av_rescale_rnd(
+                        swr_get_delay(swr_ctx, codec_ctx->sample_rate) + frame->nb_samples, 16000,
+                        codec_ctx->sample_rate, AV_ROUND_UP));
+
                     std::vector<float> temp_buf(out_samples);
                     out_data[0] = reinterpret_cast<uint8_t*>(temp_buf.data());
-                    
-                    int converted = swr_convert(swr_ctx, out_data, out_samples, (const uint8_t**)frame->data, frame->nb_samples);
+
+                    int converted = swr_convert(swr_ctx, out_data, out_samples,
+                                                (const uint8_t**) frame->data, frame->nb_samples);
                     if (converted > 0) {
                         pcm.insert(pcm.end(), temp_buf.begin(), temp_buf.begin() + converted);
                     }
@@ -132,7 +136,8 @@ std::vector<float> LeitorEscritorArquivos::carregarAudio(const QString& caminho)
     return pcm;
 }
 
-bool LeitorEscritorArquivos::salvarAudio(const QString& caminho, const std::vector<float>& dados, int taxaAmostragem) const {
+bool LeitorEscritorArquivos::salvarAudio(const QString& caminho, const std::vector<float>& dados,
+                                         int taxaAmostragem) const {
     QFile file(caminho);
     if (!file.open(QIODevice::WriteOnly)) {
         qWarning() << "LeitorEscritorArquivos: Falha ao abrir para escrita:" << caminho;
@@ -140,7 +145,7 @@ bool LeitorEscritorArquivos::salvarAudio(const QString& caminho, const std::vect
     }
 
     uint32_t dataSize = static_cast<uint32_t>(dados.size() * sizeof(int16_t));
-    
+
     WavHeader header;
     header.numChannels = 1;
     header.sampleRate = taxaAmostragem;
@@ -160,7 +165,8 @@ bool LeitorEscritorArquivos::salvarAudio(const QString& caminho, const std::vect
     }
 
     file.close();
-    qDebug() << "LeitorEscritorArquivos: Áudio salvo em" << caminho << "(" << dados.size() << "amostras)";
+    qDebug() << "LeitorEscritorArquivos: Áudio salvo em" << caminho << "(" << dados.size()
+             << "amostras)";
     return true;
 }
 
@@ -190,38 +196,34 @@ QString LeitorEscritorArquivos::carregarArquivo(const QString& caminho) const {
 
 // ── ID-06: áudio criptografado — nunca plaintext em disco ────────────────────
 
-bool LeitorEscritorArquivos::salvarAudioCriptografado(
-    const QString& caminho,
-    const std::vector<float>& dados,
-    int taxaAmostragem,
-    ICriptografia& cripto) const
-{
+bool LeitorEscritorArquivos::salvarAudioCriptografado(const QString& caminho,
+                                                      const std::vector<float>& dados,
+                                                      int taxaAmostragem,
+                                                      ICriptografia& cripto) const {
     // 1. Serializar PCM como WAV em memória (nunca toca disco como plaintext)
     QByteArray wavBytes;
     {
         QDataStream stream(&wavBytes, QIODevice::WriteOnly);
         stream.setByteOrder(QDataStream::LittleEndian);
 
-        uint32_t dataSize   = static_cast<uint32_t>(dados.size() * sizeof(int16_t));
-        uint16_t channels   = 1;
-        uint32_t rate       = static_cast<uint32_t>(taxaAmostragem);
-        uint16_t bps        = 16;
+        uint32_t dataSize = static_cast<uint32_t>(dados.size() * sizeof(int16_t));
+        uint16_t channels = 1;
+        uint32_t rate = static_cast<uint32_t>(taxaAmostragem);
+        uint16_t bps = 16;
         uint16_t blockAlign = channels * static_cast<uint16_t>(bps / 8);
-        uint32_t byteRate   = rate * blockAlign;
+        uint32_t byteRate = rate * blockAlign;
 
         stream.writeRawData("RIFF", 4);
         stream << uint32_t(36 + dataSize);
         stream.writeRawData("WAVE", 4);
         stream.writeRawData("fmt ", 4);
-        stream << uint32_t(16) << uint16_t(1)  // PCM
-               << channels << rate << byteRate
-               << blockAlign << bps;
+        stream << uint32_t(16) << uint16_t(1) // PCM
+               << channels << rate << byteRate << blockAlign << bps;
         stream.writeRawData("data", 4);
         stream << dataSize;
 
         for (float sample : dados) {
-            auto s = static_cast<int16_t>(
-                std::max(-1.0f, std::min(1.0f, sample)) * 32767.0f);
+            auto s = static_cast<int16_t>(std::max(-1.0f, std::min(1.0f, sample)) * 32767.0f);
             stream << s;
         }
     }
@@ -249,12 +251,11 @@ bool LeitorEscritorArquivos::salvarAudioCriptografado(
     return true;
 }
 
-std::vector<float> LeitorEscritorArquivos::carregarAudioCriptografado(
-    const QString& caminho,
-    ICriptografia& cripto) const
-{
+std::vector<float> LeitorEscritorArquivos::carregarAudioCriptografado(const QString& caminho,
+                                                                      ICriptografia& cripto) const {
     QFile f(caminho);
-    if (!f.open(QFile::ReadOnly)) return {};
+    if (!f.open(QFile::ReadOnly))
+        return {};
     QByteArray encrypted = f.readAll();
     f.close();
 
@@ -262,12 +263,14 @@ std::vector<float> LeitorEscritorArquivos::carregarAudioCriptografado(
     // ID-231: descriptografarTexto devolve SecureString (base64 do WAV, ASCII). Ele se
     // auto-zera ao fim do escopo; convertemos para QByteArray na borda para o base64 decode.
     auto base64WavR = cripto.descriptografarTexto(encrypted);
-    if (!base64WavR) return {};
+    if (!base64WavR)
+        return {};
 
     // Decodificar base64 → bytes WAV
     QByteArray base64Bytes(base64WavR->data(), static_cast<int>(base64WavR->size()));
     QByteArray wavBytes = QByteArray::fromBase64(base64Bytes);
-    if (wavBytes.size() < 44) return {};  // mínimo: 44 bytes de cabeçalho WAV
+    if (wavBytes.size() < 44)
+        return {}; // mínimo: 44 bytes de cabeçalho WAV
 
     // Parsear cabeçalho WAV
     QDataStream stream(wavBytes);
@@ -281,13 +284,15 @@ std::vector<float> LeitorEscritorArquivos::carregarAudioCriptografado(
     stream >> fileSize;
     stream.readRawData(wave, 4);
     stream.readRawData(fmt_, 4);
-    stream >> fmtSize >> audioFormat >> numChannels >> sampleRate
-           >> byteRate >> blockAlign >> bitsPerSample;
+    stream >> fmtSize >> audioFormat >> numChannels >> sampleRate >> byteRate >> blockAlign >>
+        bitsPerSample;
     stream.readRawData(data_, 4);
     stream >> dataSize;
 
-    if (QByteArray(riff, 4) != "RIFF" || QByteArray(wave, 4) != "WAVE") return {};
-    if (audioFormat != 1 || bitsPerSample != 16) return {};
+    if (QByteArray(riff, 4) != "RIFF" || QByteArray(wave, 4) != "WAVE")
+        return {};
+    if (audioFormat != 1 || bitsPerSample != 16)
+        return {};
 
     // Ler amostras PCM int16 → float normalizado
     size_t numSamples = dataSize / sizeof(int16_t);

@@ -8,9 +8,8 @@
 class FormatadorJSON : public IFormatador {
 public:
     QString formatar(const QVector<SegmentoTranscricao>& segs,
-                     const QMap<QString,QString>&        aliases,
-                     const QString&                      titulo = {}) const override;
+                     const QMap<QString, QString>& aliases,
+                     const QString& titulo = {}) const override;
     QString extensao() const override { return "json"; }
-    QString nome()     const override { return "Dados Estruturados (.json)"; }
+    QString nome() const override { return "Dados Estruturados (.json)"; }
 };
-

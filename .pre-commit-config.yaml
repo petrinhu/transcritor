@@ -84,21 +84,20 @@ repos:
         exclude: '^(tests/fuzz_|fuzz/)'
 
   # ---------------------------------------------------------------------------
-  # clang-format — style CHECK (binário do sistema, clang-format 22.1.6).
-  # DESATIVADO TEMPORARIAMENTE (2026-06-04): 131/144 arquivos violam o
-  # .clang-format (codebase nunca passou por `clang-format -i`). Com o check
-  # ligado, todo commit que toque um .cpp/.hpp é bloqueado. Reativar SÓ após o
-  # sweep `clang-format -i` completo — rastreado em ID-283 no TODO.md.
-  # clang-format NÃO é gate do CI (ci.yml roda só build/test/cppcheck), então
-  # desativar aqui não afeta a qualidade enforçada no servidor.
+  # clang-format — style CHECK (binário do sistema, clang-format >= 18).
+  # REATIVADO (2026-06-15, ID-283): sweep `clang-format -i` completo aplicado a
+  # src/ include/ tests/ tools/ (183 arquivos reformatados; build + ctest 41/41
+  # verdes provando zero-semântica). O check (--dry-run --Werror) agora barra
+  # qualquer commit que reintroduza desvio de estilo — sem autofix (não reescreve
+  # o arquivo; só falha e aponta o diff). Espelhado no CI (ci.yml/.woodpecker.yml).
   # ---------------------------------------------------------------------------
-  # - repo: local
-  #   hooks:
-  #     - id: clang-format-check
-  #       name: clang-format (style check, no autofix)
-  #       entry: clang-format --dry-run --Werror --style=file
-  #       language: system
-  #       files: \.(cpp|cxx|cc|hpp|hxx|h)$
+  - repo: local
+    hooks:
+      - id: clang-format-check
+        name: clang-format (style check, no autofix)
+        entry: clang-format --dry-run --Werror --style=file
+        language: system
+        files: \.(cpp|cxx|cc|hpp|hxx|h)$
 
   # ---------------------------------------------------------------------------
   # TODO header sync (ID-282) — recomputa o cabeçalho "**Total:**" do TODO.md a

@@ -51,4 +51,4 @@ resolver(IArmazenamentoSeguro& store, QSettings& settings, const QString& chaveL
  */
 [[nodiscard]] QString doProcesso();
 
-}  // namespace ChaveMestra
+} // namespace ChaveMestra

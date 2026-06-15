@@ -6,13 +6,13 @@
  * Testes de captura real são feitos via test_acceptance.cpp (requer microfone).
  */
 
-#include <QtTest>
-#include <QElapsedTimer>
-#include <type_traits>
-#include <vector>
-#include <cstdint>
 #include "backend/capturador_audio.hpp"
 #include "foundation/IAudioCaptura.hpp"
+#include <QElapsedTimer>
+#include <QtTest>
+#include <cstdint>
+#include <type_traits>
+#include <vector>
 
 class TestCapturadorAudio : public QObject {
     Q_OBJECT
@@ -49,9 +49,7 @@ private slots:
     }
 
     // ATDD: taxa de amostragem 16kHz mandatória (Whisper exige)
-    void atdd_taxaAmostragemCorreta() {
-        QCOMPARE(CapturadorAudio::taxaAmostragem(), 16000);
-    }
+    void atdd_taxaAmostragemCorreta() { QCOMPARE(CapturadorAudio::taxaAmostragem(), 16000); }
 
     // ATDD: listaDispositivosDoSistema() não crasha (pode retornar vazia em CI sem áudio)
     void atdd_listaDispositivosNaoCrasha() {
@@ -117,12 +115,12 @@ private slots:
         static_assert(std::is_base_of_v<QObject, IAudioCaptura>,
                       "IAudioCaptura deve ser QObject (porta com sinais, ADR-0001)");
         CapturadorAudio cap;
-        IAudioCaptura* porta = &cap;                 // upcast para a porta
+        IAudioCaptura* porta = &cap; // upcast para a porta
         QVERIFY(qobject_cast<QObject*>(porta) != nullptr);
         QCOMPARE(static_cast<QObject*>(porta), static_cast<QObject*>(&cap));
         // O sinal da porta é conectável via ponteiro-de-membro tipado.
-        bool ok = QObject::connect(porta, &IAudioCaptura::amostrasProntas,
-                                   &cap, [](const std::vector<int16_t>&) {});
+        bool ok = QObject::connect(porta, &IAudioCaptura::amostrasProntas, &cap,
+                                   [](const std::vector<int16_t>&) {});
         QVERIFY(ok);
     }
 
@@ -136,11 +134,13 @@ private slots:
             // QPointer vira nullptr quando o objeto é deletado → lambda não-op.
             QPointer<CapturadorAudio> guard(cap);
             QTimer::singleShot(400, [guard]() {
-                if (guard) { [[maybe_unused]] auto c = guard->estaCapturando(); }
+                if (guard) {
+                    [[maybe_unused]] auto c = guard->estaCapturando();
+                }
             });
-            delete cap;  // destrói antes do timer → guard vira nullptr
+            delete cap; // destrói antes do timer → guard vira nullptr
         }
-        QTest::qWait(500);  // timer dispara; deve ser no-op, não UAF
+        QTest::qWait(500); // timer dispara; deve ser no-op, não UAF
         QVERIFY(true);
     }
 };

@@ -36,9 +36,8 @@ public:
     // IMotorTranscricao
     bool carregarModelo(const QString& caminho) override;
     bool modeloCarregado() const override;
-    std::optional<ResultadoTranscricao> transcrever(
-        IAudioFrame&& frame,
-        const QString& idioma = "pt") override;
+    std::optional<ResultadoTranscricao> transcrever(IAudioFrame&& frame,
+                                                    const QString& idioma = "pt") override;
     void definirPromptInicial(const QString& prompt) override;
     QString backendAtivo() const override;
 

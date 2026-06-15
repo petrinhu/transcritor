@@ -19,19 +19,19 @@ constexpr int kTimeoutMs = 15000;
 ErroArmazenamento mapearErro(QKeychain::Error e) {
     using QKeychain::Error;
     switch (e) {
-        case Error::AccessDenied:
-        case Error::AccessDeniedByUser:
-            // Usuário negou/cancelou o prompt de destravamento do wallet.
-            return ErroArmazenamento::Cancelado;
-        case Error::NoBackendAvailable:
-        case Error::NotImplemented:
-            // Sem Secret Service/KWallet acessível (headless/CI/sessão sem keyring).
-            return ErroArmazenamento::Indisponivel;
-        case Error::CouldNotDeleteEntry:
-        case Error::OtherError:
-        default:
-            // Erro real do backend. NUNCA tratar como "vazio".
-            return ErroArmazenamento::FalhaBackend;
+    case Error::AccessDenied:
+    case Error::AccessDeniedByUser:
+        // Usuário negou/cancelou o prompt de destravamento do wallet.
+        return ErroArmazenamento::Cancelado;
+    case Error::NoBackendAvailable:
+    case Error::NotImplemented:
+        // Sem Secret Service/KWallet acessível (headless/CI/sessão sem keyring).
+        return ErroArmazenamento::Indisponivel;
+    case Error::CouldNotDeleteEntry:
+    case Error::OtherError:
+    default:
+        // Erro real do backend. NUNCA tratar como "vazio".
+        return ErroArmazenamento::FalhaBackend;
     }
 }
 
@@ -51,11 +51,10 @@ QKeychain::Error executarSincrono(QKeychain::Job& job) {
     QEventLoop loop;
     bool concluiu = false;
 
-    QObject::connect(&job, &QKeychain::Job::finished, &loop,
-                     [&concluiu, &loop](QKeychain::Job*) {
-                         concluiu = true;
-                         loop.quit();
-                     });
+    QObject::connect(&job, &QKeychain::Job::finished, &loop, [&concluiu, &loop](QKeychain::Job*) {
+        concluiu = true;
+        loop.quit();
+    });
 
     QTimer guarda;
     guarda.setSingleShot(true);
@@ -72,7 +71,7 @@ QKeychain::Error executarSincrono(QKeychain::Job& job) {
     return job.error();
 }
 
-}  // namespace
+} // namespace
 
 std::expected<void, ErroArmazenamento>
 ArmazenamentoSeguroKeychain::armazenar(const QString& chave, const QString& segredo) {
@@ -95,26 +94,24 @@ ArmazenamentoSeguroKeychain::recuperar(const QString& chave) {
 
     const QKeychain::Error e = executarSincrono(job);
     switch (e) {
-        case QKeychain::Error::NoError:
-            // Sucesso com valor presente.
-            return std::optional<QString>(job.textData());
-        case QKeychain::Error::EntryNotFound:
-            // Chave inexistente = sucesso SEM valor (primeiro boot / pré-migração).
-            // NUNCA é erro — distinção crítica para o fail-secure do resolver.
-            return std::optional<QString>(std::nullopt);
-        default:
-            return std::unexpected(mapearErro(e));
+    case QKeychain::Error::NoError:
+        // Sucesso com valor presente.
+        return std::optional<QString>(job.textData());
+    case QKeychain::Error::EntryNotFound:
+        // Chave inexistente = sucesso SEM valor (primeiro boot / pré-migração).
+        // NUNCA é erro — distinção crítica para o fail-secure do resolver.
+        return std::optional<QString>(std::nullopt);
+    default:
+        return std::unexpected(mapearErro(e));
     }
 }
 
-std::expected<void, ErroArmazenamento>
-ArmazenamentoSeguroKeychain::remover(const QString& chave) {
+std::expected<void, ErroArmazenamento> ArmazenamentoSeguroKeychain::remover(const QString& chave) {
     QKeychain::DeletePasswordJob job(QString::fromUtf8(kService));
     job.setKey(chave);
 
     const QKeychain::Error e = executarSincrono(job);
-    if (e == QKeychain::Error::NoError ||
-        e == QKeychain::Error::EntryNotFound) {
+    if (e == QKeychain::Error::NoError || e == QKeychain::Error::EntryNotFound) {
         // Idempotente: remover entrada inexistente é sucesso.
         return {};
     }

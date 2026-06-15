@@ -1,10 +1,10 @@
 #pragma once
 
-#include "foundation/IMotorDiarizacao.hpp"
 #include "foundation/IAudioFrame.hpp"
-#include <QtConcurrent/QtConcurrent>
+#include "foundation/IMotorDiarizacao.hpp"
 #include <QFuture>
 #include <QString>
+#include <QtConcurrent/QtConcurrent>
 #include <vector>
 
 /**
@@ -42,7 +42,7 @@ public:
      * @return QFuture<QString> com o ID opaco do falante identificado (ex.: "MEDICO",
      *         "PACIENTE 1"); "MEDICO" no caminho de fallback.
      */
-    static QFuture<QString> iniciarAsync(
-        IMotorDiarizacao* diarizacao,
-        IAudioFrame frame);  // por valor (cópia local, lifetime garantido)
+    static QFuture<QString>
+    iniciarAsync(IMotorDiarizacao* diarizacao,
+                 IAudioFrame frame); // por valor (cópia local, lifetime garantido)
 };

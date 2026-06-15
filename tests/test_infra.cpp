@@ -26,35 +26,35 @@
  * este arquivo não compila — o próprio erro de compilação é o teste Red.
  */
 
-#include <QtTest>
 #include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
 #include <QProcess>
 #include <QStandardPaths>
-#include <QFileInfo>
-#include <QDir>
+#include <QtTest>
 
 #include <algorithm>
 #include <cmath>
 #include <vector>
 
 #ifndef M_PI
-#  define M_PI 3.14159265358979323846
+#define M_PI 3.14159265358979323846
 #endif
 
 // Qt modules — se não estiverem no CMakeLists.txt, não linkam
-#include <QAudioDevice>        // Qt6::Multimedia
-#include <QDBusConnection>     // Qt6::DBus
-#include <QSqlDatabase>        // Qt6::Sql
+#include <QAudioDevice>            // Qt6::Multimedia
+#include <QDBusConnection>         // Qt6::DBus
+#include <QSqlDatabase>            // Qt6::Sql
 #include <QWaylandClientExtension> // Qt6::WaylandClient (obrigatório CLAUDE.md global)
 
 // OpenSSL — deve estar linkado via CMakeLists.txt
 #include <openssl/evp.h>
 
 // ID 02 — dependências externas
-#include "whisper.h"                         // whisper.cpp via FetchContent
-#include "utils/fft_real.hpp"                // FFT r2c via pocketfft vendored (ex-FFTW3)
-#include <rnnoise.h>                          // RNNoise via pkg-config
-#include <onnxruntime/onnxruntime_c_api.h>   // ONNX Runtime via pkg-config
+#include "utils/fft_real.hpp"              // FFT r2c via pocketfft vendored (ex-FFTW3)
+#include "whisper.h"                       // whisper.cpp via FetchContent
+#include <onnxruntime/onnxruntime_c_api.h> // ONNX Runtime via pkg-config
+#include <rnnoise.h>                       // RNNoise via pkg-config
 
 // Deps do projeto — se CMakeLists.txt estiver incompleto, não compila
 #include "middleware/detector_gpu.hpp"
@@ -73,8 +73,8 @@ class TestInfra : public QObject {
     static QString localizarBinarioTranscritor() {
         const QString dirTeste = QCoreApplication::applicationDirPath();
         const QStringList candidatos = {
-            QDir(dirTeste).filePath("../transcritor"),   // build/tests/.. -> build/
-            QDir(dirTeste).filePath("transcritor"),      // mesmo dir do teste
+            QDir(dirTeste).filePath("../transcritor"), // build/tests/.. -> build/
+            QDir(dirTeste).filePath("transcritor"),    // mesmo dir do teste
             QDir::current().filePath("build/transcritor"),
             QDir::current().filePath("transcritor"),
         };
@@ -127,12 +127,12 @@ private slots:
         // DetectorGPU deve instanciar sem crash — prova que GGML_VULKAN linkado
         DetectorGPU detector;
         QString backend = detector.getNomeBackend();
-        QVERIFY2(!backend.isEmpty(),
-                 "DetectorGPU::getNomeBackend() retornou vazio");
-        // Backend deve conter "Vulkan", "CUDA" ou "CPU" (getNomeBackend retorna strings descritivas)
-        bool valido = backend.contains("Vulkan") || backend.contains("CUDA") || backend.contains("CPU");
-        QVERIFY2(valido,
-                 qPrintable(QString("Backend desconhecido: %1").arg(backend)));
+        QVERIFY2(!backend.isEmpty(), "DetectorGPU::getNomeBackend() retornou vazio");
+        // Backend deve conter "Vulkan", "CUDA" ou "CPU" (getNomeBackend retorna strings
+        // descritivas)
+        bool valido =
+            backend.contains("Vulkan") || backend.contains("CUDA") || backend.contains("CPU");
+        QVERIFY2(valido, qPrintable(QString("Backend desconhecido: %1").arg(backend)));
     }
 
     void tdd_DetectorGpuTemSuporteLogico() {
@@ -156,8 +156,7 @@ private slots:
         const char* info = whisper_print_system_info();
         QVERIFY2(info != nullptr,
                  "whisper_print_system_info() retornou null — whisper.cpp não linkado");
-        QVERIFY2(strlen(info) > 0,
-                 "whisper_print_system_info() retornou string vazia");
+        QVERIFY2(strlen(info) > 0, "whisper_print_system_info() retornou string vazia");
     }
 
     void atdd_WhisperCppVersaoCorreta() {
@@ -179,8 +178,8 @@ private slots:
         constexpr int N = 64;
         std::vector<float> in(N);
         for (int n = 0; n < N; ++n)
-            in[n] = std::sin(2.0f * static_cast<float>(M_PI) * 3.0f * n / N)
-                  + 0.5f * std::cos(2.0f * static_cast<float>(M_PI) * 7.0f * n / N);
+            in[n] = std::sin(2.0f * static_cast<float>(M_PI) * 3.0f * n / N) +
+                    0.5f * std::cos(2.0f * static_cast<float>(M_PI) * 7.0f * n / N);
 
         utils::FftReal<float> fft(N);
         fft.execute(in.data());
@@ -198,12 +197,12 @@ private slots:
             maxErr = std::max(maxErr, std::abs(re - fft.real(k)));
             maxErr = std::max(maxErr, std::abs(im - fft.imag(k)));
         }
-        QVERIFY2(maxErr < 1e-3,
-                 qPrintable(QString("FftReal divergiu da DFT de referência: maxErr=%1")
-                                .arg(maxErr)));
+        QVERIFY2(
+            maxErr < 1e-3,
+            qPrintable(QString("FftReal divergiu da DFT de referência: maxErr=%1").arg(maxErr)));
 
         // PRESERVE_INPUT: a entrada não pode ter sido destruída.
-        QCOMPARE(in[0], 0.5f);  // sin(0)=0 ; 0.5*cos(0)=0.5
+        QCOMPARE(in[0], 0.5f); // sin(0)=0 ; 0.5*cos(0)=0.5
     }
 
     // ── ATDD ID 02: RNNoise via pkg-config ───────────────────────────────────
@@ -212,8 +211,8 @@ private slots:
         // rnnoise_get_frame_size() deve retornar 480 (padrão RNNoise)
         int frameSize = rnnoise_get_frame_size();
         QVERIFY2(frameSize == 480,
-                 qPrintable(QString("rnnoise_get_frame_size() retornou %1, esperado 480")
-                                .arg(frameSize)));
+                 qPrintable(
+                     QString("rnnoise_get_frame_size() retornou %1, esperado 480").arg(frameSize)));
     }
 
     // ── ATDD ID 02: ONNX Runtime via pkg-config ───────────────────────────────
@@ -258,14 +257,14 @@ private slots:
         // selecionados como GPU — caem para fallback CPU. Portanto o nome do
         // backend nunca mais conterá "llvmpipe"; o invariante abaixo vale sem
         // QSKIP por ambiente.
-        QVERIFY2(!nome.contains("llvmpipe", Qt::CaseInsensitive)
-                 && !nome.contains("lavapipe", Qt::CaseInsensitive),
+        QVERIFY2(!nome.contains("llvmpipe", Qt::CaseInsensitive) &&
+                     !nome.contains("lavapipe", Qt::CaseInsensitive),
                  qPrintable("Rasterizador de software não pode ser exposto como "
-                            "backend de GPU: " + nome));
-        bool valido = nome.contains("NVIDIA") || nome.contains("AMD")
-                   || nome.contains("Intel") || nome.contains("CPU");
-        QVERIFY2(valido,
-                 qPrintable("getNomeBackend() deve conter NVIDIA/AMD/Intel/CPU: " + nome));
+                            "backend de GPU: " +
+                            nome));
+        bool valido = nome.contains("NVIDIA") || nome.contains("AMD") || nome.contains("Intel") ||
+                      nome.contains("CPU");
+        QVERIFY2(valido, qPrintable("getNomeBackend() deve conter NVIDIA/AMD/Intel/CPU: " + nome));
     }
 
     // ── TDD ID-284: classificação de dispositivo de software (helper puro) ───
@@ -315,8 +314,8 @@ private slots:
         // hardware neste sistema (NVIDIA discreta), valida-se a preferência.
         if (detector.getBackend() == DetectorGPU::Backend::Vulkan) {
             const QString nome = detector.getNomeBackend();
-            QVERIFY2(!nome.contains("llvmpipe", Qt::CaseInsensitive)
-                     && !nome.contains("lavapipe", Qt::CaseInsensitive),
+            QVERIFY2(!nome.contains("llvmpipe", Qt::CaseInsensitive) &&
+                         !nome.contains("lavapipe", Qt::CaseInsensitive),
                      qPrintable("Backend Vulkan nunca pode ser software (ID-284): " + nome));
             // Neste sistema, GPU discreta é NVIDIA — integrada é Intel
             QVERIFY2(nome.contains("NVIDIA"),
@@ -354,8 +353,7 @@ private slots:
      */
     void atdd_GlslcDisponivelNoSistema() {
         QString glslc = QStandardPaths::findExecutable("glslc");
-        QVERIFY2(!glslc.isEmpty(),
-                 "glslc não encontrado no PATH — instalar: dnf install glslc");
+        QVERIFY2(!glslc.isEmpty(), "glslc não encontrado no PATH — instalar: dnf install glslc");
     }
 
     /**
@@ -370,8 +368,7 @@ private slots:
         QVERIFY2(proc.waitForFinished(5000), "readelf não respondeu em 5s");
         const QString output = proc.readAllStandardOutput();
         bool temRpath = output.contains("RPATH") || output.contains("RUNPATH");
-        QVERIFY2(temRpath,
-                 "Binário sem RPATH/RUNPATH — não é portável para deploy");
+        QVERIFY2(temRpath, "Binário sem RPATH/RUNPATH — não é portável para deploy");
     }
 
     /**
@@ -384,8 +381,7 @@ private slots:
     void tdd_InstallRpathContemOrigin() {
 #ifdef INSTALL_RPATH_HAS_ORIGIN
         // Flag confirmada em tempo de compilação: $ORIGIN está no INSTALL_RPATH
-        QVERIFY2(INSTALL_RPATH_HAS_ORIGIN == 1,
-                 "INSTALL_RPATH_HAS_ORIGIN deve ser 1");
+        QVERIFY2(INSTALL_RPATH_HAS_ORIGIN == 1, "INSTALL_RPATH_HAS_ORIGIN deve ser 1");
 #else
         QFAIL("INSTALL_RPATH_HAS_ORIGIN não definido — CMAKE_INSTALL_RPATH não usa $ORIGIN");
 #endif
@@ -409,7 +405,8 @@ private slots:
     void tdd_zeroPythonNoRuntime() {
         const QString bin = localizarBinarioTranscritor();
         if (bin.isEmpty())
-            QSKIP("binário 'transcritor' não encontrado em build/ — pule até compilar o alvo principal");
+            QSKIP("binário 'transcritor' não encontrado em build/ — pule até compilar o alvo "
+                  "principal");
 
         const QString ldd = QStandardPaths::findExecutable("ldd");
         if (ldd.isEmpty())
@@ -420,13 +417,15 @@ private slots:
         QVERIFY2(proc.waitForFinished(10000), "ldd não respondeu em 10s");
 
         // ldd escreve o grafo de libs em stdout; capturar ambos por robustez.
-        const QString output = QString::fromUtf8(proc.readAllStandardOutput())
-                             + QString::fromUtf8(proc.readAllStandardError());
+        const QString output = QString::fromUtf8(proc.readAllStandardOutput()) +
+                               QString::fromUtf8(proc.readAllStandardError());
 
-        QVERIFY2(!output.contains("libpython", Qt::CaseInsensitive),
-                 qPrintable("Binário arrasta libpython em runtime — viola Zero-Python:\n" + output));
+        QVERIFY2(
+            !output.contains("libpython", Qt::CaseInsensitive),
+            qPrintable("Binário arrasta libpython em runtime — viola Zero-Python:\n" + output));
         QVERIFY2(!output.contains("libtorch", Qt::CaseInsensitive),
-                 qPrintable("Binário arrasta libtorch (PyTorch) em runtime — viola Zero-Python:\n" + output));
+                 qPrintable("Binário arrasta libtorch (PyTorch) em runtime — viola Zero-Python:\n" +
+                            output));
     }
 
     /**
@@ -440,7 +439,8 @@ private slots:
     void tdd_zerolddErros() {
         const QString bin = localizarBinarioTranscritor();
         if (bin.isEmpty())
-            QSKIP("binário 'transcritor' não encontrado em build/ — pule até compilar o alvo principal");
+            QSKIP("binário 'transcritor' não encontrado em build/ — pule até compilar o alvo "
+                  "principal");
 
         const QString ldd = QStandardPaths::findExecutable("ldd");
         if (ldd.isEmpty())
@@ -450,8 +450,8 @@ private slots:
         proc.start(ldd, {bin});
         QVERIFY2(proc.waitForFinished(10000), "ldd não respondeu em 10s");
 
-        const QString output = QString::fromUtf8(proc.readAllStandardOutput())
-                             + QString::fromUtf8(proc.readAllStandardError());
+        const QString output = QString::fromUtf8(proc.readAllStandardOutput()) +
+                               QString::fromUtf8(proc.readAllStandardError());
 
         QVERIFY2(!output.contains("not found", Qt::CaseInsensitive),
                  qPrintable("ldd reporta lib(s) ausente(s) — deploy quebrado:\n" + output));

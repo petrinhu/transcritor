@@ -1,8 +1,8 @@
 #pragma once
 
-#include <QString>
-#include <QMap>
 #include "foundation/IProcessadorComandos.hpp"
+#include <QMap>
+#include <QString>
 
 /**
  * @class ProcessadorComandos
@@ -43,4 +43,3 @@ private:
     QMap<QString, QString> m_numerosPorExtenso;
     bool m_emLista;
 };
-

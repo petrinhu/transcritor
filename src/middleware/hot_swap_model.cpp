@@ -2,13 +2,11 @@
 #include <QDebug>
 #include <exception>
 
-HotSwapModel::HotSwapModel(std::shared_ptr<IMotorTranscricao> motor)
-    : motor_(std::move(motor))
-{
-}
+HotSwapModel::HotSwapModel(std::shared_ptr<IMotorTranscricao> motor) : motor_(std::move(motor)) {}
 
 bool HotSwapModel::trocarModelo(const QString& caminhoModelo) {
-    if (!motor_) return false;
+    if (!motor_)
+        return false;
 
     qDebug() << "HotSwapModel: Iniciando troca de modelo para" << caminhoModelo;
 
@@ -28,7 +26,7 @@ bool HotSwapModel::trocarModelo(const QString& caminhoModelo) {
         sucesso = motor_->carregarModelo(caminhoModelo);
     } catch (const std::exception& e) {
         qCritical() << "HotSwapModel: exceção ao carregar modelo:" << e.what();
-        return false;  // EmTrocaGuard reseta emTroca_ no unwinding deste return
+        return false; // EmTrocaGuard reseta emTroca_ no unwinding deste return
     } catch (...) {
         qCritical() << "HotSwapModel: exceção desconhecida ao carregar modelo!";
         return false;
@@ -43,8 +41,7 @@ bool HotSwapModel::trocarModelo(const QString& caminhoModelo) {
     return sucesso;
 }
 
-bool HotSwapModel::trocarEngine(const QString& nomeEngine,
-                                IEngineFactory& factory,
+bool HotSwapModel::trocarEngine(const QString& nomeEngine, IEngineFactory& factory,
                                 const QString& caminhoModelo) {
     qDebug() << "HotSwapModel: Iniciando troca de ENGINE para" << nomeEngine;
 
@@ -66,7 +63,7 @@ bool HotSwapModel::trocarEngine(const QString& nomeEngine,
         motorNovo = factory.criar(nomeEngine);
     } catch (const std::exception& e) {
         qCritical() << "HotSwapModel: exceção ao criar engine" << nomeEngine << ":" << e.what();
-        return false;  // motor_ original intacto; guard reseta emTroca_ no unwinding
+        return false; // motor_ original intacto; guard reseta emTroca_ no unwinding
     } catch (...) {
         qCritical() << "HotSwapModel: exceção desconhecida ao criar engine" << nomeEngine;
         return false;
@@ -95,7 +92,7 @@ bool HotSwapModel::trocarEngine(const QString& nomeEngine,
         if (!carregou) {
             qCritical() << "HotSwapModel: novo engine" << nomeEngine
                         << "falhou ao carregar modelo — mantendo engine atual";
-            return false;  // motorNovo é descartado aqui; motor_ preservado
+            return false; // motorNovo é descartado aqui; motor_ preservado
         }
     }
 

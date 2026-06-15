@@ -1,12 +1,12 @@
 #pragma once
 
-#include "foundation/IGerenciadorModelos.hpp"
 #include "foundation/IDownloadModelos.hpp"
+#include "foundation/IGerenciadorModelos.hpp"
+#include <QJsonDocument>
 #include <QString>
 #include <QStringList>
-#include <QJsonDocument>
-#include <vector>
 #include <memory>
+#include <vector>
 
 /**
  * @class GerenciadorModelos
@@ -83,10 +83,12 @@ public:
      * @see verificarIntegridadePreCarga (ID-178).
      */
     enum class IntegridadeModelo {
-        Verificada,        ///< Hash pinado/local confere com o arquivo no disco.
-        SemReferencia,     ///< Não há hash pinado nem local (ex.: modelo customizado via URL). Avisa, não trava.
-        HashDivergente,    ///< Existe hash de referência mas o arquivo NÃO bate (corrupção/adulteração).
-        ArquivoAusente     ///< O arquivo do modelo não existe no disco.
+        Verificada,     ///< Hash pinado/local confere com o arquivo no disco.
+        SemReferencia,  ///< Não há hash pinado nem local (ex.: modelo customizado via URL). Avisa,
+                        ///< não trava.
+        HashDivergente, ///< Existe hash de referência mas o arquivo NÃO bate
+                        ///< (corrupção/adulteração).
+        ArquivoAusente  ///< O arquivo do modelo não existe no disco.
     };
 
     /**
@@ -129,7 +131,8 @@ public:
      * Sem validação de hash (não há referência para URLs customizadas).
      * Emite downloadConcluido ao terminar (sem validação pós-download).
      */
-    [[nodiscard]] std::expected<void, ErroModelo> baixarModeloDeUrl(const QString& nomeDestino, const QString& urlCustomizada) override;
+    [[nodiscard]] std::expected<void, ErroModelo>
+    baixarModeloDeUrl(const QString& nomeDestino, const QString& urlCustomizada) override;
 
     /** @brief Cancela o download em progresso */
     void cancelarDownload();

@@ -42,10 +42,10 @@ public:
     explicit MotorDiarizacaoPyannoteCpp(QObject* parent = nullptr);
     ~MotorDiarizacaoPyannoteCpp() override;
 
-    MotorDiarizacaoPyannoteCpp(const MotorDiarizacaoPyannoteCpp&)            = delete;
+    MotorDiarizacaoPyannoteCpp(const MotorDiarizacaoPyannoteCpp&) = delete;
     MotorDiarizacaoPyannoteCpp& operator=(const MotorDiarizacaoPyannoteCpp&) = delete;
-    MotorDiarizacaoPyannoteCpp(MotorDiarizacaoPyannoteCpp&&)                 = delete;
-    MotorDiarizacaoPyannoteCpp& operator=(MotorDiarizacaoPyannoteCpp&&)      = delete;
+    MotorDiarizacaoPyannoteCpp(MotorDiarizacaoPyannoteCpp&&) = delete;
+    MotorDiarizacaoPyannoteCpp& operator=(MotorDiarizacaoPyannoteCpp&&) = delete;
 
     // ─── IMotorDiarizacao ──────────────────────────────────────────────────────
     bool inicializar() override;

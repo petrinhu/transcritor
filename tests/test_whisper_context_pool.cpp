@@ -1,6 +1,6 @@
 // tests/test_whisper_context_pool.cpp
-#include <QtTest/QtTest>
 #include "backend/whisper_context_pool.hpp"
+#include <QtTest/QtTest>
 
 class WhisperContextPoolTest : public QObject {
     Q_OBJECT
@@ -54,9 +54,9 @@ private slots:
             guard->marcarDoente();
         }
         QCOMPARE(pool.capacidade(), 1);
-        QCOMPARE(pool.disponivel(), 0);  // Slot permanentemente retirado
+        QCOMPARE(pool.disponivel(), 0); // Slot permanentemente retirado
         auto g2 = pool.acquire(1);
-        QVERIFY(!g2.has_value());  // Timeout: nenhum slot saudável disponível
+        QVERIFY(!g2.has_value()); // Timeout: nenhum slot saudável disponível
     }
 
     void tdd_moveGuardNaoDoubleRelease() {

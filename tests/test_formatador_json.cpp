@@ -9,12 +9,12 @@
  * string (anti-pattern CWE-116) que poderia quebrar a estrutura.
  */
 
-#include <QtTest>
+#include "foundation/segmento_transcricao.hpp"
+#include "utils/formatador_json.hpp"
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QJsonArray>
-#include "utils/formatador_json.hpp"
-#include "foundation/segmento_transcricao.hpp"
+#include <QtTest>
 
 class TestFormatadorJSON : public QObject {
     Q_OBJECT
@@ -22,10 +22,10 @@ class TestFormatadorJSON : public QObject {
 private:
     static SegmentoTranscricao makeSeg(int64_t ts, const QString& falante, const QString& texto) {
         SegmentoTranscricao s;
-        s.ts_ms      = ts;
+        s.ts_ms = ts;
         s.falante_id = falante;
-        s.texto      = texto;
-        s.confianca  = 0.9f;
+        s.texto = texto;
+        s.confianca = 0.9f;
         return s;
     }
 
@@ -46,16 +46,15 @@ private slots:
     // documento ficaria malformado. QJsonDocument escapa corretamente.
     void tdd_formatadorJsonCaracteresEspeciais() {
         FormatadorJSON fmt;
-        const QString textoHostil =
-            QStringLiteral(R"(diagnóstico "grave", tratamento \)");
+        const QString textoHostil = QStringLiteral(R"(diagnóstico "grave", tratamento \)");
         QString saida = fmt.formatar({makeSeg(0, "MÉDICO", textoHostil)}, {}, "Consulta");
 
         // 1) Documento permanece válido apesar de aspas e backslash.
         QJsonParseError err;
         QJsonDocument doc = QJsonDocument::fromJson(saida.toUtf8(), &err);
-        QVERIFY2(!doc.isNull(),
-                 qPrintable(QString("Aspas/backslash quebraram o JSON: %1")
-                                .arg(err.errorString())));
+        QVERIFY2(
+            !doc.isNull(),
+            qPrintable(QString("Aspas/backslash quebraram o JSON: %1").arg(err.errorString())));
 
         // 2) Round-trip: o texto desserializado deve bater com o original
         //    (escape correto preserva o conteúdo, não o corrompe).

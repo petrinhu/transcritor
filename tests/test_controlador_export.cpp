@@ -1,21 +1,21 @@
-#include <QtTest/QtTest>
 #include <QCoreApplication>
-#include <QTemporaryDir>
 #include <QFile>
+#include <QMap>
+#include <QTemporaryDir>
 #include <QTextStream>
 #include <QVector>
-#include <QMap>
+#include <QtTest/QtTest>
 #include <map>
 #include <memory>
 
 // RED: este header ainda NÃO existe → o arquivo não compila → RED confirmado.
 #include "app/controlador_export.hpp"
 
-#include "utils/iformatador.hpp"
+#include "foundation/segmento_transcricao.hpp"
 #include "utils/formatador_markdown.hpp"
 #include "utils/formatador_srt.hpp"
 #include "utils/formatador_txt.hpp"
-#include "foundation/segmento_transcricao.hpp"
+#include "utils/iformatador.hpp"
 
 /**
  * @file test_controlador_export.cpp
@@ -49,16 +49,19 @@ private:
     static QVector<SegmentoTranscricao> segmentosFixos() {
         QVector<SegmentoTranscricao> segs;
         // ts_ms fixos (não currentDateTime) → asserts de timestamp determinísticos.
-        segs.push_back(SegmentoTranscricao{ .ts_ms = 5000,  .falante_id = "MEDICO",
-                                            .texto = "Pressao 120 por 80.", .confianca = 0.9f });
-        segs.push_back(SegmentoTranscricao{ .ts_ms = 8000,  .falante_id = "PACIENTE_1",
-                                            .texto = "Doi aqui.",           .confianca = 0.8f });
+        segs.push_back(SegmentoTranscricao{.ts_ms = 5000,
+                                           .falante_id = "MEDICO",
+                                           .texto = "Pressao 120 por 80.",
+                                           .confianca = 0.9f});
+        segs.push_back(SegmentoTranscricao{
+            .ts_ms = 8000, .falante_id = "PACIENTE_1", .texto = "Doi aqui.", .confianca = 0.8f});
         return segs;
     }
 
     static QString lerArquivo(const QString& path) {
         QFile f(path);
-        if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return {};
+        if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+            return {};
         QTextStream in(&f);
         return in.readAll();
     }
@@ -83,8 +86,8 @@ private slots:
         QVERIFY(dir.isValid());
         const QString destino = dir.filePath("saida.md");
 
-        QMap<QString,QString> aliases;
-        aliases["MEDICO"]     = "Dr. Silva";
+        QMap<QString, QString> aliases;
+        aliases["MEDICO"] = "Dr. Silva";
         aliases["PACIENTE_1"] = "Paciente";
 
         auto r = ctrl.exportar(segmentosFixos(), aliases, /*idFormato=*/0,
@@ -93,9 +96,9 @@ private slots:
         QCOMPARE(r.value(), destino);
 
         const QString conteudo = lerArquivo(destino);
-        QVERIFY(conteudo.contains("# "));            // cabeçalho Markdown
-        QVERIFY(conteudo.contains("Dr. Silva"));      // alias resolvido
-        QVERIFY(conteudo.contains("Pressao 120"));    // texto do segmento
+        QVERIFY(conteudo.contains("# "));                 // cabeçalho Markdown
+        QVERIFY(conteudo.contains("Dr. Silva"));          // alias resolvido
+        QVERIFY(conteudo.contains("Pressao 120"));        // texto do segmento
         QVERIFY(!conteudo.contains("NAO_DEVE_APARECER")); // fallback não usado quando há segmentos
     }
 
@@ -110,15 +113,15 @@ private slots:
         QVERIFY(dir.isValid());
         const QString destino = dir.filePath("saida.srt");
 
-        QMap<QString,QString> aliases;
+        QMap<QString, QString> aliases;
         auto r = ctrl.exportar(segmentosFixos(), aliases, /*idFormato=*/1,
                                /*textoFallback=*/"", destino);
         QVERIFY2(r.has_value(), "exportar() em SRT deveria suceder");
 
         const QString conteudo = lerArquivo(destino);
-        QVERIFY(conteudo.contains("1\n"));                       // índice do 1º bloco
-        QVERIFY(conteudo.contains("00:00:05,000 --> "));         // timecode SRT do ts_ms=5000
-        QVERIFY(conteudo.contains("Doi aqui."));                 // texto do 2º segmento
+        QVERIFY(conteudo.contains("1\n"));               // índice do 1º bloco
+        QVERIFY(conteudo.contains("00:00:05,000 --> ")); // timecode SRT do ts_ms=5000
+        QVERIFY(conteudo.contains("Doi aqui."));         // texto do 2º segmento
     }
 
     /**
@@ -159,8 +162,10 @@ private slots:
 
         const QString cpf = "123.456.789-09";
         QVector<SegmentoTranscricao> segs;
-        segs.push_back(SegmentoTranscricao{ .ts_ms = 1000, .falante_id = "PACIENTE_1",
-                                            .texto = "Meu CPF e " + cpf, .confianca = 1.0f });
+        segs.push_back(SegmentoTranscricao{.ts_ms = 1000,
+                                           .falante_id = "PACIENTE_1",
+                                           .texto = "Meu CPF e " + cpf,
+                                           .confianca = 1.0f});
 
         auto r = ctrl.exportar(segs, /*aliases=*/{}, /*idFormato=*/2,
                                /*textoFallback=*/"", destino);

@@ -7,9 +7,9 @@
 #include <limits>
 
 CapturadorAudio::CapturadorAudio(QObject* parent)
-    : IAudioCaptura(parent)   // ID-230: a porta é o QObject base
-    , timer_(this)
-{
+    : IAudioCaptura(parent) // ID-230: a porta é o QObject base
+      ,
+      timer_(this) {
     timer_.setInterval(100);
     connect(&timer_, &QTimer::timeout, this, &CapturadorAudio::processarTimeout);
 
@@ -42,7 +42,7 @@ bool CapturadorAudio::iniciar(const QString& dispositivo) {
     // Inicia sessão RAII
     sessaoAudio_ = std::make_unique<AudioRAII>(fonteAudio_.get());
     dispositivoAudio_ = sessaoAudio_->dispositivo();
-    
+
     if (!sessaoAudio_->valido()) {
         qCritical() << "CapturadorAudio: Falha ao iniciar fonte de áudio";
         emit erro("Falha ao iniciar fonte de áudio");
@@ -55,7 +55,7 @@ bool CapturadorAudio::iniciar(const QString& dispositivo) {
     primeiroBloco_ = true;
     fimStream_ = false;
     bufferLeitura_.clear();
-    
+
     timer_.start();
     capturando_ = true;
     pausado_ = false;
@@ -64,15 +64,17 @@ bool CapturadorAudio::iniciar(const QString& dispositivo) {
     // ID-252: registrar hotplug agora (lazy) — só durante captura, que é quando
     // a detecção de desconexão importa. A enumeração bloqueante de QMediaDevices
     // fica fora do construtor.
-    if (!mediaDevices_) mediaDevices_ = new QMediaDevices(this);
+    if (!mediaDevices_)
+        mediaDevices_ = new QMediaDevices(this);
     hotplugConn_ = connect(mediaDevices_, &QMediaDevices::audioInputsChanged, this, [this]() {
-        if (!capturando_ || dispositivoAtual_.isNull()) return;
+        if (!capturando_ || dispositivoAtual_.isNull())
+            return;
         const auto inputs = QMediaDevices::audioInputs();
-        const bool found = std::any_of(inputs.begin(), inputs.end(),
-            [this](const QAudioDevice& d) {
-                return d.description() == dispositivoAtual_.description();
-            });
-        if (!found) emit dispositivoDesconectado();
+        const bool found = std::any_of(inputs.begin(), inputs.end(), [this](const QAudioDevice& d) {
+            return d.description() == dispositivoAtual_.description();
+        });
+        if (!found)
+            emit dispositivoDesconectado();
     });
 
     qDebug() << "CapturadorAudio: Captura iniciada com sucesso";
@@ -87,20 +89,20 @@ void CapturadorAudio::parar() {
     }
 
     qDebug() << "CapturadorAudio: Parando captura";
-    
+
     timer_.stop();
-    
+
     if (dispositivoAudio_) {
         dispositivoAudio_->close();
         dispositivoAudio_ = nullptr;
     }
-    
+
     // O sessaoAudio_ ao ser resetado chamará stop() na fonteAudio_ (RAII)
     sessaoAudio_.reset();
-    
+
     // Reset da fonte
     fonteAudio_.reset();
-    
+
     capturando_ = false;
     pausado_ = false;
     parado_ = true;
@@ -116,7 +118,7 @@ void CapturadorAudio::pausar() {
     if (!capturando_ || pausado_) {
         return;
     }
-    
+
     pausado_ = true;
     qDebug() << "CapturadorAudio: Pausado";
 }
@@ -125,7 +127,7 @@ void CapturadorAudio::retomar() {
     if (!capturando_ || !pausado_) {
         return;
     }
-    
+
     pausado_ = false;
     qDebug() << "CapturadorAudio: Retomando";
 }
@@ -134,13 +136,13 @@ void CapturadorAudio::limpar() {
     if (!dispositivoAudio_) {
         return;
     }
-    
+
     // Descarta dados no buffer
     char buff[4096];
     while (dispositivoAudio_->read(buff, sizeof(buff)) > 0) {
         continue;
     }
-    
+
     primeiroBloco_ = true;
     qDebug() << "CapturadorAudio: Buffer limpo";
 }
@@ -175,21 +177,22 @@ void CapturadorAudio::processarTimeout() {
     if (!capturando_ || pausado_ || !dispositivoAudio_) {
         return;
     }
-    
+
     if (fimStream_) {
         emit capturaParada();
         return;
     }
-    
+
     // Verifica erro
     if (fonteAudio_ && fonteAudio_->error() != QAudio::NoError) {
         qWarning() << "CapturadorAudio: Erro no dispositivo de áudio:" << fonteAudio_->error();
-        
+
         if (fonteAudio_->error() == QAudio::FatalError) {
             emit dispositivoDesconectado();
             // ID-195: QPointer garante no-op se o objeto for destruído antes do timer.
             QTimer::singleShot(1000, [guard = QPointer<CapturadorAudio>(this)]() {
-                if (!guard) return;
+                if (!guard)
+                    return;
                 if (guard->estaCapturando()) {
                     const QString nome = guard->dispositivoAtual();
                     guard->parar();
@@ -199,37 +202,37 @@ void CapturadorAudio::processarTimeout() {
         }
         return;
     }
-    
+
     // Lê dados
     char buff[8192];
     auto [dados, eof] = lerAudio(buff, sizeof(buff));
-    
+
     if (dados.isEmpty()) {
         return;
     }
-    
+
     // Converte QByteArray para vector<int16_t> e calcula nível RMS
     const int16_t* samples = reinterpret_cast<const int16_t*>(dados.constData());
     size_t numSamples = dados.size() / sizeof(int16_t);
-    
+
     audio_data_t amostras;
     amostras.reserve(numSamples);
-    
+
     double somaQuadrados = 0;
     for (size_t i = 0; i < numSamples; ++i) {
         amostras.push_back(samples[i]);
         double amostraNormalizada = samples[i] / 32768.0;
         somaQuadrados += amostraNormalizada * amostraNormalizada;
     }
-    
+
     float rms = 0.0f;
     if (numSamples > 0) {
         rms = std::sqrt(static_cast<float>(somaQuadrados / static_cast<double>(numSamples)));
     }
-    
+
     emit nivelVolume(qBound(0.0f, rms * 5.0f, 1.0f)); // Multiplica por 5 para melhor visualização
     emit amostrasProntas(amostras);
-    
+
     if (eof) {
         fimStream_ = true;
     }
@@ -238,7 +241,7 @@ void CapturadorAudio::processarTimeout() {
 void CapturadorAudio::inicializarAudio(const QString& nomeDispositivo) {
     auto formato = formatoAudio();
     QAudioDevice dispositivo;
-    
+
     if (nomeDispositivo.isEmpty()) {
         dispositivo = QMediaDevices::defaultAudioInput();
         if (dispositivo.isNull()) {
@@ -251,23 +254,25 @@ void CapturadorAudio::inicializarAudio(const QString& nomeDispositivo) {
                 break;
             }
         }
-        
+
         if (dispositivo.isNull()) {
-            throw std::runtime_error("Dispositivo de áudio não encontrado: " + nomeDispositivo.toStdString());
+            throw std::runtime_error("Dispositivo de áudio não encontrado: " +
+                                     nomeDispositivo.toStdString());
         }
     }
-    
+
     if (!dispositivo.isFormatSupported(formato)) {
         formato = dispositivo.preferredFormat();
         formato.setSampleRate(16000);
         formato.setChannelCount(1);
         formato.setSampleFormat(QAudioFormat::Int16);
-        
+
         if (!dispositivo.isFormatSupported(formato)) {
-            throw std::runtime_error("Dispositivo não suporta o formato de áudio requerido (16kHz, Mono, Int16)");
+            throw std::runtime_error(
+                "Dispositivo não suporta o formato de áudio requerido (16kHz, Mono, Int16)");
         }
     }
-    
+
     dispositivoAtual_ = dispositivo;
     fonteAudio_ = std::make_unique<QAudioSource>(dispositivo, formato, this);
 }
@@ -276,14 +281,14 @@ std::pair<QByteArray, bool> CapturadorAudio::lerAudio(char* buf, size_t maxSize)
     if (!dispositivoAudio_) {
         return {{}, true};
     }
-    
+
     qint64 bytesLidos = dispositivoAudio_->read(buf, static_cast<qint64>(maxSize));
     QByteArray dados;
-    
+
     if (bytesLidos > 0) {
         dados = QByteArray(buf, bytesLidos);
     }
-    
+
     bool eof = fimStream_ && dispositivoAudio_->bytesAvailable() == 0;
     return {dados, eof};
 }

@@ -2,10 +2,10 @@
 
 #include "foundation/segmento_transcricao.hpp"
 #include <QDialog>
-#include <QVector>
 #include <QMap>
 #include <QString>
 #include <QStringList>
+#include <QVector>
 #include <memory>
 
 class QPushButton;
@@ -42,9 +42,9 @@ public:
      * @param aliases   Aliases atuais (display name por falante_id) — só leitura.
      * @param parent    Janela-mãe.
      */
-    explicit DialogoRevisaoFalantes(const QStringList&            pendentes,
+    explicit DialogoRevisaoFalantes(const QStringList& pendentes,
                                     const QMap<QString, QString>& aliases,
-                                    QWidget*                      parent = nullptr);
+                                    QWidget* parent = nullptr);
     ~DialogoRevisaoFalantes() override;
 
     /// IDs descartados como ruído (a janela exclui seus segmentos do export).

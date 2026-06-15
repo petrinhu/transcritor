@@ -18,8 +18,8 @@ ControleMaxFalantes::ControleMaxFalantes(QWidget* parent) : QWidget(parent) {
     spin_->setToolTip("Número máximo de pessoas conversando simultaneamente");
 
     QSettings settings;
-    spin_->setValue(settings.value(SK::kDiarizacaoMaxFalantes,
-                                   SK::kDiarizacaoMaxFalantesDefault).toInt());
+    spin_->setValue(
+        settings.value(SK::kDiarizacaoMaxFalantes, SK::kDiarizacaoMaxFalantesDefault).toInt());
 
     // Label textual fixo exigido pelo BUG 3 (d).
     auto* labelMax = new QLabel("(Max 09)", this);
@@ -28,8 +28,8 @@ ControleMaxFalantes::ControleMaxFalantes(QWidget* parent) : QWidget(parent) {
     layout->addWidget(spin_);
     layout->addWidget(labelMax);
 
-    connect(spin_, qOverload<int>(&QSpinBox::valueChanged),
-            this, &ControleMaxFalantes::aoMudarValor);
+    connect(spin_, qOverload<int>(&QSpinBox::valueChanged), this,
+            &ControleMaxFalantes::aoMudarValor);
 }
 
 ControleMaxFalantes::~ControleMaxFalantes() = default;

@@ -3,10 +3,10 @@
 #include <memory>
 #include <vector>
 
-#include "frontend/doctor_lock.hpp"
-#include "foundation/foundation.hpp"
-#include "foundation/IMotorDiarizacao.hpp"
 #include "foundation/IAudioCaptura.hpp"
+#include "foundation/IMotorDiarizacao.hpp"
+#include "foundation/foundation.hpp"
+#include "frontend/doctor_lock.hpp"
 
 // ID-230: IAudioCaptura é porta QObject — o fake herda só dela (sem IQObjectAdapter).
 // O sinal amostrasProntas é herdado da porta.
@@ -14,11 +14,12 @@ class FakeCapturador : public IAudioCaptura {
     Q_OBJECT
 public:
     bool capturando = false;
-    int  iniciarChamadas = 0;  // conta TODAS as chamadas a iniciar(), independente do resultado
+    int iniciarChamadas = 0; // conta TODAS as chamadas a iniciar(), independente do resultado
 
     bool iniciar(const QString&) override {
         ++iniciarChamadas;
-        if (capturando) return false;  // simula conflito de hardware
+        if (capturando)
+            return false; // simula conflito de hardware
         capturando = true;
         return true;
     }
@@ -42,7 +43,7 @@ private slots:
     void initTestCase() {
         if (!QApplication::instance()) {
             static int argc = 0;
-            static char* argv[] = { (char*)"test", nullptr };
+            static char* argv[] = {(char*) "test", nullptr};
             new QApplication(argc, argv);
         }
         QCoreApplication::setOrganizationName("TranscritorTest");
@@ -58,11 +59,8 @@ private slots:
         auto foundation = std::make_unique<Foundation>();
 
         bool connected = QObject::connect(
-            &dlg,
-            QOverload<float, const std::vector<float>&>::of(&DoctorLock::calibracaoConcluida),
-            foundation.get(),
-            [](float, const std::vector<float>&) {}
-        );
+            &dlg, QOverload<float, const std::vector<float>&>::of(&DoctorLock::calibracaoConcluida),
+            foundation.get(), [](float, const std::vector<float>&) {});
 
         QVERIFY2(connected, "calibracaoConcluida deve ser conectável");
     }
@@ -76,12 +74,8 @@ private slots:
         auto foundation = std::make_unique<Foundation>();
 
         bool connected = QObject::connect(
-            &dlg,
-            QOverload<float, const std::vector<float>&>::of(&DoctorLock::calibracaoConcluida),
-            foundation.get(),
-            [](float, const std::vector<float>&) {},
-            Qt::AutoConnection
-        );
+            &dlg, QOverload<float, const std::vector<float>&>::of(&DoctorLock::calibracaoConcluida),
+            foundation.get(), [](float, const std::vector<float>&) {}, Qt::AutoConnection);
 
         QVERIFY2(connected, "Foundation::registrarMedico deve ser acessível como slot");
     }
@@ -108,7 +102,8 @@ private slots:
                 extrairFoiChamado = true;
                 return std::vector<float>(192, 0.123f);
             }
-            float compararEmbeddings(const std::vector<float>&, const std::vector<float>&) override {
+            float compararEmbeddings(const std::vector<float>&,
+                                     const std::vector<float>&) override {
                 return 0.5f;
             }
             void registrarMedico(const std::vector<float>&) override {}
@@ -122,20 +117,17 @@ private slots:
         bool sinalEmitido = false;
 
         QObject::connect(
-            &dlg,
-            QOverload<float, const std::vector<float>&>::of(&DoctorLock::calibracaoConcluida),
+            &dlg, QOverload<float, const std::vector<float>&>::of(&DoctorLock::calibracaoConcluida),
             [&](float, const std::vector<float>& emb) {
                 embeddingRecebido = emb;
                 sinalEmitido = true;
-            }
-        );
+            });
 
         QMetaObject::invokeMethod(&dlg, "finalizar", Qt::DirectConnection);
 
         QVERIFY2(mockMotor.extrairFoiChamado,
                  "finalizar() deve chamar motorDiarizacao->extrairEmbedding()");
-        QVERIFY2(sinalEmitido,
-                 "finalizar() deve emitir calibracaoConcluida");
+        QVERIFY2(sinalEmitido, "finalizar() deve emitir calibracaoConcluida");
         QCOMPARE(embeddingRecebido.size(), size_t(192));
         QCOMPARE(embeddingRecebido[0], 0.123f);
     }
@@ -157,7 +149,8 @@ private slots:
             std::vector<float> embeddingRegistrado;
             bool inicializar() override { return true; }
             std::vector<float> extrairEmbedding(const IAudioFrame&) override { return {}; }
-            float compararEmbeddings(const std::vector<float>&, const std::vector<float>&) override {
+            float compararEmbeddings(const std::vector<float>&,
+                                     const std::vector<float>&) override {
                 return 0.5f;
             }
             void registrarMedico(const std::vector<float>& emb) override {
@@ -216,7 +209,7 @@ private slots:
     // (deve detectar o conflito via estaCapturando() e abortar antes).
     void tdd_calibracaoNaoChama_iniciar_SeCapturadorEmUso() {
         auto* cap = new FakeCapturador();
-        cap->capturando = true;  // simula sessão ativa
+        cap->capturando = true; // simula sessão ativa
 
         DoctorLock lock(nullptr, cap, nullptr);
 
@@ -226,12 +219,11 @@ private slots:
         // Com capturando=true e o fix: iniciarChamado deve ficar false.
         // Nota: iniciarCalibracao é privado/slot — acionado pelo sinal btnIniciar_::clicked.
         // Emitir via QMetaObject para não depender de GUI:
-        QMetaObject::invokeMethod(&lock,
-                                  "iniciarCalibracao",
-                                  Qt::DirectConnection);
+        QMetaObject::invokeMethod(&lock, "iniciarCalibracao", Qt::DirectConnection);
 
-        QVERIFY2(cap->iniciarChamadas == 0,
-                 "com o fix, DoctorLock não deve chamar iniciar() quando estaCapturando() (ID-189)");
+        QVERIFY2(
+            cap->iniciarChamadas == 0,
+            "com o fix, DoctorLock não deve chamar iniciar() quando estaCapturando() (ID-189)");
     }
 
     // ID-189: a fonte da verdade sobre "há sessão em andamento" é Foundation::estaAtiva(),
@@ -253,7 +245,7 @@ private slots:
         QVERIFY2(foundation.iniciarSessao(),
                  "pré-condição: a sessão deve iniciar para o cenário do conflito");
         QVERIFY2(foundation.estaAtiva(), "pré-condição: Foundation deve estar ativa");
-        const int iniciarAntes = cap->iniciarChamadas;  // 1 (da sessão)
+        const int iniciarAntes = cap->iniciarChamadas; // 1 (da sessão)
 
         // DoctorLock recebe a porta de Foundation + o MESMO capturador da sessão ativa.
         DoctorLock lock(nullptr, cap, &foundation);
@@ -263,14 +255,12 @@ private slots:
                          [&](const QString&) { erroEmitido = true; });
 
         bool retorno = true;
-        QMetaObject::invokeMethod(&lock, "iniciarCalibracao",
-                                  Qt::DirectConnection,
+        QMetaObject::invokeMethod(&lock, "iniciarCalibracao", Qt::DirectConnection,
                                   Q_RETURN_ARG(bool, retorno));
 
         QVERIFY2(!retorno,
                  "iniciarCalibracao() deve retornar false quando há sessão ativa (ID-189)");
-        QVERIFY2(erroEmitido,
-                 "deve emitir calibracaoIndisponivel quando há sessão ativa (ID-189)");
+        QVERIFY2(erroEmitido, "deve emitir calibracaoIndisponivel quando há sessão ativa (ID-189)");
         // Não pode ter chamado iniciar() de novo nem parado a captura da sessão:
         QVERIFY2(cap->iniciarChamadas == iniciarAntes,
                  "não deve chamar iniciar() do capturador da sessão ativa (ID-189)");

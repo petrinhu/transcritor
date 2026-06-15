@@ -55,7 +55,7 @@ public:
     [[nodiscard]] QString getPastaSaida() const;
 
 public slots:
-    void aceitarConfig();  // Salva config e fecha
+    void aceitarConfig(); // Salva config e fecha
 
 private slots:
     void selecionarPasta();
@@ -85,8 +85,8 @@ private:
     QWidget* createHardwareTab();
     QWidget* createIATab();
     QWidget* createUITab();
-    QWidget* createDicionarioTab();   // ID-276
-    QWidget* createPrivacidadeTab();  // ID-270
+    QWidget* createDicionarioTab();  // ID-276
+    QWidget* createPrivacidadeTab(); // ID-270
 
     QTabWidget* tabs_ = nullptr;
     QComboBox* comboMicrofone_ = nullptr;
@@ -120,7 +120,7 @@ private:
     // Dependências injetadas (não-owning quem aponta; owned_* segura o fallback).
     GerenciadorDicionario* dicionario_ = nullptr;
     GerenciadorEmbeddings* embeddings_ = nullptr;
-    IDownloadModelos* download_ = nullptr;  // BUG 2: presença/lista de modelos (não-owning)
+    IDownloadModelos* download_ = nullptr; // BUG 2: presença/lista de modelos (não-owning)
     std::unique_ptr<GerenciadorDicionario> ownedDicionario_;
     std::unique_ptr<GerenciadorEmbeddings> ownedEmbeddings_;
 };

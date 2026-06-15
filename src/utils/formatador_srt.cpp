@@ -2,22 +2,22 @@
 #include <QTextStream>
 
 namespace {
-    QString formatarTempoSRT(int64_t ms) {
-        int64_t msec = ms % 1000;
-        int64_t s = (ms / 1000) % 60;
-        int64_t m = (ms / 60000) % 60;
-        int64_t h = ms / 3600000;
-        return QString("%1:%2:%3,%4")
-            .arg(h, 2, 10, QChar('0'))
-            .arg(m, 2, 10, QChar('0'))
-            .arg(s, 2, 10, QChar('0'))
-            .arg(msec, 3, 10, QChar('0'));
-    }
+QString formatarTempoSRT(int64_t ms) {
+    int64_t msec = ms % 1000;
+    int64_t s = (ms / 1000) % 60;
+    int64_t m = (ms / 60000) % 60;
+    int64_t h = ms / 3600000;
+    return QString("%1:%2:%3,%4")
+        .arg(h, 2, 10, QChar('0'))
+        .arg(m, 2, 10, QChar('0'))
+        .arg(s, 2, 10, QChar('0'))
+        .arg(msec, 3, 10, QChar('0'));
 }
+} // namespace
 
 QString FormatadorSRT::formatar(const QVector<SegmentoTranscricao>& segs,
-                                const QMap<QString,QString>&        aliases,
-                                const QString&                      /*titulo*/) const {
+                                const QMap<QString, QString>& aliases,
+                                const QString& /*titulo*/) const {
     QString out;
     QTextStream ts(&out);
 
@@ -31,11 +31,15 @@ QString FormatadorSRT::formatar(const QVector<SegmentoTranscricao>& segs,
         QString nome = aliases.value(seg.falante_id, seg.falante_id);
         // ID-240: neutralizar tags HTML em nome/texto (players com markup libass/VLC).
         auto esc = [](const QString& s) {
-            QString r; r.reserve(s.size());
+            QString r;
+            r.reserve(s.size());
             for (QChar c : s) {
-                if (c == '<') r += "&lt;";
-                else if (c == '>') r += "&gt;";
-                else r += c;
+                if (c == '<')
+                    r += "&lt;";
+                else if (c == '>')
+                    r += "&gt;";
+                else
+                    r += c;
             }
             return r;
         };

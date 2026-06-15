@@ -1,10 +1,10 @@
-#include <QtTest/QtTest>
 #include <QCoreApplication>
+#include <QtTest/QtTest>
 
 #include "app/app_bootstrap.hpp"
+#include "backend/resolvedor_chave_mestra.hpp"
 #include "foundation/IFoundation.hpp"
 #include "foundation/IRepositorioSessao.hpp"
-#include "backend/resolvedor_chave_mestra.hpp"
 
 /**
  * @file test_app_bootstrap.cpp
@@ -31,9 +31,7 @@ private:
     // Verdadeiro quando a chave-mestra é resolvível neste ambiente (keyring vivo
     // ou legado presente). Quando falso, o banco não abre e os testes que dele
     // dependem são pulados — não falham.
-    static bool keyringDisponivel() {
-        return !ChaveMestra::doProcesso().isEmpty();
-    }
+    static bool keyringDisponivel() { return !ChaveMestra::doProcesso().isEmpty(); }
 
 private slots:
     void initTestCase() {
@@ -93,9 +91,9 @@ private slots:
         AppBootstrap bootstrap;
         bootstrap.montar();
         IFoundation* primeiro = bootstrap.foundation();
-        bootstrap.montar();  // segunda chamada: no-op
+        bootstrap.montar(); // segunda chamada: no-op
         QVERIFY(bootstrap.foundation() != nullptr);
-        QCOMPARE(bootstrap.foundation(), primeiro);  // mesma instância — não recriou
+        QCOMPARE(bootstrap.foundation(), primeiro); // mesma instância — não recriou
     }
 };
 

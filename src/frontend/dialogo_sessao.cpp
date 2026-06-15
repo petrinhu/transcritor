@@ -1,9 +1,9 @@
 #include "frontend/dialogo_sessao.hpp"
-#include <QVBoxLayout>
 #include <QHBoxLayout>
-#include <QPushButton>
-#include <QListWidget>
 #include <QLabel>
+#include <QListWidget>
+#include <QPushButton>
+#include <QVBoxLayout>
 
 DialogoSessao::DialogoSessao(const QStringList& sessoesDisponiveis, QWidget* parent)
     : QDialog(parent), sessoes_(sessoesDisponiveis) {
@@ -47,9 +47,7 @@ void DialogoSessao::setupUi() {
     // Desabilitar btnContinuar_ se nada selecionado na lista
     if (listaSessoes_->isVisible()) {
         connect(listaSessoes_, &QListWidget::itemSelectionChanged,
-                [this]() {
-                    btnContinuar_->setEnabled(listaSessoes_->currentRow() >= 0);
-                });
+                [this]() { btnContinuar_->setEnabled(listaSessoes_->currentRow() >= 0); });
     }
 
     layout->addLayout(hLayout);

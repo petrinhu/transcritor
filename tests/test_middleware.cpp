@@ -7,17 +7,17 @@
  *            sinais Qt, masking de PII (CPF, email, datas).
  */
 
-#include <QtTest>
-#include <QStandardPaths>
-#include <QFile>
-#include <QElapsedTimer>  // ID-209: orçamento de tempo nos testes adversariais de ReDoS
-#include <QRandomGenerator>  // W4/T15: gerador determinístico p/ property-based testing
-#include <utility>  // ID-214: std::as_const na varredura dos logs capturados
-#include <exception>  // W4/T15: std::exception no guard anti-crash do PBT
-#include "middleware/sanitizador_medico.hpp"
-#include "middleware/processador_comandos.hpp"
 #include "middleware/anonimizador_lgpd.hpp"
 #include "middleware/gerenciador_dicionario.hpp"
+#include "middleware/processador_comandos.hpp"
+#include "middleware/sanitizador_medico.hpp"
+#include <QElapsedTimer> // ID-209: orçamento de tempo nos testes adversariais de ReDoS
+#include <QFile>
+#include <QRandomGenerator> // W4/T15: gerador determinístico p/ property-based testing
+#include <QStandardPaths>
+#include <QtTest>
+#include <exception> // W4/T15: std::exception no guard anti-crash do PBT
+#include <utility>   // ID-214: std::as_const na varredura dos logs capturados
 
 namespace {
 // ID-214: captura de logs para provar que o GerenciadorDicionario não emite o valor
@@ -42,7 +42,7 @@ struct GuardaLog {
     }
     ~GuardaLog() { qInstallMessageHandler(anterior); }
 };
-}  // namespace
+} // namespace
 
 class TestMiddleware : public QObject {
     Q_OBJECT
@@ -60,14 +60,12 @@ private slots:
         // (um caso que falhar pode ser reinvestigado de forma determinística).
         // QRandomGenerator::global() é um PRNG (não o secure-source) — adequado
         // para fuzzing de teste; nunca para chaves/IV (esses usam RAND_bytes).
-        
     }
 
     // Cada teste de dicionário recomeça de um estado limpo: remove os JSON
     // copiados em AppDataLocation para que o construtor os recrie do recurso.
     void init() {
-        const QString base =
-            QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+        const QString base = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
         QFile::remove(base + "/siglas.json");
         QFile::remove(base + "/medicamentos.json");
     }
@@ -162,8 +160,8 @@ private slots:
     // estressar o tratamento de QChar/surrogates do sanitizador.
     static QString gerarStringAleatoria(int minLen, int maxLen) {
         auto* rng = &s_pbtRng;
-        const int len = minLen + static_cast<int>(rng->bounded(
-            static_cast<quint32>(maxLen - minLen + 1)));
+        const int len =
+            minLen + static_cast<int>(rng->bounded(static_cast<quint32>(maxLen - minLen + 1)));
         QString s;
         s.reserve(len);
         for (int i = 0; i < len; ++i) {
@@ -172,7 +170,7 @@ private slots:
                 // ASCII imprimível (inclui letras → forma "palavras" aleatórias)
                 s.append(QChar(0x21 + static_cast<int>(rng->bounded(0x5Eu))));
             } else if (cls < 70u) {
-                s.append(QLatin1Char(' '));  // espaços → exercita colapso \s+
+                s.append(QLatin1Char(' ')); // espaços → exercita colapso \s+
             } else if (cls < 80u) {
                 // Latin-1 acentuado (á, ç, õ, ñ...) — caractere médico PT-BR comum
                 s.append(QChar(0x00C0 + static_cast<int>(rng->bounded(0x40u))));
@@ -201,11 +199,10 @@ private slots:
     // de convergência a ponto-fixo.
     static QString gerarStringSemPontuacaoAdjacente(int minLen, int maxLen) {
         auto* rng = &s_pbtRng;
-        const int len = minLen + static_cast<int>(rng->bounded(
-            static_cast<quint32>(maxLen - minLen + 1)));
+        const int len =
+            minLen + static_cast<int>(rng->bounded(static_cast<quint32>(maxLen - minLen + 1)));
         const auto ehPontuacao = [](QChar c) {
-            return c == u'.' || c == u',' || c == u'!' || c == u'?'
-                || c == u';' || c == u':';
+            return c == u'.' || c == u',' || c == u'!' || c == u'?' || c == u';' || c == u':';
         };
         QString s;
         s.reserve(len);
@@ -213,18 +210,24 @@ private slots:
         for (int i = 0; i < len; ++i) {
             const quint32 cls = rng->bounded(100u);
             QChar ch;
-            if (cls < 55u)      ch = QChar(0x21 + static_cast<int>(rng->bounded(0x5Eu)));
-            else if (cls < 70u) ch = QLatin1Char(' ');
-            else if (cls < 80u) ch = QChar(0x00C0 + static_cast<int>(rng->bounded(0x40u)));
-            else if (cls < 88u) ch = QChar(0x4E00 + static_cast<int>(rng->bounded(0x100u)));
-            else if (cls < 94u) ch = QChar(0x05D0 + static_cast<int>(rng->bounded(0x1Au)));
+            if (cls < 55u)
+                ch = QChar(0x21 + static_cast<int>(rng->bounded(0x5Eu)));
+            else if (cls < 70u)
+                ch = QLatin1Char(' ');
+            else if (cls < 80u)
+                ch = QChar(0x00C0 + static_cast<int>(rng->bounded(0x40u)));
+            else if (cls < 88u)
+                ch = QChar(0x4E00 + static_cast<int>(rng->bounded(0x100u)));
+            else if (cls < 94u)
+                ch = QChar(0x05D0 + static_cast<int>(rng->bounded(0x1Au)));
             else {
                 static const char16_t pont[] = u".,!?;:";
                 ch = QChar(pont[rng->bounded(6u)]);
             }
             // Colapsa pontuação adjacente para uma letra neutra → mantém o domínio
             // livre do gatilho de 2ª-passada sem viesar o comprimento.
-            if (ehPontuacao(ch) && ultimaFoiPontuacao) ch = QLatin1Char('x');
+            if (ehPontuacao(ch) && ultimaFoiPontuacao)
+                ch = QLatin1Char('x');
             ultimaFoiPontuacao = ehPontuacao(ch);
             s.append(ch);
         }
@@ -239,8 +242,8 @@ private slots:
     // este domínio, "não expande além de 2x" é invariante verdadeiro.
     static QString gerarStringSemSiglas(int minLen, int maxLen) {
         auto* rng = &s_pbtRng;
-        const int len = minLen + static_cast<int>(rng->bounded(
-            static_cast<quint32>(maxLen - minLen + 1)));
+        const int len =
+            minLen + static_cast<int>(rng->bounded(static_cast<quint32>(maxLen - minLen + 1)));
         // Vogais maiúsculas: as regex de sigla são case-insensitive, mas as siglas
         // alvo (pa, fc, fr, sato2, AAS, CAPS...) contêm consoantes — uma string só
         // de vogais + dígitos + pontuação não casa \b(sigla)\b para nenhuma delas.
@@ -274,14 +277,16 @@ private slots:
             // texto, não de cache interno).
             SanitizadorMedico a;
             const QString entrada = gerarStringSemPontuacaoAdjacente(0, 200);
-            const QString uma  = a.processar(entrada);
+            const QString uma = a.processar(entrada);
             SanitizadorMedico b;
             const QString duas = b.processar(uma);
-            QVERIFY2(uma == duas,
-                     qPrintable(QStringLiteral(
-                         "Idempotência quebrou (iter %1):\n  input=[%2]\n  1x=[%3]\n  2x=[%4]")
-                         .arg(i)
-                         .arg(entrada.toHtmlEscaped(), uma.toHtmlEscaped(), duas.toHtmlEscaped())));
+            QVERIFY2(
+                uma == duas,
+                qPrintable(
+                    QStringLiteral(
+                        "Idempotência quebrou (iter %1):\n  input=[%2]\n  1x=[%3]\n  2x=[%4]")
+                        .arg(i)
+                        .arg(entrada.toHtmlEscaped(), uma.toHtmlEscaped(), duas.toHtmlEscaped())));
         }
     }
 
@@ -302,17 +307,18 @@ private slots:
             const QString p3 = sanit.processar(p2);
             // p2 já é ponto-fixo: a 3ª passada não muda mais nada.
             QVERIFY2(p2 == p3,
-                     qPrintable(QStringLiteral(
-                         "Ponto-fixo não alcançado em 2 passadas (iter %1):\n"
-                         "  input=[%2]\n  p1=[%3]\n  p2=[%4]\n  p3=[%5]")
-                         .arg(i)
-                         .arg(entrada.toHtmlEscaped(), p1.toHtmlEscaped(),
-                              p2.toHtmlEscaped(), p3.toHtmlEscaped())));
+                     qPrintable(QStringLiteral("Ponto-fixo não alcançado em 2 passadas (iter %1):\n"
+                                               "  input=[%2]\n  p1=[%3]\n  p2=[%4]\n  p3=[%5]")
+                                    .arg(i)
+                                    .arg(entrada.toHtmlEscaped(), p1.toHtmlEscaped(),
+                                         p2.toHtmlEscaped(), p3.toHtmlEscaped())));
             // E o tamanho não pode explodir entre passadas (sanity anti-DoS).
             QVERIFY2(p2.size() <= p1.size() + 64,
                      qPrintable(QStringLiteral(
-                         "Crescimento entre passadas suspeito (iter %1): p1=%2 p2=%3")
-                         .arg(i).arg(p1.size()).arg(p2.size())));
+                                    "Crescimento entre passadas suspeito (iter %1): p1=%2 p2=%3")
+                                    .arg(i)
+                                    .arg(p1.size())
+                                    .arg(p2.size())));
         }
     }
 
@@ -324,38 +330,38 @@ private slots:
     // derrubar a thread de processamento.
     void tdd_sanitizadorPBT_semCrash() {
         constexpr int N = 200;
-        SanitizadorMedico sanit;  // reuso de instância: estresse também no objeto
+        SanitizadorMedico sanit; // reuso de instância: estresse também no objeto
         for (int i = 0; i < N; ++i) {
             QString entrada;
             switch (i % 5) {
-                case 0: {  // (a) NUL embutido no meio do texto
-                    entrada = gerarStringAleatoria(1, 40);
-                    entrada.insert(entrada.size() / 2, QChar(QChar::Null));
-                    entrada.append(QChar(QChar::Null));
-                    break;
-                }
-                case 1: {  // (b) chars de controle U+0001..U+001F
-                    const int len = 1 + static_cast<int>(
-                        s_pbtRng.bounded(60u));
-                    for (int j = 0; j < len; ++j)
-                        entrada.append(QChar(0x01 + static_cast<int>(
-                            s_pbtRng.bounded(0x1Fu))));
-                    break;
-                }
-                case 2:  // (c) string vazia
-                    entrada = QString();
-                    break;
-                case 3:  // (d) 1000+ chars
-                    entrada = gerarStringAleatoria(1000, 1500);
-                    break;
-                default: {  // (e) emoji (surrogate pair) + CJK + RTL juntos
-                    entrada = QString::fromUcs4(
-                        []{ static const char32_t u[] = {0x1F600, 0x1F9EC, 0}; return u; }());
-                    entrada.append(QChar(0x4E2D)).append(QChar(0x6587));   // 中文
-                    entrada.append(QChar(0x05D0)).append(QChar(0x05E9));   // RTL
-                    entrada.append(gerarStringAleatoria(0, 50));
-                    break;
-                }
+            case 0: { // (a) NUL embutido no meio do texto
+                entrada = gerarStringAleatoria(1, 40);
+                entrada.insert(entrada.size() / 2, QChar(QChar::Null));
+                entrada.append(QChar(QChar::Null));
+                break;
+            }
+            case 1: { // (b) chars de controle U+0001..U+001F
+                const int len = 1 + static_cast<int>(s_pbtRng.bounded(60u));
+                for (int j = 0; j < len; ++j)
+                    entrada.append(QChar(0x01 + static_cast<int>(s_pbtRng.bounded(0x1Fu))));
+                break;
+            }
+            case 2: // (c) string vazia
+                entrada = QString();
+                break;
+            case 3: // (d) 1000+ chars
+                entrada = gerarStringAleatoria(1000, 1500);
+                break;
+            default: { // (e) emoji (surrogate pair) + CJK + RTL juntos
+                entrada = QString::fromUcs4([] {
+                    static const char32_t u[] = {0x1F600, 0x1F9EC, 0};
+                    return u;
+                }());
+                entrada.append(QChar(0x4E2D)).append(QChar(0x6587)); // 中文
+                entrada.append(QChar(0x05D0)).append(QChar(0x05E9)); // RTL
+                entrada.append(gerarStringAleatoria(0, 50));
+                break;
+            }
             }
             QString saida;
             bool lancou = false;
@@ -363,14 +369,17 @@ private slots:
                 saida = sanit.processar(entrada);
             } catch (const std::exception& e) {
                 lancou = true;
-                QFAIL(qPrintable(QStringLiteral(
-                    "processar() lançou std::exception (iter %1, caso %2): %3")
-                    .arg(i).arg(i % 5).arg(QString::fromUtf8(e.what()))));
+                QFAIL(qPrintable(
+                    QStringLiteral("processar() lançou std::exception (iter %1, caso %2): %3")
+                        .arg(i)
+                        .arg(i % 5)
+                        .arg(QString::fromUtf8(e.what()))));
             } catch (...) {
                 lancou = true;
-                QFAIL(qPrintable(QStringLiteral(
-                    "processar() lançou exceção não-std (iter %1, caso %2)")
-                    .arg(i).arg(i % 5)));
+                QFAIL(qPrintable(
+                    QStringLiteral("processar() lançou exceção não-std (iter %1, caso %2)")
+                        .arg(i)
+                        .arg(i % 5)));
             }
             QVERIFY2(!lancou, "exceção propagada de processar()");
             // Contrato: para input NÃO-VAZIO, processar() não retorna null.
@@ -378,9 +387,10 @@ private slots:
             // pode retornar QString() para input vazio, que é semanticamente vazio).
             if (!entrada.isEmpty()) {
                 QVERIFY2(!saida.isNull(),
-                         qPrintable(QStringLiteral(
-                             "processar() devolveu QString nula (iter %1, caso %2)")
-                             .arg(i).arg(i % 5)));
+                         qPrintable(
+                             QStringLiteral("processar() devolveu QString nula (iter %1, caso %2)")
+                                 .arg(i)
+                                 .arg(i % 5)));
             }
         }
     }
@@ -397,30 +407,37 @@ private slots:
     //     duplicasse separadores).
     void tdd_sanitizadorPBT_naoExpandeInput() {
         constexpr int N = 100;
-        constexpr int FATOR_SIGLA = 20;   // > pior caso real (~16x) com folga
-        constexpr int MARGEM      = 64;    // absorve expansão de string curta
+        constexpr int FATOR_SIGLA = 20; // > pior caso real (~16x) com folga
+        constexpr int MARGEM = 64;      // absorve expansão de string curta
         SanitizadorMedico sanit;
         // (a) qualquer input — limite frouxo e honesto
         for (int i = 0; i < N; ++i) {
             const QString entrada = gerarStringAleatoria(0, 200);
-            const QString saida   = sanit.processar(entrada);
-            const qsizetype teto  = entrada.size() * FATOR_SIGLA + MARGEM;
+            const QString saida = sanit.processar(entrada);
+            const qsizetype teto = entrada.size() * FATOR_SIGLA + MARGEM;
             QVERIFY2(saida.size() <= teto,
-                     qPrintable(QStringLiteral(
-                         "Expansão acima do teto (iter %1): in=%2 out=%3 teto=%4\n  input=[%5]")
-                         .arg(i).arg(entrada.size()).arg(saida.size()).arg(teto)
-                         .arg(entrada.toHtmlEscaped())));
+                     qPrintable(
+                         QStringLiteral(
+                             "Expansão acima do teto (iter %1): in=%2 out=%3 teto=%4\n  input=[%5]")
+                             .arg(i)
+                             .arg(entrada.size())
+                             .arg(saida.size())
+                             .arg(teto)
+                             .arg(entrada.toHtmlEscaped())));
         }
         // (b) alfabeto sem siglas — limite estrito 2x vira invariante verdadeiro
         for (int i = 0; i < N; ++i) {
             const QString entrada = gerarStringSemSiglas(0, 200);
-            const QString saida   = sanit.processar(entrada);
+            const QString saida = sanit.processar(entrada);
             // +2 absorve a borda de "capitaliza 1ª letra"/trim sem mascarar bug.
             QVERIFY2(saida.size() <= entrada.size() * 2 + 2,
-                     qPrintable(QStringLiteral(
-                         "Expansão 2x violada SEM siglas (iter %1): in=%2 out=%3\n  input=[%4]")
-                         .arg(i).arg(entrada.size()).arg(saida.size())
-                         .arg(entrada.toHtmlEscaped())));
+                     qPrintable(
+                         QStringLiteral(
+                             "Expansão 2x violada SEM siglas (iter %1): in=%2 out=%3\n  input=[%4]")
+                             .arg(i)
+                             .arg(entrada.size())
+                             .arg(saida.size())
+                             .arg(entrada.toHtmlEscaped())));
         }
     }
 
@@ -431,26 +448,26 @@ private slots:
     // sanitizador capitaliza início de frase, o que pode alterar a 1ª letra).
     void tdd_sanitizadorPBT_termosMedicosPreservados() {
         static const QStringList termos = {
-            QStringLiteral("amoxicilina"),   QStringLiteral("hipertensão"),
-            QStringLiteral("glicemia"),      QStringLiteral("dipirona"),
-            QStringLiteral("paracetamol"),   QStringLiteral("losartana"),
-            QStringLiteral("metformina"),    QStringLiteral("omeprazol"),
-            QStringLiteral("salbutamol"),    QStringLiteral("insulina"),
-            QStringLiteral("pneumonia"),     QStringLiteral("taquicardia"),
-            QStringLiteral("bradicardia"),   QStringLiteral("hipotireoidismo"),
-            QStringLiteral("dislipidemia"),  QStringLiteral("hemoglobina"),
-            QStringLiteral("creatinina"),    QStringLiteral("eletrocardiograma"),
-            QStringLiteral("anticoagulante"),QStringLiteral("corticosteroide"),
+            QStringLiteral("amoxicilina"),    QStringLiteral("hipertensão"),
+            QStringLiteral("glicemia"),       QStringLiteral("dipirona"),
+            QStringLiteral("paracetamol"),    QStringLiteral("losartana"),
+            QStringLiteral("metformina"),     QStringLiteral("omeprazol"),
+            QStringLiteral("salbutamol"),     QStringLiteral("insulina"),
+            QStringLiteral("pneumonia"),      QStringLiteral("taquicardia"),
+            QStringLiteral("bradicardia"),    QStringLiteral("hipotireoidismo"),
+            QStringLiteral("dislipidemia"),   QStringLiteral("hemoglobina"),
+            QStringLiteral("creatinina"),     QStringLiteral("eletrocardiograma"),
+            QStringLiteral("anticoagulante"), QStringLiteral("corticosteroide"),
         };
-        QCOMPARE(termos.size(), qsizetype(20));  // garante que o conjunto não encolheu
+        QCOMPARE(termos.size(), qsizetype(20)); // garante que o conjunto não encolheu
         SanitizadorMedico sanit;
         for (const QString& termo : termos) {
             const QString entrada = QStringLiteral("diagnóstico: ") + termo;
-            const QString saida   = sanit.processar(entrada);
+            const QString saida = sanit.processar(entrada);
             QVERIFY2(saida.contains(termo, Qt::CaseInsensitive),
-                     qPrintable(QStringLiteral(
-                         "Termo médico removido: '%1'\n  input=[%2]\n  output=[%3]")
-                         .arg(termo, entrada.toHtmlEscaped(), saida.toHtmlEscaped())));
+                     qPrintable(
+                         QStringLiteral("Termo médico removido: '%1'\n  input=[%2]\n  output=[%3]")
+                             .arg(termo, entrada.toHtmlEscaped(), saida.toHtmlEscaped())));
         }
     }
 
@@ -956,17 +973,20 @@ private slots:
     // tranquilamente.
     void tdd_mascaradorReDoSInputGigante() {
         MascaradorPII anon;
-        const QString textoAdversarial = QString(50000, QLatin1Char('A'))
-                                         + QString(50000, QLatin1Char('1'));
+        const QString textoAdversarial =
+            QString(50000, QLatin1Char('A')) + QString(50000, QLatin1Char('1'));
 
         QElapsedTimer cronometro;
         cronometro.start();
         const QString resultado = anon.anonimizar(textoAdversarial);
         const qint64 decorrido = cronometro.elapsed();
 
-        QVERIFY2(decorrido < 3000,
-                 qPrintable(QString("ReDoS suspeito em regex numérica (CPF/CNS/telefone): %1 ms (budget 3000 ms)")
-                                .arg(decorrido)));
+        QVERIFY2(
+            decorrido < 3000,
+            qPrintable(
+                QString(
+                    "ReDoS suspeito em regex numérica (CPF/CNS/telefone): %1 ms (budget 3000 ms)")
+                    .arg(decorrido)));
         // 50k dígitos contíguos não formam CPF (11)/CNS (15) isolados por \b →
         // nenhum dos rótulos numéricos deve aparecer.
         QVERIFY(!resultado.contains("[CPF_OCULTO]"));
@@ -1034,7 +1054,7 @@ private slots:
         // como número cru). Documentado, não corrigido aqui: ampliar para \d{9}
         // genérico geraria false-positives (qualquer 9 dígitos clínicos/códigos).
         const QString semPontuacao = anon.anonimizar("RG 123456789");
-        QCOMPARE(semPontuacao, QString("RG 123456789"));     // escapa por design
+        QCOMPARE(semPontuacao, QString("RG 123456789")); // escapa por design
         QVERIFY(!semPontuacao.contains("[RG_OCULTO]"));
     }
 
@@ -1068,7 +1088,7 @@ private slots:
         // Documentado, não corrigido: o formato nacional formatado é o caso de uso
         // dominante; cobrir 12-14 dígitos crus colidiria com CNS/CPF e outros IDs.
         const QString internacional = anon.anonimizar("5511987654321");
-        QCOMPARE(internacional, QString("5511987654321"));   // escapa por design
+        QCOMPARE(internacional, QString("5511987654321")); // escapa por design
         QVERIFY(!internacional.contains("[TEL_OCULTO]"));
     }
 
@@ -1088,7 +1108,7 @@ private slots:
         // não há padrão que case AAAA-MM-DD. Vazamento residual conhecido.
         // Documentado, não corrigido aqui (escopo do ID-199 = testar, não estender).
         const QString iso = anon.anonimizar("2024-03-12");
-        QCOMPARE(iso, QString("2024-03-12"));                // escapa por design
+        QCOMPARE(iso, QString("2024-03-12")); // escapa por design
         QVERIFY(!iso.contains("[DATA_OCULTA]"));
 
         // LIMITE DOCUMENTADO: data por extenso "12 de março de 2024" NÃO é
@@ -1096,7 +1116,7 @@ private slots:
         // de meses em PT-BR; fora do escopo do pseudonimizador por regex).
         // Vazamento residual conhecido e aceitável.
         const QString extenso = anon.anonimizar("12 de março de 2024");
-        QCOMPARE(extenso, QString("12 de março de 2024"));   // escapa por design
+        QCOMPARE(extenso, QString("12 de março de 2024")); // escapa por design
         QVERIFY(!extenso.contains("[DATA_OCULTA]"));
     }
 
@@ -1167,14 +1187,14 @@ private slots:
     // exigimos que nenhuma contenha o termo. Teste comportamental — não acopla ao
     // texto exato do log, só ao invariante "valor nunca aparece no log".
     void tdd_dicionarioNaoLogaValorMedicamento() {
-        const QString medSentinela   = QStringLiteral("zxqvmedsentinela");
+        const QString medSentinela = QStringLiteral("zxqvmedsentinela");
         const QString siglaSentinela = QStringLiteral("ZXQVSGL");
-        const QString sigSentinela   = QStringLiteral("significadosentinelazxqv");
+        const QString sigSentinela = QStringLiteral("significadosentinelazxqv");
 
         GerenciadorDicionario dic;
         {
-            GuardaLog guarda;  // captura só durante as inserções; restaura ao sair
-            QVERIFY(dic.adicionarMedicamento(medSentinela));      // exercita o qDebug de sucesso
+            GuardaLog guarda; // captura só durante as inserções; restaura ao sair
+            QVERIFY(dic.adicionarMedicamento(medSentinela)); // exercita o qDebug de sucesso
             QVERIFY(dic.adicionarSigla(siglaSentinela, sigSentinela));
 
             // Invariante central: nenhuma mensagem de log carrega o valor sensível.

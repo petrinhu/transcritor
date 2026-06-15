@@ -3,38 +3,38 @@
  * @brief ATDD + TDD — Frontend: SetupWizard (ID 20) e ListaFalantes.
  */
 
-#include <QtTest>
-#include <QSettings>
-#include <QList>       // ID-46: teste de ordem de shift dos slots de backup
-#include <QPair>
-#include <QCheckBox>
-#include <QLineEdit>
-#include <QPushButton>
-#include <QListWidget>
-#include <QLabel>
-#include <QComboBox>
-#include <QProgressBar>
-#include <QSpinBox>          // BUG 3: controle de maximo de falantes (spinbox)
-#include <QFrame>
-#include <QAction>           // ID-69: regressão da config do actPrivacidade (Modo Stealth)
-#include <QFont>             // W8 ID-54: QFont::Bold/Normal — regra de peso do nome do médico
-#include <QKeySequence>
-#include <QTabWidget>          // ID-276: verificação da aba Dicionário
-#include <QStandardItemModel>  // W8 ID-21: inspeção de itens desabilitados do combo de engines
-#include <QStandardItem>
-#include <QFile>               // ID-286: planta engines.json de teste p/ branch principal
-#include <QDir>                // ID-286: mkpath do config dir
-#include <QCoreApplication>    // ID-286: applicationDirPath()
-#include <QSet>                // ID-289: presença simulada no FakeDownload
-#include "frontend/setup_wizard.hpp"
-#include "foundation/IDownloadModelos.hpp"   // ID-287: FakeDownload p/ testar sinais
-#include "frontend/lista_falantes.hpp"
-#include "frontend/doctor_lock.hpp"
-#include "frontend/gate_revisao_falantes.hpp"       // ID-293b: lógica pura do gate de export
-#include "frontend/dialogo_revisao_falantes.hpp"    // ID-293b: diálogo modal bloqueante
+#include "../src/frontend/controle_max_falantes.hpp" // BUG 3: controle replicado na tela principal
+#include "foundation/IDownloadModelos.hpp"           // ID-287: FakeDownload p/ testar sinais
+#include "frontend/dialogo_revisao_falantes.hpp"     // ID-293b: diálogo modal bloqueante
 #include "frontend/dialogo_sessao.hpp"
-#include "frontend/painel_configuracoes.hpp"  // ID-276/ID-270
-#include "../src/frontend/controle_max_falantes.hpp"  // BUG 3: controle replicado na tela principal
+#include "frontend/doctor_lock.hpp"
+#include "frontend/gate_revisao_falantes.hpp" // ID-293b: lógica pura do gate de export
+#include "frontend/lista_falantes.hpp"
+#include "frontend/painel_configuracoes.hpp" // ID-276/ID-270
+#include "frontend/setup_wizard.hpp"
+#include <QAction> // ID-69: regressão da config do actPrivacidade (Modo Stealth)
+#include <QCheckBox>
+#include <QComboBox>
+#include <QCoreApplication> // ID-286: applicationDirPath()
+#include <QDir>             // ID-286: mkpath do config dir
+#include <QFile>            // ID-286: planta engines.json de teste p/ branch principal
+#include <QFont>            // W8 ID-54: QFont::Bold/Normal — regra de peso do nome do médico
+#include <QFrame>
+#include <QKeySequence>
+#include <QLabel>
+#include <QLineEdit>
+#include <QList> // ID-46: teste de ordem de shift dos slots de backup
+#include <QListWidget>
+#include <QPair>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QSet> // ID-289: presença simulada no FakeDownload
+#include <QSettings>
+#include <QSpinBox> // BUG 3: controle de maximo de falantes (spinbox)
+#include <QStandardItem>
+#include <QStandardItemModel> // W8 ID-21: inspeção de itens desabilitados do combo de engines
+#include <QTabWidget>         // ID-276: verificação da aba Dicionário
+#include <QtTest>
 // ID-280: mini_painel.hpp vive em src/frontend/ (NÃO em include/frontend/, logo
 // fora dos include dirs do transcritor_tests). Include relativo a partir de
 // tests/ — mesmo recurso de path-relativo-a-__FILE__ já usado em
@@ -42,21 +42,21 @@
 // por transcritor_core (mini_painel.cpp.o já linkado pela suite).
 #include "../src/frontend/mini_painel.hpp"
 #include "backend/gerenciador_modelos.hpp"
-#include "utils/settings_keys.hpp"  // ID-45: chaves de auto-save
-#include "utils/theme_manager.hpp"  // W4 ID-205 smoke 3: ThemeManager standalone
-#include "frontend/preview_audio.hpp"  // W4 ID-205 smoke 2: API de PreviewAudio
-#include <algorithm>                 // ID-45: std::max (espelha o clamp de iniciarGravacao)
-#include <vector>                    // W4 ID-205 smoke 2: buffer de áudio
-#include <cstdint>                   // W4 ID-205 smoke 2: int16_t
-#include <cstddef>                   // W6 ID-44/61: std::size_t
-#include <cmath>                     // W6 ID-44/61: std::sin / M_PI (bloco PCM senoidal)
+#include "frontend/preview_audio.hpp" // W4 ID-205 smoke 2: API de PreviewAudio
+#include "utils/settings_keys.hpp"    // ID-45: chaves de auto-save
+#include "utils/theme_manager.hpp"    // W4 ID-205 smoke 3: ThemeManager standalone
+#include <algorithm>                  // ID-45: std::max (espelha o clamp de iniciarGravacao)
+#include <cmath>                      // W6 ID-44/61: std::sin / M_PI (bloco PCM senoidal)
+#include <cstddef>                    // W6 ID-44/61: std::size_t
+#include <cstdint>                    // W4 ID-205 smoke 2: int16_t
+#include <vector>                     // W4 ID-205 smoke 2: buffer de áudio
 
 // Probe de teste (ID-286): expõe modeloAlvo() (protected) para regressão direta.
 // Sem novos sinais/slots → dispensa Q_OBJECT.
 class ModelPageProbe : public ModelPage {
 public:
-    using ModelPage::ModelPage;     // herda construtores
-    using ModelPage::modeloAlvo;    // protected → public só no probe
+    using ModelPage::modeloAlvo; // protected → public só no probe
+    using ModelPage::ModelPage;  // herda construtores
 };
 
 // Fake da porta IDownloadModelos (ID-287): permite disparar os sinais de
@@ -147,7 +147,7 @@ private slots:
         // Se o usuário desligou explicitamente o wizard, não exibe mesmo no 1º uso.
         QSettings s;
         s.setValue(SK::kGeralExibirWizard, false);
-        s.sync();  // setup não concluído
+        s.sync(); // setup não concluído
         QVERIFY2(!SetupWizard::deveExibir(),
                  "exibir_wizard=false => deveExibir() deve ser false mesmo no primeiro uso");
     }
@@ -166,8 +166,7 @@ private slots:
         page.show();
         QCheckBox* chk = page.findChild<QCheckBox*>();
         QVERIFY(chk != nullptr);
-        QVERIFY2(chk->isChecked(),
-                 "Checkbox 'Exibir ao iniciar' deve estar marcado por padrão");
+        QVERIFY2(chk->isChecked(), "Checkbox 'Exibir ao iniciar' deve estar marcado por padrão");
     }
 
     void tdd_welcomePageExibeMostrarSempre() {
@@ -200,11 +199,11 @@ private slots:
 
     void tdd_wizardTem5Paginas() {
         SetupWizard wizard;
-        QVERIFY(wizard.page(0) != nullptr);  // WelcomePage
-        QVERIFY(wizard.page(1) != nullptr);  // AudioPage
-        QVERIFY(wizard.page(2) != nullptr);  // ModelPage (Whisper)
-        QVERIFY(wizard.page(3) != nullptr);  // EcapaPage (ECAPA-TDNN) — novo ID-22
-        QVERIFY(wizard.page(4) != nullptr);  // FinishPage
+        QVERIFY(wizard.page(0) != nullptr); // WelcomePage
+        QVERIFY(wizard.page(1) != nullptr); // AudioPage
+        QVERIFY(wizard.page(2) != nullptr); // ModelPage (Whisper)
+        QVERIFY(wizard.page(3) != nullptr); // EcapaPage (ECAPA-TDNN) — novo ID-22
+        QVERIFY(wizard.page(4) != nullptr); // FinishPage
     }
 
     // ── Wizard OBRIGATÓRIO no primeiro uso (decisão do líder) ──────────────────
@@ -227,11 +226,10 @@ private slots:
     }
 
     void tdd_wizardPrimeiroUsoDesabilitaCancel() {
-        SetupWizard w;  // sem settings → primeiro uso
+        SetupWizard w; // sem settings → primeiro uso
         auto* cancel = w.button(QWizard::CancelButton);
         QVERIFY2(cancel != nullptr, "QWizard deve ter CancelButton");
-        QVERIFY2(!cancel->isEnabled(),
-                 "No primeiro uso o botão Cancelar deve estar desabilitado");
+        QVERIFY2(!cancel->isEnabled(), "No primeiro uso o botão Cancelar deve estar desabilitado");
     }
 
     void tdd_wizardPrimeiroUsoCancelTemTooltip() {
@@ -246,16 +244,15 @@ private slots:
         QSettings s;
         s.setValue(SK::kGeralSetupConcluido, true);
         s.sync();
-        SetupWizard w;  // setup já concluído → cancelar liberado
+        SetupWizard w; // setup já concluído → cancelar liberado
         auto* cancel = w.button(QWizard::CancelButton);
         QVERIFY(cancel != nullptr);
-        QVERIFY2(cancel->isEnabled(),
-                 "Após a 1ª conclusão o botão Cancelar deve estar habilitado");
+        QVERIFY2(cancel->isEnabled(), "Após a 1ª conclusão o botão Cancelar deve estar habilitado");
     }
 
     void tdd_wizardPrimeiroUsoCancelamentoBloqueado() {
         {
-            SetupWizard w;  // sem settings → primeiro uso
+            SetupWizard w; // sem settings → primeiro uso
             QVERIFY2(w.cancelamentoBloqueado(),
                      "No primeiro uso o cancelamento deve estar bloqueado");
         }
@@ -263,30 +260,27 @@ private slots:
         s.setValue(SK::kGeralSetupConcluido, true);
         s.sync();
         {
-            SetupWizard w2;  // já concluído → cancelamento liberado
+            SetupWizard w2; // já concluído → cancelamento liberado
             QVERIFY2(!w2.cancelamentoBloqueado(),
                      "Após conclusão o cancelamento NÃO deve estar bloqueado");
         }
     }
 
     void tdd_wizardPrimeiroUsoExibeAvisoObrigatorio() {
-        SetupWizard w;  // primeiro uso
+        SetupWizard w; // primeiro uso
         auto* lbl = w.page(0)->findChild<QLabel*>("avisoObrigatorio");
-        QVERIFY2(lbl != nullptr,
-                 "WelcomePage deve ter QLabel 'avisoObrigatorio'");
-        QVERIFY2(!lbl->isHidden(),
-                 "Aviso de obrigatoriedade deve estar VISÍVEL no primeiro uso");
+        QVERIFY2(lbl != nullptr, "WelcomePage deve ter QLabel 'avisoObrigatorio'");
+        QVERIFY2(!lbl->isHidden(), "Aviso de obrigatoriedade deve estar VISÍVEL no primeiro uso");
     }
 
     void tdd_wizardConcluidoNaoExibeAviso() {
         QSettings s;
         s.setValue(SK::kGeralSetupConcluido, true);
         s.sync();
-        SetupWizard w;  // já concluído
+        SetupWizard w; // já concluído
         auto* lbl = w.page(0)->findChild<QLabel*>("avisoObrigatorio");
         QVERIFY(lbl != nullptr);
-        QVERIFY2(lbl->isHidden(),
-                 "Aviso de obrigatoriedade deve ficar oculto após conclusão");
+        QVERIFY2(lbl->isHidden(), "Aviso de obrigatoriedade deve ficar oculto após conclusão");
     }
 
     void tdd_salvarPreferenciaMarcaConcluido() {
@@ -309,7 +303,7 @@ private slots:
      * dispositivos_ = nullptr força o combo vazio (caminho headless).
      */
     void tdd_wizardAudioPageExisteComDispositivos() {
-        AudioPage page(/*dispositivos=*/nullptr);  // não deve crashar com lista vazia
+        AudioPage page(/*dispositivos=*/nullptr); // não deve crashar com lista vazia
 
         auto* combo = page.findChild<QComboBox*>("comboDispositivos");
         QVERIFY2(combo != nullptr, "AudioPage deve ter QComboBox 'comboDispositivos'");
@@ -359,8 +353,7 @@ private slots:
         DoctorLock dlg(nullptr);
         dlg.show();
         QLineEdit* campo = dlg.findChild<QLineEdit*>("nomeInput");
-        QVERIFY2(campo != nullptr,
-                 "DoctorLock deve ter QLineEdit com objectName 'nomeInput'");
+        QVERIFY2(campo != nullptr, "DoctorLock deve ter QLineEdit com objectName 'nomeInput'");
     }
 
     /**
@@ -397,7 +390,7 @@ private slots:
     void tdd_listaFalantesAtivo() {
         ListaFalantes lista;
         lista.adicionarFalante("PACIENTE_1", "Paciente 1", Qt::red);
-        lista.adicionarFalante("MEDICO",     "médico",     Qt::blue);
+        lista.adicionarFalante("MEDICO", "médico", Qt::blue);
         lista.setFalanteAtivo("PACIENTE_1");
         QCOMPARE(lista.currentItem()->data(Qt::UserRole).toString(), QString("PACIENTE_1"));
 
@@ -468,7 +461,10 @@ private slots:
                     R"({"id":"medium"},{"id":"large-v3"}]}]})");
             f.close();
         }
-        struct LimpaCfg { QString p; ~LimpaCfg() { QFile::remove(p); } } limpa{cfgPath};
+        struct LimpaCfg {
+            QString p;
+            ~LimpaCfg() { QFile::remove(p); }
+        } limpa{cfgPath};
 
         ModelPageProbe page;
         page.show();
@@ -484,13 +480,17 @@ private slots:
         // não um pedaço do rótulo. Prova que o ID veio de Qt::UserRole.
         bool conhecido = false;
         for (const auto& m : GerenciadorModelos::catalogoModelos()) {
-            if (m == alvo) { conhecido = true; break; }
+            if (m == alvo) {
+                conhecido = true;
+                break;
+            }
         }
-        QVERIFY2(conhecido, qPrintable("modeloAlvo() retornou ID fora do catálogo: '" + alvo + "'"));
+        QVERIFY2(conhecido,
+                 qPrintable("modeloAlvo() retornou ID fora do catálogo: '" + alvo + "'"));
 
         // Guarda explícita contra a regressão exata (decoração de rótulo).
-        QVERIFY2(!alvo.contains(QStringLiteral("—")) && !alvo.contains(QStringLiteral("★"))
-                     && !alvo.contains('[') && !alvo.contains(' '),
+        QVERIFY2(!alvo.contains(QStringLiteral("—")) && !alvo.contains(QStringLiteral("★")) &&
+                     !alvo.contains('[') && !alvo.contains(' '),
                  qPrintable("modeloAlvo() devolveu fragmento de rótulo: '" + alvo + "'"));
     }
 
@@ -540,7 +540,8 @@ private slots:
         // Procura por field com placeholder mencionando URL
         bool temUrlField = false;
         for (auto* edit : lineEdits) {
-            if (edit->placeholderText().contains("http") || edit->placeholderText().contains("ftp")) {
+            if (edit->placeholderText().contains("http") ||
+                edit->placeholderText().contains("ftp")) {
                 temUrlField = true;
                 break;
             }
@@ -658,13 +659,14 @@ private slots:
         bool temModeloWhisper = false;
         for (int i = 0; i < lista->count(); ++i) {
             const QString t = lista->item(i)->text();
-            if (t.contains("tiny") || t.contains("base") || t.contains("small")
-                || t.contains("medium") || t.contains("large")) {
+            if (t.contains("tiny") || t.contains("base") || t.contains("small") ||
+                t.contains("medium") || t.contains("large")) {
                 temModeloWhisper = true;
                 break;
             }
         }
-        QVERIFY2(temModeloWhisper, "Lista de whisper deve conter um modelo conhecido (tiny..large)");
+        QVERIFY2(temModeloWhisper,
+                 "Lista de whisper deve conter um modelo conhecido (tiny..large)");
     }
 
     // ── ATDD ID 22: EcapaPage (nova página) ────────────────────────────────
@@ -719,7 +721,7 @@ private slots:
         const QString textoAntes = status->text();
 
         fake.emitirErro("diarizacao", "Falha após 10 tentativas: 404");
-        QCOMPARE(status->text(), textoAntes);   // inalterado: não interessa à ModelPage
+        QCOMPARE(status->text(), textoAntes); // inalterado: não interessa à ModelPage
 
         // E conclusão do modelo de voz não pode marcar a página do whisper como baixada.
         fake.emitirConcluido("diarizacao");
@@ -735,7 +737,7 @@ private slots:
         QVERIFY(barra != nullptr);
 
         fake.emitirProgresso("diarizacao", 1.0f);
-        QCOMPARE(barra->value(), 100);          // progrediu (baixou a resposta de erro)
+        QCOMPARE(barra->value(), 100); // progrediu (baixou a resposta de erro)
 
         fake.emitirErro("diarizacao", "Falha após 10 tentativas: 404");
         QVERIFY2(barra->value() != 100, "barra não pode ficar presa em 100% após erro");
@@ -764,7 +766,7 @@ private slots:
 
     void tdd_paginaNaoMarcaSeModeloAusente() {
         // ID-289: sem o arquivo, a página continua exigindo download (ou pular).
-        FakeDownload fake;   // presentes vazio
+        FakeDownload fake; // presentes vazio
         EcapaPage page(&fake);
         page.show();
         page.initializePage();
@@ -786,10 +788,13 @@ private slots:
                     R"({"id":"medium"},{"id":"large-v3"}]}]})");
             f.close();
         }
-        struct LimpaCfg { QString p; ~LimpaCfg() { QFile::remove(p); } } limpa{cfgPath};
+        struct LimpaCfg {
+            QString p;
+            ~LimpaCfg() { QFile::remove(p); }
+        } limpa{cfgPath};
 
         FakeDownload fake;
-        fake.todosPresentes = true;          // simula todos os modelos no disco
+        fake.todosPresentes = true; // simula todos os modelos no disco
         ModelPageProbe page(&fake);
         page.show();
         QVERIFY2(!page.modeloAlvo().isEmpty(), "deve haver um modelo recomendado selecionado");
@@ -811,10 +816,13 @@ private slots:
                     R"("models":[{"id":"tiny"},{"id":"large-v3"}]}]})");
             f.close();
         }
-        struct LimpaCfg { QString p; ~LimpaCfg() { QFile::remove(p); } } limpa{cfgPath};
+        struct LimpaCfg {
+            QString p;
+            ~LimpaCfg() { QFile::remove(p); }
+        } limpa{cfgPath};
 
         FakeDownload fake;
-        fake.presentes = {"large-v3"};       // só o large-v3 no disco
+        fake.presentes = {"large-v3"}; // só o large-v3 no disco
         ModelPageProbe page(&fake);
         page.show();
         page.initializePage();
@@ -848,8 +856,8 @@ private slots:
         const auto botoes = page.findChildren<QPushButton*>();
         bool temPular = false;
         for (auto* b : botoes) {
-            if (b->text().contains("Pular", Qt::CaseInsensitive)
-                || b->text().contains("depois", Qt::CaseInsensitive)) {
+            if (b->text().contains("Pular", Qt::CaseInsensitive) ||
+                b->text().contains("depois", Qt::CaseInsensitive)) {
                 temPular = true;
                 break;
             }
@@ -936,7 +944,7 @@ private slots:
      * trata != "nao_mostrar" como "exibir o aviso".
      */
     void tdd_exportAvisoLgpdDefault() {
-        QSettings s;  // init() já fez clear() — chave não existe
+        QSettings s; // init() já fez clear() — chave não existe
         const QString valor = s.value("lgpd/export_aviso").toString();
         QVERIFY2(valor.isEmpty(),
                  "Sem a chave, o aviso LGPD deve ser exibido por padrao (fail-secure)");
@@ -967,7 +975,7 @@ private slots:
      * trata != "nao_mostrar" como "exibir o aviso" antes de tocar o clipboard.
      */
     void tdd_clipboardAvisoLgpdDefault() {
-        QSettings s;  // init() já fez clear() — chave não existe
+        QSettings s; // init() já fez clear() — chave não existe
         const QString valor = s.value(SK::kClipboardAvisoLgpd).toString();
         QVERIFY2(valor.isEmpty(),
                  "Sem a chave, o aviso de clipboard deve ser exibido por padrao (fail-secure)");
@@ -1017,15 +1025,15 @@ private slots:
      */
     void tdd_autoSaveIntervalMinimo() {
         QSettings s;
-        s.setValue(SK::kAutoSaveIntervalMs, 5000);  // abaixo do mínimo
+        s.setValue(SK::kAutoSaveIntervalMs, 5000); // abaixo do mínimo
         s.sync();
 
-        const int intervaloConfig = s.value(SK::kAutoSaveIntervalMs,
-                                            SK::kAutoSaveIntervalDefaultMs).toInt();
+        const int intervaloConfig =
+            s.value(SK::kAutoSaveIntervalMs, SK::kAutoSaveIntervalDefaultMs).toInt();
         const int intervaloEfetivo = std::max(intervaloConfig, SK::kAutoSaveIntervalMinMs);
 
         QCOMPARE(intervaloConfig, 5000);
-        QCOMPARE(intervaloEfetivo, SK::kAutoSaveIntervalMinMs);  // clampado para 10000
+        QCOMPARE(intervaloEfetivo, SK::kAutoSaveIntervalMinMs); // clampado para 10000
     }
 
     /**
@@ -1039,12 +1047,12 @@ private slots:
         s.setValue(SK::kAutoSaveIntervalMs, 20000);
         s.sync();
 
-        const int intervaloConfig = s.value(SK::kAutoSaveIntervalMs,
-                                            SK::kAutoSaveIntervalDefaultMs).toInt();
+        const int intervaloConfig =
+            s.value(SK::kAutoSaveIntervalMs, SK::kAutoSaveIntervalDefaultMs).toInt();
         const int intervaloEfetivo = std::max(intervaloConfig, SK::kAutoSaveIntervalMinMs);
 
         QCOMPARE(intervaloConfig, 20000);
-        QCOMPARE(intervaloEfetivo, 20000);  // sem clampar — valor válido preservado
+        QCOMPARE(intervaloEfetivo, 20000); // sem clampar — valor válido preservado
     }
 
     // ── TDD ID-46: rotação de N backups + dirty flag ─────────────────────────
@@ -1069,24 +1077,24 @@ private slots:
      */
     void tdd_numBackupsClampMinimo() {
         QSettings s;
-        s.setValue(SK::kNumBackupSessoes, 0);  // desativaria a recuperação
+        s.setValue(SK::kNumBackupSessoes, 0); // desativaria a recuperação
         s.sync();
 
-        const int configurado = s.value(SK::kNumBackupSessoes,
-                                        SK::kNumBackupSessoesDefault).toInt();
+        const int configurado =
+            s.value(SK::kNumBackupSessoes, SK::kNumBackupSessoesDefault).toInt();
         const int efetivo = std::max(1, configurado);
 
         QCOMPARE(configurado, 0);
-        QCOMPARE(efetivo, 1);  // clampado — sempre ao menos 1 slot de recuperação
+        QCOMPARE(efetivo, 1); // clampado — sempre ao menos 1 slot de recuperação
     }
 
     /**
      * @brief TDD ID-46 — default de 3 backups quando a chave está ausente.
      */
     void tdd_numBackupsDefault() {
-        QSettings s;  // init() já fez clear() — chave ausente
-        const int efetivo = std::max(1, s.value(SK::kNumBackupSessoes,
-                                                 SK::kNumBackupSessoesDefault).toInt());
+        QSettings s; // init() já fez clear() — chave ausente
+        const int efetivo =
+            std::max(1, s.value(SK::kNumBackupSessoes, SK::kNumBackupSessoesDefault).toInt());
         QCOMPARE(efetivo, 3);
         QCOMPARE(SK::kNumBackupSessoesDefault, 3);
     }
@@ -1098,9 +1106,9 @@ private slots:
         QSettings s;
         s.setValue(SK::kNumBackupSessoes, 5);
         s.sync();
-        const int efetivo = std::max(1, s.value(SK::kNumBackupSessoes,
-                                                 SK::kNumBackupSessoesDefault).toInt());
-        QCOMPARE(efetivo, 5);  // sem clampar — valor válido preservado
+        const int efetivo =
+            std::max(1, s.value(SK::kNumBackupSessoes, SK::kNumBackupSessoesDefault).toInt());
+        QCOMPARE(efetivo, 5); // sem clampar — valor válido preservado
     }
 
     /**
@@ -1117,15 +1125,15 @@ private slots:
         const QString base = "session_recovery.enc";
         const auto slot = [&base](int i) { return base + "_" + QString::number(i); };
 
-        QList<QPair<QString,QString>> movimentos;  // (origem -> destino)
+        QList<QPair<QString, QString>> movimentos; // (origem -> destino)
         for (int i = n - 2; i >= 0; --i)
             movimentos.append({slot(i), slot(i + 1)});
 
         // Para N=3: deve mover _1 -> _2 (mais antigo primeiro), depois _0 -> _1.
         QCOMPARE(movimentos.size(), 2);
-        QCOMPARE(movimentos[0].first,  QString("session_recovery.enc_1"));
+        QCOMPARE(movimentos[0].first, QString("session_recovery.enc_1"));
         QCOMPARE(movimentos[0].second, QString("session_recovery.enc_2"));
-        QCOMPARE(movimentos[1].first,  QString("session_recovery.enc_0"));
+        QCOMPARE(movimentos[1].first, QString("session_recovery.enc_0"));
         QCOMPARE(movimentos[1].second, QString("session_recovery.enc_1"));
 
         // Invariante: cada destino na sequência nunca é uma origem posterior
@@ -1149,14 +1157,13 @@ private slots:
         // Predicado idêntico à guarda de produção: grava sse sujo.
         const auto deveGravar = [](bool sessaoSuja) { return sessaoSuja; };
 
-        bool sessaoSuja = false;  // estado inicial: nada mudou desde o último backup
+        bool sessaoSuja = false; // estado inicial: nada mudou desde o último backup
         QVERIFY2(!deveGravar(sessaoSuja),
                  "sem novos segmentos o backup NAO deve ser gravado (evita I/O redundante)");
 
         // Simula a chegada de um novo segmento (o lambda de novaTranscricao seta o flag).
         sessaoSuja = true;
-        QVERIFY2(deveGravar(sessaoSuja),
-                 "apos novo segmento o backup DEVE ser gravado");
+        QVERIFY2(deveGravar(sessaoSuja), "apos novo segmento o backup DEVE ser gravado");
 
         // Após gravação integral o flag é desarmado (volta a bloquear ticks ociosos).
         sessaoSuja = false;
@@ -1196,7 +1203,7 @@ private slots:
      * coerente com o default documentado em settings_keys.hpp (kAiEngine).
      */
     void tdd_statusBarEngineDefaultWhisper() {
-        QSettings s;  // init() já fez clear() — chave ausente
+        QSettings s; // init() já fez clear() — chave ausente
         const QString engine = s.value(SK::kAiEngine, QStringLiteral("whisper")).toString();
         QCOMPARE(engine, QString("whisper"));
     }
@@ -1213,12 +1220,12 @@ private slots:
     void tdd_pesoNomeBoldApenasMedico() {
         // Retorna int (não QFont::Weight) para casar o tipo nos dois lados do QCOMPARE.
         const auto pesoDoNome = [](const QString& falanteId) -> int {
-            return falanteId.compare("MEDICO", Qt::CaseInsensitive) == 0
-                       ? QFont::Bold : QFont::Normal;
+            return falanteId.compare("MEDICO", Qt::CaseInsensitive) == 0 ? QFont::Bold
+                                                                         : QFont::Normal;
         };
 
-        QCOMPARE(pesoDoNome("MEDICO"),     static_cast<int>(QFont::Bold));
-        QCOMPARE(pesoDoNome("medico"),     static_cast<int>(QFont::Bold));   // case-insensitive
+        QCOMPARE(pesoDoNome("MEDICO"), static_cast<int>(QFont::Bold));
+        QCOMPARE(pesoDoNome("medico"), static_cast<int>(QFont::Bold)); // case-insensitive
         QCOMPARE(pesoDoNome("PACIENTE_1"), static_cast<int>(QFont::Normal));
         QCOMPARE(pesoDoNome("PACIENTE_2"), static_cast<int>(QFont::Normal));
         QCOMPARE(pesoDoNome("Desconhecido"), static_cast<int>(QFont::Normal)); // ID-30 overflow
@@ -1372,8 +1379,7 @@ private slots:
 
         auto* btn = painel.findChild<QPushButton*>("btnRevogarPerfilVoz");
         QVERIFY2(btn != nullptr, "Aba Privacidade deve ter botão 'btnRevogarPerfilVoz'");
-        QVERIFY2(btn->text().contains("Revogar"),
-                 "Botão deve rotular 'Revogar perfil de voz'");
+        QVERIFY2(btn->text().contains("Revogar"), "Botão deve rotular 'Revogar perfil de voz'");
     }
 
     /**
@@ -1458,7 +1464,7 @@ private slots:
         auto* spin = painel.findChild<QSpinBox*>("spinMaxFalantes");
         QVERIFY2(spin != nullptr, "Painel deve ter QSpinBox 'spinMaxFalantes'");
         QCOMPARE(spin->minimum(), 1);
-        QCOMPARE(spin->maximum(), 9);  // faixa ampliada de 6 para 9 (decisao do lider)
+        QCOMPARE(spin->maximum(), 9); // faixa ampliada de 6 para 9 (decisao do lider)
     }
 
     void tdd_painelMaxFalantesDefaultDois() {
@@ -1495,7 +1501,10 @@ private slots:
         const auto labels = ctrl.findChildren<QLabel*>();
         bool temLabel = false;
         for (auto* l : labels) {
-            if (l->text() == QStringLiteral("(Max 09)")) { temLabel = true; break; }
+            if (l->text() == QStringLiteral("(Max 09)")) {
+                temLabel = true;
+                break;
+            }
         }
         QVERIFY2(temLabel, "ControleMaxFalantes deve exibir o label exato '(Max 09)'");
     }
@@ -1523,7 +1532,7 @@ private slots:
         s.setValue(SK::kDiarizacaoMaxFalantes, 4);
         s.sync();
 
-        ControleMaxFalantes ctrl;  // construção lê a chave compartilhada
+        ControleMaxFalantes ctrl; // construção lê a chave compartilhada
         QCOMPARE(ctrl.valor(), 4);
     }
 
@@ -1556,14 +1565,15 @@ private slots:
             QSKIP("plataforma 'minimal' nao suporta QDialog; offscreen requerido.");
         }
         FakeDownload fake;
-        fake.presentes = {"base", "small"};  // só dois baixados de cinco
+        fake.presentes = {"base", "small"}; // só dois baixados de cinco
         PainelConfiguracoes painel(nullptr, nullptr, nullptr, &fake);
 
         auto* combo = painel.findChild<QComboBox*>("comboModelo");
         QVERIFY2(combo != nullptr, "Painel deve ter QComboBox 'comboModelo'");
 
         QStringList itens;
-        for (int i = 0; i < combo->count(); ++i) itens << combo->itemText(i);
+        for (int i = 0; i < combo->count(); ++i)
+            itens << combo->itemText(i);
 
         QCOMPARE(combo->count(), 2);
         QVERIFY2(itens.contains("base"), "combo deve listar 'base' (baixado)");
@@ -1579,7 +1589,7 @@ private slots:
         // QSettings aponta para um modelo NÃO baixado → o combo deve selecionar um
         // que esteja presente (não pode ficar apontando para algo ausente).
         QSettings s;
-        s.setValue(SK::kAiModeloPadrao, "large-v3");  // não baixado
+        s.setValue(SK::kAiModeloPadrao, "large-v3"); // não baixado
         s.sync();
 
         FakeDownload fake;
@@ -1597,14 +1607,13 @@ private slots:
         if (qApp->platformName() == "minimal") {
             QSKIP("plataforma 'minimal' nao suporta QDialog; offscreen requerido.");
         }
-        FakeDownload fake;  // presentes vazio → nenhum baixado
+        FakeDownload fake; // presentes vazio → nenhum baixado
         PainelConfiguracoes painel(nullptr, nullptr, nullptr, &fake);
 
         auto* combo = painel.findChild<QComboBox*>("comboModelo");
         QVERIFY(combo != nullptr);
         QCOMPARE(combo->count(), 1);
-        QCOMPARE(combo->itemText(0),
-                 QStringLiteral("(nenhum modelo baixado - use o assistente)"));
+        QCOMPARE(combo->itemText(0), QStringLiteral("(nenhum modelo baixado - use o assistente)"));
 
         // O único item deve estar DESABILITADO (não selecionável).
         auto* model = qobject_cast<QStandardItemModel*>(combo->model());
@@ -1619,7 +1628,7 @@ private slots:
         if (qApp->platformName() == "minimal") {
             QSKIP("plataforma 'minimal' nao suporta QDialog; offscreen requerido.");
         }
-        FakeDownload fake;  // nenhum baixado
+        FakeDownload fake; // nenhum baixado
         PainelConfiguracoes painel(nullptr, nullptr, nullptr, &fake);
 
         auto* btn = painel.findChild<QPushButton*>("btnAbrirAssistenteModelos");
@@ -1627,8 +1636,7 @@ private slots:
                  "Sem modelos baixados, o painel deve oferecer botão de assistente");
         // !isHidden(): estado explícito de show/hide independente de o diálogo-pai
         // estar exibido (mesma convenção de tdd_wizardPrimeiroUsoExibeAvisoObrigatorio).
-        QVERIFY2(!btn->isHidden(),
-                 "botão do assistente deve estar visível quando não há modelos");
+        QVERIFY2(!btn->isHidden(), "botão do assistente deve estar visível quando não há modelos");
     }
 
     void tdd_painelComModeloOcultaBotaoAssistente() {
@@ -1655,17 +1663,17 @@ private slots:
 
     static QVector<SegmentoTranscricao> segsExemplo() {
         QVector<SegmentoTranscricao> v;
-        v.push_back({1000, "MEDICO",     "Bom dia.",        0.9f});
-        v.push_back({2000, "PACIENTE_2", "Dói aqui.",       0.9f});
-        v.push_back({3000, "MEDICO",     "Desde quando?",   0.9f});
-        v.push_back({4000, "PACIENTE_2", "Faz dois dias.",  0.9f});
+        v.push_back({1000, "MEDICO", "Bom dia.", 0.9f});
+        v.push_back({2000, "PACIENTE_2", "Dói aqui.", 0.9f});
+        v.push_back({3000, "MEDICO", "Desde quando?", 0.9f});
+        v.push_back({4000, "PACIENTE_2", "Faz dois dias.", 0.9f});
         return v;
     }
 
     // (1) Detecção: PACIENTE_N presente nos segmentos é pendente; MEDICO nomeado não.
     void tdd_gateDetectaPendentePacienteN() {
         QMap<QString, QString> aliases;
-        aliases["MEDICO"] = "Dr. Silva";  // médico nomeado → não pendente
+        aliases["MEDICO"] = "Dr. Silva"; // médico nomeado → não pendente
         // PACIENTE_2 sem alias real → display = id "PACIENTE_2" → pendente
 
         const QStringList pend = GateRevisaoFalantes::pendentes(segsExemplo(), aliases);
@@ -1682,7 +1690,7 @@ private slots:
         QVERIFY(GateRevisaoFalantes::ehRotuloGenerico("Desconhecido"));
         QVERIFY(GateRevisaoFalantes::ehRotuloGenerico("desconhecido"));
 
-        QVERIFY(!GateRevisaoFalantes::ehRotuloGenerico("Paciente"));        // rótulo clínico curto
+        QVERIFY(!GateRevisaoFalantes::ehRotuloGenerico("Paciente")); // rótulo clínico curto
         QVERIFY(!GateRevisaoFalantes::ehRotuloGenerico("Acompanhante"));
         QVERIFY(!GateRevisaoFalantes::ehRotuloGenerico("Mãe do paciente"));
         QVERIFY(!GateRevisaoFalantes::ehRotuloGenerico("Dr. Silva"));
@@ -1693,8 +1701,8 @@ private slots:
     // (2) Após nomear o pendente → gate libera (zero pendências).
     void tdd_gateLiberaAposNomear() {
         QMap<QString, QString> aliases;
-        aliases["MEDICO"]     = "Dr. Silva";
-        aliases["PACIENTE_2"] = "Paciente";  // rótulo clínico curto aplicado
+        aliases["MEDICO"] = "Dr. Silva";
+        aliases["PACIENTE_2"] = "Paciente"; // rótulo clínico curto aplicado
 
         const QStringList pend = GateRevisaoFalantes::pendentes(segsExemplo(), aliases);
         QVERIFY2(pend.isEmpty(), "todos nomeados → gate deve liberar");
@@ -1705,7 +1713,7 @@ private slots:
         const QVector<SegmentoTranscricao> filtrados =
             GateRevisaoFalantes::filtrarDescartados(segsExemplo(), {"PACIENTE_2"});
 
-        QCOMPARE(filtrados.size(), 2);  // só os 2 do MEDICO restam
+        QCOMPARE(filtrados.size(), 2); // só os 2 do MEDICO restam
         for (const auto& s : filtrados)
             QCOMPARE(s.falante_id, QString("MEDICO"));
     }
@@ -1713,7 +1721,7 @@ private slots:
     // (5) Sem pendentes (todos nomeados) → lista vazia (gate passa direto).
     void tdd_gateSemPendentesQuandoTudoNomeado() {
         QMap<QString, QString> aliases;
-        aliases["MEDICO"]     = "Dr. Silva";
+        aliases["MEDICO"] = "Dr. Silva";
         aliases["PACIENTE_2"] = "Acompanhante";
         QVERIFY(GateRevisaoFalantes::pendentes(segsExemplo(), aliases).isEmpty());
     }
@@ -1730,8 +1738,8 @@ private slots:
         DialogoRevisaoFalantes dlg({"PACIENTE_2"}, aliases);
 
         auto* btnExportar = dlg.findChild<QPushButton*>("botaoExportar");
-        auto* campo       = dlg.findChild<QLineEdit*>("nome_PACIENTE_2");
-        auto* aplicar     = dlg.findChild<QPushButton*>("aplicar_PACIENTE_2");
+        auto* campo = dlg.findChild<QLineEdit*>("nome_PACIENTE_2");
+        auto* aplicar = dlg.findChild<QPushButton*>("aplicar_PACIENTE_2");
         QVERIFY(btnExportar && campo && aplicar);
         QVERIFY2(!btnExportar->isEnabled(), "com pendência, Exportar começa desabilitado");
 
@@ -1751,7 +1759,7 @@ private slots:
         DialogoRevisaoFalantes dlg({"PACIENTE_2"}, {});
         QSignalSpy spy(&dlg, &DialogoRevisaoFalantes::falanteNomeado);
 
-        auto* campo   = dlg.findChild<QLineEdit*>("nome_PACIENTE_2");
+        auto* campo = dlg.findChild<QLineEdit*>("nome_PACIENTE_2");
         auto* aplicar = dlg.findChild<QPushButton*>("aplicar_PACIENTE_2");
         QVERIFY(campo && aplicar);
         campo->setText("Mãe do paciente");
@@ -1769,7 +1777,7 @@ private slots:
 
         DialogoRevisaoFalantes dlg({"PACIENTE_2"}, {});
         auto* btnExportar = dlg.findChild<QPushButton*>("botaoExportar");
-        auto* descartar   = dlg.findChild<QPushButton*>("descartar_PACIENTE_2");
+        auto* descartar = dlg.findChild<QPushButton*>("descartar_PACIENTE_2");
         QVERIFY(btnExportar && descartar);
         QVERIFY(!btnExportar->isEnabled());
 

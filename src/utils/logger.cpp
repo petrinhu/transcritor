@@ -1,8 +1,8 @@
 #include "utils/logger.hpp"
 #include <QDateTime>
+#include <QDir>
 #include <QFile>
 #include <QTextStream>
-#include <QDir>
 #include <cstdio>
 #include <mutex>
 
@@ -22,8 +22,8 @@ struct Logger::Impl {
     QString arquivoLog;
     QFile arquivo;
     bool logParaArquivo = true;
-    std::function<QString(const QString&)> anonimizador;  // vazio = identidade
-    std::mutex mutex;                                      // serializa escrita multi-thread
+    std::function<QString(const QString&)> anonimizador; // vazio = identidade
+    std::mutex mutex;                                    // serializa escrita multi-thread
 };
 
 Logger::Logger() : pimpl_(std::make_unique<Impl>()) {
@@ -54,10 +54,18 @@ void Logger::definirAnonimizador(std::function<QString(const QString&)> fn) {
     pimpl_->anonimizador = std::move(fn);
 }
 
-void Logger::info(const QString& mensagem)    { log("INFO", mensagem); }
-void Logger::debug(const QString& mensagem)   { log("DEBUG", mensagem); }
-void Logger::warning(const QString& mensagem) { log("WARNING", mensagem); }
-void Logger::error(const QString& mensagem)   { log("ERROR", mensagem); }
+void Logger::info(const QString& mensagem) {
+    log("INFO", mensagem);
+}
+void Logger::debug(const QString& mensagem) {
+    log("DEBUG", mensagem);
+}
+void Logger::warning(const QString& mensagem) {
+    log("WARNING", mensagem);
+}
+void Logger::error(const QString& mensagem) {
+    log("ERROR", mensagem);
+}
 
 void Logger::log(const QString& nivel, const QString& mensagem) {
     std::lock_guard<std::mutex> lock(pimpl_->mutex);

@@ -6,8 +6,8 @@
  *            extração de segmentos, casos de borda (vazio, sem init).
  */
 
-#include <QtTest>
 #include "middleware/processador_vad.hpp"
+#include <QtTest>
 
 class TestProcessadorVAD : public QObject {
     Q_OBJECT
@@ -157,8 +157,7 @@ private slots:
         vad.inicializar(16000);
         auto segs = vad.extrairSegmentosVoz(amostras(16000, 0.5f));
         for (const auto& seg : segs) {
-            QVERIFY2(seg.first <= seg.second,
-                     "Início do segmento deve ser <= fim");
+            QVERIFY2(seg.first <= seg.second, "Início do segmento deve ser <= fim");
         }
     }
 

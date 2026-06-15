@@ -1,7 +1,7 @@
 #include "middleware/supressor_ruido.hpp"
 #include <QDebug>
-#include <rnnoise.h>
 #include <openssl/crypto.h>
+#include <rnnoise.h>
 
 struct SupressorRuido::Impl {
     DenoiseState* st = nullptr;
@@ -11,21 +11,19 @@ struct SupressorRuido::Impl {
     // antes de liberar a memória (reset/dtor).
     std::vector<float> buffer_sobra_;
 
-    Impl() {
-        st = rnnoise_create(nullptr);
-    }
+    Impl() { st = rnnoise_create(nullptr); }
 
     void limparSobra() {
         if (!buffer_sobra_.empty()) {
-            OPENSSL_cleanse(buffer_sobra_.data(),
-                            buffer_sobra_.size() * sizeof(float));
+            OPENSSL_cleanse(buffer_sobra_.data(), buffer_sobra_.size() * sizeof(float));
             buffer_sobra_.clear();
         }
     }
 
     ~Impl() {
         limparSobra();
-        if (st) rnnoise_destroy(st);
+        if (st)
+            rnnoise_destroy(st);
     }
 };
 
@@ -40,7 +38,8 @@ bool SupressorRuido::inicializar(int taxaAmostragem) {
 }
 
 void SupressorRuido::processar(std::vector<float>& amostras) {
-    if (!pimpl_->st) return;
+    if (!pimpl_->st)
+        return;
 
     // RNNoise espera frames de 480 amostras (float).
     // Para 16kHz, o equivalente de 10ms são 160 amostras.
@@ -67,9 +66,9 @@ void SupressorRuido::processar(std::vector<float>& amostras) {
     pimpl_->limparSobra();
 
     const size_t total = entrada.size();
-    const size_t nFrames = total / kFrame;          // frames completos
-    const size_t processadas = nFrames * kFrame;     // saída efetiva
-    const size_t resto = total - processadas;        // novo resíduo de borda
+    const size_t nFrames = total / kFrame;       // frames completos
+    const size_t processadas = nFrames * kFrame; // saída efetiva
+    const size_t resto = total - processadas;    // novo resíduo de borda
 
     float frame[frame_size];
 
@@ -92,8 +91,7 @@ void SupressorRuido::processar(std::vector<float>& amostras) {
 
     // Guarda o resíduo de borda para a próxima chamada (sem completar frame).
     if (resto > 0) {
-        pimpl_->buffer_sobra_.assign(entrada.end() - static_cast<long>(resto),
-                                     entrada.end());
+        pimpl_->buffer_sobra_.assign(entrada.end() - static_cast<long>(resto), entrada.end());
     }
 
     // `entrada` contém cópia do PCM biométrico — zera antes de liberar.
@@ -103,5 +101,6 @@ void SupressorRuido::processar(std::vector<float>& amostras) {
 }
 
 void SupressorRuido::reset() {
-    if (pimpl_) pimpl_->limparSobra();
+    if (pimpl_)
+        pimpl_->limparSobra();
 }

@@ -1,34 +1,34 @@
 #include "frontend/setup_wizard.hpp"
-#include "utils/settings_keys.hpp"
 #include "backend/capturador_audio.hpp"
 #include "backend/gerenciador_modelos.hpp"
 #include "middleware/detector_gpu.hpp"
-#include <QVBoxLayout>
-#include <QHBoxLayout>
-#include <QLabel>
+#include "utils/settings_keys.hpp"
+#include <QAudioDevice>
+#include <QAudioFormat>
+#include <QAudioSource>
 #include <QCheckBox>
+#include <QCloseEvent>
 #include <QComboBox>
+#include <QDebug>
+#include <QDir>
+#include <QFrame>
+#include <QHBoxLayout>
+#include <QIODevice>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QListWidgetItem>
+#include <QMap>
+#include <QMediaDevices>
+#include <QPalette>
 #include <QProgressBar>
 #include <QPushButton>
-#include <QLineEdit>
-#include <QFrame>
-#include <QStandardItemModel>
-#include <QPalette>
 #include <QSettings>
-#include <QDir>
-#include <QDebug>
-#include <QMap>
+#include <QStandardItemModel>
 #include <QTimer>
-#include <QJsonObject>
-#include <QJsonArray>
-#include <QAudioSource>
-#include <QAudioFormat>
-#include <QAudioDevice>
-#include <QMediaDevices>
-#include <QIODevice>
-#include <QCloseEvent>
+#include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -53,16 +53,13 @@
 // Os concretos só são criados quando NÃO injetados (defaults nullptr no ctor): em
 // teste, um fake pode ser passado e o Backend nunca é tocado.
 struct SetupWizard::Impl {
-    std::unique_ptr<GerenciadorModelos> gerenciador;  // dono só se download não injetado
-    std::unique_ptr<CapturadorAudio> capturador;      // dono só se dispositivos não injetado
+    std::unique_ptr<GerenciadorModelos> gerenciador; // dono só se download não injetado
+    std::unique_ptr<CapturadorAudio> capturador;     // dono só se dispositivos não injetado
 };
 
-SetupWizard::SetupWizard(QWidget* parent,
-                         IDispositivosAudio* dispositivos,
+SetupWizard::SetupWizard(QWidget* parent, IDispositivosAudio* dispositivos,
                          IDownloadModelos* download)
-    : QWizard(parent)
-    , pimpl_(std::make_unique<Impl>())
-{
+    : QWizard(parent), pimpl_(std::make_unique<Impl>()) {
     // Resolve a porta de download: usa a injetada ou cria o concreto do qual é dono.
     if (download == nullptr) {
         pimpl_->gerenciador = std::make_unique<GerenciadorModelos>(this);
@@ -160,20 +157,17 @@ void SetupWizard::salvarPreferencia() {
 
 // ── WelcomePage ───────────────────────────────────────────────────────────────
 
-WelcomePage::WelcomePage(QWidget* parent)
-    : QWizardPage(parent)
-{
+WelcomePage::WelcomePage(QWidget* parent) : QWizardPage(parent) {
     setTitle("Bem-vindo ao Transcritor Médico");
 
     auto* layout = new QVBoxLayout(this);
 
-    auto* label = new QLabel(
-        "Este assistente irá guiar você na configuração inicial do sistema.<br><br>"
-        "<b>Privacidade e LGPD:</b><br>"
-        "O Transcritor Médico opera de forma 100% local e offline.<br>"
-        "Nenhum dado de áudio ou transcrição é enviado para a nuvem.<br>"
-        "Tudo é processado e armazenado exclusivamente neste computador."
-    );
+    auto* label =
+        new QLabel("Este assistente irá guiar você na configuração inicial do sistema.<br><br>"
+                   "<b>Privacidade e LGPD:</b><br>"
+                   "O Transcritor Médico opera de forma 100% local e offline.<br>"
+                   "Nenhum dado de áudio ou transcrição é enviado para a nuvem.<br>"
+                   "Tudo é processado e armazenado exclusivamente neste computador.");
     label->setTextFormat(Qt::RichText);
     label->setWordWrap(true);
     layout->addWidget(label);
@@ -181,10 +175,10 @@ WelcomePage::WelcomePage(QWidget* parent)
     // Aviso de obrigatoriedade (primeiro uso) — oculto por padrão; o SetupWizard
     // o revela via mostrarAvisoObrigatorio() somente quando o setup nunca foi
     // concluído. objectName explícito para inspeção em teste (findChild).
-    avisoObrigatorio_ = new QLabel(
-        "⚠️ <b>A configuração inicial é OBRIGATÓRIA no primeiro uso e não pode "
-        "ser cancelada.</b>",
-        this);
+    avisoObrigatorio_ =
+        new QLabel("⚠️ <b>A configuração inicial é OBRIGATÓRIA no primeiro uso e não pode "
+                   "ser cancelada.</b>",
+                   this);
     avisoObrigatorio_->setObjectName("avisoObrigatorio");
     avisoObrigatorio_->setTextFormat(Qt::RichText);
     avisoObrigatorio_->setWordWrap(true);
@@ -230,9 +224,7 @@ static QAudioFormat formatoTesteAudio() {
 }
 
 AudioPage::AudioPage(IDispositivosAudio* dispositivos, QWidget* parent)
-    : QWizardPage(parent)
-    , dispositivos_(dispositivos)
-{
+    : QWizardPage(parent), dispositivos_(dispositivos) {
     setTitle("Configuração de Áudio");
     setSubTitle("Selecione o microfone que será usado para a captura.");
 
@@ -315,12 +307,16 @@ void AudioPage::abrirFonteParaDispositivoSelecionado() {
     }
 
     fonteTeste_ = std::make_unique<QAudioSource>(escolhido, fmt, this);
-    ioTeste_ = fonteTeste_->start();  // modo pull: lemos do QIODevice periodicamente
+    ioTeste_ = fonteTeste_->start(); // modo pull: lemos do QIODevice periodicamente
 }
 
 void AudioPage::pararFonte() {
-    if (timerAmostra_ != nullptr) { timerAmostra_->stop(); }
-    if (timerFim_ != nullptr) { timerFim_->stop(); }
+    if (timerAmostra_ != nullptr) {
+        timerAmostra_->stop();
+    }
+    if (timerFim_ != nullptr) {
+        timerFim_->stop();
+    }
     if (fonteTeste_ != nullptr) {
         fonteTeste_->stop();
         fonteTeste_.reset();
@@ -359,15 +355,21 @@ void AudioPage::iniciarTeste() {
 }
 
 void AudioPage::medirNivel() {
-    if (ioTeste_ == nullptr) { return; }
+    if (ioTeste_ == nullptr) {
+        return;
+    }
 
     const QByteArray bloco = ioTeste_->readAll();
-    if (bloco.isEmpty()) { return; }
+    if (bloco.isEmpty()) {
+        return;
+    }
 
     // RMS sobre amostras Int16 normalizadas para [-1, 1].
     const auto* amostras = reinterpret_cast<const int16_t*>(bloco.constData());
     const int n = static_cast<int>(bloco.size() / sizeof(int16_t));
-    if (n <= 0) { return; }
+    if (n <= 0) {
+        return;
+    }
 
     double somaQuadrados = 0.0;
     for (int i = 0; i < n; ++i) {
@@ -408,10 +410,7 @@ bool AudioPage::validatePage() {
 // ── ModelDownloadPage (base) ────────────────────────────────────────────────────
 
 ModelDownloadPage::ModelDownloadPage(IDownloadModelos* download, QWidget* parent)
-    : QWizardPage(parent)
-    , download_(download)
-{
-}
+    : QWizardPage(parent), download_(download) {}
 
 void ModelDownloadPage::montarWidgetsComuns(QVBoxLayout* layout) {
     btnDownload_ = new QPushButton(textoBotaoDownload(), this);
@@ -461,8 +460,10 @@ void ModelDownloadPage::montarWidgetsComuns(QVBoxLayout* layout) {
     // Sinais de download — consumidos da porta IDownloadModelos (DIP).
     // download_ pode ser nullptr em testes que só inspecionam widgets.
     if (download_ != nullptr) {
-        connect(download_, &IDownloadModelos::downloadProgresso, this, &ModelDownloadPage::atualizarProgresso);
-        connect(download_, &IDownloadModelos::downloadConcluido, this, &ModelDownloadPage::downloadConcluido);
+        connect(download_, &IDownloadModelos::downloadProgresso, this,
+                &ModelDownloadPage::atualizarProgresso);
+        connect(download_, &IDownloadModelos::downloadConcluido, this,
+                &ModelDownloadPage::downloadConcluido);
         connect(download_, &IDownloadModelos::downloadErro, this, &ModelDownloadPage::downloadErro);
     }
 }
@@ -484,11 +485,13 @@ void ModelDownloadPage::reavaliarPresenca() {
     // ID-289: a porta responde por presença em disco (consulta LEVE, sem hash). Se o
     // modelo selecionado já existe, marca baixado_ e libera o Próximo sem download;
     // se trocaram para um modelo ausente, desmarca (não avançar sem o modelo certo).
-    if (download_ == nullptr) return;
+    if (download_ == nullptr)
+        return;
     const QString modelo = modeloAlvo();
     const bool presente = !modelo.isEmpty() && download_->modeloPresente(modelo);
     baixado_ = presente;
-    if (barraProgresso_ != nullptr) barraProgresso_->hide();
+    if (barraProgresso_ != nullptr)
+        barraProgresso_->hide();
     if (btnDownload_ != nullptr) {
         btnDownload_->setText(presente ? "Baixar novamente" : textoBotaoDownload());
     }
@@ -512,10 +515,12 @@ void ModelDownloadPage::aoMarcarUrlCustomizada(bool marcado) {
 }
 
 void ModelDownloadPage::iniciarDownload() {
-    if (download_ == nullptr) return;
+    if (download_ == nullptr)
+        return;
 
     const QString modelo = modeloAlvo();
-    if (modelo.isEmpty()) return;
+    if (modelo.isEmpty())
+        return;
 
     // ID-118c: baixarModelo* retorna std::expected<void, ErroModelo>.
     std::expected<void, ErroModelo> r;
@@ -534,11 +539,21 @@ void ModelDownloadPage::iniciarDownload() {
         // Mensagem clara por causa de falha de início (downloadErro também é emitido).
         QString motivo;
         switch (r.error()) {
-            case ErroModelo::ModeloDesconhecido:  motivo = "modelo desconhecido"; break;
-            case ErroModelo::UrlInvalida:         motivo = "URL inválida"; break;
-            case ErroModelo::NomeDestinoInvalido: motivo = "nome de destino inválido (path traversal bloqueado)"; break;
-            case ErroModelo::JaEmAndamento:       motivo = "download já em andamento"; break;
-            case ErroModelo::IoFalhou:            motivo = "falha de I/O"; break;
+        case ErroModelo::ModeloDesconhecido:
+            motivo = "modelo desconhecido";
+            break;
+        case ErroModelo::UrlInvalida:
+            motivo = "URL inválida";
+            break;
+        case ErroModelo::NomeDestinoInvalido:
+            motivo = "nome de destino inválido (path traversal bloqueado)";
+            break;
+        case ErroModelo::JaEmAndamento:
+            motivo = "download já em andamento";
+            break;
+        case ErroModelo::IoFalhou:
+            motivo = "falha de I/O";
+            break;
         }
         labelStatus_->setText("Erro ao iniciar download: " + motivo);
     }
@@ -555,20 +570,23 @@ void ModelDownloadPage::iniciarDownload() {
 }
 
 void ModelDownloadPage::atualizarProgresso(const QString& nome, float percentual) {
-    if (!interessaNoDownload(nome)) return;
+    if (!interessaNoDownload(nome))
+        return;
     barraProgresso_->setValue(static_cast<int>(percentual * 100));
     labelStatus_->setText(QString("Baixando: %1%").arg(static_cast<int>(percentual * 100)));
 }
 
 void ModelDownloadPage::downloadConcluido(const QString& nome) {
-    if (!interessaNoDownload(nome)) return;
+    if (!interessaNoDownload(nome))
+        return;
     barraProgresso_->setValue(100);
     aoConcluir(nome);
     marcarBaixado();
 }
 
 void ModelDownloadPage::downloadErro(const QString& nome, const QString& erro) {
-    if (!interessaNoDownload(nome)) return;
+    if (!interessaNoDownload(nome))
+        return;
     btnDownload_->setEnabled(true);
     aoFalharDownload();
     // ID-287 Bug C: num 404 o progresso chega a 100% (baixa a resposta de erro);
@@ -582,16 +600,15 @@ void ModelDownloadPage::downloadErro(const QString& nome, const QString& erro) {
 
 // Tabela VRAM mínima por modelo (em MB)
 static const QMap<QString, qint64> VRAM_WHISPER_MB = {
-    {"tiny",      1024},  // ~39 MB
-    {"base",      2048},  // ~140 MB
-    {"small",     3072},  // ~461 MB
-    {"medium",    5120},  // ~1.5 GB
-    {"large-v3",  6144}   // ~2.9 GB
+    {"tiny", 1024},    // ~39 MB
+    {"base", 2048},    // ~140 MB
+    {"small", 3072},   // ~461 MB
+    {"medium", 5120},  // ~1.5 GB
+    {"large-v3", 6144} // ~2.9 GB
 };
 
 ModelPage::ModelPage(IDownloadModelos* download, QWidget* parent)
-    : ModelDownloadPage(download, parent)
-{
+    : ModelDownloadPage(download, parent) {
     setTitle("Modelos de Inteligência Artificial");
     setSubTitle("Escolha o engine de transcrição (STT) e o modelo para converter voz em texto.");
 
@@ -633,8 +650,8 @@ void ModelPage::montarConteudoEspecifico(QVBoxLayout* layout) {
 
     // Conectado após popularEngines() para não disparar durante a montagem inicial
     // (popularEngines já chama popularModelosDoEngine para o engine pré-selecionado).
-    connect(comboEngines_, qOverload<int>(&QComboBox::currentIndexChanged),
-            this, &ModelPage::aoTrocarEngine);
+    connect(comboEngines_, qOverload<int>(&QComboBox::currentIndexChanged), this,
+            &ModelPage::aoTrocarEngine);
 }
 
 void ModelPage::popularEngines() {
@@ -656,9 +673,7 @@ void ModelPage::popularEngines() {
         const QString displayName = eng.value(QStringLiteral("displayName")).toString(id);
         const bool instalado = eng.value(QStringLiteral("installed")).toBool();
 
-        const QString rotulo = instalado
-            ? displayName
-            : displayName + " (não instalado)";
+        const QString rotulo = instalado ? displayName : displayName + " (não instalado)";
         comboEngines_->addItem(rotulo);
 
         const int idx = comboEngines_->count() - 1;
@@ -674,8 +689,9 @@ void ModelPage::popularEngines() {
                 QStandardItem* item = model->item(idx);
                 if (item != nullptr) {
                     item->setFlags(item->flags() & ~Qt::ItemIsEnabled);
-                    item->setData(comboEngines_->palette().color(QPalette::Disabled, QPalette::Text),
-                                  Qt::ForegroundRole);
+                    item->setData(
+                        comboEngines_->palette().color(QPalette::Disabled, QPalette::Text),
+                        Qt::ForegroundRole);
                 }
             }
         } else if (primeiroInstalado < 0) {
@@ -688,37 +704,42 @@ void ModelPage::popularEngines() {
     // chamamos popularModelosDoEngine explicitamente para o estado inicial.
     if (primeiroInstalado >= 0) {
         comboEngines_->setCurrentIndex(primeiroInstalado);
-        const QString idEngine = comboEngines_->itemData(primeiroInstalado, Qt::UserRole).toString();
+        const QString idEngine =
+            comboEngines_->itemData(primeiroInstalado, Qt::UserRole).toString();
         popularModelosDoEngine(idEngine);
     }
 }
 
 void ModelPage::aoTrocarEngine(int index) {
-    if (index < 0) return;
+    if (index < 0)
+        return;
     const QString idEngine = comboEngines_->itemData(index, Qt::UserRole).toString();
     popularModelosDoEngine(idEngine);
 }
 
 void ModelPage::popularModelosDoEngine(const QString& idEngine) {
     listaModelos_->clear();
-    if (idEngine.isEmpty()) return;
+    if (idEngine.isEmpty())
+        return;
 
     // Fallback: catálogo indisponível (resource stripping em testes, ou arquivo ausente).
     if (catalogo_.isNull()) {
         // Tenta via porta de download se disponível.
-        QStringList modelos = download_ ? download_->listarModelosDisponiveis()
-                                        : QStringList{"tiny","base","small","medium","large-v3"};
-        static const QMap<QString,QString> tagsFallback = {
-            {"tiny",     "[CPU ✅]"}, {"base", "[CPU ✅]"},
-            {"small",    "[CPU ✅]"}, {"medium","[CPU ⚠️ Lento]"},
-            {"large-v3", "[GPU ✅]"}
-        };
+        QStringList modelos = download_
+                                  ? download_->listarModelosDisponiveis()
+                                  : QStringList{"tiny", "base", "small", "medium", "large-v3"};
+        static const QMap<QString, QString> tagsFallback = {{"tiny", "[CPU ✅]"},
+                                                            {"base", "[CPU ✅]"},
+                                                            {"small", "[CPU ✅]"},
+                                                            {"medium", "[CPU ⚠️ Lento]"},
+                                                            {"large-v3", "[GPU ✅]"}};
         for (const QString& m : modelos) {
-            if (m == "diarizacao") continue;  // ID-288/F5: modelo de voz é página separada
+            if (m == "diarizacao")
+                continue; // ID-288/F5: modelo de voz é página separada
             const QString tag = tagsFallback.value(m, "[CPU]");
             const bool recomendado = (m == "small");
-            const QString texto = recomendado ? ("★ Recomendado: " + m + " " + tag)
-                                              : (m + " " + tag);
+            const QString texto =
+                recomendado ? ("★ Recomendado: " + m + " " + tag) : (m + " " + tag);
             auto* item = new QListWidgetItem(texto, listaModelos_);
             item->setData(Qt::UserRole, m);
         }
@@ -728,7 +749,7 @@ void ModelPage::popularModelosDoEngine(const QString& idEngine) {
     // Localiza o engine no catálogo e extrai a lista de modelos + piso de VRAM.
     const QJsonArray engines = catalogo_.object().value(QStringLiteral("engines")).toArray();
     QJsonArray modelosJson;
-    qint64 vramMinEngineMb = 0;  // piso de VRAM declarado pelo engine (0 = sem piso)
+    qint64 vramMinEngineMb = 0; // piso de VRAM declarado pelo engine (0 = sem piso)
     for (const QJsonValue& v : engines) {
         const QJsonObject eng = v.toObject();
         if (eng.value(QStringLiteral("id")).toString() == idEngine) {
@@ -753,8 +774,8 @@ void ModelPage::popularModelosDoEngine(const QString& idEngine) {
     const qint64 vramMb = gpu.getVramDisponivel();
     const qint64 ramMb = gpu.getRamDisponivel();
     const bool temGpu = gpu.temSuporteGpu();
-    qDebug() << "ModelPage: engine =" << idEngine << "VRAM =" << vramMb
-             << "MB, RAM =" << ramMb << "MB";
+    qDebug() << "ModelPage: engine =" << idEngine << "VRAM =" << vramMb << "MB, RAM =" << ramMb
+             << "MB";
 
     QString modeloRecomendado;
     int maiorQualidadeCompativel = -1;
@@ -762,7 +783,8 @@ void ModelPage::popularModelosDoEngine(const QString& idEngine) {
     for (const QJsonValue& mv : modelosJson) {
         const QJsonObject mod = mv.toObject();
         const QString modelo = mod.value(QStringLiteral("id")).toString();
-        if (modelo.isEmpty() || modelo == "diarizacao") continue;  // ID-288/F5: diarização é página separada
+        if (modelo.isEmpty() || modelo == "diarizacao")
+            continue; // ID-288/F5: diarização é página separada
 
         // VRAM requerida: tabela Whisper conhecida ou estimativa por tamanho do
         // arquivo (sizeMB do catálogo) para engines novos. Fallback 2048 MB. O piso
@@ -833,10 +855,12 @@ bool ModelPage::interessaNoDownload(const QString& nome) const {
 
 QString ModelPage::modeloAlvo() const {
     auto* item = listaModelos_->currentItem();
-    if (item == nullptr) return {};
+    if (item == nullptr)
+        return {};
 
     // Itens informativos (sem modelo real) não são selecionáveis — guarda extra.
-    if (!(item->flags() & Qt::ItemIsSelectable)) return {};
+    if (!(item->flags() & Qt::ItemIsSelectable))
+        return {};
 
     // ID-286: o ID puro vive em Qt::UserRole (setado ao popular a lista). NUNCA
     // parsear o text() — é rótulo decorado ("★ Recomendado: large-v3 [CPU ✅]") e
@@ -871,8 +895,7 @@ void ModelPage::aoConcluir(const QString& nome) {
 // ── EcapaPage ─────────────────────────────────────────────────────────────────
 
 EcapaPage::EcapaPage(IDownloadModelos* download, QWidget* parent)
-    : ModelDownloadPage(download, parent)
-{
+    : ModelDownloadPage(download, parent) {
     setTitle("Identificação de Falantes (Diarização)");
     setSubTitle("Modelo ECAPA-TDNN para distinguir quem está falando em cada momento.");
 
@@ -891,11 +914,11 @@ EcapaPage::EcapaPage(IDownloadModelos* download, QWidget* parent)
 
 void EcapaPage::montarConteudoEspecifico(QVBoxLayout* layout) {
     // Informação
-    auto* infoLabel = new QLabel(
-        "Este modelo identifica diferentes falantes numa consulta, permitindo "
-        "distinguir o médico de um ou mais pacientes.\n\n"
-        "<b>Requisitos de memória:</b> ~512 MB de RAM",
-        this);
+    auto* infoLabel =
+        new QLabel("Este modelo identifica diferentes falantes numa consulta, permitindo "
+                   "distinguir o médico de um ou mais pacientes.\n\n"
+                   "<b>Requisitos de memória:</b> ~512 MB de RAM",
+                   this);
     infoLabel->setWordWrap(true);
     layout->addWidget(infoLabel);
 
@@ -960,16 +983,13 @@ bool EcapaPage::validatePage() {
 
 // ── FinishPage ────────────────────────────────────────────────────────────────
 
-FinishPage::FinishPage(QWidget* parent)
-    : QWizardPage(parent)
-{
+FinishPage::FinishPage(QWidget* parent) : QWizardPage(parent) {
     setTitle("Configuração Concluída");
 
     auto* layout = new QVBoxLayout(this);
-    layout->addWidget(new QLabel(
-        "Tudo pronto! O sistema foi configurado com sucesso.\n\n"
-        "Agora você pode começar a usar o Transcritor Médico para suas consultas."
-    ));
+    layout->addWidget(
+        new QLabel("Tudo pronto! O sistema foi configurado com sucesso.\n\n"
+                   "Agora você pode começar a usar o Transcritor Médico para suas consultas."));
     // Nota: settings são salvos pelo SetupWizard::salvarPreferencia() ao aceitar,
     // não aqui — evita salvar quando o usuário cancela após ver esta página.
 }

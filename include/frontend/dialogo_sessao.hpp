@@ -23,12 +23,11 @@ class DialogoSessao : public QDialog {
 public:
     enum class Escolha { NovaSessao, ContinuarSessao };
 
-    explicit DialogoSessao(const QStringList& sessoesDisponiveis,
-                           QWidget* parent = nullptr);
+    explicit DialogoSessao(const QStringList& sessoesDisponiveis, QWidget* parent = nullptr);
     ~DialogoSessao() override;
 
     [[nodiscard]] Escolha escolha() const;
-    [[nodiscard]] int     sessaoSelecionadaIdx() const;
+    [[nodiscard]] int sessaoSelecionadaIdx() const;
 
 private slots:
     void onNovaSessao();
@@ -37,13 +36,12 @@ private slots:
 private:
     void setupUi();
 
-    QLabel*      labelTitulo_         = nullptr;
-    QListWidget* listaSessoes_        = nullptr;
-    QPushButton* btnNova_             = nullptr;
-    QPushButton* btnContinuar_        = nullptr;
+    QLabel* labelTitulo_ = nullptr;
+    QListWidget* listaSessoes_ = nullptr;
+    QPushButton* btnNova_ = nullptr;
+    QPushButton* btnContinuar_ = nullptr;
 
-    Escolha escolha_                  = Escolha::NovaSessao;
-    int     sessaoSelecionadaIdx_     = -1;
+    Escolha escolha_ = Escolha::NovaSessao;
+    int sessaoSelecionadaIdx_ = -1;
     QStringList sessoes_;
 };
-

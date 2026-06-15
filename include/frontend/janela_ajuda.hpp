@@ -19,4 +19,3 @@ private:
 
     QTextBrowser* visualizador_;
 };
-

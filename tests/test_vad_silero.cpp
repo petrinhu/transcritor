@@ -23,15 +23,13 @@ class TestVadSilero : public QObject {
 
 private:
     // 512 amostras (janela canônica Silero v4) de silêncio.
-    static std::vector<float> blocoSilencio() {
-        return std::vector<float>(512, 0.0f);
-    }
+    static std::vector<float> blocoSilencio() { return std::vector<float>(512, 0.0f); }
 
     // 512 amostras de sinal alto (RMS bem acima do threshold de 0.05).
     static std::vector<float> blocoSinalAlto() {
         std::vector<float> v(512);
         for (size_t i = 0; i < v.size(); ++i)
-            v[i] = (i % 2 == 0) ? 0.8f : -0.8f;  // RMS ≈ 0.8
+            v[i] = (i % 2 == 0) ? 0.8f : -0.8f; // RMS ≈ 0.8
         return v;
     }
 
@@ -40,13 +38,13 @@ private slots:
     // --- Critério de aceitação: fallback RMS funciona sem modelo ONNX. ---
     void tdd_vadSileroFallbackSemModelo() {
         {
-            VadSilero v;  // não inicializado → fallback RMS
+            VadSilero v; // não inicializado → fallback RMS
             QVERIFY(!v.estaInicializado());
             QVERIFY2(!v.detectarVoz(blocoSilencio()),
                      "Silêncio não deve ser detectado como voz no fallback RMS");
         }
         {
-            VadSilero v;  // instância nova: estado de hangover limpo
+            VadSilero v; // instância nova: estado de hangover limpo
             QVERIFY(!v.estaInicializado());
             QVERIFY2(v.detectarVoz(blocoSinalAlto()),
                      "Sinal alto deve ser detectado como voz no fallback RMS");
@@ -74,12 +72,12 @@ private slots:
 
     // --- Robustez: janela curta (< 512) cai no fallback RMS sem crash. ---
     void tdd_vadSileroJanelaCurtaUsaRms() {
-        VadSilero v;  // não inicializado
+        VadSilero v; // não inicializado
         std::vector<float> curtoSilencio(100, 0.0f);
         QVERIFY(!v.detectarVoz(curtoSilencio));
 
         VadSilero v2;
-        std::vector<float> curtoAlto(100, 0.7f);  // RMS = 0.7 > 0.05
+        std::vector<float> curtoAlto(100, 0.7f); // RMS = 0.7 > 0.05
         QVERIFY(v2.detectarVoz(curtoAlto));
     }
 };

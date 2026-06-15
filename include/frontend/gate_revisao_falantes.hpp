@@ -1,10 +1,10 @@
 #pragma once
 
 #include "foundation/segmento_transcricao.hpp"
-#include <QString>
-#include <QVector>
 #include <QMap>
+#include <QString>
 #include <QStringList>
+#include <QVector>
 
 /**
  * @class GateRevisaoFalantes
@@ -51,9 +51,8 @@ public:
      * @param aliases   Mapa falante_id → display name.
      * @return IDs opacos dos falantes pendentes (vazio = gate libera).
      */
-    [[nodiscard]] static QStringList pendentes(
-        const QVector<SegmentoTranscricao>& segmentos,
-        const QMap<QString, QString>&        aliases);
+    [[nodiscard]] static QStringList pendentes(const QVector<SegmentoTranscricao>& segmentos,
+                                               const QMap<QString, QString>& aliases);
 
     /**
      * @brief Remove do conjunto a exportar os segmentos de falantes descartados.
@@ -63,7 +62,7 @@ public:
      * @return Cópia de @p segmentos sem nenhum segmento cujo falante_id esteja
      *         em @p descartados.
      */
-    [[nodiscard]] static QVector<SegmentoTranscricao> filtrarDescartados(
-        const QVector<SegmentoTranscricao>& segmentos,
-        const QStringList&                   descartados);
+    [[nodiscard]] static QVector<SegmentoTranscricao>
+    filtrarDescartados(const QVector<SegmentoTranscricao>& segmentos,
+                       const QStringList& descartados);
 };

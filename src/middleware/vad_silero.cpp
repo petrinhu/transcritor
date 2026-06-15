@@ -13,19 +13,19 @@
 // testável mesmo em uma toolchain sem o header (build mínimo): nesse caso a
 // classe opera SOMENTE em fallback RMS — comportamento idêntico ao VAD atual.
 #if __has_include(<onnxruntime/onnxruntime_cxx_api.h>)
-#  include <onnxruntime/onnxruntime_cxx_api.h>
-#  define TRANSCRITOR_TEM_ONNX 1
+#include <onnxruntime/onnxruntime_cxx_api.h>
+#define TRANSCRITOR_TEM_ONNX 1
 #else
-#  define TRANSCRITOR_TEM_ONNX 0
+#define TRANSCRITOR_TEM_ONNX 0
 #endif
 
 namespace {
 
 // Constantes do contrato Silero-VAD v4.
-constexpr int     kSampleRate     = 16000;
-constexpr size_t  kJanela         = 512;     // 32 ms @ 16 kHz
-constexpr float   kThresholdProb  = 0.5f;    // prob > 0.5 ⇒ voz
-constexpr int64_t kLstmDim        = 64;      // estado h/c: [2, 1, 64]
+constexpr int kSampleRate = 16000;
+constexpr size_t kJanela = 512;        // 32 ms @ 16 kHz
+constexpr float kThresholdProb = 0.5f; // prob > 0.5 ⇒ voz
+constexpr int64_t kLstmDim = 64;       // estado h/c: [2, 1, 64]
 
 // Threshold RMS do fallback (alinhado ao ProcessadorVAD: ruído + sensibilidade).
 constexpr float kRmsThreshold = 0.05f;
@@ -33,32 +33,31 @@ constexpr float kRmsThreshold = 0.05f;
 /// Energia RMS do bloco. Usado tanto no fallback puro quanto como porta de saída
 /// quando o modelo está ausente.
 float calcularRms(const std::vector<float>& amostras) {
-    if (amostras.empty()) return 0.0f;
+    if (amostras.empty())
+        return 0.0f;
     double somaQuadrados = 0.0;
     for (float s : amostras)
         somaQuadrados += static_cast<double>(s) * static_cast<double>(s);
-    return static_cast<float>(
-        std::sqrt(somaQuadrados / static_cast<double>(amostras.size())));
+    return static_cast<float>(std::sqrt(somaQuadrados / static_cast<double>(amostras.size())));
 }
 
-}  // namespace
+} // namespace
 
 // ── Impl (pimpl) ───────────────────────────────────────────────────────────────
 
 struct VadSilero::Impl {
-    bool inicializado = false;  // true ⇒ modelo neural carregado
+    bool inicializado = false; // true ⇒ modelo neural carregado
 
     // Estado da máquina de hangover (compartilhado por ambos os modos), espelha
     // a histerese do ProcessadorVAD para evitar cortes de fala intermitentes.
-    bool    estadoVoz      = false;
+    bool estadoVoz = false;
     int64_t hangoverFrames = 0;
-    static constexpr int64_t kMaxHangover = 15;  // ~300-500 ms de tolerância
+    static constexpr int64_t kMaxHangover = 15; // ~300-500 ms de tolerância
 
 #if TRANSCRITOR_TEM_ONNX
     Ort::Env env{ORT_LOGGING_LEVEL_WARNING, "SileroVAD"};
     std::unique_ptr<Ort::Session> session;
-    Ort::MemoryInfo memoryInfo =
-        Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
+    Ort::MemoryInfo memoryInfo = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
 
     // Estado LSTM persistente entre chamadas: [2, 1, 64] cada.
     std::vector<float> h = std::vector<float>(2 * 1 * kLstmDim, 0.0f);
@@ -79,28 +78,24 @@ struct VadSilero::Impl {
 
             std::array<int64_t, 1> srData{kSampleRate};
 
-            Ort::Value tInput = Ort::Value::CreateTensor<float>(
-                memoryInfo, const_cast<float*>(janela), kJanela,
-                shapeInput.data(), shapeInput.size());
+            Ort::Value tInput =
+                Ort::Value::CreateTensor<float>(memoryInfo, const_cast<float*>(janela), kJanela,
+                                                shapeInput.data(), shapeInput.size());
             Ort::Value tSr = Ort::Value::CreateTensor<int64_t>(
-                memoryInfo, srData.data(), srData.size(),
-                shapeSr.data(), shapeSr.size());
-            Ort::Value tH = Ort::Value::CreateTensor<float>(
-                memoryInfo, h.data(), h.size(),
-                shapeEstado.data(), shapeEstado.size());
-            Ort::Value tC = Ort::Value::CreateTensor<float>(
-                memoryInfo, c.data(), c.size(),
-                shapeEstado.data(), shapeEstado.size());
+                memoryInfo, srData.data(), srData.size(), shapeSr.data(), shapeSr.size());
+            Ort::Value tH = Ort::Value::CreateTensor<float>(memoryInfo, h.data(), h.size(),
+                                                            shapeEstado.data(), shapeEstado.size());
+            Ort::Value tC = Ort::Value::CreateTensor<float>(memoryInfo, c.data(), c.size(),
+                                                            shapeEstado.data(), shapeEstado.size());
 
-            std::array<Ort::Value, 4> inputs{
-                std::move(tInput), std::move(tSr), std::move(tH), std::move(tC)};
+            std::array<Ort::Value, 4> inputs{std::move(tInput), std::move(tSr), std::move(tH),
+                                             std::move(tC)};
 
-            const char* inputNames[]  = {"input", "sr", "h", "c"};
+            const char* inputNames[] = {"input", "sr", "h", "c"};
             const char* outputNames[] = {"output", "hn", "cn"};
 
-            auto outputs = session->Run(
-                Ort::RunOptions{nullptr}, inputNames, inputs.data(),
-                inputs.size(), outputNames, 3);
+            auto outputs = session->Run(Ort::RunOptions{nullptr}, inputNames, inputs.data(),
+                                        inputs.size(), outputNames, 3);
 
             const float prob = outputs[0].GetTensorMutableData<float>()[0];
 
@@ -121,7 +116,7 @@ struct VadSilero::Impl {
     /// Aplica histerese de hangover sobre a decisão crua do frame.
     bool aplicarHangover(bool vozNoFrame) {
         if (vozNoFrame) {
-            estadoVoz      = true;
+            estadoVoz = true;
             hangoverFrames = kMaxHangover;
         } else if (hangoverFrames > 0) {
             --hangoverFrames;
@@ -151,8 +146,7 @@ bool VadSilero::inicializar(const QString& caminhoModelo) {
     try {
         Ort::SessionOptions sessionOptions;
         sessionOptions.SetIntraOpNumThreads(1);
-        sessionOptions.SetGraphOptimizationLevel(
-            GraphOptimizationLevel::ORT_ENABLE_ALL);
+        sessionOptions.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
 
         pimpl_->session = std::make_unique<Ort::Session>(
             pimpl_->env, caminhoModelo.toUtf8().constData(), sessionOptions);
@@ -177,7 +171,8 @@ bool VadSilero::inicializar(const QString& caminhoModelo) {
 // ── detectarVoz ────────────────────────────────────────────────────────────────────
 
 bool VadSilero::detectarVoz(const std::vector<float>& amostras) {
-    if (amostras.empty()) return false;
+    if (amostras.empty())
+        return false;
 
 #if TRANSCRITOR_TEM_ONNX
     // Modo neural: requer modelo carregado E pelo menos uma janela completa.
@@ -191,12 +186,11 @@ bool VadSilero::detectarVoz(const std::vector<float>& amostras) {
             const float prob = pimpl_->inferirJanela(amostras.data() + off);
             if (prob < 0.0f) {
                 // Erro de inferência: degrada para RMS neste bloco.
-                return pimpl_->aplicarHangover(
-                    calcularRms(amostras) > kRmsThreshold);
+                return pimpl_->aplicarHangover(calcularRms(amostras) > kRmsThreshold);
             }
             if (prob > kThresholdProb) {
                 vozNoFrame = true;
-                break;  // basta uma sub-janela com voz
+                break; // basta uma sub-janela com voz
             }
         }
         return pimpl_->aplicarHangover(vozNoFrame);

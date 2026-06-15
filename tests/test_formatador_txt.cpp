@@ -1,8 +1,8 @@
-#include <QtTest/QtTest>
-#include "utils/formatador_txt.hpp"
 #include "foundation/segmento_transcricao.hpp"
-#include <QVector>
+#include "utils/formatador_txt.hpp"
 #include <QMap>
+#include <QVector>
+#include <QtTest/QtTest>
 
 class TestFormatadorTxt : public QObject {
     Q_OBJECT
@@ -11,12 +11,12 @@ private slots:
         FormatadorTXT fmt;
         QVector<SegmentoTranscricao> segs;
         SegmentoTranscricao seg;
-        seg.ts_ms      = 0;
+        seg.ts_ms = 0;
         seg.falante_id = "PACIENTE 1";
-        seg.texto      = "Olá";
-        seg.confianca  = 0.9f;
+        seg.texto = "Olá";
+        seg.confianca = 0.9f;
         segs.append(seg);
-        QMap<QString,QString> aliases;
+        QMap<QString, QString> aliases;
         aliases["PACIENTE 1"] = "João";
         QString resultado = fmt.formatar(segs, aliases, "Teste");
         QVERIFY(resultado.contains("[João]:"));
@@ -26,10 +26,10 @@ private slots:
         FormatadorTXT fmt;
         QVector<SegmentoTranscricao> segs;
         SegmentoTranscricao seg;
-        seg.ts_ms      = 0;
+        seg.ts_ms = 0;
         seg.falante_id = "PACIENTE 1";
-        seg.texto      = "Olá";
-        seg.confianca  = 0.9f;
+        seg.texto = "Olá";
+        seg.confianca = 0.9f;
         segs.append(seg);
         QString resultado = fmt.formatar(segs, {}, "Teste");
         QVERIFY(resultado.contains("[PACIENTE 1]:"));

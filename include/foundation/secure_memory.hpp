@@ -1,9 +1,9 @@
 #pragma once
 
-#include <vector>
-#include <string>
 #include <memory>
 #include <openssl/crypto.h>
+#include <string>
+#include <vector>
 
 /**
  * @file secure_memory.hpp
@@ -49,20 +49,19 @@
  * Deriva de std::allocator<T> reusando allocate() (zero overhead na alocação) e
  * sobrescreve apenas deallocate().
  */
-template <typename T>
-struct ZeroingAllocator : std::allocator<T> {
+template <typename T> struct ZeroingAllocator : std::allocator<T> {
     using value_type = T;
 
     // Rebind: contêineres da STL podem precisar alocar tipos auxiliares (nós,
     // etc.) a partir deste allocator; o rebind preserva a política de zeroização.
-    template <typename U>
-    struct rebind { using other = ZeroingAllocator<U>; };
+    template <typename U> struct rebind {
+        using other = ZeroingAllocator<U>;
+    };
 
     ZeroingAllocator() noexcept = default;
 
     // Conversão entre rebinds (exigida pelo Allocator requirements da STL).
-    template <typename U>
-    ZeroingAllocator(const ZeroingAllocator<U>&) noexcept {}
+    template <typename U> ZeroingAllocator(const ZeroingAllocator<U>&) noexcept {}
 
     /**
      * @brief Libera o bloco, zerando-o fisicamente antes via OPENSSL_cleanse.
@@ -83,9 +82,13 @@ struct ZeroingAllocator : std::allocator<T> {
 // Dois ZeroingAllocator são sempre intercambiáveis (stateless) — exigência do
 // Allocator requirements para que swap/move de containers funcione.
 template <typename T, typename U>
-constexpr bool operator==(const ZeroingAllocator<T>&, const ZeroingAllocator<U>&) noexcept { return true; }
+constexpr bool operator==(const ZeroingAllocator<T>&, const ZeroingAllocator<U>&) noexcept {
+    return true;
+}
 template <typename T, typename U>
-constexpr bool operator!=(const ZeroingAllocator<T>&, const ZeroingAllocator<U>&) noexcept { return false; }
+constexpr bool operator!=(const ZeroingAllocator<T>&, const ZeroingAllocator<U>&) noexcept {
+    return false;
+}
 
 /**
  * @brief Vector cujo armazenamento é zerado a cada realloc e na liberação.
@@ -94,8 +97,7 @@ constexpr bool operator!=(const ZeroingAllocator<T>&, const ZeroingAllocator<U>&
  * antigo automaticamente. Apelido pronto para uso onde NÃO há restrição de assinatura
  * de interface que impeça sua adoção direta.
  */
-template <typename T>
-using SecureVec = std::vector<T, ZeroingAllocator<T>>;
+template <typename T> using SecureVec = std::vector<T, ZeroingAllocator<T>>;
 
 /**
  * @brief String de segredo que zera o buffer subjacente em toda liberação de heap.

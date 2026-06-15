@@ -1,8 +1,8 @@
 #pragma once
 #include <QObject>
 #include <QString>
-#include <vector>
 #include <cstdint>
+#include <vector>
 
 /**
  * @brief Port: contrato de captura de áudio (ID-230).

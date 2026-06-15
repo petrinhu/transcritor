@@ -1,9 +1,9 @@
 #pragma once
 
 #include "foundation/IMotorTranscricao.hpp"
-#include <vector>
 #include <memory>
 #include <optional>
+#include <vector>
 
 /**
  * @brief Adapter: IMotorTranscricao via CTranslate2 (faster-whisper).
@@ -23,9 +23,8 @@ public:
     // IMotorTranscricao
     bool carregarModelo(const QString& caminho) override;
     bool modeloCarregado() const override;
-    std::optional<ResultadoTranscricao> transcrever(
-        IAudioFrame&& frame,
-        const QString& idioma = "pt") override;
+    std::optional<ResultadoTranscricao> transcrever(IAudioFrame&& frame,
+                                                    const QString& idioma = "pt") override;
     void definirPromptInicial(const QString& prompt) override;
     QString backendAtivo() const override;
 

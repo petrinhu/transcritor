@@ -7,30 +7,40 @@
  * métodos corretos via interface, o teste passa sem hardware real.
  */
 
-#include <QtTest>
-#include "foundation/foundation.hpp"
-#include "foundation/IMotorTranscricao.hpp"
-#include "foundation/IMotorDiarizacao.hpp"
 #include "foundation/IAudioCaptura.hpp"
+#include "foundation/IAudioFrame.hpp" // ID-167: porta STT/diarização (ADR-0004)
 #include "foundation/ICriptografia.hpp"
-#include "foundation/IProcessadorVAD.hpp"        // ID-167: FakeVAD injetável (pipeline E2E)
-#include "foundation/IAudioFrame.hpp"            // ID-167: porta STT/diarização (ADR-0004)
-#include "foundation/segmento_transcricao.hpp"   // ID-167: verificação do SegmentoTranscricao emitido
-#include <QSignalSpy>                            // ID-167: aguardar novaTranscricao do pipeline
-#include <vector>    // ID-231: historicoChaves agora é std::vector<SecureString>
-#include <utility>   // ID-231: std::move da SecureString no spy
-#include <cmath>     // ID-167: std::sin / M_PI para gerar PCM sintético de teste
+#include "foundation/IMotorDiarizacao.hpp"
+#include "foundation/IMotorTranscricao.hpp"
+#include "foundation/IProcessadorVAD.hpp" // ID-167: FakeVAD injetável (pipeline E2E)
+#include "foundation/foundation.hpp"
+#include "foundation/segmento_transcricao.hpp" // ID-167: verificação do SegmentoTranscricao emitido
+#include <QSignalSpy>                          // ID-167: aguardar novaTranscricao do pipeline
+#include <QtTest>
+#include <cmath>   // ID-167: std::sin / M_PI para gerar PCM sintético de teste
+#include <utility> // ID-231: std::move da SecureString no spy
+#include <vector>  // ID-231: historicoChaves agora é std::vector<SecureString>
 
 // ── Mocks ────────────────────────────────────────────────────────────────────
 
 class MockCriptografia : public ICriptografia {
 public:
     // ID-231: setChaveMestre recebe SecureString; o spy guarda cada chave recebida.
-    void setChaveMestre(SecureString chave) override { historicoChaves.push_back(std::move(chave)); }
-    std::expected<QByteArray, ErroCripto> criptografarTexto(const QString&) override { return QByteArray{}; }
-    std::expected<SecureString, ErroCripto> descriptografarTexto(const QByteArray&) override { return SecureString{}; }
-    std::expected<void, ErroCripto> criptografarArquivo(const QString&, const QString&) override { return {}; }
-    std::expected<QByteArray, ErroCripto> descriptografarArquivo(const QString&) override { return QByteArray{}; }
+    void setChaveMestre(SecureString chave) override {
+        historicoChaves.push_back(std::move(chave));
+    }
+    std::expected<QByteArray, ErroCripto> criptografarTexto(const QString&) override {
+        return QByteArray{};
+    }
+    std::expected<SecureString, ErroCripto> descriptografarTexto(const QByteArray&) override {
+        return SecureString{};
+    }
+    std::expected<void, ErroCripto> criptografarArquivo(const QString&, const QString&) override {
+        return {};
+    }
+    std::expected<QByteArray, ErroCripto> descriptografarArquivo(const QString&) override {
+        return QByteArray{};
+    }
     std::vector<SecureString> historicoChaves;
 };
 
@@ -38,9 +48,7 @@ class MockMotorTranscricao : public IMotorTranscricao {
 public:
     bool carregarModelo(const QString&) override { return true; }
     bool modeloCarregado() const override { return true; }
-    std::optional<ResultadoTranscricao> transcrever(
-        IAudioFrame&&, const QString&) override
-    {
+    std::optional<ResultadoTranscricao> transcrever(IAudioFrame&&, const QString&) override {
         chamadoTranscrever = true;
         return ResultadoTranscricao{"texto mock", 0.9f};
     }
@@ -68,7 +76,9 @@ class MockMotorDiarizacao : public IMotorDiarizacao {
 public:
     bool inicializar() override { return true; }
     std::vector<float> extrairEmbedding(const IAudioFrame&) override { return {}; }
-    float compararEmbeddings(const std::vector<float>&, const std::vector<float>&) override { return 0.0f; }
+    float compararEmbeddings(const std::vector<float>&, const std::vector<float>&) override {
+        return 0.0f;
+    }
     void registrarMedico(const std::vector<float>&) override {}
     QString identificarFalante(const std::vector<float>&) override { return "médico"; }
 };
@@ -81,8 +91,7 @@ class FakeMotorTranscricaoE2E : public IMotorTranscricao {
 public:
     bool carregarModelo(const QString&) override { return true; }
     bool modeloCarregado() const override { return true; }
-    std::optional<ResultadoTranscricao>
-    transcrever(IAudioFrame&&, const QString& = "pt") override {
+    std::optional<ResultadoTranscricao> transcrever(IAudioFrame&&, const QString& = "pt") override {
         // Critério: texto conhecido e confiança 0.9 chegam intactos ao SegmentoTranscricao emitido.
         return ResultadoTranscricao{"teste E2E", 0.9f};
     }
@@ -95,7 +104,9 @@ public:
     bool inicializar() override { return true; }
     // Vetor conhecido e unitário (L2-norm já satisfeita — ver aprendizado ID-10).
     std::vector<float> extrairEmbedding(const IAudioFrame&) override { return {1.0f, 0.0f, 0.0f}; }
-    float compararEmbeddings(const std::vector<float>&, const std::vector<float>&) override { return 1.0f; }
+    float compararEmbeddings(const std::vector<float>&, const std::vector<float>&) override {
+        return 1.0f;
+    }
     void registrarMedico(const std::vector<float>&) override {}
     // Critério: o falante identificado vira SegmentoTranscricao.falante_id == "MEDICO".
     QString identificarFalante(const std::vector<float>&) override { return "MEDICO"; }
@@ -107,6 +118,7 @@ class FakeVADE2E : public IProcessadorVAD {
 public:
     explicit FakeVADE2E(bool detecta) : detecta_(detecta) {}
     bool detectarVoz(const std::vector<float>&) override { return detecta_; }
+
 private:
     bool detecta_;
 };
@@ -126,14 +138,10 @@ private slots:
      */
     void testFoundationDependeDeAbstracoes() {
         auto mockMotor = std::make_unique<MockMotorTranscricao>();
-        auto mockDiar  = std::make_unique<MockMotorDiarizacao>();
-        auto mockCap   = std::make_unique<MockAudioCaptura>();
+        auto mockDiar = std::make_unique<MockMotorDiarizacao>();
+        auto mockCap = std::make_unique<MockAudioCaptura>();
 
-        Foundation foundation(
-            std::move(mockMotor),
-            std::move(mockDiar),
-            std::move(mockCap)
-        );
+        Foundation foundation(std::move(mockMotor), std::move(mockDiar), std::move(mockCap));
 
         QVERIFY(foundation.inicializar());
 
@@ -171,17 +179,17 @@ private slots:
         MockCriptografia* spy = mockCripto.get();
 
         auto mockMotor = std::make_unique<MockMotorTranscricao>();
-        auto mockDiar  = std::make_unique<MockMotorDiarizacao>();
-        auto mockCap   = std::make_unique<MockAudioCaptura>();
+        auto mockDiar = std::make_unique<MockMotorDiarizacao>();
+        auto mockCap = std::make_unique<MockAudioCaptura>();
 
-        Foundation foundation(std::move(mockMotor), std::move(mockDiar),
-                              std::move(mockCap), std::move(mockCripto));
+        Foundation foundation(std::move(mockMotor), std::move(mockDiar), std::move(mockCap),
+                              std::move(mockCripto));
         foundation.inicializar();
 
-        foundation.iniciarSessao();  // → setChaveMestre(seed1)
-        foundation.pararSessao();    // → setChaveMestre("") limpa chave
+        foundation.iniciarSessao(); // → setChaveMestre(seed1)
+        foundation.pararSessao();   // → setChaveMestre("") limpa chave
 
-        foundation.iniciarSessao();  // → setChaveMestre(seed2)
+        foundation.iniciarSessao(); // → setChaveMestre(seed2)
         foundation.pararSessao();
 
         // Deve haver ≥4 calls: seed1, clear, seed2, clear
@@ -219,16 +227,14 @@ private slots:
     // dispara e o teste seria um falso-positivo silencioso (acumularia para sempre).
 
     void tdd_pipelineE2E_AmostrasProntasEmiteNovaTranscricao() {
-        FakeVADE2E fakeVAD(/*detecta=*/true);  // sempre detecta voz → força a transcrição
+        FakeVADE2E fakeVAD(/*detecta=*/true); // sempre detecta voz → força a transcrição
 
-        Foundation f(
-            std::make_unique<FakeMotorTranscricaoE2E>(),
-            std::make_unique<FakeMotorDiarizacaoE2E>(),
-            std::make_unique<MockAudioCaptura>(),
-            std::make_unique<MockCriptografia>());
+        Foundation f(std::make_unique<FakeMotorTranscricaoE2E>(),
+                     std::make_unique<FakeMotorDiarizacaoE2E>(),
+                     std::make_unique<MockAudioCaptura>(), std::make_unique<MockCriptografia>());
         // Injeta o VAD via ID-229; mocks de motor/captura já presentes não são recriados.
         QVERIFY(f.inicializar(nullptr, nullptr, nullptr, &fakeVAD, nullptr));
-        QVERIFY(f.iniciarSessao());  // arma pimpl_->ativa; sem isso processarAudio retorna cedo
+        QVERIFY(f.iniciarSessao()); // arma pimpl_->ativa; sem isso processarAudio retorna cedo
 
         QSignalSpy spy(&f, &Foundation::novaTranscricao);
         QVERIFY(spy.isValid());
@@ -258,13 +264,11 @@ private slots:
     }
 
     void tdd_pipelineE2E_SemVadNaoEmite() {
-        FakeVADE2E fakeVAD(/*detecta=*/false);  // nunca detecta voz → STT não é chamado
+        FakeVADE2E fakeVAD(/*detecta=*/false); // nunca detecta voz → STT não é chamado
 
-        Foundation f(
-            std::make_unique<FakeMotorTranscricaoE2E>(),
-            std::make_unique<FakeMotorDiarizacaoE2E>(),
-            std::make_unique<MockAudioCaptura>(),
-            std::make_unique<MockCriptografia>());
+        Foundation f(std::make_unique<FakeMotorTranscricaoE2E>(),
+                     std::make_unique<FakeMotorDiarizacaoE2E>(),
+                     std::make_unique<MockAudioCaptura>(), std::make_unique<MockCriptografia>());
         QVERIFY(f.inicializar(nullptr, nullptr, nullptr, &fakeVAD, nullptr));
         QVERIFY(f.iniciarSessao());
 

@@ -8,12 +8,12 @@
  * Nota: transcrição real requer arquivo .bin/.gguf — testada via integração.
  */
 
-#include <QtTest>
-#include "backend/motor_whisper.hpp"
-#include "backend/motor_vosk.hpp"
 #include "backend/motor_parakeet.hpp"
 #include "backend/motor_qwen3_asr.hpp"
+#include "backend/motor_vosk.hpp"
+#include "backend/motor_whisper.hpp"
 #include "backend/whisper_context_pool.hpp"
+#include <QtTest>
 
 class TestMotorWhisper : public QObject {
     Q_OBJECT
@@ -104,8 +104,8 @@ private slots:
         MotorWhisper motor;
         QString backend = motor.backendAtivo();
         // Deve conter um dos tokens de backend válidos (o nome completo inclui o vendor)
-        bool valido = backend.contains("CPU") || backend.contains("CUDA")
-                   || backend.contains("Vulkan") || backend.contains("Metal");
+        bool valido = backend.contains("CPU") || backend.contains("CUDA") ||
+                      backend.contains("Vulkan") || backend.contains("Metal");
         QVERIFY2(valido, qPrintable("Backend inválido: " + backend));
     }
 
@@ -119,7 +119,7 @@ private slots:
     // ATDD: DIP — MotorWhisper implementa IMotorTranscricao
     void atdd_implementaIMotorTranscricao() {
         MotorWhisper motor;
-        IMotorTranscricao* iface = &motor;  // compila → DIP satisfeito
+        IMotorTranscricao* iface = &motor; // compila → DIP satisfeito
         QVERIFY(iface != nullptr);
         QVERIFY(!iface->modeloCarregado());
     }
@@ -128,8 +128,8 @@ private slots:
     void atdd_backendViaDetectorGPU() {
         MotorWhisper motor;
         QString backend = motor.backendAtivo();
-        bool valido = backend.contains("CPU") || backend.contains("CUDA")
-                   || backend.contains("Vulkan") || backend.contains("Metal");
+        bool valido = backend.contains("CPU") || backend.contains("CUDA") ||
+                      backend.contains("Vulkan") || backend.contains("Metal");
         QVERIFY2(valido, qPrintable("Backend inválido: " + backend));
         QVERIFY(!backend.isEmpty());
     }
@@ -158,7 +158,7 @@ private slots:
         m1.definirPromptInicial("Cardiologia");
         m2.definirPromptInicial("Ortopedia");
         m1.definirPromptInicial("Neurologia");
-        QVERIFY(true);  // não crashou → instâncias independentes
+        QVERIFY(true); // não crashou → instâncias independentes
     }
 
     // TDD: prompt vazio reseta para nullptr sem crash
@@ -173,7 +173,7 @@ private slots:
 
     // Pool injetado saudável → modeloCarregado() true
     void tdd_modeloCarregadoComPoolInjetado() {
-        WhisperContextPool pool({nullptr});   // 1 slot, saudável
+        WhisperContextPool pool({nullptr}); // 1 slot, saudável
         MotorWhisper motor(&pool);
         QVERIFY(motor.modeloCarregado());
     }
@@ -184,18 +184,19 @@ private slots:
         MotorWhisper motor(&pool);
         QCOMPARE(pool.disponivel(), 1);
 
-        auto res = motor.transcrever(IAudioFrame{});  // vazio → acquire + early return
+        auto res = motor.transcrever(IAudioFrame{}); // vazio → acquire + early return
         QVERIFY(res.has_value());
         QCOMPARE(res->texto, QString(""));
-        QCOMPARE(pool.disponivel(), 1);       // slot devolvido pelo guard
+        QCOMPARE(pool.disponivel(), 1); // slot devolvido pelo guard
     }
 
     // Pool esgotado → saudavel()==false → modeloCarregado()==false → nullopt imediato
     void tdd_transcreverPoolEsgotadoRetornaNullopt() {
-        WhisperContextPool pool({nullptr});   // 1 slot
+        WhisperContextPool pool({nullptr}); // 1 slot
         MotorWhisper motor(&pool);
         {
-            auto guardExterno = pool.acquire(100);  // segura o único slot — pool.saudavel() retorna false enquanto disponivel()==0
+            auto guardExterno = pool.acquire(100); // segura o único slot — pool.saudavel() retorna
+                                                   // false enquanto disponivel()==0
             QVERIFY(guardExterno.has_value());
             QCOMPARE(pool.disponivel(), 0);
 
@@ -211,8 +212,8 @@ private slots:
         WhisperContextPool pool({nullptr});
         MotorWhisper motor(&pool);
         QString backend = motor.backendAtivo();
-        bool valido = backend.contains("CPU") || backend.contains("CUDA")
-                   || backend.contains("Vulkan") || backend.contains("Metal");
+        bool valido = backend.contains("CPU") || backend.contains("CUDA") ||
+                      backend.contains("Vulkan") || backend.contains("Metal");
         QVERIFY2(valido, qPrintable("Backend inválido: " + backend));
     }
 
@@ -247,8 +248,8 @@ private slots:
     // TDD principal do ID-132: ausência da lib/modelo é não-fatal.
     void tdd_motorVoskSemLibraryNaoFatal() {
         MotorVosk mv;
-        QVERIFY(!mv.modeloCarregado());                 // estado inicial limpo
-        QVERIFY(!mv.carregarModelo("/nao/existe"));     // stub/path inválido → false, não crasha
+        QVERIFY(!mv.modeloCarregado());             // estado inicial limpo
+        QVERIFY(!mv.carregarModelo("/nao/existe")); // stub/path inválido → false, não crasha
         QVERIFY(!mv.modeloCarregado());
         std::vector<float> audio(16000, 0.0f);
         QVERIFY(!mv.transcrever(IAudioFrame(std::move(audio))).has_value()); // nullopt
@@ -257,7 +258,7 @@ private slots:
 
     void tdd_motorVoskImplementaIMotorTranscricao() {
         MotorVosk mv;
-        IMotorTranscricao* iface = &mv;  // compila → DIP satisfeito
+        IMotorTranscricao* iface = &mv; // compila → DIP satisfeito
         QVERIFY(iface != nullptr);
         QVERIFY(!iface->modeloCarregado());
     }
@@ -272,14 +273,14 @@ private slots:
         MotorVosk mv;
         QString backend = mv.backendAtivo();
         QVERIFY(!backend.isEmpty());
-        QVERIFY(backend.contains("vosk"));   // identifica o engine
+        QVERIFY(backend.contains("vosk")); // identifica o engine
     }
 
     void tdd_motorVoskDefinirPromptNaoCrasha() {
         MotorVosk mv;
         mv.definirPromptInicial("consulta médica PT-BR");
         mv.definirPromptInicial("");
-        QVERIFY(true);  // setter inócuo no Vosk; não deve crashar
+        QVERIFY(true); // setter inócuo no Vosk; não deve crashar
     }
 
     // ─── MotorParakeet (W6 ID-133) ────────────────────────────────────────────
@@ -289,8 +290,8 @@ private slots:
 
     void tdd_motorParakeetStubNaoFatal() {
         MotorParakeet mp;
-        QVERIFY(!mp.carregarModelo("/nao/existe"));               // path inválido/stub → false
-        QVERIFY(!mp.transcrever(IAudioFrame{}).has_value());      // sem modelo/frame vazio → nullopt
+        QVERIFY(!mp.carregarModelo("/nao/existe"));          // path inválido/stub → false
+        QVERIFY(!mp.transcrever(IAudioFrame{}).has_value()); // sem modelo/frame vazio → nullopt
     }
 
     // ─── MotorQwen3ASR (W6 ID-134) ────────────────────────────────────────────
@@ -300,8 +301,8 @@ private slots:
 
     void tdd_motorQwen3StubNaoFatal() {
         MotorQwen3ASR mq;
-        QVERIFY(!mq.carregarModelo("/nao/existe"));               // path inválido/stub → false
-        QVERIFY(!mq.transcrever(IAudioFrame{}).has_value());      // sem modelo/frame vazio → nullopt
+        QVERIFY(!mq.carregarModelo("/nao/existe"));          // path inválido/stub → false
+        QVERIFY(!mq.transcrever(IAudioFrame{}).has_value()); // sem modelo/frame vazio → nullopt
     }
 };
 

@@ -15,19 +15,19 @@
  *         daquela classe saíram junto; o único motor vivo é o pyannote (testado aqui).
  */
 
-#include <QtTest>
-#include <QSettings>
-#include <QStandardPaths>
+#include "backend/diarizacao_async.hpp"          // ID-112: wrapper async + fallback
+#include "backend/motor_diarizacao_pyannote.hpp" // ID-142: orquestrador pyannote+CAM++
+#include "foundation/IAudioFrame.hpp"            // ID-139: extrairEmbedding(const IAudioFrame&)
+#include "foundation/ICriptografia.hpp"
+#include "foundation/IMotorDiarizacao.hpp" // ID-112: FakeMotorDiarizacao
+#include "middleware/gerenciador_embeddings.hpp"
+#include "utils/settings_keys.hpp"
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
-#include "backend/motor_diarizacao_pyannote.hpp"  // ID-142: orquestrador pyannote+CAM++
-#include "backend/diarizacao_async.hpp"           // ID-112: wrapper async + fallback
-#include "middleware/gerenciador_embeddings.hpp"
-#include "utils/settings_keys.hpp"
-#include "foundation/ICriptografia.hpp"
-#include "foundation/IMotorDiarizacao.hpp"  // ID-112: FakeMotorDiarizacao
-#include "foundation/IAudioFrame.hpp"  // ID-139: extrairEmbedding(const IAudioFrame&)
+#include <QSettings>
+#include <QStandardPaths>
+#include <QtTest>
 #include <cmath>
 
 // ─── ID-226: cripto fake reversível para o round-trip de salvar/carregar embedding ──
@@ -38,7 +38,7 @@
 // e o keystore do AES-256-GCM real. NÃO é seguro — uso EXCLUSIVO de teste.
 class CriptoFakeIdentidade : public ICriptografia {
 public:
-    void setChaveMestre(SecureString) override {}  // ID-231
+    void setChaveMestre(SecureString) override {} // ID-231
     std::expected<QByteArray, ErroCripto> criptografarTexto(const QString& texto) override {
         return texto.toUtf8();
     }
@@ -63,10 +63,11 @@ class FakeMotorDiarizacao : public IMotorDiarizacao {
 public:
     bool inicializar() override { return true; }
     std::vector<float> extrairEmbedding(const IAudioFrame&) override {
-        return {0.1f, 0.2f, 0.3f};  // não-vazio → exercita o cleanse no wrapper
+        return {0.1f, 0.2f, 0.3f}; // não-vazio → exercita o cleanse no wrapper
     }
-    float compararEmbeddings(const std::vector<float>&,
-                             const std::vector<float>&) override { return 0.0f; }
+    float compararEmbeddings(const std::vector<float>&, const std::vector<float>&) override {
+        return 0.0f;
+    }
     void registrarMedico(const std::vector<float>&) override {}
     QString identificarFalante(const std::vector<float>&) override {
         return QStringLiteral("PACIENTE_1");
@@ -98,7 +99,7 @@ private slots:
         // lido em RUNTIME pelos motores. Removemos a chave entre testes para que o
         // default (kDiarizacaoMaxFalantesDefault = 2) valha a menos que o teste a defina
         // explicitamente. Sem isso, um teste que grava a chave contaminaria o seguinte.
-        s.remove(SK::kDiarizacaoMaxFalantes);  // ID-285: isola o teto entre testes
+        s.remove(SK::kDiarizacaoMaxFalantes); // ID-285: isola o teto entre testes
         s.sync();
     }
 
@@ -228,8 +229,9 @@ private slots:
      * sobrevive", e a ausência já o satisfaz.
      */
     void tdd_revogarEmbeddingIdempotente() {
-        const QString caminho = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)
-                                + "/embedding_medico.enc";
+        const QString caminho =
+            QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) +
+            "/embedding_medico.enc";
         QFile::remove(caminho); // garante ausência
 
         GerenciadorEmbeddings ge; // embeddingMedico_ vazio, nada em disco
@@ -313,7 +315,7 @@ private slots:
         const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
         QDir().mkpath(dir);
         const QString canonico = dir + "/embedding_medico.enc";
-        const QString legado   = dir + "/embedding_medico_LEGADO.enc";
+        const QString legado = dir + "/embedding_medico_LEGADO.enc";
         QFile::remove(canonico);
         QFile::remove(legado);
 
@@ -411,7 +413,8 @@ private slots:
     void tdd_gerenciadorEmbeddingsSimilaridadeVetoresOrtoganais() {
         GerenciadorEmbeddings ge;
         std::vector<float> a(512, 0.0f), b(512, 0.0f);
-        a[0] = 1.0f; b[1] = 1.0f; // ortogonais
+        a[0] = 1.0f;
+        b[1] = 1.0f; // ortogonais
         const float sim = ge.similaridade(a, b);
         QVERIFY(qAbs(sim) < 0.01f); // ortogonais → sim ≈ 0
     }
@@ -467,9 +470,8 @@ private slots:
         // ID-288/F5: path do modelo de embedding renomeado para diarizacao.onnx
         // (bate com caminhoFinal("diarizacao") e com o que o MotorDiarizacaoPyannoteCpp
         // carrega em produção).
-        const QString modelo =
-            QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)
-            + "/models/diarizacao.onnx";
+        const QString modelo = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) +
+                               "/models/diarizacao.onnx";
         const bool carregado = ge.inicializarONNX(modelo);
 
         // Frame de 1s @ 16kHz mono (não-silêncio para exercitar o front-end mel).
@@ -482,7 +484,7 @@ private slots:
         if (!carregado) {
             // Modo stub determinístico: 512 zeros (compatível com ID-164).
             QCOMPARE(v.size(), static_cast<size_t>(512));
-            QVERIFY(ge.similaridade(v, v) <= 1.0f + 1e-3f);  // não crasha
+            QVERIFY(ge.similaridade(v, v) <= 1.0f + 1e-3f); // não crasha
         } else {
             // Modelo real: embedding L2-normalizado → sim(v, v) ≈ 1 (vetor unitário).
             QVERIFY(!v.empty());
@@ -502,7 +504,7 @@ private slots:
         GerenciadorEmbeddings ge;
         QVERIFY(!ge.inicializarONNX(QStringLiteral("/caminho/inexistente/ecapa.onnx")));
         QVERIFY(!ge.onnxCarregado());
-        QVERIFY(!ge.inicializarONNX(QString()));  // path vazio também é não-fatal
+        QVERIFY(!ge.inicializarONNX(QString())); // path vazio também é não-fatal
         QVERIFY(!ge.onnxCarregado());
         // Em modo stub, extração continua respondendo o contrato de 512 zeros.
         auto v = ge.extrairEmbedding(std::vector<float>(16000, 0.1f));
@@ -527,7 +529,7 @@ private slots:
      */
     void tdd_motorPyannoteCppInicializaSemModelos() {
         MotorDiarizacaoPyannoteCpp motor;
-        QVERIFY(motor.inicializar());  // fallback degradado, sem crash
+        QVERIFY(motor.inicializar()); // fallback degradado, sem crash
     }
 
     /**
@@ -551,7 +553,7 @@ private slots:
         // sim ≈ 0.90 com o médico: vetor unitário [0.90, sqrt(1-0.81), 0, ...].
         std::vector<float> embAlto(512, 0.0f);
         embAlto[0] = 0.90f;
-        embAlto[1] = std::sqrt(1.0f - 0.90f * 0.90f);  // norma L2 = 1
+        embAlto[1] = std::sqrt(1.0f - 0.90f * 0.90f); // norma L2 = 1
         QCOMPARE(motor.identificarFalante(embAlto), QString("MEDICO"));
 
         // sim ≈ 0.50 com o médico: unitário [0.50, sqrt(1-0.25), 0, ...] → abaixo de 0.70.
@@ -629,7 +631,7 @@ private slots:
         motor.definirCallbackTetoExcedido([&](int totalAtual, int teto) {
             ++cbVezes;
             cbTotal = totalAtual;
-            cbTeto  = teto;
+            cbTeto = teto;
         });
 
         std::vector<float> embMedico(512, 0.0f);
@@ -651,8 +653,8 @@ private slots:
         QCOMPARE(motor.identificarFalante(emb3), QString("PACIENTE_3"));
         QVERIFY2(motor.tetoFoiExcedido(), "estado consultável deve sinalizar overflow");
         QCOMPARE(cbVezes, 1);
-        QCOMPARE(cbTotal, 3);  // total atual de falantes
-        QCOMPARE(cbTeto, 2);   // teto configurado
+        QCOMPARE(cbTotal, 3); // total atual de falantes
+        QCOMPARE(cbTeto, 2);  // teto configurado
 
         // 4º falante: callback dispara de novo (atualiza a contagem na UI); estado segue true.
         std::vector<float> emb4(512, 0.0f);
@@ -719,7 +721,7 @@ private slots:
         std::vector<float> emb1(512, 0.0f);
         emb1[0] = 1.0f;
         std::vector<float> emb2(512, 0.0f);
-        emb2[1] = 1.0f;  // ortogonal
+        emb2[1] = 1.0f; // ortogonal
 
         QCOMPARE(motor.identificarFalante(emb1), QString("PACIENTE_1"));
         QVERIFY(!motor.tetoFoiExcedido());
@@ -761,8 +763,10 @@ private slots:
         embMedico[511] = 1.0f;
         motor.registrarMedico(embMedico);
 
-        std::vector<float> eA(512, 0.0f); eA[0] = 1.0f;  // → PACIENTE_1
-        std::vector<float> eB(512, 0.0f); eB[1] = 1.0f;  // ortogonal → PACIENTE_2
+        std::vector<float> eA(512, 0.0f);
+        eA[0] = 1.0f; // → PACIENTE_1
+        std::vector<float> eB(512, 0.0f);
+        eB[1] = 1.0f; // ortogonal → PACIENTE_2
         QCOMPARE(motor.identificarFalante(eA), QString("PACIENTE_1"));
         QCOMPARE(motor.identificarFalante(eB), QString("PACIENTE_2"));
         QCOMPARE(motor.totalFalantesCriados(), 2);
@@ -797,7 +801,8 @@ private slots:
         embMedico[511] = 1.0f;
         motor.registrarMedico(embMedico);
 
-        std::vector<float> eA(512, 0.0f); eA[0] = 1.0f;
+        std::vector<float> eA(512, 0.0f);
+        eA[0] = 1.0f;
         QCOMPARE(motor.identificarFalante(eA), QString("PACIENTE_1"));
 
         // origem inexistente → no-op (não remove nada, não lança).
@@ -831,8 +836,10 @@ private slots:
         embMedico[511] = 1.0f;
         motor.registrarMedico(embMedico);
 
-        std::vector<float> eA(512, 0.0f); eA[0] = 1.0f;
-        std::vector<float> eB(512, 0.0f); eB[1] = 1.0f;
+        std::vector<float> eA(512, 0.0f);
+        eA[0] = 1.0f;
+        std::vector<float> eB(512, 0.0f);
+        eB[1] = 1.0f;
         QCOMPARE(motor.identificarFalante(eA), QString("PACIENTE_1"));
         QCOMPARE(motor.identificarFalante(eB), QString("PACIENTE_2"));
         QCOMPARE(motor.totalFalantesCriados(), 2);

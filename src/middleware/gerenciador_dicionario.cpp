@@ -1,13 +1,13 @@
 #include "middleware/gerenciador_dicionario.hpp"
-#include <QStandardPaths>
+#include <QDebug>
 #include <QDir>
 #include <QFile>
-#include <QJsonDocument>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
-#include <QRegularExpression>
 #include <QMap>
-#include <QDebug>
+#include <QRegularExpression>
+#include <QStandardPaths>
 
 namespace {
 
@@ -19,22 +19,18 @@ namespace {
 // e-mail), evitando que o canal livre vire vetor de vazamento de PII.
 bool pareceIdentificadorPessoal(const QString& termo) {
     // CPF: 11 dígitos com ou sem máscara (000.000.000-00).
-    static const QRegularExpression kCpf(
-        QStringLiteral(R"(\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b)"));
+    static const QRegularExpression kCpf(QStringLiteral(R"(\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b)"));
     // CNS (Cartão Nacional de Saúde): 15 dígitos contíguos.
     static const QRegularExpression kCns(QStringLiteral(R"(\b\d{15}\b)"));
     // E-mail.
     static const QRegularExpression kEmail(
         QStringLiteral(R"(\b[\w.%+-]+@[\w.-]+\.[A-Za-z]{2,}\b)"));
     // RG: 7 a 9 dígitos com separadores opcionais, sufixo dígito/X.
-    static const QRegularExpression kRg(
-        QStringLiteral(R"(\b\d{1,2}\.?\d{3}\.?\d{3}-?[\dxX]\b)"));
+    static const QRegularExpression kRg(QStringLiteral(R"(\b\d{1,2}\.?\d{3}\.?\d{3}-?[\dxX]\b)"));
 
     const QString t = termo.trimmed();
-    return kCpf.match(t).hasMatch()
-        || kCns.match(t).hasMatch()
-        || kEmail.match(t).hasMatch()
-        || kRg.match(t).hasMatch();
+    return kCpf.match(t).hasMatch() || kCns.match(t).hasMatch() || kEmail.match(t).hasMatch() ||
+           kRg.match(t).hasMatch();
 }
 
 } // namespace
@@ -51,7 +47,8 @@ void GerenciadorDicionario::prepararArquivosLocais() {
     copiarRecursoSeNecessario(":/data/medicamentos.json", getCaminhoMedicamentos());
 }
 
-void GerenciadorDicionario::copiarRecursoSeNecessario(const QString& recurso, const QString& destino) {
+void GerenciadorDicionario::copiarRecursoSeNecessario(const QString& recurso,
+                                                      const QString& destino) {
     if (!QFile::exists(destino)) {
         QFile::copy(recurso, destino);
         QFile::setPermissions(destino, QFile::ReadOwner | QFile::WriteOwner);
@@ -79,7 +76,8 @@ bool GerenciadorDicionario::adicionarSigla(const QString& sigla, const QString& 
     }
 
     QFile file(getCaminhoSiglas());
-    if (!file.open(QIODevice::ReadWrite)) return false;
+    if (!file.open(QIODevice::ReadWrite))
+        return false;
 
     QByteArray data = file.readAll();
     QJsonDocument doc = QJsonDocument::fromJson(data);
@@ -89,7 +87,7 @@ bool GerenciadorDicionario::adicionarSigla(const QString& sigla, const QString& 
     for (const auto& val : array) {
         if (val.toObject()["chave"].toString().toLower() == sigla.toLower()) {
             file.close();
-            return false; 
+            return false;
         }
     }
 
@@ -120,7 +118,8 @@ bool GerenciadorDicionario::adicionarMedicamento(const QString& nome) {
     }
 
     QFile file(getCaminhoMedicamentos());
-    if (!file.open(QIODevice::ReadWrite)) return false;
+    if (!file.open(QIODevice::ReadWrite))
+        return false;
 
     QByteArray data = file.readAll();
     QJsonDocument doc = QJsonDocument::fromJson(data);
@@ -134,7 +133,7 @@ bool GerenciadorDicionario::adicionarMedicamento(const QString& nome) {
     QJsonObject detalhes;
     detalhes["marcas"] = QJsonArray();
     detalhes["var_fonetica"] = QJsonArray({nome.toLower()});
-    
+
     root[nome.toLower()] = detalhes;
 
     file.resize(0);
@@ -156,7 +155,8 @@ QStringList GerenciadorDicionario::listarMedicamentos() const {
     // Listar = devolver as chaves do objeto raiz. Arquivo ausente → lista vazia
     // (não é erro: estado "dicionário sem medicamentos do usuário").
     QFile file(getCaminhoMedicamentos());
-    if (!file.open(QIODevice::ReadOnly)) return {};
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
 
     const QByteArray data = file.readAll();
     file.close();
@@ -169,7 +169,8 @@ QStringList GerenciadorDicionario::listarSiglas() const {
     // siglas.json = QJsonArray de objetos { "chave", "significado", "categoria" }.
     // Listar = devolver o campo "chave" de cada objeto. Arquivo ausente → vazia.
     QFile file(getCaminhoSiglas());
-    if (!file.open(QIODevice::ReadOnly)) return {};
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
 
     const QByteArray data = file.readAll();
     file.close();
@@ -179,7 +180,8 @@ QStringList GerenciadorDicionario::listarSiglas() const {
     chaves.reserve(array.size());
     for (const auto& val : array) {
         const QString chave = val.toObject()["chave"].toString();
-        if (!chave.isEmpty()) chaves << chave;
+        if (!chave.isEmpty())
+            chaves << chave;
     }
     return chaves;
 }
@@ -191,7 +193,8 @@ QStringList GerenciadorDicionario::listarSiglas() const {
 bool GerenciadorDicionario::removerMedicamento(const QString& nome) {
     // Chave normalizada em lower-case na inserção → remover pela mesma normalização.
     QFile file(getCaminhoMedicamentos());
-    if (!file.open(QIODevice::ReadWrite)) return false;
+    if (!file.open(QIODevice::ReadWrite))
+        return false;
 
     const QByteArray data = file.readAll();
     QJsonObject root = QJsonDocument::fromJson(data).object();
@@ -199,7 +202,7 @@ bool GerenciadorDicionario::removerMedicamento(const QString& nome) {
     const QString chave = nome.toLower();
     if (!root.contains(chave)) {
         file.close();
-        return false;  // não existia: nada a remover
+        return false; // não existia: nada a remover
     }
 
     root.remove(chave);
@@ -218,7 +221,8 @@ bool GerenciadorDicionario::removerSigla(const QString& sigla) {
     // toUpper). Remover compara toLower contra cada "chave" e reescreve o array
     // sem a entrada casada.
     QFile file(getCaminhoSiglas());
-    if (!file.open(QIODevice::ReadWrite)) return false;
+    if (!file.open(QIODevice::ReadWrite))
+        return false;
 
     const QByteArray data = file.readAll();
     const QJsonArray array = QJsonDocument::fromJson(data).array();
@@ -229,7 +233,7 @@ bool GerenciadorDicionario::removerSigla(const QString& sigla) {
     for (const auto& val : array) {
         const QJsonObject obj = val.toObject();
         if (obj["chave"].toString().toLower() == alvo) {
-            removeu = true;  // pula esta entrada
+            removeu = true; // pula esta entrada
             continue;
         }
         restante.append(obj);
@@ -237,7 +241,7 @@ bool GerenciadorDicionario::removerSigla(const QString& sigla) {
 
     if (!removeu) {
         file.close();
-        return false;  // não existia
+        return false; // não existia
     }
 
     file.resize(0);
@@ -259,7 +263,8 @@ int GerenciadorDicionario::importarMedicamentos(const QStringList& nomes) {
     // termos rejeitados por PII NÃO entram na contagem.
     int adicionados = 0;
     for (const QString& nome : nomes) {
-        if (adicionarMedicamento(nome)) ++adicionados;
+        if (adicionarMedicamento(nome))
+            ++adicionados;
     }
     return adicionados;
 }
@@ -269,7 +274,8 @@ int GerenciadorDicionario::importarSiglas(const QMap<QString, QString>& siglasSi
     // Conta só as efetivamente adicionadas.
     int adicionadas = 0;
     for (auto it = siglasSignificado.constBegin(); it != siglasSignificado.constEnd(); ++it) {
-        if (adicionarSigla(it.key(), it.value())) ++adicionadas;
+        if (adicionarSigla(it.key(), it.value()))
+            ++adicionadas;
     }
     return adicionadas;
 }

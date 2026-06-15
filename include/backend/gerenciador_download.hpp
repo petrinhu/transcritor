@@ -18,8 +18,7 @@ public:
     // Inicia download de url para destino local. sha256Esperado vazio = sem verificação.
     // maxTentativas: 0 = infinito (não recomendado), default 10.
     void iniciarDownload(const QUrl& url, const QString& caminhoDestino,
-                         const QString& sha256Esperado = {},
-                         int maxTentativas = 10);
+                         const QString& sha256Esperado = {}, int maxTentativas = 10);
 
     void cancelar();
     bool estaEmAndamento() const;

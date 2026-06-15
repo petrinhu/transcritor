@@ -1,14 +1,14 @@
 #pragma once
 
 #include "foundation/segmento_transcricao.hpp"
-#include <QVector>
 #include <QMap>
 #include <QString>
+#include <QVector>
+#include <expected>
 #include <map>
 #include <memory>
-#include <expected>
 
-class IFormatador;  // utils/iformatador.hpp — incluído no .cpp (não vaza no header)
+class IFormatador; // utils/iformatador.hpp — incluído no .cpp (não vaza no header)
 
 /**
  * @enum ErroExport
@@ -47,8 +47,7 @@ enum class ErroExport {
  */
 class ControladorExport {
 public:
-    explicit ControladorExport(
-        const std::map<int, std::unique_ptr<IFormatador>>* formatadores);
+    explicit ControladorExport(const std::map<int, std::unique_ptr<IFormatador>>* formatadores);
 
     /**
      * @brief Formata, mascara PII e grava a transcrição em @p pathDestino.
@@ -62,12 +61,9 @@ public:
      * @param pathDestino  Caminho completo do arquivo a criar (resolvido pela UI).
      * @return Path do arquivo criado, ou ErroExport.
      */
-    [[nodiscard]] std::expected<QString, ErroExport> exportar(
-        const QVector<SegmentoTranscricao>& segmentos,
-        const QMap<QString,QString>&        aliases,
-        int                                 idFormato,
-        const QString&                      textoFallback,
-        const QString&                      pathDestino);
+    [[nodiscard]] std::expected<QString, ErroExport>
+    exportar(const QVector<SegmentoTranscricao>& segmentos, const QMap<QString, QString>& aliases,
+             int idFormato, const QString& textoFallback, const QString& pathDestino);
 
 private:
     const std::map<int, std::unique_ptr<IFormatador>>* formatadores_;

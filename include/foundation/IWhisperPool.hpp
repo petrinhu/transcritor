@@ -28,10 +28,10 @@ public:
 
 private:
     IWhisperPool* pool_ = nullptr;
-    int slot_idx_       = -1;
-    void* ctx_          = nullptr;
-    bool movido_        = false;
-    bool doente_        = false;
+    int slot_idx_ = -1;
+    void* ctx_ = nullptr;
+    bool movido_ = false;
+    bool doente_ = false;
 };
 
 /**
@@ -47,8 +47,7 @@ public:
     // Tenta adquirir um slot. Retorna nullopt se timeout_ms expirar sem slot disponível.
     virtual std::optional<ContextGuard> acquire(int timeout_ms = 100) = 0;
     virtual void liberarSlot(int slot_idx, bool saudavel) = 0;
-    virtual int  capacidade()  const = 0;
-    virtual int  disponivel()  const = 0;
-    virtual bool saudavel()    const = 0;
+    virtual int capacidade() const = 0;
+    virtual int disponivel() const = 0;
+    virtual bool saudavel() const = 0;
 };
-

@@ -1,11 +1,11 @@
 #pragma once
 
-#include <vector>
-#include <QString>
-#include <memory>
-#include <expected>
-#include "foundation/ICriptografia.hpp"
 #include "foundation/IAudioFrame.hpp"
+#include "foundation/ICriptografia.hpp"
+#include <QString>
+#include <expected>
+#include <memory>
+#include <vector>
 
 /**
  * @class GerenciadorEmbeddings
@@ -64,7 +64,8 @@ public:
      */
     [[nodiscard]] std::vector<float> extrairEmbedding(const IAudioFrame& frame) const;
 
-    [[nodiscard]] float similaridade(const std::vector<float>& a, const std::vector<float>& b) const;
+    [[nodiscard]] float similaridade(const std::vector<float>& a,
+                                     const std::vector<float>& b) const;
 
     /**
      * @brief (F3/ID-288) Computa o featurizer fbank Kaldi 80-dim TIME-MAJOR + CMN global.

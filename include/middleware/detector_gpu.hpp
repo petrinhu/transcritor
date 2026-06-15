@@ -38,8 +38,7 @@ public:
      * @param deviceName  VkPhysicalDeviceProperties::deviceName.
      * @return true se for rasterizador por software (→ fallback CPU).
      */
-    [[nodiscard]] static bool ehDispositivoSoftware(uint32_t vendorID,
-                                                    int deviceType,
+    [[nodiscard]] static bool ehDispositivoSoftware(uint32_t vendorID, int deviceType,
                                                     const QString& deviceName);
 
     [[nodiscard]] Backend getBackend() const { return backend_; }
@@ -58,7 +57,7 @@ private:
     qint64 detectarVramVulkan(const VkPhysicalDevice& dev) const;
 
     Backend backend_ = Backend::CPU;
-    QString vendor_;        // "NVIDIA" | "AMD" | "Intel" | ""
-    QString nome_gpu_;      // Nome completo do dispositivo Vulkan selecionado
+    QString vendor_;             // "NVIDIA" | "AMD" | "Intel" | ""
+    QString nome_gpu_;           // Nome completo do dispositivo Vulkan selecionado
     qint64 vram_disponivel_ = 0; // MB (0 se sem GPU)
 };

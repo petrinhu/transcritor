@@ -9,24 +9,22 @@ class QLabel;
 class QLineEdit;
 class IAudioCaptura;
 class IMotorDiarizacao;
-class IFoundation;  // ID-189: fonte da verdade sobre sessão ativa (estaAtiva())
+class IFoundation; // ID-189: fonte da verdade sobre sessão ativa (estaAtiva())
 
 /**
  * @class DoctorLock
  * @brief Widget para calibração de voz e bloqueio de identidade do médico.
- * 
+ *
  * Camada: Frontend
- * Responsabilidade: Capturar amostra de voz do médico para calibrar 
+ * Responsabilidade: Capturar amostra de voz do médico para calibrar
  * o VAD e registrar o embedding inicial (DoctorLock).
  */
 class DoctorLock : public QDialog {
     Q_OBJECT
 
 public:
-    explicit DoctorLock(IMotorDiarizacao* motorDiarizacao,
-                        IAudioCaptura*    capturador   = nullptr,
-                        IFoundation*      foundation   = nullptr,
-                        QWidget*          parent       = nullptr);
+    explicit DoctorLock(IMotorDiarizacao* motorDiarizacao, IAudioCaptura* capturador = nullptr,
+                        IFoundation* foundation = nullptr, QWidget* parent = nullptr);
     ~DoctorLock() override;
 
 signals:
@@ -61,9 +59,9 @@ private:
     QLabel* labelInstrucoes_ = nullptr;
     QLineEdit* nomeInput_ = nullptr;
 
-    IAudioCaptura*    capturador_      = nullptr;
+    IAudioCaptura* capturador_ = nullptr;
     IMotorDiarizacao* motorDiarizacao_ = nullptr;
-    IFoundation*      foundation_      = nullptr;  // ID-189: raw não-owning (composition root)
+    IFoundation* foundation_ = nullptr; // ID-189: raw não-owning (composition root)
     std::vector<float> bufferAudio_;
     int segundosRestantes_ = 5;
     float somaRMS_ = 0;

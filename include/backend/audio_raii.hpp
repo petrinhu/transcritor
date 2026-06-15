@@ -7,7 +7,7 @@
 /**
  * @class AudioRAII
  * @brief Gestão de recursos de hardware de áudio usando RAII.
- * 
+ *
  * Garante que a fonte de áudio seja interrompida e liberada corretamente
  * ao sair do escopo, prevenindo que o microfone continue ativo em caso de erro.
  */
@@ -55,4 +55,3 @@ private:
     QAudioSource* fonte_ = nullptr;
     QIODevice* dispositivo_ = nullptr;
 };
-

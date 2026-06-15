@@ -10,15 +10,14 @@
 
 #include "backend/derivador_argon2id.hpp"
 
+#include <openssl/core_names.h>
 #include <openssl/evp.h>
 #include <openssl/kdf.h>
 #include <openssl/params.h>
-#include <openssl/core_names.h>
 
 #include <QDebug>
 
-QByteArray DerivadorArgon2id::derivarChave(const QString& senha,
-                                            const QByteArray& salt) const {
+QByteArray DerivadorArgon2id::derivarChave(const QString& senha, const QByteArray& salt) const {
     QByteArray kek(32, 0);
     QByteArray senhaBytes = senha.toUtf8();
 
@@ -40,23 +39,19 @@ QByteArray DerivadorArgon2id::derivarChave(const QString& senha,
     uint32_t pCost = P_COST;
 
     OSSL_PARAM params[] = {
-        OSSL_PARAM_construct_octet_string(
-            OSSL_KDF_PARAM_PASSWORD,
-            const_cast<char*>(senhaBytes.constData()),
-            static_cast<size_t>(senhaBytes.size())),
+        OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_PASSWORD,
+                                          const_cast<char*>(senhaBytes.constData()),
+                                          static_cast<size_t>(senhaBytes.size())),
         OSSL_PARAM_construct_octet_string(
             OSSL_KDF_PARAM_SALT,
-            const_cast<unsigned char*>(
-                reinterpret_cast<const unsigned char*>(salt.constData())),
+            const_cast<unsigned char*>(reinterpret_cast<const unsigned char*>(salt.constData())),
             static_cast<size_t>(salt.size())),
         OSSL_PARAM_construct_uint32(OSSL_KDF_PARAM_ARGON2_MEMCOST, &mCost),
-        OSSL_PARAM_construct_uint32(OSSL_KDF_PARAM_ITER,            &tCost),
-        OSSL_PARAM_construct_uint32(OSSL_KDF_PARAM_ARGON2_LANES,    &pCost),
-        OSSL_PARAM_construct_end()
-    };
+        OSSL_PARAM_construct_uint32(OSSL_KDF_PARAM_ITER, &tCost),
+        OSSL_PARAM_construct_uint32(OSSL_KDF_PARAM_ARGON2_LANES, &pCost),
+        OSSL_PARAM_construct_end()};
 
-    const int ret = EVP_KDF_derive(
-        ctx, reinterpret_cast<unsigned char*>(kek.data()), 32, params);
+    const int ret = EVP_KDF_derive(ctx, reinterpret_cast<unsigned char*>(kek.data()), 32, params);
     EVP_KDF_CTX_free(ctx);
 
     if (ret != 1) {

@@ -13,8 +13,8 @@
  * lógica de fallback e de borda é testável sem modelo (C++ puro, zero Python).
  */
 
-#include <QtTest>
 #include "backend/segmentador_pyannote.hpp"
+#include <QtTest>
 #include <vector>
 
 class TestSegmentadorPyannote : public QObject {
@@ -23,10 +23,10 @@ class TestSegmentadorPyannote : public QObject {
 private slots:
     // Sem modelo carregado → fallback: 1 segmento cobrindo o áudio, falante 0 (médico).
     void tdd_segmentadorSemModeloRetornaSegmentoDefault() {
-        SegmentadorPyannote s;  // sem inicializar
+        SegmentadorPyannote s; // sem inicializar
         auto segs = s.segmentar(std::vector<float>(16000, 0.0f));
-        QVERIFY(!segs.empty());              // fallback: ao menos 1 segmento
-        QCOMPARE(segs[0].falante, 0);        // falante 0 = médico por convenção
+        QVERIFY(!segs.empty());       // fallback: ao menos 1 segmento
+        QCOMPARE(segs[0].falante, 0); // falante 0 = médico por convenção
         QVERIFY(!segs[0].overlap);
         QCOMPARE(segs[0].inicioMs, int64_t{0});
         // 16000 samples @ 16kHz = 1000 ms
@@ -37,17 +37,17 @@ private slots:
     void tdd_segmentadorAudioVazioNaoCrasha() {
         SegmentadorPyannote s;
         auto segs = s.segmentar({});
-        QVERIFY(segs.empty());  // contrato: PCM vazio → sem segmentos
+        QVERIFY(segs.empty()); // contrato: PCM vazio → sem segmentos
     }
 
     // Chamar segmentar() sem inicializar não pode crashar nem reportar inicializado.
     void tdd_segmentadorNaoInicializadoNaoCrasha() {
-        SegmentadorPyannote s;  // sem inicializar
+        SegmentadorPyannote s; // sem inicializar
         QVERIFY(!s.estaInicializado());
-        auto segs = s.segmentar(std::vector<float>(8000, 0.5f));  // não crasha
-        QVERIFY(!segs.empty());                  // fallback trivial
+        auto segs = s.segmentar(std::vector<float>(8000, 0.5f)); // não crasha
+        QVERIFY(!segs.empty());                                  // fallback trivial
         QCOMPARE(segs[0].falante, 0);
-        QCOMPARE(segs[0].fimMs, int64_t{500});   // 8000/16000*1000 = 500 ms
+        QCOMPARE(segs[0].fimMs, int64_t{500}); // 8000/16000*1000 = 500 ms
     }
 
     // inicializar() com caminho inexistente retorna false e mantém fallback.
@@ -57,7 +57,7 @@ private slots:
         QVERIFY(!s.estaInicializado());
         auto segs = s.segmentar(std::vector<float>(32000, 0.1f));
         QVERIFY(!segs.empty());
-        QCOMPARE(segs[0].fimMs, int64_t{2000});  // 32000/16000*1000 = 2000 ms
+        QCOMPARE(segs[0].fimMs, int64_t{2000}); // 32000/16000*1000 = 2000 ms
     }
 
     // inicializar() com QString vazia é seguro (sem crash) e retorna false.

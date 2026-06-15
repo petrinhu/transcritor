@@ -1,15 +1,15 @@
 #pragma once
 
-#include <QWidget>
-#include <QGraphicsScene>
-#include <vector>
 #include <QColor>
+#include <QGraphicsScene>
+#include <QWidget>
 #include <limits>
+#include <vector>
 
 // FFT r2c via pocketfft (BSD-3) — ex-FFTW (GPL); A1/ADR-0006. (ID-44)
+#include "utils/fft_real.hpp"
 #include <complex>
 #include <memory>
-#include "utils/fft_real.hpp"
 
 class QGraphicsView;
 class QTimer;
@@ -42,7 +42,8 @@ public:
     ~PreviewAudio() override;
 
     /// Conecta o sinal amostrasProntas da porta de captura a este preview.
-    /// Conveniência tipada (ID-44) — equivalente a connect(cap, &IAudioCaptura::amostrasProntas, ...).
+    /// Conveniência tipada (ID-44) — equivalente a connect(cap, &IAudioCaptura::amostrasProntas,
+    /// ...).
     void conectarCaptura(IAudioCaptura* captura);
 
     void appendAudioData(const std::vector<int16_t>& dados);
@@ -64,7 +65,7 @@ private:
 
     QGraphicsScene* scene_ = nullptr;
     QGraphicsView* view_ = nullptr;
-    QTimer* throttle_ = nullptr;          // flush de redesenho a cada 100ms (ID-44)
+    QTimer* throttle_ = nullptr; // flush de redesenho a cada 100ms (ID-44)
     std::vector<int16_t> bufferAudio_;
     QColor corOnda_;
     Modo modo_ = Modo::Waveform;
@@ -73,6 +74,6 @@ private:
     // FFT do espectrograma (ID-44): pocketfft r2c em double.
     // Lazy-init (só quando o usuário entra no modo Espectrograma).
     std::unique_ptr<utils::FftReal<double>> fft_;
-    std::vector<double>  input_;          // janela real (Hann) — fft_size_ amostras
+    std::vector<double> input_; // janela real (Hann) — fft_size_ amostras
     int fft_size_ = 1024;
 };

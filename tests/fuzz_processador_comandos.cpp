@@ -31,15 +31,15 @@
 // Requer QCoreApplication vivo (QObject/QRegularExpression).
 // ─────────────────────────────────────────────────────────────────────────────
 
-#include <cstdint>
-#include <cstddef>
 #include <atomic>
+#include <cstddef>
+#include <cstdint>
 
-#include <QString>
-#include <QVector>
-#include <QObject>
 #include <QCoreApplication>
+#include <QObject>
+#include <QString>
 #include <QTemporaryDir>
+#include <QVector>
 
 #include "middleware/processador_comandos.hpp"
 
@@ -71,13 +71,13 @@ bool ensureApp() {
 // instância criada. Garante que emitir é exercitado sem efeito colateral real.
 void ligarSinaisAoSink(ProcessadorComandos* pc) {
     auto bump = [] { g_sinais.fetch_add(1, std::memory_order_relaxed); };
-    QObject::connect(pc, &ProcessadorComandos::comandoLimparSolicitado,  pc, bump);
-    QObject::connect(pc, &ProcessadorComandos::comandoCopiarSolicitado,  pc, bump);
-    QObject::connect(pc, &ProcessadorComandos::comandoSalvarSolicitado,  pc, bump);
-    QObject::connect(pc, &ProcessadorComandos::pausarSolicitado,         pc, bump);
-    QObject::connect(pc, &ProcessadorComandos::continuarSolicitado,      pc, bump);
-    QObject::connect(pc, &ProcessadorComandos::apagarUltimaSolicitado,   pc, bump);
-    QObject::connect(pc, &ProcessadorComandos::ajudaSolicitada,          pc, bump);
+    QObject::connect(pc, &ProcessadorComandos::comandoLimparSolicitado, pc, bump);
+    QObject::connect(pc, &ProcessadorComandos::comandoCopiarSolicitado, pc, bump);
+    QObject::connect(pc, &ProcessadorComandos::comandoSalvarSolicitado, pc, bump);
+    QObject::connect(pc, &ProcessadorComandos::pausarSolicitado, pc, bump);
+    QObject::connect(pc, &ProcessadorComandos::continuarSolicitado, pc, bump);
+    QObject::connect(pc, &ProcessadorComandos::apagarUltimaSolicitado, pc, bump);
+    QObject::connect(pc, &ProcessadorComandos::ajudaSolicitada, pc, bump);
 }
 
 // Materializa o resultado (força ASan a tocar cada byte). Pega leitura OOB
@@ -85,24 +85,26 @@ void ligarSinaisAoSink(ProcessadorComandos* pc) {
 void drenarResultado(const QString& s) {
     const QVector<uint> ucs4 = s.toUcs4();
     volatile uint sink = 0;
-    for (uint cp : ucs4) sink ^= cp;
-    (void)sink;
+    for (uint cp : ucs4)
+        sink ^= cp;
+    (void) sink;
 }
 
 } // namespace
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* Data, size_t Size) {
-    if (!ensureApp()) return 0;
+    if (!ensureApp())
+        return 0;
 
-    const QString texto = QString::fromUtf8(
-        reinterpret_cast<const char*>(Data), static_cast<int>(Size));
+    const QString texto =
+        QString::fromUtf8(reinterpret_cast<const char*>(Data), static_cast<int>(Size));
 
     // (A) Instância PERSISTENTE: m_emLista carrega entre execuções do loop do
     //     fuzzer -> exercita transições de estado em ordem arbitrária ditada pelo
     //     corpus (cobre o bug-clássico de flag de estado preso).
     static ProcessadorComandos persistente;
     static bool ligado = (ligarSinaisAoSink(&persistente), true);
-    (void)ligado;
+    (void) ligado;
     drenarResultado(persistente.processar(texto));
 
     // (B) Instância FRESCA: estado inicial limpo (m_emLista=false). Garante que o

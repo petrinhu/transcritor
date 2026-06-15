@@ -1,9 +1,9 @@
 #pragma once
 
 #include "foundation/segmento_transcricao.hpp"
-#include <QVector>
 #include <QMap>
 #include <QString>
+#include <QVector>
 
 /**
  * @brief Interface Base para Módulos de Formatação
@@ -29,8 +29,8 @@ public:
      * @return Conteúdo formatado na linguagem alvo (MD, SRT, JSON, etc.).
      */
     virtual QString formatar(const QVector<SegmentoTranscricao>& segs,
-                             const QMap<QString,QString>&        aliases,
-                             const QString&                      titulo = {}) const = 0;
+                             const QMap<QString, QString>& aliases,
+                             const QString& titulo = {}) const = 0;
 
     /**
      * @brief Retorna a extensão de arquivo recomendada (ex: "md", "srt").

@@ -1,9 +1,9 @@
 #pragma once
 
-#include <vector>
 #include <memory>
+#include <vector>
 
-#include "foundation/IProcessadorVAD.hpp"  // ID-229: implementa a porta de pipeline
+#include "foundation/IProcessadorVAD.hpp" // ID-229: implementa a porta de pipeline
 
 /**
  * @brief Processador de Voice Activity Detection (VAD)
@@ -36,9 +36,8 @@ public:
      * @param amostras Áudio completo
      * @return Lista de (inicio_ms, fim_ms) dos segmentos de voz
      */
-    std::vector<std::pair<int64_t, int64_t>> extrairSegmentosVoz(
-        const std::vector<float>& amostras
-    );
+    std::vector<std::pair<int64_t, int64_t>>
+    extrairSegmentosVoz(const std::vector<float>& amostras);
 
     /**
      * @brief Define threshold de sensibilidade
@@ -50,4 +49,3 @@ private:
     struct Impl;
     std::unique_ptr<Impl> pimpl_;
 };
-

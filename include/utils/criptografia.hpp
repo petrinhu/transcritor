@@ -1,7 +1,7 @@
 #pragma once
 
 #include "foundation/ICriptografia.hpp"
-#include "foundation/secure_memory.hpp"  // ID-231: SecureString/SecureVec
+#include "foundation/secure_memory.hpp" // ID-231: SecureString/SecureVec
 #include <vector>
 
 /**
@@ -21,10 +21,14 @@ public:
     // posse; auto-zerável). descriptografarTexto devolve SecureString (plaintext médico
     // que se zera sozinho na liberação) em vez de QString com cópias residuais no heap.
     void setChaveMestre(SecureString chave) override;
-    [[nodiscard]] std::expected<QByteArray, ErroCripto> criptografarTexto(const QString& texto) override;
-    [[nodiscard]] std::expected<SecureString, ErroCripto> descriptografarTexto(const QByteArray& dados) override;
-    [[nodiscard]] std::expected<void, ErroCripto> criptografarArquivo(const QString& caminhoOrigem, const QString& caminhoDestino) override;
-    [[nodiscard]] std::expected<QByteArray, ErroCripto> descriptografarArquivo(const QString& caminhoCriptografado) override;
+    [[nodiscard]] std::expected<QByteArray, ErroCripto>
+    criptografarTexto(const QString& texto) override;
+    [[nodiscard]] std::expected<SecureString, ErroCripto>
+    descriptografarTexto(const QByteArray& dados) override;
+    [[nodiscard]] std::expected<void, ErroCripto>
+    criptografarArquivo(const QString& caminhoOrigem, const QString& caminhoDestino) override;
+    [[nodiscard]] std::expected<QByteArray, ErroCripto>
+    descriptografarArquivo(const QString& caminhoCriptografado) override;
 
 private:
     // ID-231: deriva a chave AES (32 bytes) num SecureVec auto-zerável a partir do IKM
@@ -44,4 +48,3 @@ private:
     // (substitui o OPENSSL_cleanse manual do ~Criptografia).
     SecureVec<unsigned char> chave_;
 };
-

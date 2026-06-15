@@ -1,33 +1,33 @@
 #include "foundation/foundation.hpp"
-#include "foundation/IProcessadorComandos.hpp"  // ID-183: tipo de retorno de comandos()
-#include "utils/settings_keys.hpp"
-#include "foundation/segmento_transcricao.hpp"
-#include "foundation/IRepositorioSegmentos.hpp"
-#include "foundation/IAliasMapCache.hpp"
 #include "backend/capturador_audio.hpp"
-#include "backend/motor_whisper.hpp"
-#include "backend/motor_diarizacao_pyannote.hpp"  // ID-302: único motor de diarização vivo
-#include "backend/diarizacao_async.hpp"           // ID-112/ID-115: STT ∥ diarização
+#include "backend/diarizacao_async.hpp" // ID-112/ID-115: STT ∥ diarização
 #include "backend/gerenciador_modelos.hpp"
-#include "utils/criptografia.hpp"
-#include "middleware/processador_vad.hpp"
-#include "middleware/supressor_ruido.hpp"
-#include "middleware/processador_comandos.hpp"
-#include "middleware/gerenciador_prompts.hpp"  // ID-42: initial prompt por especialidade
-#include "middleware/sanitizador_medico.hpp"
+#include "backend/motor_diarizacao_pyannote.hpp" // ID-302: único motor de diarização vivo
+#include "backend/motor_whisper.hpp"
+#include "foundation/IAliasMapCache.hpp"
+#include "foundation/IProcessadorComandos.hpp" // ID-183: tipo de retorno de comandos()
+#include "foundation/IRepositorioSegmentos.hpp"
+#include "foundation/segmento_transcricao.hpp"
 #include "middleware/anonimizador_lgpd.hpp"
 #include "middleware/detector_gpu.hpp"
+#include "middleware/gerenciador_prompts.hpp" // ID-42: initial prompt por especialidade
+#include "middleware/processador_comandos.hpp"
+#include "middleware/processador_vad.hpp"
+#include "middleware/sanitizador_medico.hpp"
 #include "middleware/secure_buffer.hpp"
-#include <QDebug>
-#include <QSettings>
-#include <QFile>
+#include "middleware/supressor_ruido.hpp"
+#include "utils/criptografia.hpp"
+#include "utils/settings_keys.hpp"
 #include <QDateTime>
-#include <QVector>
+#include <QDebug>
+#include <QFile>
 #include <QFuture>
-#include <algorithm>  // std::remove_if
+#include <QSettings>
+#include <QVector>
+#include <algorithm> // std::remove_if
 #include <mutex>
-#include <openssl/rand.h>
 #include <openssl/crypto.h>
+#include <openssl/rand.h>
 
 /**
  * @file foundation.cpp
@@ -47,16 +47,25 @@ namespace {
 GerenciadorPrompts::Especialidade especialidadeDeTexto(const QString& valor) {
     const QString v = valor.trimmed().toLower();
     using E = GerenciadorPrompts::Especialidade;
-    if (v == "cardiologia")  return E::Cardiologia;
-    if (v == "neurologia")   return E::Neurologia;
-    if (v == "psiquiatria")  return E::Psiquiatria;
-    if (v == "ortopedia")    return E::Ortopedia;
-    if (v == "pediatria")    return E::Pediatria;
-    if (v == "cirurgia")     return E::Cirurgia;
-    if (v == "ginecologia")  return E::Ginecologia;
-    if (v == "dermatologia") return E::Dermatologia;
-    if (v == "oftalmologia") return E::Oftalmologia;
-    return E::Geral;  // "geral" e qualquer desconhecido
+    if (v == "cardiologia")
+        return E::Cardiologia;
+    if (v == "neurologia")
+        return E::Neurologia;
+    if (v == "psiquiatria")
+        return E::Psiquiatria;
+    if (v == "ortopedia")
+        return E::Ortopedia;
+    if (v == "pediatria")
+        return E::Pediatria;
+    if (v == "cirurgia")
+        return E::Cirurgia;
+    if (v == "ginecologia")
+        return E::Ginecologia;
+    if (v == "dermatologia")
+        return E::Dermatologia;
+    if (v == "oftalmologia")
+        return E::Oftalmologia;
+    return E::Geral; // "geral" e qualquer desconhecido
 }
 
 // ID-42: lê SK::kEspecialidadeMedica e aplica o initial prompt correspondente ao
@@ -64,13 +73,13 @@ GerenciadorPrompts::Especialidade especialidadeDeTexto(const QString& valor) {
 // inicializar() quanto a cada iniciarSessao(). Sem PII no log (só o nome da
 // especialidade, que é metadado de configuração, não dado médico).
 void aplicarPromptEspecialidade(IMotorTranscricao* motor, GerenciadorPrompts* gp) {
-    if (!motor || !gp) return;
+    if (!motor || !gp)
+        return;
     const QString especialidadeStr =
         QSettings().value(SK::kEspecialidadeMedica, "geral").toString();
     const auto esp = especialidadeDeTexto(especialidadeStr);
     motor->definirPromptInicial(gp->obterPrompt(esp));
-    qDebug() << "Foundation: initial prompt aplicado para especialidade"
-             << especialidadeStr;
+    qDebug() << "Foundation: initial prompt aplicado para especialidade" << especialidadeStr;
 }
 
 } // namespace
@@ -78,23 +87,23 @@ void aplicarPromptEspecialidade(IMotorTranscricao* motor, GerenciadorPrompts* gp
 struct Foundation::Impl {
     // Ports — armazenados como abstrações (DIP)
     std::unique_ptr<IMotorTranscricao> motor;
-    std::unique_ptr<IMotorDiarizacao>  diarizacao;
-    std::unique_ptr<IAudioCaptura>     capturador;
-    std::unique_ptr<ICriptografia>     cripto;
+    std::unique_ptr<IMotorDiarizacao> diarizacao;
+    std::unique_ptr<IAudioCaptura> capturador;
+    std::unique_ptr<ICriptografia> cripto;
     std::unique_ptr<IRepositorioSessao> repositorio; // nullptr até ID 07
 
     // ID-229: estágios de pipeline como portas (DIP). vad/supressor são raw
     // não-owning (injetados ou apontando para os ownedXxx criados internamente).
-    IProcessadorVAD*  vad       = nullptr;
-    ISupressorRuido*  supressor = nullptr;
+    IProcessadorVAD* vad = nullptr;
+    ISupressorRuido* supressor = nullptr;
     // Ownership dos concretos quando a Foundation os cria (fallback de produção).
-    std::unique_ptr<ProcessadorVAD>     ownedVAD;
-    std::unique_ptr<SupressorRuido>     ownedSupressor;
+    std::unique_ptr<ProcessadorVAD> ownedVAD;
+    std::unique_ptr<SupressorRuido> ownedSupressor;
 
     // Middleware sem interface própria ainda
     std::unique_ptr<ProcessadorComandos> comandos;
-    std::unique_ptr<SanitizadorMedico>  sanitizador;
-    std::unique_ptr<MascaradorPII>      lgpd;
+    std::unique_ptr<SanitizadorMedico> sanitizador;
+    std::unique_ptr<MascaradorPII> lgpd;
     std::unique_ptr<GerenciadorModelos> gerenciadorModelos;
 
     // ID-42: GerenciadorPrompts cacheado (construção popula um QMap de 10 strings —
@@ -106,17 +115,18 @@ struct Foundation::Impl {
 
     // Raw non-owning ports para carregar sessão (ownership na JanelaPrincipal)
     IRepositorioSegmentos* repositorioSegmentos_ = nullptr;
-    IAliasMapCache*        aliasCache_           = nullptr;
+    IAliasMapCache* aliasCache_ = nullptr;
 
     // ID-150: ID da sessão ativa; -1 = nenhuma sessão em andamento
     int sessaoAtualId_ = -1;
 
     DetectorGPU detector;
-    std::atomic<bool> ativa{false};  // ID-190: lido de worker QtConcurrent + escrito de pararSessao → UB sem atomic
-    IEngineFactory* engineFactory_ = nullptr;  // raw non-owning; ownership em JanelaPrincipal
+    std::atomic<bool> ativa{
+        false}; // ID-190: lido de worker QtConcurrent + escrito de pararSessao → UB sem atomic
+    IEngineFactory* engineFactory_ = nullptr; // raw non-owning; ownership em JanelaPrincipal
     SecureBuffer<float> bufferAcumulado;
     QString ultimoFalante;
-    std::mutex mutexFalante_;  // ID-143: protege ultimoFalante contra data race em workers paralelos
+    std::mutex mutexFalante_; // ID-143: protege ultimoFalante contra data race em workers paralelos
 
     // ID-119: rastreamento de QFutures para prevenir UAF no destrutor
     QVector<QFuture<void>> transcricoesEmProcesso;
@@ -125,41 +135,36 @@ struct Foundation::Impl {
 
 // ── Construtor de produção ────────────────────────────────────────────────────
 
-Foundation::Foundation(QObject* parent)
-    : IFoundation(parent)
-    , pimpl_(std::make_unique<Impl>()) {
+Foundation::Foundation(QObject* parent) : IFoundation(parent), pimpl_(std::make_unique<Impl>()) {
     // Registrar metatypes para sinais cross-thread (ID-15, ID-29)
     // Movido do inicializar() para garantir disponibilidade antes de carregarSessao
     qRegisterMetaType<QVector<SegmentoTranscricao>>("QVector<SegmentoTranscricao>");
-    qRegisterMetaType<QMap<QString,QString>>("QMap<QString,QString>");
+    qRegisterMetaType<QMap<QString, QString>>("QMap<QString,QString>");
 }
 
 // ── Construtor de teste (DI) ──────────────────────────────────────────────────
 
-Foundation::Foundation(
-    std::unique_ptr<IMotorTranscricao> motor,
-    std::unique_ptr<IMotorDiarizacao>  diarizacao,
-    std::unique_ptr<IAudioCaptura>     capturador,
-    std::unique_ptr<ICriptografia>     cripto,
-    QObject* parent)
-    : IFoundation(parent)
-    , pimpl_(std::make_unique<Impl>())
-{
+Foundation::Foundation(std::unique_ptr<IMotorTranscricao> motor,
+                       std::unique_ptr<IMotorDiarizacao> diarizacao,
+                       std::unique_ptr<IAudioCaptura> capturador,
+                       std::unique_ptr<ICriptografia> cripto, QObject* parent)
+    : IFoundation(parent), pimpl_(std::make_unique<Impl>()) {
     // Registrar metatypes para sinais cross-thread (ID-15, ID-29)
     // Movido do inicializar() para garantir disponibilidade antes de carregarSessao
     qRegisterMetaType<QVector<SegmentoTranscricao>>("QVector<SegmentoTranscricao>");
-    qRegisterMetaType<QMap<QString,QString>>("QMap<QString,QString>");
+    qRegisterMetaType<QMap<QString, QString>>("QMap<QString,QString>");
 
-    pimpl_->motor      = std::move(motor);
+    pimpl_->motor = std::move(motor);
     pimpl_->diarizacao = std::move(diarizacao);
     pimpl_->capturador = std::move(capturador);
-    if (cripto) pimpl_->cripto = std::move(cripto);
+    if (cripto)
+        pimpl_->cripto = std::move(cripto);
 
     // ID-230: IAudioCaptura é porta QObject — connect tipado via ponteiro-de-membro
     // (sem IQObjectAdapter/dynamic_cast).
     if (pimpl_->capturador) {
-        connect(pimpl_->capturador.get(), &IAudioCaptura::amostrasProntas,
-                this, &Foundation::processarAudio);
+        connect(pimpl_->capturador.get(), &IAudioCaptura::amostrasProntas, this,
+                &Foundation::processarAudio);
     }
 }
 
@@ -181,8 +186,7 @@ bool Foundation::inicializar() {
         if (!pimpl_->capturador) {
             auto cap = std::make_unique<CapturadorAudio>(this);
             // ID-230: connect tipado via porta (sinal herdado de IAudioCaptura).
-            connect(cap.get(), &IAudioCaptura::amostrasProntas,
-                    this, &Foundation::processarAudio);
+            connect(cap.get(), &IAudioCaptura::amostrasProntas, this, &Foundation::processarAudio);
             pimpl_->capturador = std::move(cap);
         }
 
@@ -214,9 +218,10 @@ bool Foundation::inicializar() {
             // emite direto, nunca reentra no motor). `this` é a Foundation (vive enquanto
             // o motor existe: ambos no mesmo pimpl_). totalAtual/teto são by-value.
             motorPy->definirCallbackTetoExcedido([this](int totalAtual, int teto) {
-                QMetaObject::invokeMethod(this, [this, totalAtual, teto]() {
-                    emit tetoFalantesExcedido(totalAtual, teto);
-                }, Qt::QueuedConnection);
+                QMetaObject::invokeMethod(
+                    this,
+                    [this, totalAtual, teto]() { emit tetoFalantesExcedido(totalAtual, teto); },
+                    Qt::QueuedConnection);
             });
             pimpl_->diarizacao = std::move(motorPy);
             pimpl_->diarizacao->inicializar();
@@ -245,10 +250,10 @@ bool Foundation::inicializar() {
         pimpl_->sanitizador = std::make_unique<SanitizadorMedico>();
         pimpl_->lgpd = std::make_unique<MascaradorPII>();
         pimpl_->gerenciadorModelos = std::make_unique<GerenciadorModelos>(this);
-        pimpl_->gerenciadorPrompts = std::make_unique<GerenciadorPrompts>();  // ID-42
+        pimpl_->gerenciadorPrompts = std::make_unique<GerenciadorPrompts>(); // ID-42
 
-        connect(pimpl_->comandos.get(), &IProcessadorComandos::ajudaSolicitada,
-                this, &Foundation::ajudaSolicitada);
+        connect(pimpl_->comandos.get(), &IProcessadorComandos::ajudaSolicitada, this,
+                &Foundation::ajudaSolicitada);
 
         // Carregar modelo padrão do QSettings
         QSettings settings;
@@ -287,42 +292,41 @@ bool Foundation::inicializar() {
 
 // ── inicializar(deps) — ID-232 ──────────────────────────────────────────────────
 
-bool Foundation::inicializar(IEngineFactory* factory,
-                             IRepositorioSegmentos* repo,
+bool Foundation::inicializar(IEngineFactory* factory, IRepositorioSegmentos* repo,
                              IAliasMapCache* aliasCache) {
     // ID-232: wiring por parâmetro. Internamente reusa os setters (que continuam
     // corretos); só a API pública dos setters foi depreciada, então suprimimos o
     // warning de deprecated apenas neste ponto de uso legítimo.
 #if defined(__clang__)
-#  pragma clang diagnostic push
-#  pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
 #elif defined(__GNUC__)
-#  pragma GCC diagnostic push
-#  pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #endif
     setEngineFactory(factory);
     setRepositorioSegmentos(repo);
     setAliasCache(aliasCache);
 #if defined(__clang__)
-#  pragma clang diagnostic pop
+#pragma clang diagnostic pop
 #elif defined(__GNUC__)
-#  pragma GCC diagnostic pop
+#pragma GCC diagnostic pop
 #endif
-    return inicializar();  // delega ao overload sem parâmetros
+    return inicializar(); // delega ao overload sem parâmetros
 }
 
 // ── inicializar(deps + estágios de pipeline) — ID-229 ────────────────────────────
 
-bool Foundation::inicializar(IEngineFactory* factory,
-                             IRepositorioSegmentos* repo,
-                             IAliasMapCache* aliasCache,
-                             IProcessadorVAD* vad,
+bool Foundation::inicializar(IEngineFactory* factory, IRepositorioSegmentos* repo,
+                             IAliasMapCache* aliasCache, IProcessadorVAD* vad,
                              ISupressorRuido* supressor) {
     // ID-229: injeta os estágios de pipeline antes de delegar. nullptr = a
     // Foundation cria o concreto próprio (self-owned) no inicializar() base.
     // Injetado = raw não-owning (ownership no composition root/teste).
-    if (vad)       pimpl_->vad       = vad;
-    if (supressor) pimpl_->supressor = supressor;
+    if (vad)
+        pimpl_->vad = vad;
+    if (supressor)
+        pimpl_->supressor = supressor;
 
     // Reusa o wiring de ID-232 (factory/repo/alias) + criação dos demais adapters.
     return inicializar(factory, repo, aliasCache);
@@ -330,8 +334,8 @@ bool Foundation::inicializar(IEngineFactory* factory,
 
 // ── Pipeline de Áudio ─────────────────────────────────────────────────────────
 
-#include <QtConcurrent>
 #include <QFuture>
+#include <QtConcurrent>
 
 // ── ID-186: converterParaFloat ──────────────────────────────────────────────────
 
@@ -382,18 +386,17 @@ void Foundation::processarBufferCompleto(IAudioFrame frame) {
         IAudioFrame frameParaDiarizacao(std::vector<float>(frame.pcm.begin(), frame.pcm.end()),
                                         frame.sampleRate, frame.canais);
         QFuture<QString> futFalante =
-            DiarizacaoAsync::iniciarAsync(pimpl_->diarizacao.get(),
-                                          std::move(frameParaDiarizacao));
+            DiarizacaoAsync::iniciarAsync(pimpl_->diarizacao.get(), std::move(frameParaDiarizacao));
         // STT roda concorrentemente com a diarização (overlap real ID-112).
         auto res = pimpl_->motor->transcrever(std::move(frameSTT));
         if (res.has_value() && !res->texto.isEmpty()) {
             SegmentoTranscricao seg;
-            seg.ts_ms      = QDateTime::currentMSecsSinceEpoch();
+            seg.ts_ms = QDateTime::currentMSecsSinceEpoch();
             // Join no resultado da diarização só agora — o STT já consumiu o tempo,
             // então em geral o futuro já está pronto (overlap real, não espera dupla).
             seg.falante_id = futFalante.result();
-            seg.texto      = res->texto;
-            seg.confianca  = res->confianca;
+            seg.texto = res->texto;
+            seg.confianca = res->confianca;
 
             // ID-19/ID-143: Emitir falanteAtivoAlterado se o falante mudou (thread-safe)
             bool falanteAlterado = false;
@@ -405,28 +408,28 @@ void Foundation::processarBufferCompleto(IAudioFrame frame) {
                 }
             }
             if (falanteAlterado) {
-                QMetaObject::invokeMethod(this, [this, nome = seg.falante_id]() {
-                    emit falanteAtivoAlterado(nome);
-                }, Qt::QueuedConnection);
+                QMetaObject::invokeMethod(
+                    this, [this, nome = seg.falante_id]() { emit falanteAtivoAlterado(nome); },
+                    Qt::QueuedConnection);
             }
 
             // ID-161: emit + salvarSegmento na main thread (QSqlDatabase não é thread-safe)
-            QMetaObject::invokeMethod(this, [this, seg]() {
-                emit novaTranscricao(seg);
-                if (pimpl_->repositorioSegmentos_ && pimpl_->sessaoAtualId_ > 0) {
-                    // ID-118: expected<void, ErroDb> — só precisamos de
-                    // sucesso/falha aqui; a causa tipada vai pro log.
-                    auto r = pimpl_->repositorioSegmentos_->salvarSegmento(
-                        pimpl_->sessaoAtualId_,
-                        seg.ts_ms,
-                        seg.falante_id,
-                        seg.texto);
-                    if (!r)
-                        qWarning() << "Foundation: falha ao persistir segmento (sessao"
-                                   << pimpl_->sessaoAtualId_
-                                   << ", erro" << static_cast<int>(r.error()) << ")";
-                }
-            }, Qt::QueuedConnection);
+            QMetaObject::invokeMethod(
+                this,
+                [this, seg]() {
+                    emit novaTranscricao(seg);
+                    if (pimpl_->repositorioSegmentos_ && pimpl_->sessaoAtualId_ > 0) {
+                        // ID-118: expected<void, ErroDb> — só precisamos de
+                        // sucesso/falha aqui; a causa tipada vai pro log.
+                        auto r = pimpl_->repositorioSegmentos_->salvarSegmento(
+                            pimpl_->sessaoAtualId_, seg.ts_ms, seg.falante_id, seg.texto);
+                        if (!r)
+                            qWarning() << "Foundation: falha ao persistir segmento (sessao"
+                                       << pimpl_->sessaoAtualId_ << ", erro"
+                                       << static_cast<int>(r.error()) << ")";
+                    }
+                },
+                Qt::QueuedConnection);
         } else {
             // ID-115: STT sem texto útil — descartamos o segmento, mas a tarefa de
             // diarização ainda está rodando no thread pool e toca pimpl_->diarizacao.
@@ -441,7 +444,8 @@ void Foundation::processarBufferCompleto(IAudioFrame frame) {
 // ── ID-186: processarAudio (orquestrador) ─────────────────────────────────────────
 
 void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
-    if (!pimpl_->ativa) return;
+    if (!pimpl_->ativa)
+        return;
 
     // ID-176: PCM de voz (dado biométrico/LGPD) sob SecureBuffer para que
     // OPENSSL_cleanse zere o bloco ao sair de processarAudio (RAII), inclusive em
@@ -459,11 +463,10 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     // por fora do SecureBuffer e liberaria o bloco antigo (PCM/LGPD) SEM cleanse.
     // SecureBuffer::anexar() roteia o crescimento por redimensionar(), que zera
     // (OPENSSL_cleanse) o bloco antigo antes do realloc.
-    pimpl_->bufferAcumulado.anexar(samplesFloat.vector().begin(),
-                                   samplesFloat.vector().end());
+    pimpl_->bufferAcumulado.anexar(samplesFloat.vector().begin(), samplesFloat.vector().end());
 
     if (pimpl_->bufferAcumulado.tamanho() < static_cast<size_t>(16000 * 3)) {
-        return;  // abaixo do limiar de 3s: acumula, não dispara o worker
+        return; // abaixo do limiar de 3s: acumula, não dispara o worker
     }
 
     // ID-176: move o PCM acumulado para fora do bufferAcumulado (zero cópia — o
@@ -475,8 +478,7 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     std::lock_guard<std::mutex> lock(pimpl_->mutexFuturos);
     // Limpa futuros já concluídos (evita crescimento indefinido do vetor)
     pimpl_->transcricoesEmProcesso.erase(
-        std::remove_if(pimpl_->transcricoesEmProcesso.begin(),
-                       pimpl_->transcricoesEmProcesso.end(),
+        std::remove_if(pimpl_->transcricoesEmProcesso.begin(), pimpl_->transcricoesEmProcesso.end(),
                        [](const QFuture<void>& f) { return f.isFinished(); }),
         pimpl_->transcricoesEmProcesso.end());
 
@@ -493,18 +495,16 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
         // então zeramos o PCM biométrico manualmente antes do return — senão o bloco
         // de heap seria liberado em claro.
         if (!audioParaProcessar.empty())
-            OPENSSL_cleanse(audioParaProcessar.data(),
-                            audioParaProcessar.size() * sizeof(float));
+            OPENSSL_cleanse(audioParaProcessar.data(), audioParaProcessar.size() * sizeof(float));
         return;
     }
 
     // ID-13 (ADR-0004): empacota o PCM acumulado num IAudioFrame (16 kHz mono) —
     // o ctor copia para o SecureVec interno (auto-zerável); o worker o consome por move.
     pimpl_->transcricoesEmProcesso.append(
-        QtConcurrent::run(
-            [this, frame = IAudioFrame(std::move(audioParaProcessar))]() mutable {
-                processarBufferCompleto(std::move(frame));
-            }));
+        QtConcurrent::run([this, frame = IAudioFrame(std::move(audioParaProcessar))]() mutable {
+            processarBufferCompleto(std::move(frame));
+        }));
 }
 
 // ── Controle de Sessão ────────────────────────────────────────────────────────
@@ -549,7 +549,7 @@ bool Foundation::iniciarSessao() {
 void Foundation::pararSessao() {
     pimpl_->capturador->parar();
     pimpl_->ativa = false;
-    pimpl_->sessaoAtualId_ = -1;  // ID-150: impede persistência após sessão encerrada
+    pimpl_->sessaoAtualId_ = -1; // ID-150: impede persistência após sessão encerrada
 
     // ID-05: apaga chave da sessão e zera buffer de áudio residual
     if (pimpl_->cripto) {
@@ -642,7 +642,7 @@ void Foundation::definirSessaoAtual(int sessaoId) {
 // ── carregarSessao (ID-29) ────────────────────────────────────────────────────
 
 void Foundation::carregarSessao(int sessaoId) {
-    pimpl_->sessaoAtualId_ = sessaoId;  // ID-150: persistência de novos segmentos nesta sessão
+    pimpl_->sessaoAtualId_ = sessaoId; // ID-150: persistência de novos segmentos nesta sessão
 
     QVector<SegmentoTranscricao> segs;
     QMap<QString, QString> aliases;

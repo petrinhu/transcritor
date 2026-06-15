@@ -13,9 +13,7 @@ public:
     ~AliasMapLRUCache() override;
 
     QMap<QString, QString> buscarMapa(int sessaoId) override;
-    void escreverAlias(int sessaoId,
-                       const QString& falanteId,
-                       const QString& nome) override;
+    void escreverAlias(int sessaoId, const QString& falanteId, const QString& nome) override;
     void invalidarSessao(int sessaoId) override;
 
     int tamanho() const;
@@ -26,8 +24,8 @@ private:
 
     static constexpr int kCapacidade = 20;
 
-    IRepositorioAliasMap*                          repo_;
-    std::unordered_map<int, QMap<QString,QString>> cache_;
-    std::list<int>                                 ordem_;
-    mutable std::mutex                             mutex_;
+    IRepositorioAliasMap* repo_;
+    std::unordered_map<int, QMap<QString, QString>> cache_;
+    std::list<int> ordem_;
+    mutable std::mutex mutex_;
 };

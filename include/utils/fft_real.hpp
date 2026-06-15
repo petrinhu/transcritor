@@ -46,18 +46,13 @@ namespace utils {
  * o custo de planejamento é amortizado internamente e a chamada é stateless;
  * mantemos apenas o buffer de saída como membro para evitar realocação por frame.
  */
-template <typename T>
-class FftReal {
+template <typename T> class FftReal {
     static_assert(std::is_same_v<T, float> || std::is_same_v<T, double>,
                   "FftReal só suporta float ou double.");
 
 public:
     /// @param n tamanho da transformada (n_fft). Deve ser > 0.
-    explicit FftReal(std::size_t n)
-        : n_(n)
-        , numBins_(n / 2 + 1)
-        , out_(numBins_)
-    {}
+    explicit FftReal(std::size_t n) : n_(n), numBins_(n / 2 + 1), out_(numBins_) {}
 
     /// Número de bins complexos produzidos: N/2 + 1.
     [[nodiscard]] int numBins() const noexcept { return static_cast<int>(numBins_); }
@@ -72,12 +67,11 @@ public:
      * chamada de execute(). Convenção FFTW não-normalizada (fct = 1).
      */
     void execute(const T* in) {
-        const pocketfft::shape_t  shape{n_};
+        const pocketfft::shape_t shape{n_};
         const pocketfft::stride_t strideIn{static_cast<std::ptrdiff_t>(sizeof(T))};
-        const pocketfft::stride_t strideOut{
-            static_cast<std::ptrdiff_t>(sizeof(std::complex<T>))};
-        pocketfft::r2c(shape, strideIn, strideOut, /*axis=*/0, /*forward=*/true,
-                       in, out_.data(), /*fct=*/static_cast<T>(1));
+        const pocketfft::stride_t strideOut{static_cast<std::ptrdiff_t>(sizeof(std::complex<T>))};
+        pocketfft::r2c(shape, strideIn, strideOut, /*axis=*/0, /*forward=*/true, in, out_.data(),
+                       /*fct=*/static_cast<T>(1));
     }
 
     /// Parte real do bin k (0 <= k < numBins()).
@@ -89,9 +83,9 @@ public:
     [[nodiscard]] const std::complex<T>* bins() const noexcept { return out_.data(); }
 
 private:
-    std::size_t                   n_;
-    std::size_t                   numBins_;
-    std::vector<std::complex<T>>  out_;  // RAII: libera sozinho (Rule of Zero).
+    std::size_t n_;
+    std::size_t numBins_;
+    std::vector<std::complex<T>> out_; // RAII: libera sozinho (Rule of Zero).
 };
 
-}  // namespace utils
+} // namespace utils

@@ -8,12 +8,12 @@
 namespace SK {
 
 // Doctor
-inline constexpr const char* kDoctorNomeMedico        = "doctor/nome_medico";
+inline constexpr const char* kDoctorNomeMedico = "doctor/nome_medico";
 
 // Diarização — seleção de motor em runtime (ID-142).
 //   "pyannote" = orquestrador pyannote+ECAPA (SegmentadorPyannote + GerenciadorEmbeddings);
 //   "ecapa" (default) / qualquer outro = modo legado (somente ECAPA via GerenciadorEmbeddings).
-inline constexpr const char* kDiarizacaoMotor          = "diarizacao/motor";
+inline constexpr const char* kDiarizacaoMotor = "diarizacao/motor";
 
 // Diarização: número máximo de falantes simultâneos (BUG 3 / ajuste rápido pré-gravação).
 // Fonte única da verdade do controle replicado em duas telas (PainelConfiguracoes e
@@ -22,28 +22,29 @@ inline constexpr const char* kDiarizacaoMotor          = "diarizacao/motor";
 // Estas constantes também são lidas pelo backend de diarização (consumidor planejado):
 // kDiarizacaoMaxFalantesMax é o teto de falantes; kDiarizacaoMaxFalantesDefault, o valor
 // inicial sem chave gravada.
-inline constexpr const char* kDiarizacaoMaxFalantes        = "diarizacao/max_falantes";
-inline constexpr int         kDiarizacaoMaxFalantesMin     = 1;
-inline constexpr int         kDiarizacaoMaxFalantesMax     = 9;
-inline constexpr int         kDiarizacaoMaxFalantesDefault = 2;
+inline constexpr const char* kDiarizacaoMaxFalantes = "diarizacao/max_falantes";
+inline constexpr int kDiarizacaoMaxFalantesMin = 1;
+inline constexpr int kDiarizacaoMaxFalantesMax = 9;
+inline constexpr int kDiarizacaoMaxFalantesDefault = 2;
 
 // Geral
-inline constexpr const char* kGeralExibirWizard        = "geral/exibir_wizard_ao_iniciar";
+inline constexpr const char* kGeralExibirWizard = "geral/exibir_wizard_ao_iniciar";
 
 // Geral — setup inicial concluído (wizard OBRIGATÓRIO no primeiro uso).
 // Semântica: ausente/false (default) = setup NUNCA concluído => wizard obrigatório
 // (Cancelar desabilitado, Esc e fechar janela bloqueados). Gravado true por
 // SetupWizard::salvarPreferencia() ao aceitar (Finish). Uma vez true, cancelar é
 // permitido e o app abre normalmente.
-inline constexpr const char* kGeralSetupConcluido      = "geral/setup_concluido";
+inline constexpr const char* kGeralSetupConcluido = "geral/setup_concluido";
 
 // Audio
-inline constexpr const char* kAudioDispositivoPadrao   = "audio/dispositivo_padrao";
+inline constexpr const char* kAudioDispositivoPadrao = "audio/dispositivo_padrao";
 
-// AI / Modelos  (canônico: "ai/modelo_padrao" — painel_configuracoes usava "ai/modelo" incorretamente)
-inline constexpr const char* kAiModeloPadrao           = "ai/modelo_padrao";
-inline constexpr const char* kAiModeloEcapa            = "ai/modelo_ecapa";
-inline constexpr const char* kAiEngine                 = "ai/engine";  // default: "whisper"
+// AI / Modelos  (canônico: "ai/modelo_padrao" — painel_configuracoes usava "ai/modelo"
+// incorretamente)
+inline constexpr const char* kAiModeloPadrao = "ai/modelo_padrao";
+inline constexpr const char* kAiModeloEcapa = "ai/modelo_ecapa";
+inline constexpr const char* kAiEngine = "ai/engine"; // default: "whisper"
 
 // AI / Especialidade médica (ID-42): seleciona o initial prompt contextual do
 // GerenciadorPrompts aplicado ao motor STT (melhora precisão do vocabulário).
@@ -51,53 +52,53 @@ inline constexpr const char* kAiEngine                 = "ai/engine";  // defaul
 // "geral", "cardiologia", "neurologia", "psiquiatria", "ortopedia", "pediatria",
 // "cirurgia", "ginecologia", "dermatologia", "oftalmologia". Valor desconhecido =>
 // fallback "geral" (fail-safe: prompt genérico em vez de nenhum).
-inline constexpr const char* kEspecialidadeMedica      = "ai/especialidade";
+inline constexpr const char* kEspecialidadeMedica = "ai/especialidade";
 
 // Sessão
-inline constexpr const char* kSessaoUltimaDescricao    = "sessao/ultima_descricao";
-inline constexpr const char* kSessaoUltimaId           = "sessao/ultima_id";
+inline constexpr const char* kSessaoUltimaDescricao = "sessao/ultima_descricao";
+inline constexpr const char* kSessaoUltimaId = "sessao/ultima_id";
 
 // UI / Export
-inline constexpr const char* kUiTipoPastaSaida         = "ui/tipo_pasta_saida";
-inline constexpr const char* kUiPastaSaida             = "ui/pasta_saida";
+inline constexpr const char* kUiTipoPastaSaida = "ui/tipo_pasta_saida";
+inline constexpr const char* kUiPastaSaida = "ui/pasta_saida";
 
 // LGPD — aviso de export (ID-171): export = dado médico em claro; regex != desidentificação.
 // Valor "nao_mostrar" suprime o diálogo; ausente/qualquer outro => exibir aviso (fail-secure).
-inline constexpr const char* kExportAvisoLgpd          = "lgpd/export_aviso";
+inline constexpr const char* kExportAvisoLgpd = "lgpd/export_aviso";
 
 // LGPD — aviso ao copiar para o clipboard (ID-89): o texto da sessão pode conter dados
 // médicos confidenciais e o clipboard é um canal de vazamento (histórico do gerenciador,
 // colagem em sistemas externos). Mesma semântica do export: valor "nao_mostrar" suprime o
 // diálogo; ausente/qualquer outro => exibir aviso (fail-secure, só suprime com opt-out consciente).
-inline constexpr const char* kClipboardAvisoLgpd       = "lgpd/clipboard_aviso";
+inline constexpr const char* kClipboardAvisoLgpd = "lgpd/clipboard_aviso";
 
 // LGPD — retenção automática de dados (ID-47): expurgo de sessões antigas.
 // Semântica: 0 (default) = SEM retenção automática; N > 0 = apagar sessões com
 // data > N dias na abertura do banco. Minimização de dados (LGPD art. 16): dado
 // médico não deve persistir além do necessário. O expurgo reusa deletarSessao
 // (secure_delete + VACUUM + wal_checkpoint) — wipe criptográfico real, não DELETE lógico.
-inline constexpr const char* kRetencaoDias             = "lgpd/retencao_dias";
+inline constexpr const char* kRetencaoDias = "lgpd/retencao_dias";
 
 // Backup emergência (ID-144)
-inline constexpr const char* kBackupChave              = "backup/chave_enc";
+inline constexpr const char* kBackupChave = "backup/chave_enc";
 
 // Backup emergência — profundidade de recuperação (ID-46): nº de arquivos de
 // backup cifrados mantidos em rotação (slots _0.._N-1; _0 = mais recente).
 // Default 3. Clampado a >= 1 em realizarBackupEmergencia() (fail-safe contra
 // valor 0/negativo que desativaria a recuperação silenciosamente).
-inline constexpr int         kNumBackupSessoesDefault   = 3;
-inline constexpr const char* kNumBackupSessoes         = "autosave/num_backups";
+inline constexpr int kNumBackupSessoesDefault = 3;
+inline constexpr const char* kNumBackupSessoes = "autosave/num_backups";
 
 // Auto-save incremental (ID-45): intervalo do timer de auto-save em ms.
 // Default 30000 (30s). Mínimo efetivo 10000 (10s) — clampado em iniciarGravacao().
 // Valores abaixo do mínimo são rejeitados (fail-safe contra I/O excessivo no
 // banco cifrado por timer mal configurado).
-inline constexpr int         kAutoSaveIntervalDefaultMs = 30000;
-inline constexpr int         kAutoSaveIntervalMinMs     = 10000;
-inline constexpr const char* kAutoSaveIntervalMs       = "autosave/intervalo_ms";
+inline constexpr int kAutoSaveIntervalDefaultMs = 30000;
+inline constexpr int kAutoSaveIntervalMinMs = 10000;
+inline constexpr const char* kAutoSaveIntervalMs = "autosave/intervalo_ms";
 
 // Doctor — nome cifrado (ID-148); fallback plaintext: kDoctorNomeMedico
-inline constexpr const char* kDoctorNomeMedicoEnc      = "doctor/nome_medico_enc";
+inline constexpr const char* kDoctorNomeMedicoEnc = "doctor/nome_medico_enc";
 
 // LGPD — dado biométrico (voice fingerprint do médico): retenção + revogação (ID-226).
 //
@@ -110,14 +111,14 @@ inline constexpr const char* kDoctorNomeMedicoEnc      = "doctor/nome_medico_enc
 //   estiver instalado e o médico cadastrado); N > 0 = template considerado EXPIRADO
 //   quando (agora - data_criacao) > N dias. Default 0 evita apagar silenciosamente o
 //   perfil vocal — a expiração é uma escolha explícita do titular, não um efeito surpresa.
-inline constexpr const char* kEmbeddingRetencaoDias    = "lgpd/embedding_retencao_dias";
+inline constexpr const char* kEmbeddingRetencaoDias = "lgpd/embedding_retencao_dias";
 
 // kEmbeddingDataCriacao — carimbo ISO-8601 (Qt::ISODate) de quando o template foi
 //   gravado. É o relógio de referência da retenção. Ausente/vazio => sem data
 //   registrada => embeddingExpirado() devolve false (fail-secure: não expira o que não
 //   tem origem conhecida). Gravado em salvarEmbeddingMedico(); removido em revogar.
 //   NÃO é PII por si só (apenas um timestamp), por isso pode ficar em QSettings.
-inline constexpr const char* kEmbeddingDataCriacao     = "lgpd/embedding_data_criacao";
+inline constexpr const char* kEmbeddingDataCriacao = "lgpd/embedding_data_criacao";
 
 // kEmbeddingPathLegado — path NÃO-canônico onde uma versão antiga gravou o template
 //   biométrico via salvarEmbeddingMedico(path, cripto) (ID-271). Existe apenas durante
@@ -125,6 +126,6 @@ inline constexpr const char* kEmbeddingDataCriacao     = "lgpd/embedding_data_cr
 //   para o path canônico (caminhoEmbeddingMedico()) com read-after-write, apaga o legado
 //   e remove a própria chave. Após a migração a chave nunca mais é gravada. NÃO é PII
 //   (apenas um caminho de arquivo), por isso pode ficar em QSettings.
-inline constexpr const char* kEmbeddingPathLegado      = "lgpd/embedding_path_legado";
+inline constexpr const char* kEmbeddingPathLegado = "lgpd/embedding_path_legado";
 
 } // namespace SK

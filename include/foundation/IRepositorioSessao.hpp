@@ -1,9 +1,9 @@
 #pragma once
 
+#include "foundation/erros_db.hpp"
 #include <QString>
 #include <QStringList>
 #include <expected>
-#include "foundation/erros_db.hpp"
 
 /**
  * @brief Port: contrato de persistência de sessões (SQLite criptografado).
@@ -24,15 +24,11 @@ class IRepositorioSessao {
 public:
     virtual ~IRepositorioSessao() = default;
 
+    [[nodiscard]] virtual std::expected<void, ErroDb> abrirBanco(const QString& caminho,
+                                                                 const QString& senha) = 0;
     [[nodiscard]] virtual std::expected<void, ErroDb>
-        abrirBanco(const QString& caminho, const QString& senha) = 0;
-    [[nodiscard]] virtual std::expected<void, ErroDb>
-        salvarSessao(const QString& nomeSessao, const QString& nomeMedico = {}) = 0;
-    [[nodiscard]] virtual std::expected<void, ErroDb>
-        carregarSessao(int id) = 0;
-    [[nodiscard]] virtual std::expected<QStringList, ErroDb>
-        listarSessoes() const = 0;
-    [[nodiscard]] virtual std::expected<void, ErroDb>
-        deletarSessao(int id) = 0;
+    salvarSessao(const QString& nomeSessao, const QString& nomeMedico = {}) = 0;
+    [[nodiscard]] virtual std::expected<void, ErroDb> carregarSessao(int id) = 0;
+    [[nodiscard]] virtual std::expected<QStringList, ErroDb> listarSessoes() const = 0;
+    [[nodiscard]] virtual std::expected<void, ErroDb> deletarSessao(int id) = 0;
 };
-

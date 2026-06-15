@@ -1,8 +1,8 @@
 #pragma once
 
-#include <QString>
-#include <QRegularExpression>
 #include <QList>
+#include <QRegularExpression>
+#include <QString>
 
 /**
  * @class MascaradorPII
@@ -36,4 +36,3 @@ private:
     QList<RegraAnonimizacao> m_regras;
     void inicializarRegras();
 };
-

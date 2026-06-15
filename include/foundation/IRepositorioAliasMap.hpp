@@ -1,9 +1,9 @@
 #pragma once
 
+#include "foundation/erros_db.hpp"
 #include <QMap>
 #include <QString>
 #include <expected>
-#include "foundation/erros_db.hpp"
 
 /**
  * @brief Port: contrato de persistência do AliasMap (falante_id → display_name).
@@ -22,11 +22,9 @@ public:
     virtual ~IRepositorioAliasMap() = default;
 
     [[nodiscard]] virtual std::expected<QMap<QString, QString>, ErroDb>
-        carregarAliasMap(int sessaoId) = 0;
+    carregarAliasMap(int sessaoId) = 0;
     [[nodiscard]] virtual std::expected<void, ErroDb>
-        salvarAlias(int sessaoId, const QString& falanteId,
-                    const QString& displayName) = 0;
+    salvarAlias(int sessaoId, const QString& falanteId, const QString& displayName) = 0;
     [[nodiscard]] virtual std::expected<void, ErroDb>
-        atualizarAlias(int sessaoId, const QString& falanteId,
-                       const QString& novoNome) = 0;
+    atualizarAlias(int sessaoId, const QString& falanteId, const QString& novoNome) = 0;
 };

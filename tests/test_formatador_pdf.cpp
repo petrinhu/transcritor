@@ -1,8 +1,8 @@
-#include <QtTest/QtTest>
-#include "utils/formatador_pdf.hpp"
 #include "foundation/segmento_transcricao.hpp"
-#include <QVector>
+#include "utils/formatador_pdf.hpp"
 #include <QMap>
+#include <QVector>
+#include <QtTest/QtTest>
 
 // ─── Suite: FormatadorPDF (ID-203 cobertura, ID-241 fix de escape) ───────────
 //
@@ -23,10 +23,10 @@ class TestFormatadorPdf : public QObject {
     // Helper local: cria 1 segmento simples (Arrange compartilhado, imutável).
     static SegmentoTranscricao segSimples() {
         SegmentoTranscricao seg;
-        seg.ts_ms      = 0;
+        seg.ts_ms = 0;
         seg.falante_id = "MEDICO";
-        seg.texto      = "Pressao 120 por 80.";
-        seg.confianca  = 0.95f;
+        seg.texto = "Pressao 120 por 80.";
+        seg.confianca = 0.95f;
         return seg;
     }
 
@@ -38,23 +38,22 @@ private slots:
     void tdd_formatadorPdfHeaderValido() {
         // arrange
         FormatadorPDF fmt;
-        QVector<SegmentoTranscricao> segs{ segSimples() };
+        QVector<SegmentoTranscricao> segs{segSimples()};
 
         // act
         QString out = fmt.formatar(segs, {}, {});
 
         // assert
         QVERIFY2(!out.isEmpty(), "Output do formatador PDF nao pode ser vazio");
-        QVERIFY2(out.startsWith("<html"),
-                 "Saida deve abrir com a assinatura de documento HTML "
-                 "(camada de servico converte para %PDF posteriormente)");
+        QVERIFY2(out.startsWith("<html"), "Saida deve abrir com a assinatura de documento HTML "
+                                          "(camada de servico converte para %PDF posteriormente)");
     }
 
     // ID-203 — Lista não-vazia produz conteúdo com o texto do segmento embutido.
     void tdd_formatadorPdfNaoVazio() {
         // arrange
         FormatadorPDF fmt;
-        QVector<SegmentoTranscricao> segs{ segSimples() };
+        QVector<SegmentoTranscricao> segs{segSimples()};
 
         // act
         QString out = fmt.formatar(segs, {}, {});
@@ -63,8 +62,7 @@ private slots:
         QVERIFY(!out.isEmpty());
         QVERIFY2(out.contains("Pressao 120 por 80."),
                  "O texto do segmento deve aparecer no corpo do documento");
-        QVERIFY2(out.contains("MEDICO"),
-                 "O falante deve aparecer no corpo do documento");
+        QVERIFY2(out.contains("MEDICO"), "O falante deve aparecer no corpo do documento");
     }
 
     // ID-203 — Lista vazia não crasha e ainda retorna o esqueleto do documento.
@@ -88,17 +86,15 @@ private slots:
     void tdd_formatadorPdfTituloCustom() {
         // arrange
         FormatadorPDF fmt;
-        QVector<SegmentoTranscricao> segs{ segSimples() };
+        QVector<SegmentoTranscricao> segs{segSimples()};
         const QString titulo = "Consulta 2026";
 
         // act
         QString out = fmt.formatar(segs, {}, titulo);
 
         // assert
-        QVERIFY2(out.contains(titulo),
-                 "O titulo custom deve aparecer no documento");
-        QVERIFY2(!out.contains("Transcricao Medica") &&
-                 !out.contains("Transcrição Médica"),
+        QVERIFY2(out.contains(titulo), "O titulo custom deve aparecer no documento");
+        QVERIFY2(!out.contains("Transcricao Medica") && !out.contains("Transcrição Médica"),
                  "Com titulo custom, o titulo default NAO deve ser usado");
     }
 
@@ -116,7 +112,7 @@ private slots:
     void tdd_formatadorPdfTituloEscapado() {
         // arrange
         FormatadorPDF fmt;
-        QVector<SegmentoTranscricao> segs{ segSimples() };
+        QVector<SegmentoTranscricao> segs{segSimples()};
         const QString titulo = "Consulta <Urgente>";
 
         // act

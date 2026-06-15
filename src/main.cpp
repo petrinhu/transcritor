@@ -1,11 +1,11 @@
+#include "app/app_bootstrap.hpp"
 #include "frontend/janela_principal.hpp"
 #include "frontend/setup_wizard.hpp"
-#include "app/app_bootstrap.hpp"
-#include "utils/logger.hpp"
 #include "middleware/anonimizador_lgpd.hpp"
+#include "utils/logger.hpp"
 #include <QApplication>
-#include <QStyleFactory>
 #include <QSettings>
+#include <QStyleFactory>
 
 /**
  * @file main.cpp
@@ -23,35 +23,43 @@
  */
 static void handlerMensagensQt(QtMsgType tipo, const QMessageLogContext&, const QString& msg) {
     switch (tipo) {
-        case QtDebugMsg:    Logger::instancia().debug(msg);   break;
-        case QtInfoMsg:     Logger::instancia().info(msg);    break;
-        case QtWarningMsg:  Logger::instancia().warning(msg); break;
-        case QtCriticalMsg:
-        case QtFatalMsg:    Logger::instancia().error(msg);   break;
+    case QtDebugMsg:
+        Logger::instancia().debug(msg);
+        break;
+    case QtInfoMsg:
+        Logger::instancia().info(msg);
+        break;
+    case QtWarningMsg:
+        Logger::instancia().warning(msg);
+        break;
+    case QtCriticalMsg:
+    case QtFatalMsg:
+        Logger::instancia().error(msg);
+        break;
     }
 }
 
-int main(int argc, char *argv[]) {
+int main(int argc, char* argv[]) {
     // LGPD (ID-151): injeta anonimizador no Logger e captura todas as mensagens Qt
     // ANTES de qualquer log, para que nada vaze em claro para o journald.
     Logger::instancia().definirAnonimizador([](const QString& s) {
-        static MascaradorPII anon;  // regras imutáveis pós-construção (thread-safe p/ leitura)
+        static MascaradorPII anon; // regras imutáveis pós-construção (thread-safe p/ leitura)
         return anon.anonimizar(s);
     });
     qInstallMessageHandler(handlerMensagensQt);
 
     // Inicializa aplicação Qt
     QApplication app(argc, argv);
-    
+
     // Metadados da aplicação
     app.setApplicationName("Voice Medical Transcriber");
     app.setApplicationVersion("0.1.0");
     app.setOrganizationName("Dr. Petrus Silva Costa");
     app.setOrganizationDomain("drpetrus.top");
-    
+
     // Estilo (Fusion para consistência cross-distro)
     app.setStyle(QStyleFactory::create("Fusion"));
-    
+
     // Configura dark palette
     QPalette palette;
     palette.setColor(QPalette::Window, QColor(30, 30, 30));
@@ -68,7 +76,7 @@ int main(int argc, char *argv[]) {
     palette.setColor(QPalette::Highlight, QColor(42, 130, 218));
     palette.setColor(QPalette::HighlightedText, Qt::black);
     app.setPalette(palette);
-    
+
     // Log inicial
     LOG_INFO("=== Voice Medical Transcriber iniciado ===");
     LOG_INFO(QString("Versão: %1").arg(app.applicationVersion()));
@@ -86,7 +94,7 @@ int main(int argc, char *argv[]) {
             return 0;
         }
     }
-    
+
     // W5 ID-185 Fase 2: monta a infraestrutura no composition root e INJETA na janela.
     // O bootstrap é declarado ANTES da janela → vive mais que ela (acessores
     // devolvem ponteiros não-owning; o bootstrap continua dono). Em modo degradado
@@ -98,13 +106,13 @@ int main(int argc, char *argv[]) {
 
     JanelaPrincipal janela(&bootstrap);
     janela.show();
-    
+
     LOG_INFO("Janela principal exibida");
-    
+
     // Loop principal
     int resultado = app.exec();
-    
+
     LOG_INFO("=== Aplicação encerrada ===");
-    
+
     return resultado;
 }

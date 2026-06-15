@@ -1,11 +1,11 @@
 #pragma once
 
 #include "foundation/IWhisperPool.hpp"
-#include <optional>
+#include <atomic>
 #include <blockingconcurrentqueue.h>
+#include <optional>
 #include <string>
 #include <vector>
-#include <atomic>
 
 struct whisper_context;
 
@@ -35,9 +35,9 @@ public:
 
     std::optional<ContextGuard> acquire(int timeout_ms = 100) override;
     void liberarSlot(int slot_idx, bool saudavel) override;
-    int  capacidade()  const override;
-    int  disponivel()  const override;
-    bool saudavel()    const override;
+    int capacidade() const override;
+    int disponivel() const override;
+    bool saudavel() const override;
 
     // Calcula quantos contextos cabem na VRAM disponível (testável sem modelo)
     static int calcularCapacidade(int vram_mb, int modelo_mb);

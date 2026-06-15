@@ -1,9 +1,9 @@
 #pragma once
 
-#include "foundation/IDownloadModelos.hpp"
 #include "foundation/IDispositivosAudio.hpp"
-#include <QWizard>
+#include "foundation/IDownloadModelos.hpp"
 #include <QJsonDocument>
+#include <QWizard>
 #include <memory>
 
 class QCheckBox;
@@ -49,8 +49,7 @@ public:
      * `parent` vem primeiro para preservar os call sites `SetupWizard wizard;` e
      * `new SetupWizard(this)` sem alteração.
      */
-    explicit SetupWizard(QWidget* parent = nullptr,
-                         IDispositivosAudio* dispositivos = nullptr,
+    explicit SetupWizard(QWidget* parent = nullptr, IDispositivosAudio* dispositivos = nullptr,
                          IDownloadModelos* download = nullptr);
     ~SetupWizard() override;
 
@@ -136,7 +135,7 @@ private:
     void abrirFonteParaDispositivoSelecionado();
     void pararFonte();
 
-    IDispositivosAudio* dispositivos_ = nullptr;  // não-owning (injetado)
+    IDispositivosAudio* dispositivos_ = nullptr; // não-owning (injetado)
     QComboBox* comboDispositivos_ = nullptr;
     QPushButton* btnTestar_ = nullptr;
     QProgressBar* barraNivel_ = nullptr;
@@ -147,7 +146,7 @@ private:
     // é PURA/síncrona (só enumera) e não comporta um teste assíncrono sem se
     // descaracterizar. É preocupação de diagnóstico de UI, não de domínio.
     std::unique_ptr<QAudioSource> fonteTeste_;
-    QIODevice* ioTeste_ = nullptr;  // não-owning (vive em fonteTeste_)
+    QIODevice* ioTeste_ = nullptr; // não-owning (vive em fonteTeste_)
     QTimer* timerAmostra_ = nullptr;
     QTimer* timerFim_ = nullptr;
     float picoRms_ = 0.0f;
@@ -215,13 +214,13 @@ protected:
     void definirStatus(const QString& texto);
     void marcarBaixado();
 
-    IDownloadModelos* download_ = nullptr;  // não-owning (injetado)
-    QPushButton* btnDownload_   = nullptr;
+    IDownloadModelos* download_ = nullptr; // não-owning (injetado)
+    QPushButton* btnDownload_ = nullptr;
     QProgressBar* barraProgresso_ = nullptr;
-    QLabel* labelStatus_        = nullptr;
-    QCheckBox* checkUrlCustom_  = nullptr;
-    QFrame* frameUrlCustom_     = nullptr;
-    QLineEdit* editUrlCustom_   = nullptr;
+    QLabel* labelStatus_ = nullptr;
+    QCheckBox* checkUrlCustom_ = nullptr;
+    QFrame* frameUrlCustom_ = nullptr;
+    QLineEdit* editUrlCustom_ = nullptr;
     bool baixado_ = false;
 
 private slots:
@@ -275,7 +274,7 @@ private:
 
     QComboBox* comboEngines_ = nullptr;
     QListWidget* listaModelos_ = nullptr;
-    QJsonDocument catalogo_;  // carregado 1x no construtor (carregarCatalogo)
+    QJsonDocument catalogo_; // carregado 1x no construtor (carregarCatalogo)
 };
 
 class EcapaPage : public ModelDownloadPage {
@@ -289,7 +288,7 @@ public:
     void pular();
 
     [[nodiscard]] bool isComplete() const override;
-    bool validatePage() override;   // ID-287: autoriza a saída se baixado OU pulado
+    bool validatePage() override; // ID-287: autoriza a saída se baixado OU pulado
 
 protected:
     void montarConteudoEspecifico(QVBoxLayout* layout) override;
@@ -300,7 +299,7 @@ protected:
     void aoFalharDownload() override;
 
 private:
-    bool pulado_ = false;  // ID-287: usuário optou por configurar a diarização depois
+    bool pulado_ = false; // ID-287: usuário optou por configurar a diarização depois
 };
 
 class FinishPage : public QWizardPage {

@@ -4,13 +4,13 @@
 #include <memory>
 
 // Portas (Foundation) — o composition root devolve abstrações, não concretos (DIP).
-#include "foundation/IFoundation.hpp"
-#include "foundation/IRepositorioSessao.hpp"
 #include "foundation/IAliasMapCache.hpp"
+#include "foundation/IFoundation.hpp"
 #include "foundation/IGerenciadorDicionario.hpp"
+#include "foundation/IRepositorioSessao.hpp"
 
-class IFormatador;     // utils/iformatador.hpp — incluído no .cpp
-class ICriptografia;   // foundation/ICriptografia.hpp — incluído no .cpp
+class IFormatador;   // utils/iformatador.hpp — incluído no .cpp
+class ICriptografia; // foundation/ICriptografia.hpp — incluído no .cpp
 
 /**
  * @class AppBootstrap
@@ -42,7 +42,7 @@ public:
     AppBootstrap();
     ~AppBootstrap();
 
-    AppBootstrap(const AppBootstrap&)            = delete;
+    AppBootstrap(const AppBootstrap&) = delete;
     AppBootstrap& operator=(const AppBootstrap&) = delete;
 
     /**
@@ -58,11 +58,11 @@ public:
     [[nodiscard]] bool ok() const;
 
     // ── Acessores — ponteiros NÃO-owning (AppBootstrap continua dono) ──────────
-    [[nodiscard]] IFoundation*            foundation()   const;
-    [[nodiscard]] IRepositorioSessao*     repoSessao()   const;
-    [[nodiscard]] IAliasMapCache*         aliasCache()   const;
-    [[nodiscard]] IGerenciadorDicionario* dicionario()   const;
-    [[nodiscard]] ICriptografia*          criptoBackup() const;
+    [[nodiscard]] IFoundation* foundation() const;
+    [[nodiscard]] IRepositorioSessao* repoSessao() const;
+    [[nodiscard]] IAliasMapCache* aliasCache() const;
+    [[nodiscard]] IGerenciadorDicionario* dicionario() const;
+    [[nodiscard]] ICriptografia* criptoBackup() const;
 
     /** Mapa índice→formatador de exportação (não-owning sobre os unique_ptr internos). */
     std::map<int, std::unique_ptr<IFormatador>>& formatadores();

@@ -1,15 +1,15 @@
 #pragma once
 
+#include <QMap>
+#include <QRegularExpression>
+#include <QSet>
 #include <QString>
 #include <QStringList>
-#include <QMap>
-#include <QSet>
-#include <QRegularExpression>
 
 /**
  * @class SanitizadorMedico
  * @brief Processa e corrige o texto transcrito para padrões médicos
- * 
+ *
  * Camada: Middleware
  * Responsabilidade: Reparo de texto, expansão de siglas e sanitização básica
  */
@@ -46,9 +46,8 @@ public:
 
 private:
     QMap<QString, QString> m_dicionarioSiglas;
-    QSet<QString> m_termosCustom;  ///< termos protegidos (lowercase) com prioridade
+    QSet<QString> m_termosCustom; ///< termos protegidos (lowercase) com prioridade
     void carregarRegrasPadrao();
     void carregarSiglasJson();
     QString corrigirPontuacao(QString texto);
 };
-

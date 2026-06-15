@@ -98,7 +98,7 @@ static QGuiApplication& fuzzApp() {
 // libFuzzer / AFL++ target function.
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* Data, size_t Size) {
     // Garante QGuiApplication vivo antes de qualquer uso de Qt.
-    (void)fuzzApp();
+    (void) fuzzApp();
 
     // -----------------------------------------------------------------------
     // GUARDRAIL FAIL-SECURE: NUNCA fuzzar com FakeInput vivo.
@@ -108,9 +108,9 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* Data, size_t Size) {
     // estiver presente (ex.: alguém rodou o binário na sessão KDE real).
     // -----------------------------------------------------------------------
     {
-        InjetorTexto sonda;          // construtor: tenta detectar/autenticar FakeInput
-        if (sonda.disponivel())      // backend vivo → digitaria na janela ativa
-            return 0;                // ABORTA: jamais fuzzar contra FakeInput real
+        InjetorTexto sonda;     // construtor: tenta detectar/autenticar FakeInput
+        if (sonda.disponivel()) // backend vivo → digitaria na janela ativa
+            return 0;           // ABORTA: jamais fuzzar contra FakeInput real
     }
 
     if (Size == 0)
@@ -123,8 +123,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* Data, size_t Size) {
     // texto não confiável, como uma transcrição arbitrária chegaria).
     // -----------------------------------------------------------------------
     const QString texto =
-        QString::fromUtf8(reinterpret_cast<const char*>(Data),
-                          static_cast<int>(Size));
+        QString::fromUtf8(reinterpret_cast<const char*>(Data), static_cast<int>(Size));
 
     // -----------------------------------------------------------------------
     // (b) Chama injetarTexto: com disponivel()==false, NÃO acessa o DBus real.

@@ -18,8 +18,8 @@
 //
 // Uso: f4_eval_embeddings <modelo.onnx> <manifesto.tsv> <out_prefix>
 //
-// Build (não roda em CI): cmake -DBUILD_F4_EVAL_TOOL=ON ... && cmake --build . --target f4_eval_embeddings
-// ─────────────────────────────────────────────────────────────────────────────
+// Build (não roda em CI): cmake -DBUILD_F4_EVAL_TOOL=ON ... && cmake --build . --target
+// f4_eval_embeddings ─────────────────────────────────────────────────────────────────────────────
 #include "middleware/gerenciador_embeddings.hpp"
 
 #include <QCoreApplication>
@@ -56,7 +56,7 @@ std::vector<float> lerF32(const QString& caminho, bool& ok) {
     return pcm;
 }
 
-}  // namespace
+} // namespace
 
 int main(int argc, char** argv) {
     // GerenciadorEmbeddings não precisa de event loop, mas QSettings/QStandardPaths
@@ -65,12 +65,12 @@ int main(int argc, char** argv) {
 
     if (argc != 4) {
         std::fprintf(stderr,
-            "uso: %s <modelo.onnx> <manifesto.tsv> <out_prefix>\n"
-            "  manifesto: linhas 'rotulo<TAB>caminho.f32' (PCM mono 16kHz float32 LE)\n",
-            argv[0]);
+                     "uso: %s <modelo.onnx> <manifesto.tsv> <out_prefix>\n"
+                     "  manifesto: linhas 'rotulo<TAB>caminho.f32' (PCM mono 16kHz float32 LE)\n",
+                     argv[0]);
         return 2;
     }
-    const QString modelo    = QString::fromLocal8Bit(argv[1]);
+    const QString modelo = QString::fromLocal8Bit(argv[1]);
     const QString manifesto = QString::fromLocal8Bit(argv[2]);
     const QString outPrefix = QString::fromLocal8Bit(argv[3]);
 
@@ -101,14 +101,15 @@ int main(int argc, char** argv) {
     int total = 0, ok = 0, dimGlobal = -1;
     while (!in.atEnd()) {
         const QString linha = in.readLine().trimmed();
-        if (linha.isEmpty() || linha.startsWith('#')) continue;
+        if (linha.isEmpty() || linha.startsWith('#'))
+            continue;
         const QStringList campos = linha.split('\t');
         if (campos.size() < 2) {
             std::fprintf(stderr, "  [skip] linha mal-formada: %s\n", qPrintable(linha));
             continue;
         }
         ++total;
-        const QString rotulo  = campos[0];
+        const QString rotulo = campos[0];
         const QString caminho = campos[1];
 
         bool lido = false;
@@ -125,17 +126,17 @@ int main(int argc, char** argv) {
             continue;
         }
         const int D = static_cast<int>(emb.size());
-        if (dimGlobal < 0) dimGlobal = D;
+        if (dimGlobal < 0)
+            dimGlobal = D;
         if (D != dimGlobal) {
-            std::fprintf(stderr, "  [skip] %s -> D=%d != esperado %d\n",
-                         qPrintable(caminho), D, dimGlobal);
+            std::fprintf(stderr, "  [skip] %s -> D=%d != esperado %d\n", qPrintable(caminho), D,
+                         dimGlobal);
             continue;
         }
 
         embOut.write(reinterpret_cast<const char*>(emb.data()),
                      static_cast<qint64>(emb.size() * sizeof(float)));
-        metaStream << rotulo << '\t' << D << '\t'
-                   << static_cast<int>(pcm.size()) << '\n';
+        metaStream << rotulo << '\t' << D << '\t' << static_cast<int>(pcm.size()) << '\n';
         ++ok;
     }
     metaStream.flush();
@@ -147,7 +148,7 @@ int main(int argc, char** argv) {
                  qPrintable(QFileInfo(modelo).fileName()), dimGlobal, ok, total,
                  qPrintable(outPrefix));
     // stdout = linha-resumo machine-readable para o script orquestrador.
-    std::printf("MODEL=%s\tDIM=%d\tOK=%d\tTOTAL=%d\n",
-                qPrintable(QFileInfo(modelo).fileName()), dimGlobal, ok, total);
+    std::printf("MODEL=%s\tDIM=%d\tOK=%d\tTOTAL=%d\n", qPrintable(QFileInfo(modelo).fileName()),
+                dimGlobal, ok, total);
     return (ok > 0) ? 0 : 1;
 }

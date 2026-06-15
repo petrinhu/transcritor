@@ -1,8 +1,8 @@
 // include/frontend/lista_falantes.hpp
 #pragma once
-#include <QListWidget>
-#include <QColor>
 #include <QBrush>
+#include <QColor>
+#include <QListWidget>
 #include <QMap>
 
 class QTimer;
@@ -31,29 +31,27 @@ public:
 
     explicit ListaFalantes(QWidget* parent = nullptr);
 
-    void   adicionarFalante(const QString& falanteId,
-                            const QString& displayName,
-                            const QColor&  cor);
-    void   renomearFalante(const QString& falanteId, const QString& novoDisplayName);
+    void adicionarFalante(const QString& falanteId, const QString& displayName, const QColor& cor);
+    void renomearFalante(const QString& falanteId, const QString& novoDisplayName);
 
     /// ID-293c: cria um falante manual (id sintético MANUAL_N) com cor da paleta.
     /// Emite falanteAdicionadoManual(id, displayName). Retorna o id gerado.
     QString adicionarFalanteManual(const QString& displayName);
     /// ID-293c: remove o item do falante e emite falanteRemovido(falanteId).
-    void   removerFalante(const QString& falanteId);
+    void removerFalante(const QString& falanteId);
     /// ID-293c: funde origem→destino. Remove o item origem da lista (reversível
     /// no nível da janela via redirect) e emite falantesFundidos(origem, destino).
-    void   fundirFalantes(const QString& idOrigem, const QString& idDestino);
+    void fundirFalantes(const QString& idOrigem, const QString& idDestino);
 
-    void   setFalanteAtivo(const QString& falanteId);
+    void setFalanteAtivo(const QString& falanteId);
     QColor corDoFalante(const QString& falanteId) const;
     /// Quantidade de slots de paciente ocupados (exclui o médico).
-    [[nodiscard]] int  totalPacientes() const;
+    [[nodiscard]] int totalPacientes() const;
     /// True quando o teto de pacientes foi atingido (ID-30).
     [[nodiscard]] bool limiteAtingido() const;
     /// ID-293c: realce visual forte e não-bloqueante de aviso de teto (spec #5).
-    void   aplicarRealceAvisoTeto();
-    void   limpar();
+    void aplicarRealceAvisoTeto();
+    void limpar();
 
 signals:
     void falanteRenomeado(const QString& falanteId, const QString& novoNome);
@@ -77,12 +75,12 @@ private:
     void aplicarPulse(int row);
 
     QMap<QString, QColor> cores_;
-    int                   contadorManual_ = 0;  // ID-293c: sequência de MANUAL_N
-    QString               editOriginal_;
-    bool                  editando_      = false;
-    int                   pacientes_     = 0;
-    bool                  avisoEmitido_  = false;
-    int                   pulseRow_      = -1;
-    QBrush                pulseFundoOrig_;
-    QTimer*               pulseTimer_    = nullptr;
+    int contadorManual_ = 0; // ID-293c: sequência de MANUAL_N
+    QString editOriginal_;
+    bool editando_ = false;
+    int pacientes_ = 0;
+    bool avisoEmitido_ = false;
+    int pulseRow_ = -1;
+    QBrush pulseFundoOrig_;
+    QTimer* pulseTimer_ = nullptr;
 };

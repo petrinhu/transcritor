@@ -9,26 +9,23 @@
 
 namespace {
 // Keycodes evdev (linux/input-event-codes.h) — FakeInput espera o código bruto.
-constexpr quint32 kKeyLeftCtrl = 29;  // KEY_LEFTCTRL
-constexpr quint32 kKeyV        = 47;  // KEY_V
+constexpr quint32 kKeyLeftCtrl = 29; // KEY_LEFTCTRL
+constexpr quint32 kKeyV = 47;        // KEY_V
 
 // Janela (ms) entre colar e restaurar o clipboard: tempo para o app de destino
 // processar o Ctrl+V de forma assíncrona antes de devolvermos o conteúdo original.
 constexpr int kRestaurarDelayMs = 400;
-}  // namespace
+} // namespace
 
 InjetorTexto::InjetorTexto(QObject* parent) : QObject(parent) {
     m_fakeInput = std::make_unique<QDBusInterface>(
-        QStringLiteral("org.kde.KWin"),
-        QStringLiteral("/org/kde/KWin/FakeInput"),
-        QStringLiteral("org.kde.KWin.FakeInput"),
-        QDBusConnection::sessionBus(), this);
+        QStringLiteral("org.kde.KWin"), QStringLiteral("/org/kde/KWin/FakeInput"),
+        QStringLiteral("org.kde.KWin.FakeInput"), QDBusConnection::sessionBus(), this);
 
     if (m_fakeInput->isValid()) {
         m_dbusDisponivel = true;
         // FakeInput exige autenticação por conexão antes de aceitar eventos.
-        m_fakeInput->call(QStringLiteral("authenticate"),
-                          QStringLiteral("Transcritor Medico"),
+        m_fakeInput->call(QStringLiteral("authenticate"), QStringLiteral("Transcritor Medico"),
                           QStringLiteral("Inserir texto transcrito no campo ativo"));
         qInfo() << "InjetorTexto: FakeInput detectado e autenticado (Wayland/KWin).";
     } else {
@@ -90,9 +87,8 @@ void InjetorTexto::colarViaClipboard(const QString& texto) {
     // LGPD: hint para o klipper NÃO arquivar PII médica no histórico do clipboard.
     auto* mime = new QMimeData();
     mime->setText(texto);
-    mime->setData(QStringLiteral("x-kde-passwordManagerHint"),
-                  QByteArrayLiteral("secret"));
-    clip->setMimeData(mime);  // clipboard assume ownership
+    mime->setData(QStringLiteral("x-kde-passwordManagerHint"), QByteArrayLiteral("secret"));
+    clip->setMimeData(mime); // clipboard assume ownership
 
     // Ctrl+V sintético via FakeInput (press Ctrl, press V, release V, release Ctrl).
     enviarTecla(kKeyLeftCtrl, true);
@@ -101,7 +97,7 @@ void InjetorTexto::colarViaClipboard(const QString& texto) {
     enviarTecla(kKeyLeftCtrl, false);
 
     m_restaurePendente = true;
-    m_restoreTimer->start();  // reinicia a janela de restauração a cada injeção
+    m_restoreTimer->start(); // reinicia a janela de restauração a cada injeção
 }
 
 void InjetorTexto::restaurarClipboard() {
@@ -116,11 +112,10 @@ void InjetorTexto::restaurarClipboard() {
             // arquivaria o conteúdo restaurado no histórico persistente.
             auto* mime = new QMimeData();
             mime->setText(m_clipboardBackup);
-            mime->setData(QStringLiteral("x-kde-passwordManagerHint"),
-                          QByteArrayLiteral("secret"));
-            clip->setMimeData(mime);  // clipboard assume ownership
+            mime->setData(QStringLiteral("x-kde-passwordManagerHint"), QByteArrayLiteral("secret"));
+            clip->setMimeData(mime); // clipboard assume ownership
         }
     }
-    m_clipboardBackup.clear();  // remove a cópia da PII da memória do injetor
+    m_clipboardBackup.clear(); // remove a cópia da PII da memória do injetor
     m_restaurePendente = false;
 }

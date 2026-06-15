@@ -2,9 +2,9 @@
 
 #include "foundation/IMotorTranscricao.hpp"
 #include "foundation/IWhisperPool.hpp"
-#include <vector>
 #include <memory>
 #include <optional>
+#include <vector>
 
 /**
  * @brief Adapter: implementação concreta de IMotorTranscricao via whisper.cpp
@@ -23,21 +23,18 @@ public:
     // IMotorTranscricao
     bool carregarModelo(const QString& caminho) override;
     bool modeloCarregado() const override;
-    std::optional<ResultadoTranscricao> transcrever(
-        IAudioFrame&& frame,
-        const QString& idioma = "pt") override;
+    std::optional<ResultadoTranscricao> transcrever(IAudioFrame&& frame,
+                                                    const QString& idioma = "pt") override;
     void definirPromptInicial(const QString& prompt) override;
     QString backendAtivo() const override;
 
     // Métodos extras do adapter (não expostos pela interface)
     void descarregarModelo();
-    std::optional<QString> transcreverArquivo(
-        const QString& caminhoArquivo,
-        const QString& idioma = "pt");
+    std::optional<QString> transcreverArquivo(const QString& caminhoArquivo,
+                                              const QString& idioma = "pt");
     std::vector<std::pair<int64_t, QString>> obterSegmentos() const;
 
 private:
     struct Impl;
     std::unique_ptr<Impl> pimpl_;
 };
-

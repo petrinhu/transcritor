@@ -1,8 +1,8 @@
 // tests/test_lista_falantes.cpp
-#include <QtTest/QtTest>
-#include <QApplication>
 #include "frontend/lista_falantes.hpp"
+#include <QApplication>
 #include <QSignalSpy>
+#include <QtTest/QtTest>
 
 class TestListaFalantes : public QObject {
     Q_OBJECT
@@ -60,7 +60,7 @@ private slots:
 
     void tdd_setFalanteAtivoBuscaPorUserRole() {
         ListaFalantes lista;
-        lista.adicionarFalante("MEDICO",     "Dr. Silva",     Qt::blue);
+        lista.adicionarFalante("MEDICO", "Dr. Silva", Qt::blue);
         lista.adicionarFalante("PACIENTE 1", "João da Silva", Qt::green);
 
         lista.setFalanteAtivo("PACIENTE 1");
@@ -70,7 +70,7 @@ private slots:
 
     void tdd_roundRobinAcimaDe6Falantes() {
         ListaFalantes lista;
-        QList<QColor> paleta = {Qt::blue, QColor("#5cd674"), QColor("#d4a44a"),
+        QList<QColor> paleta = {Qt::blue,          QColor("#5cd674"), QColor("#d4a44a"),
                                 QColor("#a44ad4"), QColor("#d4d44a"), QColor("#d44a9e")};
         for (int i = 0; i < 6; ++i)
             lista.adicionarFalante(QString("F%1").arg(i), QString("F%1").arg(i), paleta[i]);
@@ -87,17 +87,17 @@ private slots:
 
         lista.adicionarFalante("MEDICO", "Dr. Silva", Qt::blue);
         for (int i = 1; i <= 8; ++i)
-            lista.adicionarFalante(QString("PACIENTE %1").arg(i),
-                                   QString("PACIENTE %1").arg(i), Qt::green);
+            lista.adicionarFalante(QString("PACIENTE %1").arg(i), QString("PACIENTE %1").arg(i),
+                                   Qt::green);
 
-        QCOMPARE(spy.count(), 0);                 // médico + 8 pacientes: ainda sob o teto
+        QCOMPARE(spy.count(), 0); // médico + 8 pacientes: ainda sob o teto
         QVERIFY(!lista.limiteAtingido());
 
-        lista.adicionarFalante("PACIENTE 9", "PACIENTE 9", Qt::green);  // 9º paciente
+        lista.adicionarFalante("PACIENTE 9", "PACIENTE 9", Qt::green); // 9º paciente
 
         QCOMPARE(lista.totalPacientes(), 9);
         QVERIFY(lista.limiteAtingido());
-        QCOMPARE(spy.count(), 1);                 // disparou exatamente uma vez
+        QCOMPARE(spy.count(), 1); // disparou exatamente uma vez
         const QString aviso = spy.takeFirst().at(0).toString();
         QVERIFY(aviso.contains(QString::fromUtf8("Limite de pacientes")));
         QVERIFY(aviso.contains("9"));
@@ -162,7 +162,7 @@ private slots:
         QCOMPARE(spy.takeFirst().at(0).toString(), QString("PACIENTE_1"));
         QCOMPARE(lista.count(), 1);
         QCOMPARE(lista.item(0)->data(Qt::UserRole).toString(), QString("PACIENTE_2"));
-        QCOMPARE(lista.totalPacientes(), 1);  // decrementou
+        QCOMPARE(lista.totalPacientes(), 1); // decrementou
     }
 
     // ID-293c: fundirFalantes remove a origem e emite falantesFundidos(o,d).
@@ -176,9 +176,9 @@ private slots:
 
         QCOMPARE(spy.count(), 1);
         auto args = spy.takeFirst();
-        QCOMPARE(args[0].toString(), QString("PACIENTE_2"));  // origem
-        QCOMPARE(args[1].toString(), QString("PACIENTE_1"));  // destino
-        QCOMPARE(lista.count(), 1);                            // origem sumiu
+        QCOMPARE(args[0].toString(), QString("PACIENTE_2")); // origem
+        QCOMPARE(args[1].toString(), QString("PACIENTE_1")); // destino
+        QCOMPARE(lista.count(), 1);                          // origem sumiu
         QCOMPARE(lista.item(0)->data(Qt::UserRole).toString(), QString("PACIENTE_1"));
     }
 
@@ -194,13 +194,13 @@ private slots:
     // inclusive em sequência rápida (troca de ativo antes do timeout).
     void tdd_pulseAnimationNaoCrasha() {
         ListaFalantes lista;
-        lista.adicionarFalante("MEDICO",     "Dr. Silva",     Qt::blue);
+        lista.adicionarFalante("MEDICO", "Dr. Silva", Qt::blue);
         lista.adicionarFalante("PACIENTE 1", "João da Silva", Qt::green);
 
         lista.setFalanteAtivo("MEDICO");
-        lista.setFalanteAtivo("PACIENTE 1");   // troca antes do timeout
+        lista.setFalanteAtivo("PACIENTE 1"); // troca antes do timeout
         lista.setFalanteAtivo("MEDICO");
-        lista.setFalanteAtivo("INEXISTENTE");  // id ausente: no-op seguro
+        lista.setFalanteAtivo("INEXISTENTE"); // id ausente: no-op seguro
 
         QCOMPARE(lista.currentItem()->data(Qt::UserRole).toString(), QString("MEDICO"));
 

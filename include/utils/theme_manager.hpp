@@ -5,7 +5,7 @@
 
 /**
  * @brief Gerenciador de Temas (Breeze Light/Dark/Auto)
- * 
+ *
  * Camada: Utils
  * Responsabilidade: Aplicar estilos QSS e gerenciar ícones dinâmicos
  */
@@ -46,4 +46,3 @@ private:
 
     Theme currentTheme_ = Theme::Auto;
 };
-

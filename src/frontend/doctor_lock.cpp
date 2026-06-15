@@ -1,20 +1,20 @@
 #include "frontend/doctor_lock.hpp"
-#include "foundation/IAudioCaptura.hpp"
-#include "foundation/IFoundation.hpp"  // ID-189: estaAtiva() = fonte da verdade da sessão
 #include "backend/resolvedor_chave_mestra.hpp"
-#include "utils/settings_keys.hpp"
-#include "utils/criptografia.hpp"
+#include "foundation/IAudioCaptura.hpp"
+#include "foundation/IFoundation.hpp" // ID-189: estaAtiva() = fonte da verdade da sessão
 #include "foundation/IMotorDiarizacao.hpp"
-#include <openssl/crypto.h>  // ID-231: OPENSSL_cleanse das QStrings de chave na borda
-#include <QVBoxLayout>
-#include <QPushButton>
-#include <QProgressBar>
+#include "utils/criptografia.hpp"
+#include "utils/settings_keys.hpp"
 #include <QLabel>
 #include <QLineEdit>
-#include <QTimer>
+#include <QProgressBar>
+#include <QPushButton>
 #include <QSettings>
+#include <QTimer>
+#include <QVBoxLayout>
 #include <cmath>
 #include <numeric>
+#include <openssl/crypto.h> // ID-231: OPENSSL_cleanse das QStrings de chave na borda
 
 DoctorLock::DoctorLock(IMotorDiarizacao* motorDiarizacao, IAudioCaptura* capturador,
                        IFoundation* foundation, QWidget* parent)
@@ -23,8 +23,7 @@ DoctorLock::DoctorLock(IMotorDiarizacao* motorDiarizacao, IAudioCaptura* captura
     setupUi();
     // ID-230: IAudioCaptura é porta QObject — connect tipado direto (sem IQObjectAdapter).
     if (capturador_) {
-        connect(capturador_, &IAudioCaptura::amostrasProntas,
-                this, &DoctorLock::processarAudio);
+        connect(capturador_, &IAudioCaptura::amostrasProntas, this, &DoctorLock::processarAudio);
     }
 }
 
@@ -45,13 +44,13 @@ void DoctorLock::setupUi() {
     QString nomeLido = "MÉDICO";
     QString enc = s.value(SK::kDoctorNomeMedicoEnc).toString();
     if (!enc.isEmpty()) {
-        QString chave = ChaveMestra::doProcesso();  // ID-169: keystore do SO
+        QString chave = ChaveMestra::doProcesso(); // ID-169: keystore do SO
         if (!chave.isEmpty()) {
             Criptografia c;
             // ID-231: borda QString→SecureString para a chave; zerar a QString origem.
             QByteArray chaveUtf8 = chave.toUtf8();
-            c.setChaveMestre(SecureString(chaveUtf8.constData(),
-                                          static_cast<size_t>(chaveUtf8.size())));
+            c.setChaveMestre(
+                SecureString(chaveUtf8.constData(), static_cast<size_t>(chaveUtf8.size())));
             if (!chaveUtf8.isEmpty())
                 OPENSSL_cleanse(chaveUtf8.data(), static_cast<size_t>(chaveUtf8.size()));
             OPENSSL_cleanse(chave.data(), static_cast<size_t>(chave.size()) * sizeof(QChar));
@@ -66,7 +65,8 @@ void DoctorLock::setupUi() {
     }
     nomeInput_->setText(nomeLido);
 
-    labelInstrucoes_ = new QLabel("Fale naturalmente por 5 segundos para calibrar o sistema.", this);
+    labelInstrucoes_ =
+        new QLabel("Fale naturalmente por 5 segundos para calibrar o sistema.", this);
     labelInstrucoes_->setWordWrap(true);
     labelInstrucoes_->setAlignment(Qt::AlignCenter);
 
@@ -95,8 +95,8 @@ bool DoctorLock::iniciarCalibracao() {
     // (predicado do adapter de hardware — pode estar false entre blocos ou pausado mesmo
     // com a sessão ativa). estaCapturando() permanece como defesa secundária para o caso
     // de não termos a porta de Foundation injetada (foundation_ == nullptr).
-    const bool sessaoAtiva   = foundation_ && foundation_->estaAtiva();
-    const bool hwOcupado     = capturador_ && capturador_->estaCapturando();
+    const bool sessaoAtiva = foundation_ && foundation_->estaAtiva();
+    const bool hwOcupado = capturador_ && capturador_->estaCapturando();
     if (sessaoAtiva || hwOcupado) {
         const QString motivo = "Sessão em andamento — pare a gravação antes de calibrar.";
         labelInstrucoes_->setText(motivo);
@@ -112,14 +112,14 @@ bool DoctorLock::iniciarCalibracao() {
     progresso_->setValue(0);
 
     if (capturador_ && capturador_->iniciar()) {
-        calibrando_ = true;  // ID-189: habilita o consumo de amostras a partir daqui
+        calibrando_ = true; // ID-189: habilita o consumo de amostras a partir daqui
         labelInstrucoes_->setText("Gravando... Por favor, continue falando.");
         QTimer::singleShot(5000, this, &DoctorLock::finalizar);
         return true;
     }
 
-    const QString motivo = capturador_ ? "Erro ao acessar microfone."
-                                       : "Microfone não configurado.";
+    const QString motivo =
+        capturador_ ? "Erro ao acessar microfone." : "Microfone não configurado.";
     labelInstrucoes_->setText(motivo);
     btnIniciar_->setEnabled(true);
     emit calibracaoIndisponivel(motivo);
@@ -130,21 +130,22 @@ void DoctorLock::processarAudio(const std::vector<int16_t>& amostrasInt) {
     // ID-189: ignora amostras quando não há calibração em andamento. O capturador é
     // compartilhado com a Foundation; durante a consulta este slot continua ligado a
     // amostrasProntas, mas NÃO pode acumular o áudio da consulta (PII/LGPD).
-    if (!calibrando_) return;
+    if (!calibrando_)
+        return;
 
     std::vector<float> amostrasFloat(amostrasInt.size());
     double somaQuad = 0;
-    
+
     for (size_t i = 0; i < amostrasInt.size(); ++i) {
         float s = static_cast<float>(amostrasInt[i]) / 32768.0f;
         amostrasFloat[i] = s;
         somaQuad += s * s;
     }
-    
+
     float rms = std::sqrt(static_cast<float>(somaQuad / static_cast<double>(amostrasInt.size())));
     somaRMS_ += rms;
     contagemFrames_++;
-    
+
     progresso_->setValue(progresso_->value() + 1);
     bufferAudio_.insert(bufferAudio_.end(), amostrasFloat.begin(), amostrasFloat.end());
 }
@@ -155,7 +156,8 @@ void DoctorLock::finalizar() {
     // mesmo capturador. Reseta o flag para cessar o consumo de amostras.
     const bool eraCalibracao = calibrando_;
     calibrando_ = false;
-    if (eraCalibracao && capturador_) capturador_->parar();
+    if (eraCalibracao && capturador_)
+        capturador_->parar();
 
     float avgRMS = (contagemFrames_ > 0) ? (somaRMS_ / static_cast<float>(contagemFrames_)) : 0.05f;
 
@@ -174,15 +176,16 @@ void DoctorLock::finalizar() {
 
     // ID-148: persistir nome cifrado; apagar chave plaintext legada
     QString nome = nomeInput_->text().trimmed();
-    if (nome.isEmpty()) nome = "MÉDICO";
+    if (nome.isEmpty())
+        nome = "MÉDICO";
     QSettings s;
-    QString chave = ChaveMestra::doProcesso();  // ID-169: keystore do SO
+    QString chave = ChaveMestra::doProcesso(); // ID-169: keystore do SO
     if (!chave.isEmpty()) {
         Criptografia c;
         // ID-231: borda QString→SecureString para a chave; zerar a QString origem.
         QByteArray chaveUtf8 = chave.toUtf8();
-        c.setChaveMestre(SecureString(chaveUtf8.constData(),
-                                      static_cast<size_t>(chaveUtf8.size())));
+        c.setChaveMestre(
+            SecureString(chaveUtf8.constData(), static_cast<size_t>(chaveUtf8.size())));
         if (!chaveUtf8.isEmpty())
             OPENSSL_cleanse(chaveUtf8.data(), static_cast<size_t>(chaveUtf8.size()));
         OPENSSL_cleanse(chave.data(), static_cast<size_t>(chave.size()) * sizeof(QChar));
@@ -191,12 +194,12 @@ void DoctorLock::finalizar() {
         // a cifra deu certo; senão grava nome vazio e remove o legado = perde o nome.
         if (encBytes) {
             s.setValue(SK::kDoctorNomeMedicoEnc, QString::fromLatin1(encBytes->toBase64()));
-            s.remove(SK::kDoctorNomeMedico);  // apaga plaintext legado ao calibrar
+            s.remove(SK::kDoctorNomeMedico); // apaga plaintext legado ao calibrar
         } else {
             qWarning() << "DoctorLock: cifra do nome do médico falhou — mantendo estado anterior";
         }
     } else {
-        s.setValue(SK::kDoctorNomeMedico, nome);  // edge: keyring indisponível
+        s.setValue(SK::kDoctorNomeMedico, nome); // edge: keyring indisponível
     }
     s.sync();
 

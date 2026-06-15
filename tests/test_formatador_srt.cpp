@@ -11,9 +11,9 @@
  * devem quebrar o arquivo nem sobreviver abertas.
  */
 
-#include <QtTest>
-#include "utils/formatador_srt.hpp"
 #include "foundation/segmento_transcricao.hpp"
+#include "utils/formatador_srt.hpp"
+#include <QtTest>
 
 class TestFormatadorSRT : public QObject {
     Q_OBJECT
@@ -23,10 +23,10 @@ private:
     // test_formatador_markdown.cpp para consistência da suite).
     static SegmentoTranscricao makeSeg(int64_t ts, const QString& falante, const QString& texto) {
         SegmentoTranscricao s;
-        s.ts_ms      = ts;
+        s.ts_ms = ts;
         s.falante_id = falante;
-        s.texto      = texto;
-        s.confianca  = 0.9f;
+        s.texto = texto;
+        s.confianca = 0.9f;
         return s;
     }
 
@@ -38,7 +38,7 @@ private slots:
         FormatadorSRT fmt;
         QString saida = fmt.formatar({makeSeg(0, "MÉDICO", "Olá mundo")}, {}, "T");
 
-        QVERIFY2(saida.contains("1\n"),       "Falta o número sequencial '1'");
+        QVERIFY2(saida.contains("1\n"), "Falta o número sequencial '1'");
         QVERIFY2(saida.contains("00:00:00,000"), "Falta o timestamp SRT de início");
         QVERIFY2(saida.contains("Olá mundo"), "Falta o texto do segmento");
     }

@@ -32,9 +32,9 @@ private:
     ~Logger();
     Logger(const Logger&) = delete;
     Logger& operator=(const Logger&) = delete;
-    
+
     void log(const QString& nivel, const QString& mensagem);
-    
+
     struct Impl;
     std::unique_ptr<Impl> pimpl_;
 };
@@ -44,4 +44,3 @@ private:
 #define LOG_DEBUG(msg) Logger::instancia().debug(msg)
 #define LOG_WARNING(msg) Logger::instancia().warning(msg)
 #define LOG_ERROR(msg) Logger::instancia().error(msg)
-

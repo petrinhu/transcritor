@@ -1,6 +1,6 @@
 #include "backend/motor_vosk.hpp"
-#include <QDir>
 #include <QDebug>
+#include <QDir>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <algorithm>
@@ -21,19 +21,25 @@ static constexpr float kSampleRate = 16000.0f;
 // ── Impl (pimpl) ─────────────────────────────────────────────────────────────
 
 struct MotorVosk::Impl {
-    QString    caminho_;
-    QString    prompt_;          // mantido por simetria de contrato (Vosk não usa)
-    bool       carregado_ = false;
+    QString caminho_;
+    QString prompt_; // mantido por simetria de contrato (Vosk não usa)
+    bool carregado_ = false;
     std::mutex mutex_;
 
 #ifdef HAS_VOSK
     // Recursos opacos do Vosk. Donos manuais (API C) — liberados no dtor / ao recarregar.
-    VoskModel*      modelo_       = nullptr;
+    VoskModel* modelo_ = nullptr;
     VoskRecognizer* reconhecedor_ = nullptr;
 
     void liberarRecursos() {
-        if (reconhecedor_) { vosk_recognizer_free(reconhecedor_); reconhecedor_ = nullptr; }
-        if (modelo_)       { vosk_model_free(modelo_);            modelo_       = nullptr; }
+        if (reconhecedor_) {
+            vosk_recognizer_free(reconhecedor_);
+            reconhecedor_ = nullptr;
+        }
+        if (modelo_) {
+            vosk_model_free(modelo_);
+            modelo_ = nullptr;
+        }
     }
 #endif
 
@@ -46,8 +52,7 @@ struct MotorVosk::Impl {
 
 // ── Construtor / Destrutor ────────────────────────────────────────────────────
 
-MotorVosk::MotorVosk()
-    : pimpl_(std::make_unique<Impl>()) {}
+MotorVosk::MotorVosk() : pimpl_(std::make_unique<Impl>()) {}
 
 MotorVosk::~MotorVosk() = default;
 
@@ -57,7 +62,8 @@ MotorVosk::~MotorVosk() = default;
 // Validamos a existência do diretório antes de delegar à libvosk.
 
 bool MotorVosk::carregarModelo(const QString& caminho) {
-    if (caminho.isEmpty()) return false;
+    if (caminho.isEmpty())
+        return false;
     if (!QDir(caminho).exists()) {
         qWarning() << "MotorVosk: diretório do modelo não encontrado:" << caminho;
         return false;
@@ -86,7 +92,7 @@ bool MotorVosk::carregarModelo(const QString& caminho) {
         return false;
     }
 
-    pimpl_->caminho_   = caminho;
+    pimpl_->caminho_ = caminho;
     pimpl_->carregado_ = true;
     qDebug() << "MotorVosk: modelo carregado:" << caminho;
     return true;
@@ -109,7 +115,7 @@ bool MotorVosk::modeloCarregado() const {
 
 std::optional<IMotorTranscricao::ResultadoTranscricao>
 MotorVosk::transcrever(IAudioFrame&& frame, const QString& idioma) {
-    Q_UNUSED(idioma)  // Vosk é monolíngue por modelo (modelo pt-BR já fixa o idioma).
+    Q_UNUSED(idioma) // Vosk é monolíngue por modelo (modelo pt-BR já fixa o idioma).
 
     std::lock_guard<std::mutex> lk(pimpl_->mutex_);
 
@@ -133,10 +139,8 @@ MotorVosk::transcrever(IAudioFrame&& frame, const QString& idioma) {
     // Reseta estado do reconhecedor: cada chamada é uma transcrição independente
     // (o pipeline já segmentou por VAD/diarização antes de chamar aqui).
     vosk_recognizer_reset(pimpl_->reconhecedor_);
-    vosk_recognizer_accept_waveform(
-        pimpl_->reconhecedor_,
-        reinterpret_cast<const char*>(pcm16.data()),
-        bytes);
+    vosk_recognizer_accept_waveform(pimpl_->reconhecedor_,
+                                    reinterpret_cast<const char*>(pcm16.data()), bytes);
 
     // vosk_recognizer_final_result devolve JSON: {"text": "..."} (sem confiança por
     // padrão; words[].conf exige SetWords(true)). Extraímos o campo "text".

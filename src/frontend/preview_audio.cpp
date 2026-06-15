@@ -1,13 +1,13 @@
 #include "frontend/preview_audio.hpp"
 
-#include <QGraphicsView>
+#include <QBrush>
 #include <QGraphicsScene>
+#include <QGraphicsView>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPen>
-#include <QBrush>
-#include <QVBoxLayout>
 #include <QTimer>
+#include <QVBoxLayout>
 
 #include <algorithm>
 #include <cmath>
@@ -20,20 +20,17 @@ namespace {
 constexpr std::size_t kMaxAmostras = 4096;
 // Período de coalescência de redesenho (CONTRACT: não sobrecarregar UI thread).
 constexpr int kThrottleMs = 100;
-}  // namespace
+} // namespace
 
 PreviewAudio::PreviewAudio(QWidget* parent)
-    : QWidget(parent)
-    , scene_(new QGraphicsScene(this))
-    , view_(new QGraphicsView(scene_, this))
-    , throttle_(new QTimer(this))
-    , corOnda_(QColor("#3daee9")) {  // Azul Breeze
+    : QWidget(parent), scene_(new QGraphicsScene(this)), view_(new QGraphicsView(scene_, this)),
+      throttle_(new QTimer(this)), corOnda_(QColor("#3daee9")) { // Azul Breeze
     view_->setRenderHint(QPainter::Antialiasing);
     view_->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     view_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     view_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     view_->setFrameStyle(QFrame::NoFrame);
-    view_->setBackgroundBrush(QColor("#232629"));  // Fundo Dark Breeze
+    view_->setBackgroundBrush(QColor("#232629")); // Fundo Dark Breeze
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -44,7 +41,8 @@ PreviewAudio::PreviewAudio(QWidget* parent)
     throttle_->setInterval(kThrottleMs);
     throttle_->setSingleShot(false);
     connect(throttle_, &QTimer::timeout, this, [this]() {
-        if (!redesenhoPendente_) return;
+        if (!redesenhoPendente_)
+            return;
         redesenhoPendente_ = false;
         if (modo_ == Modo::Espectrograma) {
             renderSpectrogram();
@@ -55,21 +53,21 @@ PreviewAudio::PreviewAudio(QWidget* parent)
     throttle_->start();
 }
 
-PreviewAudio::~PreviewAudio() = default;  // RAII: fft_/input_ liberam sozinhos.
+PreviewAudio::~PreviewAudio() = default; // RAII: fft_/input_ liberam sozinhos.
 
 void PreviewAudio::conectarCaptura(IAudioCaptura* captura) {
-    if (!captura) return;
-    connect(captura, &IAudioCaptura::amostrasProntas,
-            this, &PreviewAudio::appendAudioData);
+    if (!captura)
+        return;
+    connect(captura, &IAudioCaptura::amostrasProntas, this, &PreviewAudio::appendAudioData);
 }
 
 void PreviewAudio::appendAudioData(const std::vector<int16_t>& dados) {
-    if (dados.empty()) return;
+    if (dados.empty())
+        return;
 
     bufferAudio_.insert(bufferAudio_.end(), dados.begin(), dados.end());
     if (bufferAudio_.size() > kMaxAmostras) {
-        const auto excesso =
-            static_cast<std::ptrdiff_t>(bufferAudio_.size() - kMaxAmostras);
+        const auto excesso = static_cast<std::ptrdiff_t>(bufferAudio_.size() - kMaxAmostras);
         bufferAudio_.erase(bufferAudio_.begin(), bufferAudio_.begin() + excesso);
     }
     // Não redesenha aqui: marca pendente e deixa o throttle fazer o flush.
@@ -85,11 +83,13 @@ void PreviewAudio::atualizarFormaDeOnda(const std::vector<int16_t>& dados) {
 
 void PreviewAudio::renderWaveform() {
     scene_->clear();
-    if (bufferAudio_.empty()) return;
+    if (bufferAudio_.empty())
+        return;
 
     const int w = view_->viewport()->width();
     const int h = view_->viewport()->height();
-    if (w <= 0 || h <= 0) return;
+    if (w <= 0 || h <= 0)
+        return;
 
     const auto n = bufferAudio_.size();
     const float meio = static_cast<float>(h) / 2.0f;
@@ -97,7 +97,8 @@ void PreviewAudio::renderWaveform() {
     // Uma barra por coluna de pixels: amplitude pico-a-pico (RMS) da janela.
     // Largura de barra >= 1px; cor pela intensidade (ID-61).
     const int colunas = std::min(w, static_cast<int>(n));
-    if (colunas <= 0) return;
+    if (colunas <= 0)
+        return;
     const std::size_t janela = std::max<std::size_t>(1, n / static_cast<std::size_t>(colunas));
 
     for (int c = 0; c < colunas; ++c) {
@@ -113,15 +114,17 @@ void PreviewAudio::renderWaveform() {
         const std::size_t cnt = std::max<std::size_t>(1, fim - ini);
         const float rms = std::sqrt(somaQuad / static_cast<float>(cnt));
 
-        const float x = (static_cast<float>(c) / static_cast<float>(colunas)) * static_cast<float>(w);
-        const float altura = pico * meio;  // pico-a-pico simétrico no eixo central
+        const float x =
+            (static_cast<float>(c) / static_cast<float>(colunas)) * static_cast<float>(w);
+        const float altura = pico * meio; // pico-a-pico simétrico no eixo central
         const QColor cor = corPorIntensidade(std::min(1.0f, rms * 2.0f));
         scene_->addLine(x, meio - altura, x, meio + altura, QPen(cor, 1.0));
     }
 }
 
 void PreviewAudio::inicializarFftw() {
-    if (fft_) return;
+    if (fft_)
+        return;
     // r2c (pocketfft): entrada real (PCM) -> half-complex (fft_size/2 + 1 bins).
     input_.assign(static_cast<std::size_t>(fft_size_), 0.0);
     fft_ = std::make_unique<utils::FftReal<double>>(static_cast<std::size_t>(fft_size_));
@@ -129,11 +132,13 @@ void PreviewAudio::inicializarFftw() {
 
 void PreviewAudio::renderSpectrogram() {
     scene_->clear();
-    if (bufferAudio_.empty()) return;
+    if (bufferAudio_.empty())
+        return;
 
     const int w = view_->viewport()->width();
     const int h = view_->viewport()->height();
-    if (w <= 0 || h <= 0) return;
+    if (w <= 0 || h <= 0)
+        return;
 
     inicializarFftw();
     if (!fft_ || input_.empty()) {
@@ -144,9 +149,8 @@ void PreviewAudio::renderSpectrogram() {
 
     // Janela de Hann sobre as últimas fft_size_ amostras (zero-pad se faltarem).
     const auto n = bufferAudio_.size();
-    const auto base = (n >= static_cast<std::size_t>(fft_size_))
-                          ? n - static_cast<std::size_t>(fft_size_)
-                          : 0u;
+    const auto base =
+        (n >= static_cast<std::size_t>(fft_size_)) ? n - static_cast<std::size_t>(fft_size_) : 0u;
     for (int i = 0; i < fft_size_; ++i) {
         const std::size_t idx = base + static_cast<std::size_t>(i);
         const double amostra = (idx < n) ? static_cast<double>(bufferAudio_[idx]) / 32768.0 : 0.0;
@@ -165,15 +169,14 @@ void PreviewAudio::renderSpectrogram() {
         const double im = fft_->imag(b);
         const double mag = std::sqrt(re * re + im * im) / fft_size_;
         // log para comprimir faixa dinâmica; clamp em [0..1].
-        const float magNorm = static_cast<float>(
-            std::clamp(std::log10(1.0 + mag * 9.0), 0.0, 1.0));
+        const float magNorm = static_cast<float>(std::clamp(std::log10(1.0 + mag * 9.0), 0.0, 1.0));
 
         const float x = static_cast<float>(b) * largura;
         const float altura = magNorm * static_cast<float>(h);
         const QColor cor = corPorIntensidade(magNorm);
-        scene_->addRect(QRectF(x, static_cast<float>(h) - altura,
-                               std::max(1.0f, largura - 1.0f), altura),
-                        QPen(Qt::NoPen), QBrush(cor));
+        scene_->addRect(
+            QRectF(x, static_cast<float>(h) - altura, std::max(1.0f, largura - 1.0f), altura),
+            QPen(Qt::NoPen), QBrush(cor));
     }
 }
 
@@ -189,7 +192,8 @@ QColor PreviewAudio::corPorIntensidade(float amplitudeNorm) {
 }
 
 void PreviewAudio::setModo(Modo modo) {
-    if (modo_ == modo) return;
+    if (modo_ == modo)
+        return;
     modo_ = modo;
     redesenhoPendente_ = true;
 }

@@ -1,35 +1,35 @@
 #include "app/app_bootstrap.hpp"
 
-#include <QStandardPaths>
-#include <QDir>
-#include <QString>
 #include <QByteArray>
-#include <QSettings>
-#include <QFile>
 #include <QDebug>
+#include <QDir>
+#include <QFile>
+#include <QSettings>
+#include <QStandardPaths>
+#include <QString>
 
 #include <openssl/crypto.h>
 
 #include "utils/settings_keys.hpp"
 
 // Concretos do composition root — incluídos só aqui (não vazam no header público).
-#include "foundation/foundation.hpp"
-#include "foundation/ICriptografia.hpp"
-#include "foundation/secure_memory.hpp"
-#include "backend/motor_whisper.hpp"
-#include "backend/motor_faster_whisper.hpp"
 #include "backend/EngineRegistry.hpp"
 #include "backend/gerenciador_banco.hpp"
+#include "backend/motor_faster_whisper.hpp"
+#include "backend/motor_whisper.hpp"
 #include "backend/resolvedor_chave_mestra.hpp"
+#include "foundation/ICriptografia.hpp"
+#include "foundation/foundation.hpp"
+#include "foundation/secure_memory.hpp"
 #include "middleware/alias_map_lru_cache.hpp"
 #include "middleware/gerenciador_dicionario.hpp"
 #include "utils/criptografia.hpp"
-#include "utils/iformatador.hpp"
+#include "utils/formatador_json.hpp"
 #include "utils/formatador_markdown.hpp"
+#include "utils/formatador_pdf.hpp"
 #include "utils/formatador_srt.hpp"
 #include "utils/formatador_txt.hpp"
-#include "utils/formatador_json.hpp"
-#include "utils/formatador_pdf.hpp"
+#include "utils/iformatador.hpp"
 
 /**
  * @brief Estado do composition root. Tudo aqui é OWNED pelo AppBootstrap.
@@ -43,17 +43,17 @@
  * banco) respeite as dependências.
  */
 struct AppBootstrap::Impl {
-    std::unique_ptr<GerenciadorBanco>        banco_;        // IRepositorioSessao/Segmentos/AliasMap
-    std::unique_ptr<AliasMapLRUCache>        aliasLRU_;     // cache sobre o banco
-    std::unique_ptr<EngineRegistry>          engineRegistry_;
-    std::unique_ptr<Foundation>              foundation_;
-    std::unique_ptr<IGerenciadorDicionario>  dicionario_;
-    std::unique_ptr<Criptografia>            criptoBkp_;    // backup cifrado (mesma chave-mestra)
+    std::unique_ptr<GerenciadorBanco> banco_;    // IRepositorioSessao/Segmentos/AliasMap
+    std::unique_ptr<AliasMapLRUCache> aliasLRU_; // cache sobre o banco
+    std::unique_ptr<EngineRegistry> engineRegistry_;
+    std::unique_ptr<Foundation> foundation_;
+    std::unique_ptr<IGerenciadorDicionario> dicionario_;
+    std::unique_ptr<Criptografia> criptoBkp_; // backup cifrado (mesma chave-mestra)
 
     std::map<int, std::unique_ptr<IFormatador>> formatadores_;
 
-    bool montado_  = false;  // idempotência de montar()
-    bool bancoOk_  = false;  // resultado da abertura do banco
+    bool montado_ = false; // idempotência de montar()
+    bool bancoOk_ = false; // resultado da abertura do banco
 };
 
 namespace {
@@ -83,11 +83,12 @@ void migrarDiarizacaoMotor() {
     const QString atual = settings.value(SK::kDiarizacaoMotor).toString();
     if (atual.compare(QStringLiteral("ecapa"), Qt::CaseInsensitive) == 0) {
         settings.setValue(SK::kDiarizacaoMotor, QStringLiteral("pyannote"));
-        settings.sync();  // força a persistência antes do read-after-write
+        settings.sync(); // força a persistência antes do read-after-write
         const QString verif = settings.value(SK::kDiarizacaoMotor).toString();
         if (verif.compare(QStringLiteral("pyannote"), Qt::CaseInsensitive) != 0) {
             qWarning() << "AppBootstrap: migração diarizacao/motor (ecapa→pyannote) "
-                          "não persistiu (read-after-write falhou) — valor atual:" << verif;
+                          "não persistiu (read-after-write falhou) — valor atual:"
+                       << verif;
         } else {
             qInfo() << "AppBootstrap: diarizacao/motor migrado de 'ecapa' (legado "
                        "deprecado) para 'pyannote' (ID-288/F5).";
@@ -95,9 +96,8 @@ void migrarDiarizacaoMotor() {
     }
 
     // Limpeza do .onnx legado órfão (incompatível com o novo pipeline).
-    const QString legado =
-        QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)
-        + "/models/ecapa-tdnn.onnx";
+    const QString legado = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) +
+                           "/models/ecapa-tdnn.onnx";
     if (QFile::exists(legado)) {
         if (QFile::remove(legado))
             qInfo() << "AppBootstrap: removido modelo legado órfão" << legado
@@ -129,34 +129,28 @@ bool AppBootstrap::montar() {
     pimpl_->engineRegistry_ = std::make_unique<EngineRegistry>();
     pimpl_->engineRegistry_->registrar(
         "whisper",
-        EngineMetadata{
-            .nomeDisplay = "Whisper.cpp",
-            .idiomas     = {"pt", "pt-BR", "*"},
-            .vramMinMB   = 0,
-            .descricao   = "OpenAI Whisper via whisper.cpp — engine padrão, suporte GPU/CPU"
-        },
-        []() { return std::make_unique<MotorWhisper>(); }
-    );
+        EngineMetadata{.nomeDisplay = "Whisper.cpp",
+                       .idiomas = {"pt", "pt-BR", "*"},
+                       .vramMinMB = 0,
+                       .descricao =
+                           "OpenAI Whisper via whisper.cpp — engine padrão, suporte GPU/CPU"},
+        []() { return std::make_unique<MotorWhisper>(); });
     pimpl_->engineRegistry_->registrar(
         "faster-whisper",
-        EngineMetadata{
-            .nomeDisplay = "Faster-Whisper (CTranslate2)",
-            .idiomas     = {"pt", "pt-BR", "*"},
-            .vramMinMB   = 0,
-            .descricao   = "Whisper via CTranslate2 — até 4× mais rápido, CPU-only INT8"
-        },
-        []() { return std::make_unique<MotorFasterWhisper>(); }
-    );
+        EngineMetadata{.nomeDisplay = "Faster-Whisper (CTranslate2)",
+                       .idiomas = {"pt", "pt-BR", "*"},
+                       .vramMinMB = 0,
+                       .descricao = "Whisper via CTranslate2 — até 4× mais rápido, CPU-only INT8"},
+        []() { return std::make_unique<MotorFasterWhisper>(); });
     pimpl_->engineRegistry_->freeze();
 
     // ID-232: wiring por parâmetro. O banco SQLite só é aberto MAIS ABAIXO (a
     // chave-mestra do keystore precisa ser resolvida antes), então repo/aliasCache
     // entram como nullptr aqui e o wiring de persistência é completado após a
     // abertura do banco. O factory já existe e entra agora.
-    pimpl_->foundation_->inicializar(
-        pimpl_->engineRegistry_.get(),
-        /*repo=*/nullptr,
-        /*aliasCache=*/nullptr);
+    pimpl_->foundation_->inicializar(pimpl_->engineRegistry_.get(),
+                                     /*repo=*/nullptr,
+                                     /*aliasCache=*/nullptr);
 
     // ── Dicionário (Middleware via porta) ──────────────────────────────────────
     pimpl_->dicionario_ = std::make_unique<GerenciadorDicionario>(nullptr);
@@ -197,8 +191,8 @@ bool AppBootstrap::montar() {
 
     // ID-118: abrirBanco retorna std::expected<void, ErroDb>; loga a causa tipada.
     if (auto r = pimpl_->banco_->abrirBanco(dbPath, bkpChave); !r) {
-        qCritical() << "AppBootstrap: falha ao abrir banco em" << dbPath
-                    << "(erro" << static_cast<int>(r.error()) << ")";
+        qCritical() << "AppBootstrap: falha ao abrir banco em" << dbPath << "(erro"
+                    << static_cast<int>(r.error()) << ")";
         pimpl_->bancoOk_ = false;
     } else {
         // AliasMapLRUCache: cache em memória sobre IRepositorioAliasMap (o banco).
@@ -208,18 +202,18 @@ bool AppBootstrap::montar() {
         // setters estão [[deprecated]] mas seguem corretos para esta fase tardia;
         // suprimimos o warning neste ponto de uso legítimo do composition root.
 #if defined(__clang__)
-#  pragma clang diagnostic push
-#  pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
 #elif defined(__GNUC__)
-#  pragma GCC diagnostic push
-#  pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 #endif
         pimpl_->foundation_->setRepositorioSegmentos(pimpl_->banco_.get());
         pimpl_->foundation_->setAliasCache(pimpl_->aliasLRU_.get());
 #if defined(__clang__)
-#  pragma clang diagnostic pop
+#pragma clang diagnostic pop
 #elif defined(__GNUC__)
-#  pragma GCC diagnostic pop
+#pragma GCC diagnostic pop
 #endif
         pimpl_->bancoOk_ = true;
     }
@@ -233,13 +227,25 @@ bool AppBootstrap::montar() {
     return pimpl_->bancoOk_;
 }
 
-bool AppBootstrap::ok() const { return pimpl_->bancoOk_; }
+bool AppBootstrap::ok() const {
+    return pimpl_->bancoOk_;
+}
 
-IFoundation*            AppBootstrap::foundation()   const { return pimpl_->foundation_.get(); }
-IRepositorioSessao*     AppBootstrap::repoSessao()   const { return pimpl_->banco_.get(); }
-IAliasMapCache*         AppBootstrap::aliasCache()   const { return pimpl_->aliasLRU_.get(); }
-IGerenciadorDicionario* AppBootstrap::dicionario()   const { return pimpl_->dicionario_.get(); }
-ICriptografia*          AppBootstrap::criptoBackup() const { return pimpl_->criptoBkp_.get(); }
+IFoundation* AppBootstrap::foundation() const {
+    return pimpl_->foundation_.get();
+}
+IRepositorioSessao* AppBootstrap::repoSessao() const {
+    return pimpl_->banco_.get();
+}
+IAliasMapCache* AppBootstrap::aliasCache() const {
+    return pimpl_->aliasLRU_.get();
+}
+IGerenciadorDicionario* AppBootstrap::dicionario() const {
+    return pimpl_->dicionario_.get();
+}
+ICriptografia* AppBootstrap::criptoBackup() const {
+    return pimpl_->criptoBkp_.get();
+}
 
 std::map<int, std::unique_ptr<IFormatador>>& AppBootstrap::formatadores() {
     return pimpl_->formatadores_;

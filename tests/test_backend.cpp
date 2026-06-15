@@ -7,25 +7,25 @@
  *            validação com hash correto e incorreto.
  */
 
-#include <QtTest>
-#include <QElapsedTimer>
-#include <QTemporaryFile>
+#include "backend/gerenciador_download.hpp"
+#include "backend/gerenciador_modelos.hpp"
+#include "backend/leitor_escritor_arquivos.hpp"
+#include "backend/model_checksum.hpp"
+#include "foundation/ICriptografia.hpp"
+#include "foundation/erros_modelo.hpp"
+#include "utils/criptografia.hpp"
 #include <QCoreApplication>
-#include <QSignalSpy>
-#include <QStandardPaths>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QJsonArray>
+#include <QSignalSpy>
+#include <QStandardPaths>
+#include <QTemporaryFile>
+#include <QtTest>
 #include <cmath>
-#include "backend/gerenciador_modelos.hpp"
-#include "backend/gerenciador_download.hpp"
-#include "backend/model_checksum.hpp"
-#include "foundation/erros_modelo.hpp"
-#include "backend/leitor_escritor_arquivos.hpp"
-#include "utils/criptografia.hpp"
-#include "foundation/ICriptografia.hpp"
 
 class TestBackend : public QObject {
     Q_OBJECT
@@ -50,14 +50,14 @@ private slots:
 
     void tdd_ListarModelosNaoVazio() {
         auto modelos = GerenciadorModelos::catalogoModelos();
-        QVERIFY2(!modelos.empty(),
-                 "listarModelosDisponiveis() não deve retornar lista vazia");
+        QVERIFY2(!modelos.empty(), "listarModelosDisponiveis() não deve retornar lista vazia");
     }
 
     void tdd_ListarModelosContemEssenciais() {
         auto modelos = GerenciadorModelos::catalogoModelos();
         QStringList nomes;
-        for (const auto& m : modelos) nomes << m;
+        for (const auto& m : modelos)
+            nomes << m;
         QVERIFY(nomes.contains("tiny"));
         QVERIFY(nomes.contains("base"));
         QVERIFY(nomes.contains("small"));
@@ -77,8 +77,8 @@ private slots:
         // ID-137: carregarCatalogo() tenta :/data/engines.json (resource) ou filesystem.
         // Em binary de teste estático o resource pode não estar disponível (symbol stripping).
         // Verificamos diretamente o arquivo no filesystem como fallback.
-        const QString base = QString("%1/resources").arg(
-            QString(__FILE__).section('/', 0, -3)); // tests/../
+        const QString base =
+            QString("%1/resources").arg(QString(__FILE__).section('/', 0, -3)); // tests/../
         const QString fsPath = base + "/engines.json";
 
         // Injeta o path como fonte AppConfig para que carregarCatalogo() o encontre
@@ -95,8 +95,7 @@ private slots:
         QVERIFY2(!doc.isNull(), "engines.json virou documento nulo");
         QVERIFY(doc.isObject());
         const QJsonArray engines = doc.object().value("engines").toArray();
-        QVERIFY2(engines.size() >= 2,
-                 "Catálogo deve listar ao menos 2 engines (esperados 5)");
+        QVERIFY2(engines.size() >= 2, "Catálogo deve listar ao menos 2 engines (esperados 5)");
     }
 
     void tdd_DiretorioModelosNaoVazio() {
@@ -136,11 +135,10 @@ private slots:
         GerenciadorModelos gm;
         QElapsedTimer t;
         t.start();
-        gm.setBandwidthLimit(1);   // 1 KB/s — valor que causaria msleep longo se mal usado
+        gm.setBandwidthLimit(1); // 1 KB/s — valor que causaria msleep longo se mal usado
         [[maybe_unused]] auto bw = gm.getBandwidthLimit();
         gm.setBandwidthLimit(0);
-        QVERIFY2(t.elapsed() < 50,
-                 "setBandwidthLimit bloqueou a main thread (msleep?)");
+        QVERIFY2(t.elapsed() < 50, "setBandwidthLimit bloqueou a main thread (msleep?)");
     }
 
     void tdd_ModelosBaixadosInicio() {
@@ -148,7 +146,8 @@ private slots:
         // Em ambiente de teste limpo, nenhum modelo deve estar baixado
         // (O teste verifica que o método não crasha)
         auto baixados = gm.listarModelosBaixados();
-        QVERIFY(baixados.size() == 0 || baixados.size() > 0); // Não crasha — vazio ou com modelos reais
+        QVERIFY(baixados.size() == 0 ||
+                baixados.size() > 0); // Não crasha — vazio ou com modelos reais
     }
 
     void tdd_CaminhoModeloRetornaPath() {
@@ -187,9 +186,8 @@ private slots:
     void tdd_baixarModeloDeUrlHttpsAceito() {
         GerenciadorModelos gm;
         auto r = gm.baixarModeloDeUrl("modelo-https", "https://exemplo.com/model.bin");
-        QVERIFY2(r.has_value(),
-                 "https:// com host válido deve iniciar o download (falha de rede"
-                 " posterior é assíncrona e não afeta este retorno)");
+        QVERIFY2(r.has_value(), "https:// com host válido deve iniciar o download (falha de rede"
+                                " posterior é assíncrona e não afeta este retorno)");
         // Limpa o estado: cancela o request assíncrono recém-disparado para não
         // deixar QNetworkReply pendente nem contaminar testes seguintes.
         gm.cancelarDownload();
@@ -221,8 +219,8 @@ private slots:
         // Nenhum arquivo deve ter sido criado FORA do diretório de modelos.
         // Resolve onde "../evil(.part)" cairia a partir do diretório de modelos.
         const QString base = gm.getDiretorioModelos();
-        const QString alvoFora      = QDir::cleanPath(base + "/" + nomeMalicioso);
-        const QString alvoForaPart  = alvoFora + ".part";
+        const QString alvoFora = QDir::cleanPath(base + "/" + nomeMalicioso);
+        const QString alvoForaPart = alvoFora + ".part";
         QVERIFY2(!QFile::exists(alvoFora),
                  qPrintable("Arquivo gravado fora do diretório de modelos: " + alvoFora));
         QVERIFY2(!QFile::exists(alvoForaPart),
@@ -240,8 +238,7 @@ private slots:
         // aceita "sanitizado OU rejeitado"; esta implementação rejeita por conter "..".
         auto r = gm.baixarModeloDeUrl("modelo../hack.bin", "https://exemplo.com/model.bin");
 
-        QVERIFY2(!r.has_value(),
-                 "nome com '..' remanescente após allowlist deve ser rejeitado");
+        QVERIFY2(!r.has_value(), "nome com '..' remanescente após allowlist deve ser rejeitado");
         QCOMPARE(spyErro.count(), 1);
 
         // Nenhum vazamento para fora nem variantes "hack.bin" soltas no diretório.
@@ -285,8 +282,7 @@ private slots:
         QString appDir = QCoreApplication::applicationDirPath();
         QDir dir(appDir);
         QStringList bins = dir.entryList({"*.bin", "*.onnx"}, QDir::Files);
-        QVERIFY2(bins.isEmpty(),
-                 qPrintable("Modelo embarcado encontrado: " + bins.join(", ")));
+        QVERIFY2(bins.isEmpty(), qPrintable("Modelo embarcado encontrado: " + bins.join(", ")));
     }
 
     /**
@@ -308,9 +304,9 @@ private slots:
     void atdd_listaContemEcapaTdnn() {
         auto modelos = GerenciadorModelos::catalogoModelos();
         QStringList nomes;
-        for (const auto& m : modelos) nomes << m;
-        QVERIFY2(nomes.contains("diarizacao"),
-                 "Lista deve conter 'diarizacao' para diarização");
+        for (const auto& m : modelos)
+            nomes << m;
+        QVERIFY2(nomes.contains("diarizacao"), "Lista deve conter 'diarizacao' para diarização");
     }
 
     /**
@@ -332,8 +328,7 @@ private slots:
 
         QList<QVariant> args = spy.takeFirst();
         QCOMPARE(args.at(0).toString(), QString("modelo-invalido-atdd-id09"));
-        QVERIFY2(!args.at(1).toString().isEmpty(),
-                 "Mensagem de erro não deve ser vazia");
+        QVERIFY2(!args.at(1).toString().isEmpty(), "Mensagem de erro não deve ser vazia");
     }
 
     /**
@@ -360,8 +355,7 @@ private slots:
     void atdd_sinalValidacaoIniciadaEhValido() {
         GerenciadorModelos gm;
         QSignalSpy spy(&gm, &GerenciadorModelos::validacaoIniciada);
-        QVERIFY2(spy.isValid(),
-                 "Sinal validacaoIniciada deve ser válido e conectável");
+        QVERIFY2(spy.isValid(), "Sinal validacaoIniciada deve ser válido e conectável");
     }
 
     /**
@@ -474,8 +468,7 @@ private slots:
 
         // arrange + act — inicia download HTTPS válido e cancela de imediato.
         auto r = gm.baixarModeloDeUrl(nome, "https://exemplo.com/model.bin");
-        QVERIFY2(r.has_value(),
-                 "início de download HTTPS válido deve retornar sucesso síncrono");
+        QVERIFY2(r.has_value(), "início de download HTTPS válido deve retornar sucesso síncrono");
         gm.cancelarDownload();
 
         // Drena eventos pendentes (deleteLater do reply, callbacks já enfileirados);
@@ -483,8 +476,7 @@ private slots:
         QCoreApplication::processEvents();
 
         // assert — nenhum arquivo parcial residual após o cancelamento.
-        QVERIFY2(!QFile::exists(part),
-                 qPrintable("Arquivo .part residual após cancelar: " + part));
+        QVERIFY2(!QFile::exists(part), qPrintable("Arquivo .part residual após cancelar: " + part));
 
         // cleanup defensivo (caso o ambiente tivesse rede e algo escapasse).
         QFile::remove(part);
@@ -503,20 +495,17 @@ private slots:
         QSignalSpy spyErro(&gm, &GerenciadorModelos::downloadErro);
 
         // arrange — 1º download inicia e fica "em progresso".
-        auto r1 = gm.baixarModeloDeUrl("modelo-par1-id202",
-                                       "https://exemplo.com/model-1.bin");
+        auto r1 = gm.baixarModeloDeUrl("modelo-par1-id202", "https://exemplo.com/model-1.bin");
         QVERIFY2(r1.has_value(), "1º download deve iniciar com sucesso");
 
         // act — 2º download enquanto o 1º está ativo.
-        auto r2 = gm.baixarModeloDeUrl("modelo-par2-id202",
-                                       "https://exemplo.com/model-2.bin");
+        auto r2 = gm.baixarModeloDeUrl("modelo-par2-id202", "https://exemplo.com/model-2.bin");
 
         // assert — recusado por exclusão mútua, com sinal de erro.
         QVERIFY2(!r2.has_value(), "2º download paralelo deve ser recusado");
         QCOMPARE(r2.error(), ErroModelo::JaEmAndamento);
         QCOMPARE(spyErro.count(), 1);
-        QCOMPARE(spyErro.takeFirst().at(0).toString(),
-                 QString("modelo-par2-id202"));
+        QCOMPARE(spyErro.takeFirst().at(0).toString(), QString("modelo-par2-id202"));
 
         // cleanup — libera o 1º download.
         gm.cancelarDownload();
@@ -593,8 +582,8 @@ private slots:
         tmp.flush();
 
         // Hash errado → validação falha
-        QVERIFY(!ModelChecksum::validar(tmp.fileName(),
-            "0000000000000000000000000000000000000000000000000000000000000000"));
+        QVERIFY(!ModelChecksum::validar(
+            tmp.fileName(), "0000000000000000000000000000000000000000000000000000000000000000"));
     }
 
     void tdd_validarHashVazioFail() {
@@ -673,8 +662,9 @@ private slots:
         // AGORA tem hash SHA-256 pinado em código — artefato estável e verificável,
         // ao contrário do antigo ecapa-tdnn (conversão local sem hash estável).
         QVERIFY(ModelChecksum::temHashPinado("diarizacao"));
-        QCOMPARE(ModelChecksum::getHashEsperado("diarizacao"),
-                 QStringLiteral("aa3cfc16963a10586a9393f5035d6d6b57e98d358b347f80c2a30bf4f00ceba2"));
+        QCOMPARE(
+            ModelChecksum::getHashEsperado("diarizacao"),
+            QStringLiteral("aa3cfc16963a10586a9393f5035d6d6b57e98d358b347f80c2a30bf4f00ceba2"));
         // Modelo desconhecido continua sem pin oficial.
         QVERIFY(!ModelChecksum::temHashPinado("modelo-xyz-desconhecido"));
     }
@@ -839,9 +829,8 @@ private slots:
         const std::vector<float> resultado = leitor.carregarAudio(caminho);
 
         // assert — fail-secure: vetor vazio, sem crash/UB (ID-188).
-        QVERIFY2(resultado.empty(),
-                 "carregarAudio de bytes invalidos deve retornar vetor vazio "
-                 "(fail-secure ID-188), nao crashar");
+        QVERIFY2(resultado.empty(), "carregarAudio de bytes invalidos deve retornar vetor vazio "
+                                    "(fail-secure ID-188), nao crashar");
     }
 
     /**
@@ -878,8 +867,8 @@ private slots:
             ds.writeRawData("WAVE", 4);
             // fmt subchunk
             ds.writeRawData("fmt ", 4);
-            ds << static_cast<quint32>(16);             // Subchunk1Size (PCM)
-            ds << static_cast<quint16>(1);              // AudioFormat = PCM
+            ds << static_cast<quint32>(16); // Subchunk1Size (PCM)
+            ds << static_cast<quint16>(1);  // AudioFormat = PCM
             ds << static_cast<quint16>(kNumChannels);
             ds << static_cast<quint32>(kSampleRate);
             ds << static_cast<quint32>(kByteRate);
@@ -887,7 +876,7 @@ private slots:
             ds << static_cast<quint16>(kBitsPerSample);
             // data subchunk
             ds.writeRawData("data", 4);
-            ds << static_cast<quint32>(kDataSize);      // Subchunk2Size
+            ds << static_cast<quint32>(kDataSize);                   // Subchunk2Size
             const QByteArray pcm(static_cast<int>(kDataSize), '\0'); // silêncio
             ds.writeRawData(pcm.constData(), pcm.size());
         }
@@ -903,9 +892,8 @@ private slots:
         // assert — caminho feliz: retorna amostras (swr_init OK + swr_convert).
         // Resample 16kHz→16kHz é 1:1, então o tamanho fica próximo de kNumSamples
         // (FFmpeg pode aparar/atrasar 1 frame); basta provar que decodificou.
-        QVERIFY2(!resultado.empty(),
-                 "carregarAudio de um WAV PCM valido deve retornar amostras "
-                 "(happy path swr_init OK, ID-279)");
+        QVERIFY2(!resultado.empty(), "carregarAudio de um WAV PCM valido deve retornar amostras "
+                                     "(happy path swr_init OK, ID-279)");
         QVERIFY2(resultado.size() <= kNumSamples + 64,
                  "tamanho decodificado deve ser coerente com 16kHz->16kHz (1:1)");
     }

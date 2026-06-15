@@ -1,29 +1,29 @@
-#include <QtTest/QtTest>
-#include <QMap>
-#include <QString>
-#include <map>
 #include "foundation/IRepositorioAliasMap.hpp"
 #include "middleware/alias_map_lru_cache.hpp"
+#include <QMap>
+#include <QString>
+#include <QtTest/QtTest>
+#include <map>
 
 struct FakeRepositorioAlias : public IRepositorioAliasMap {
-    std::map<int, QMap<QString,QString>> dados;
-    int carregarCount  = 0;
-    int salvarCount    = 0;
+    std::map<int, QMap<QString, QString>> dados;
+    int carregarCount = 0;
+    int salvarCount = 0;
     int atualizarCount = 0;
 
-    std::expected<QMap<QString,QString>, ErroDb> carregarAliasMap(int sessaoId) override {
+    std::expected<QMap<QString, QString>, ErroDb> carregarAliasMap(int sessaoId) override {
         ++carregarCount;
         auto it = dados.find(sessaoId);
-        return (it != dados.end()) ? it->second : QMap<QString,QString>{};
+        return (it != dados.end()) ? it->second : QMap<QString, QString>{};
     }
     std::expected<void, ErroDb> salvarAlias(int sessaoId, const QString& falanteId,
-                     const QString& nome) override {
+                                            const QString& nome) override {
         ++salvarCount;
         dados[sessaoId][falanteId] = nome;
         return {};
     }
     std::expected<void, ErroDb> atualizarAlias(int sessaoId, const QString& falanteId,
-                        const QString& nome) override {
+                                               const QString& nome) override {
         ++atualizarCount;
         dados[sessaoId][falanteId] = nome;
         return {};
@@ -40,7 +40,7 @@ private slots:
         fake.dados[1] = {{"MEDICO", "Dr. Silva"}};
         AliasMapLRUCache cache(&fake);
 
-        QMap<QString,QString> mapa = cache.buscarMapa(1);
+        QMap<QString, QString> mapa = cache.buscarMapa(1);
 
         QCOMPARE(fake.carregarCount, 1);
         QCOMPARE(mapa["MEDICO"], QString("Dr. Silva"));
@@ -73,7 +73,7 @@ private slots:
 
         cache.escreverAlias(1, "MEDICO", "Dr. Costa");
 
-        QMap<QString,QString> mapa = cache.buscarMapa(1);
+        QMap<QString, QString> mapa = cache.buscarMapa(1);
         QCOMPARE(fake.carregarCount, 0);
         QCOMPARE(mapa["MEDICO"], QString("Dr. Costa"));
     }
@@ -93,7 +93,7 @@ private slots:
         QCOMPARE(fake.atualizarCount, 1);
 
         // Cache reflete o novo valor sem chamar carregarAliasMap
-        QMap<QString,QString> mapa = cache.buscarMapa(1);
+        QMap<QString, QString> mapa = cache.buscarMapa(1);
         QCOMPARE(fake.carregarCount, 0);
         QCOMPARE(mapa["MEDICO"], QString("Dr. Costa"));
     }

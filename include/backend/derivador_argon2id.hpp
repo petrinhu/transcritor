@@ -26,9 +26,9 @@
 class DerivadorArgon2id final : public IDerivadorChave {
 public:
     // Parâmetros Argon2id (OWASP minimum 2023)
-    static constexpr uint32_t M_COST = 65536;  // 64 MB RAM — resistência GPU
-    static constexpr uint32_t T_COST = 3;      // 3 iterações
-    static constexpr uint32_t P_COST = 4;      // 4 threads paralelas
+    static constexpr uint32_t M_COST = 65536; // 64 MB RAM — resistência GPU
+    static constexpr uint32_t T_COST = 3;     // 3 iterações
+    static constexpr uint32_t P_COST = 4;     // 4 threads paralelas
 
     /**
      * @brief Deriva 32 bytes de chave usando Argon2id (OpenSSL 3.2+ EVP_KDF).

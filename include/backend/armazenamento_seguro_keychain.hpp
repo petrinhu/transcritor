@@ -43,14 +43,13 @@ public:
     ArmazenamentoSeguroKeychain(ArmazenamentoSeguroKeychain&&) = delete;
     ArmazenamentoSeguroKeychain& operator=(ArmazenamentoSeguroKeychain&&) = delete;
 
-    [[nodiscard]] std::expected<void, ErroArmazenamento>
-        armazenar(const QString& chave, const QString& segredo) override;
+    [[nodiscard]] std::expected<void, ErroArmazenamento> armazenar(const QString& chave,
+                                                                   const QString& segredo) override;
 
     [[nodiscard]] std::expected<std::optional<QString>, ErroArmazenamento>
-        recuperar(const QString& chave) override;
+    recuperar(const QString& chave) override;
 
-    [[nodiscard]] std::expected<void, ErroArmazenamento>
-        remover(const QString& chave) override;
+    [[nodiscard]] std::expected<void, ErroArmazenamento> remover(const QString& chave) override;
 
     /// true se há backend de keyring acessível nesta sessão. Nunca lança.
     [[nodiscard]] bool disponivel() const override;

@@ -45,8 +45,8 @@ public:
 private:
     struct Entry {
         EngineMetadata meta;
-        FactoryFn      fn;
+        FactoryFn fn;
     };
     std::vector<Entry> entries_;
-    bool               frozen_ = false;
+    bool frozen_ = false;
 };

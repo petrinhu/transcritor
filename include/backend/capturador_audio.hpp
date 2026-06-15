@@ -4,11 +4,11 @@
 #include "foundation/IAudioCaptura.hpp"
 #include "foundation/IDispositivosAudio.hpp"
 #include <QAudioDevice>
-#include <QMediaDevices>
 #include <QAudioSource>
-#include <QIODevice>
-#include <QTimer>
 #include <QByteArray>
+#include <QIODevice>
+#include <QMediaDevices>
+#include <QTimer>
 #include <atomic>
 #include <memory>
 #include <optional>
@@ -78,7 +78,7 @@ private:
     QTimer timer_;
     std::unique_ptr<QAudioSource> fonteAudio_;
     std::unique_ptr<AudioRAII> sessaoAudio_; // Gerenciador RAII para a sessão de captura
-    
+
     QIODevice* dispositivoAudio_ = nullptr;
     QByteArray bufferLeitura_;
     std::atomic<bool> capturando_{false};

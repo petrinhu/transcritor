@@ -1,33 +1,30 @@
 #include "middleware/processador_vad.hpp"
 #include <QDebug>
-#include <cmath>
 #include <algorithm>
+#include <cmath>
 #include <numeric>
 
 /**
  * @file processador_vad.cpp
  * @brief Implementação do detector de voz (VAD) via Energia RMS e Hysteresis
- * 
+ *
  * Camada: Middleware
  * Responsabilidade: Detectar presença de fala vs silêncio médico
  */
 
 struct ProcessadorVAD::Impl {
     int sampleRate = 16000;
-    float threshold = 0.05f;      // Sensibilidade base (ajustável)
-    float ruido_fundo = 0.01f;     // Estimativa dinâmica do silêncio
+    float threshold = 0.05f;   // Sensibilidade base (ajustável)
+    float ruido_fundo = 0.01f; // Estimativa dinâmica do silêncio
     bool inicializado = false;
-    
+
     // Máquina de Estados
     bool estadoVoz = false;
-    int64_t hangoverFrames = 0;   // Contador para manter voz ativa após queda de sinal
+    int64_t hangoverFrames = 0;      // Contador para manter voz ativa após queda de sinal
     const int64_t MAX_HANGOVER = 15; // Aproximadamente 300ms-500ms de tolerância
 };
 
-ProcessadorVAD::ProcessadorVAD() 
-    : pimpl_(std::make_unique<Impl>()) 
-{
-}
+ProcessadorVAD::ProcessadorVAD() : pimpl_(std::make_unique<Impl>()) {}
 
 ProcessadorVAD::~ProcessadorVAD() = default;
 
@@ -41,7 +38,8 @@ bool ProcessadorVAD::inicializar(int sampleRate) {
 }
 
 bool ProcessadorVAD::detectarVoz(const std::vector<float>& amostras) {
-    if (!pimpl_->inicializado || amostras.empty()) return false;
+    if (!pimpl_->inicializado || amostras.empty())
+        return false;
 
     // 1. Calcular Energia RMS do frame atual
     double somaQuadrados = 0.0;
@@ -76,19 +74,19 @@ bool ProcessadorVAD::detectarVoz(const std::vector<float>& amostras) {
     return pimpl_->estadoVoz;
 }
 
-std::vector<std::pair<int64_t, int64_t>> ProcessadorVAD::extrairSegmentosVoz(
-    const std::vector<float>& amostras
-) {
+std::vector<std::pair<int64_t, int64_t>>
+ProcessadorVAD::extrairSegmentosVoz(const std::vector<float>& amostras) {
     // Para extração em lote, dividimos em janelas de 30ms
     const size_t tamanhoJanela = (pimpl_->sampleRate * 30) / 1000;
     std::vector<std::pair<int64_t, int64_t>> segmentos;
-    
+
     bool emVoz = false;
     int64_t inicioMs = 0;
 
     for (size_t i = 0; i + tamanhoJanela <= amostras.size(); i += tamanhoJanela) {
         std::vector<float> janela(amostras.begin() + static_cast<std::ptrdiff_t>(i),
-                                  amostras.begin() + static_cast<std::ptrdiff_t>(i + tamanhoJanela));
+                                  amostras.begin() +
+                                      static_cast<std::ptrdiff_t>(i + tamanhoJanela));
         bool vozDetectada = detectarVoz(janela);
         int64_t tempoAtualMs = (static_cast<int64_t>(i) * 1000) / pimpl_->sampleRate;
 
@@ -102,7 +100,8 @@ std::vector<std::pair<int64_t, int64_t>> ProcessadorVAD::extrairSegmentosVoz(
     }
 
     if (emVoz) {
-        segmentos.emplace_back(inicioMs, (static_cast<int64_t>(amostras.size()) * 1000) / pimpl_->sampleRate);
+        segmentos.emplace_back(inicioMs,
+                               (static_cast<int64_t>(amostras.size()) * 1000) / pimpl_->sampleRate);
     }
 
     return segmentos;

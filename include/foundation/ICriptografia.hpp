@@ -1,9 +1,9 @@
 #pragma once
 
-#include <QString>
+#include "foundation/secure_memory.hpp" // ID-231: SecureString (segredo auto-zerável)
 #include <QByteArray>
+#include <QString>
 #include <expected>
-#include "foundation/secure_memory.hpp"  // ID-231: SecureString (segredo auto-zerável)
 
 /**
  * @brief Erros distinguíveis de criptografia AES-256-GCM (ID-118, ADR-0003).
@@ -18,8 +18,9 @@ enum class ErroCripto {
     AutenticacaoFalhou,   ///< tag GCM inválida: dado adulterado, corrompido, ou chave errada
     ChaveInvalida,        ///< chave ausente/malformada (não derivada / tamanho incorreto)
     KdfFalhou,            ///< derivação de chave (HKDF) falhou — material de chave inutilizável
-    EntropiaIndisponivel, ///< RAND_bytes falhou ao gerar IV/nonce — cifra abortada (nonce-reuse seria catastrófico)
-    FormatoInvalido       ///< dados < IV+TAG, ou I/O de arquivo falhou — sem blob cifrável/decifrável
+    EntropiaIndisponivel, ///< RAND_bytes falhou ao gerar IV/nonce — cifra abortada (nonce-reuse
+                          ///< seria catastrófico)
+    FormatoInvalido ///< dados < IV+TAG, ou I/O de arquivo falhou — sem blob cifrável/decifrável
 };
 
 /**
@@ -48,12 +49,11 @@ public:
 
     virtual void setChaveMestre(SecureString chave) = 0;
     [[nodiscard]] virtual std::expected<QByteArray, ErroCripto>
-        criptografarTexto(const QString& texto) = 0;
+    criptografarTexto(const QString& texto) = 0;
     [[nodiscard]] virtual std::expected<SecureString, ErroCripto>
-        descriptografarTexto(const QByteArray& dados) = 0;
+    descriptografarTexto(const QByteArray& dados) = 0;
     [[nodiscard]] virtual std::expected<void, ErroCripto>
-        criptografarArquivo(const QString& origem, const QString& destino) = 0;
+    criptografarArquivo(const QString& origem, const QString& destino) = 0;
     [[nodiscard]] virtual std::expected<QByteArray, ErroCripto>
-        descriptografarArquivo(const QString& caminho) = 0;
+    descriptografarArquivo(const QString& caminho) = 0;
 };
-

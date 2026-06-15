@@ -1,16 +1,16 @@
 #pragma once
 
+#include "foundation/segmento_transcricao.hpp"
 #include <QMainWindow>
-#include <memory>
-#include <vector>
+#include <QMap>
 #include <QString>
 #include <QVector>
-#include <QMap>
-#include "foundation/segmento_transcricao.hpp"
+#include <memory>
+#include <vector>
 
 class QKeyEvent;
 class QListWidgetItem;
-class AppBootstrap;  // W5 ID-185: composition root injetado (forward-declare)
+class AppBootstrap; // W5 ID-185: composition root injetado (forward-declare)
 
 /**
  * @class JanelaPrincipal
@@ -66,8 +66,7 @@ private slots:
     void abrirAjuda();
 
     // ID-27-28-29: slots de data model e historico
-    void onSessaoCarregada(QVector<SegmentoTranscricao> segmentos,
-                           QMap<QString,QString> aliases);
+    void onSessaoCarregada(QVector<SegmentoTranscricao> segmentos, QMap<QString, QString> aliases);
     void onFalanteRenomeado(const QString& falanteId, const QString& novoNome);
     void onHistoricoItemClicado(QListWidgetItem* item);
 
@@ -84,10 +83,10 @@ private:
     void setupToolBar();
     void setupConexoes();
     void verificarHardware();
-    void mostrarDialogoSessaoInicial();     // ID-25: escolher Nova ou Continuar sessão
+    void mostrarDialogoSessaoInicial();      // ID-25: escolher Nova ou Continuar sessão
     bool mostrarDialogoSessaoInterrompida(); // ID-76: crash recovery (Retomar/Descartar)
     void verificarModelosDisponibilidade();  // ID-3-A: auto-detect modelos, abrir Wizard se faltam
-    void _renderizarEditor();               // ID-27: re-render completo do editor com rich-text
+    void _renderizarEditor();                // ID-27: re-render completo do editor com rich-text
 
     struct Impl;
     std::unique_ptr<Impl> pimpl_;

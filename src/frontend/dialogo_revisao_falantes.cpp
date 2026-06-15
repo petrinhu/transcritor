@@ -1,35 +1,35 @@
 #include "frontend/dialogo_revisao_falantes.hpp"
 #include "frontend/gate_revisao_falantes.hpp"
 
-#include <QVBoxLayout>
-#include <QHBoxLayout>
 #include <QFormLayout>
 #include <QGroupBox>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QVBoxLayout>
 #include <QWidget>
 
 struct DialogoRevisaoFalantes::Impl {
-    QStringList            pendentes;   // ids opacos ainda pendentes (mutável)
-    QStringList            descartados; // ids removidos como ruído
-    QMap<QString, QString> aliases;     // display por falante_id (atualizado ao nomear)
+    QStringList pendentes;          // ids opacos ainda pendentes (mutável)
+    QStringList descartados;        // ids removidos como ruído
+    QMap<QString, QString> aliases; // display por falante_id (atualizado ao nomear)
 
     QPushButton* botaoExportar = nullptr;
     QPushButton* botaoCancelar = nullptr;
 
     // Linha por falante: o container some quando o falante é nomeado/descartado.
-    QMap<QString, QWidget*>   linhas;
+    QMap<QString, QWidget*> linhas;
     QMap<QString, QLineEdit*> campos;
 };
 
-DialogoRevisaoFalantes::DialogoRevisaoFalantes(const QStringList&            pendentes,
+DialogoRevisaoFalantes::DialogoRevisaoFalantes(const QStringList& pendentes,
                                                const QMap<QString, QString>& aliases,
-                                               QWidget*                      parent)
+                                               QWidget* parent)
     : QDialog(parent), d_(std::make_unique<Impl>()) {
     d_->pendentes = pendentes;
-    d_->aliases   = aliases;
+    d_->aliases = aliases;
     construirUi();
     reavaliarPendencias();
 }
@@ -53,10 +53,10 @@ void DialogoRevisaoFalantes::construirUi() {
 
     auto* layout = new QVBoxLayout(this);
 
-    auto* intro = new QLabel(
-        "Antes de exportar o prontuário, identifique cada falante.\n"
-        "Dê um nome ou rótulo clínico (ex.: \"Paciente\", \"Acompanhante\"), "
-        "ou descarte como ruído. \"PACIENTE_N\" não conta como nomeado.", this);
+    auto* intro = new QLabel("Antes de exportar o prontuário, identifique cada falante.\n"
+                             "Dê um nome ou rótulo clínico (ex.: \"Paciente\", \"Acompanhante\"), "
+                             "ou descarte como ruído. \"PACIENTE_N\" não conta como nomeado.",
+                             this);
     intro->setObjectName("labelIntro");
     intro->setWordWrap(true);
     layout->addWidget(intro);
@@ -130,7 +130,8 @@ void DialogoRevisaoFalantes::aplicarNome(const QString& falanteId) {
     emit falanteNomeado(falanteId, nome);
 
     d_->pendentes.removeAll(falanteId);
-    if (auto* linha = d_->linhas.value(falanteId)) linha->hide();
+    if (auto* linha = d_->linhas.value(falanteId))
+        linha->hide();
     reavaliarPendencias();
 }
 
@@ -139,7 +140,8 @@ void DialogoRevisaoFalantes::descartar(const QString& falanteId) {
         d_->descartados.append(falanteId);
 
     d_->pendentes.removeAll(falanteId);
-    if (auto* linha = d_->linhas.value(falanteId)) linha->hide();
+    if (auto* linha = d_->linhas.value(falanteId))
+        linha->hide();
     reavaliarPendencias();
 }
 

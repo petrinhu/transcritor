@@ -1,9 +1,9 @@
 #pragma once
 
-#include <vector>
 #include <memory>
+#include <vector>
 
-#include "foundation/ISupressorRuido.hpp"  // ID-229: implementa a porta de pipeline
+#include "foundation/ISupressorRuido.hpp" // ID-229: implementa a porta de pipeline
 
 /**
  * @class SupressorRuido
@@ -42,4 +42,3 @@ private:
     struct Impl;
     std::unique_ptr<Impl> pimpl_;
 };
-

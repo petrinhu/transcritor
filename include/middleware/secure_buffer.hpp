@@ -1,12 +1,12 @@
 #pragma once
 
-#include <vector>
 #include <algorithm>
-#include <iterator>
 #include <cstring>
+#include <iterator>
 #include <limits>
 #include <new>
 #include <openssl/crypto.h>
+#include <vector>
 
 // ID-231: ZeroingAllocator e SecureVec migraram para a Foundation (secure_memory.hpp),
 // pois a porta ICriptografia (Foundation) expõe SecureString — o tipo do segredo é
@@ -32,8 +32,7 @@
  * vector() mutável permanece para leitura e mutação IN-PLACE (sem mudar o
  * tamanho); crescer por ele é o risco residual documentado naquele método.
  */
-template <typename T>
-class SecureBuffer {
+template <typename T> class SecureBuffer {
 public:
     SecureBuffer() = default;
     explicit SecureBuffer(size_t size) : data_(size) {}
@@ -49,9 +48,7 @@ public:
      */
     explicit SecureBuffer(std::vector<T>&& origem) noexcept : data_(std::move(origem)) {}
 
-    ~SecureBuffer() {
-        limpar();
-    }
+    ~SecureBuffer() { limpar(); }
 
     // Proibir cópia para evitar duplicatas na RAM
     SecureBuffer(const SecureBuffer&) = delete;
@@ -106,7 +103,7 @@ public:
             SecureVec<T> destinoSeguro;
             destinoSeguro.reserve(size);
             destinoSeguro.assign(data_.begin(), data_.end()); // copia o vivo
-            destinoSeguro.resize(size);                        // zera a cauda nova
+            destinoSeguro.resize(size);                       // zera a cauda nova
 
             // Zera fisicamente o bloco antigo de data_ ANTES de substituí-lo.
             // Cobre a CAPACIDADE inteira (não só size()): a região ociosa
@@ -150,12 +147,12 @@ public:
      * Caminho sem realloc (size+n <= capacity): redimensionar faz resize in-place
      * e a cópia abaixo escreve direto na cauda — zero blocos órfãos.
      */
-    template <typename It>
-    void anexar(It primeiro, It ultimo) {
+    template <typename It> void anexar(It primeiro, It ultimo) {
         const size_t antigo = data_.size();
         const auto n = static_cast<size_t>(std::distance(primeiro, ultimo));
-        if (n == 0) return;
-        redimensionar(antigo + n);                 // cresce seguro (cleanse do bloco antigo)
+        if (n == 0)
+            return;
+        redimensionar(antigo + n); // cresce seguro (cleanse do bloco antigo)
         std::copy(primeiro, ultimo, data_.begin() + static_cast<ptrdiff_t>(antigo));
     }
 
@@ -187,9 +184,8 @@ private:
     // que dados sensíveis nunca sobrevivem em RAM nem como bytes nem como slot.
     void zerarELiberar() noexcept {
         limpar();
-        std::vector<T>().swap(data_);  // troca por vazio: libera e zera o size
+        std::vector<T>().swap(data_); // troca por vazio: libera e zera o size
     }
 
     std::vector<T> data_;
 };
-

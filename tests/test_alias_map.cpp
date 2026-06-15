@@ -9,11 +9,11 @@
  * Nota: cada teste usa QTemporaryDir para banco isolado.
  */
 
-#include <QtTest>
-#include <QTemporaryDir>
-#include <QMap>
 #include "backend/gerenciador_banco.hpp"
 #include "foundation/erros_db.hpp"
+#include <QMap>
+#include <QTemporaryDir>
+#include <QtTest>
 
 class TestAliasMap : public QObject {
     Q_OBJECT
@@ -112,7 +112,7 @@ private slots:
         int sessaoB = banco.sessaoAtualId();
 
         auto mapaBR = banco.carregarAliasMap(sessaoB);
-        QVERIFY(mapaBR.has_value());  // sessão sem aliases é Ok({}), não erro
+        QVERIFY(mapaBR.has_value()); // sessão sem aliases é Ok({}), não erro
         QVERIFY(mapaBR->isEmpty());
     }
 
@@ -153,7 +153,7 @@ private slots:
         QVERIFY(banco.salvarSessao("Sessão Multi").has_value());
         int sessaoId = banco.sessaoAtualId();
 
-        QVERIFY(banco.salvarAlias(sessaoId, "MÉDICO",    "Dr. Carlos").has_value());
+        QVERIFY(banco.salvarAlias(sessaoId, "MÉDICO", "Dr. Carlos").has_value());
         QVERIFY(banco.salvarAlias(sessaoId, "PACIENTE 1", "Ana").has_value());
         QVERIFY(banco.salvarAlias(sessaoId, "PACIENTE 2", "Bruno").has_value());
 
@@ -161,7 +161,7 @@ private slots:
         QVERIFY(mapaR.has_value());
         const auto& mapa = *mapaR;
         QCOMPARE(mapa.size(), 3);
-        QCOMPARE(mapa["MÉDICO"],     QString("Dr. Carlos"));
+        QCOMPARE(mapa["MÉDICO"], QString("Dr. Carlos"));
         QCOMPARE(mapa["PACIENTE 1"], QString("Ana"));
         QCOMPARE(mapa["PACIENTE 2"], QString("Bruno"));
     }

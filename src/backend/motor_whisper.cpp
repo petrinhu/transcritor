@@ -1,39 +1,37 @@
 #include "backend/motor_whisper.hpp"
 #include "backend/whisper_context_pool.hpp"
 #include "middleware/detector_gpu.hpp"
+#include "whisper.h"
 #include <QDebug>
 #include <QFile>
-#include <vector>
-#include <string>
 #include <mutex>
-#include "whisper.h"
+#include <string>
+#include <vector>
 
 // ── Impl (pimpl) ─────────────────────────────────────────────────────────────
 
 struct MotorWhisper::Impl {
-    IWhisperPool*                          pool      = nullptr;  // non-owning
-    std::unique_ptr<WhisperContextPool>    ownedPool;            // dono quando auto-criado
-    whisper_full_params                    params_;              // template; copiado por chamada
-    std::string                            promptBuffer_;        // template; copiado por chamada
-    std::vector<std::pair<int64_t,QString>> segmentos;
-    std::mutex                             segmentos_mutex;
-    std::mutex                             config_mutex;
-    QString                                backend = "CPU";
+    IWhisperPool* pool = nullptr;                  // non-owning
+    std::unique_ptr<WhisperContextPool> ownedPool; // dono quando auto-criado
+    whisper_full_params params_;                   // template; copiado por chamada
+    std::string promptBuffer_;                     // template; copiado por chamada
+    std::vector<std::pair<int64_t, QString>> segmentos;
+    std::mutex segmentos_mutex;
+    std::mutex config_mutex;
+    QString backend = "CPU";
 
     // params_ na init list (useInitializationList): defaults greedy do whisper.cpp;
     // os campos abaixo sobrescrevem pontos específicos do template.
-    Impl()
-        : params_(whisper_full_default_params(WHISPER_SAMPLING_GREEDY))
-    {
-        params_.print_progress   = false;
-        params_.print_special    = false;
-        params_.print_realtime   = false;
+    Impl() : params_(whisper_full_default_params(WHISPER_SAMPLING_GREEDY)) {
+        params_.print_progress = false;
+        params_.print_special = false;
+        params_.print_realtime = false;
         params_.print_timestamps = true;
-        params_.translate        = false;
-        params_.no_context       = true;
-        params_.single_segment   = false;
-        params_.max_tokens       = 0;
-        params_.audio_ctx        = 0;
+        params_.translate = false;
+        params_.no_context = true;
+        params_.single_segment = false;
+        params_.max_tokens = 0;
+        params_.audio_ctx = 0;
 
         DetectorGPU detector;
         backend = detector.getNomeBackend();
@@ -42,12 +40,9 @@ struct MotorWhisper::Impl {
 
 // ── Construtores ──────────────────────────────────────────────────────────────
 
-MotorWhisper::MotorWhisper()
-    : pimpl_(std::make_unique<Impl>()) {}
+MotorWhisper::MotorWhisper() : pimpl_(std::make_unique<Impl>()) {}
 
-MotorWhisper::MotorWhisper(IWhisperPool* pool_injetado)
-    : pimpl_(std::make_unique<Impl>())
-{
+MotorWhisper::MotorWhisper(IWhisperPool* pool_injetado) : pimpl_(std::make_unique<Impl>()) {
     pimpl_->pool = pool_injetado;
 }
 
@@ -70,17 +65,17 @@ bool MotorWhisper::carregarModelo(const QString& caminhoModelo) {
     descarregarModelo();
 
     DetectorGPU detector;
-    const int vram_mb   = static_cast<int>(detector.getVramDisponivel());
+    const int vram_mb = static_cast<int>(detector.getVramDisponivel());
     const int modelo_mb = static_cast<int>(QFile(caminhoModelo).size() / (1024 * 1024));
 
-    pimpl_->ownedPool = std::make_unique<WhisperContextPool>(
-        caminhoModelo.toStdString(), vram_mb, modelo_mb);
+    pimpl_->ownedPool =
+        std::make_unique<WhisperContextPool>(caminhoModelo.toStdString(), vram_mb, modelo_mb);
     pimpl_->pool = pimpl_->ownedPool.get();
 
     const bool ok = pimpl_->pool->saudavel();
     if (ok)
-        qDebug() << "MotorWhisper: Pool criado —"
-                 << pimpl_->pool->capacidade() << "slots. Backend:" << backendAtivo();
+        qDebug() << "MotorWhisper: Pool criado —" << pimpl_->pool->capacidade()
+                 << "slots. Backend:" << backendAtivo();
     else
         qCritical() << "MotorWhisper: Falha ao criar pool de contextos Whisper";
     return ok;
@@ -90,7 +85,7 @@ bool MotorWhisper::carregarModelo(const QString& caminhoModelo) {
 
 void MotorWhisper::descarregarModelo() {
     pimpl_->pool = nullptr;
-    pimpl_->ownedPool.reset();          // WhisperContextPool::~dtor faz whisper_free por slot
+    pimpl_->ownedPool.reset(); // WhisperContextPool::~dtor faz whisper_free por slot
     std::lock_guard lock(pimpl_->segmentos_mutex);
     pimpl_->segmentos.clear();
 }
@@ -103,10 +98,8 @@ bool MotorWhisper::modeloCarregado() const {
 
 // ── transcrever ───────────────────────────────────────────────────────────────
 
-std::optional<MotorWhisper::ResultadoTranscricao> MotorWhisper::transcrever(
-    IAudioFrame&& frame,
-    const QString& idioma)
-{
+std::optional<MotorWhisper::ResultadoTranscricao> MotorWhisper::transcrever(IAudioFrame&& frame,
+                                                                            const QString& idioma) {
     // ID-13 (ADR-0004): a transcrição é dona temporária do quadro; ao retornar, o
     // pcm (SecureVec) é zerado por RAII. Lemos as amostras direto do SecureVec.
     const auto& amostras = frame.pcm;
@@ -135,14 +128,13 @@ std::optional<MotorWhisper::ResultadoTranscricao> MotorWhisper::transcrever(
     whisper_full_params localParams{};
     {
         std::lock_guard lock(pimpl_->config_mutex);
-        localPrompt  = pimpl_->promptBuffer_;
-        localParams  = pimpl_->params_;
+        localPrompt = pimpl_->promptBuffer_;
+        localParams = pimpl_->params_;
     }
-    localParams.language       = localIdioma.c_str();
+    localParams.language = localIdioma.c_str();
     localParams.initial_prompt = localPrompt.empty() ? nullptr : localPrompt.c_str();
 
-    if (whisper_full(ctx, localParams, amostras.data(),
-                     static_cast<int>(amostras.size())) != 0) {
+    if (whisper_full(ctx, localParams, amostras.data(), static_cast<int>(amostras.size())) != 0) {
         guard->marcarDoente();
         qCritical() << "MotorWhisper: Falha na inferência whisper_full";
         return std::nullopt;
@@ -155,12 +147,12 @@ std::optional<MotorWhisper::ResultadoTranscricao> MotorWhisper::transcrever(
     // whisper_full_get_token_p (esta versão do whisper.cpp não expõe ...token_prob).
     // Tokens especiais (timestamp/SOT/EOT/idioma) têm id < 0 ou id > 50256 nos modelos
     // multilíngues (vocab base = índices 0..50256) e são excluídos para não diluir a média.
-    constexpr int TOKEN_ESPECIAL_MAX = 50256;  // último token "normal" do vocabulário Whisper
+    constexpr int TOKEN_ESPECIAL_MAX = 50256; // último token "normal" do vocabulário Whisper
 
     std::vector<std::pair<int64_t, QString>> segmentosLocais;
     QString textoCompleto;
-    float   somaProbabilidade = 0.0f;
-    int     totalTokensValidos = 0;
+    float somaProbabilidade = 0.0f;
+    int totalTokensValidos = 0;
 
     const int n_segmentos = whisper_full_n_segments(ctx);
     for (int i = 0; i < n_segmentos; ++i) {
@@ -169,26 +161,27 @@ std::optional<MotorWhisper::ResultadoTranscricao> MotorWhisper::transcrever(
         const int n_tokens = whisper_full_n_tokens(ctx, i);
         for (int j = 0; j < n_tokens; ++j) {
             const whisper_token id = whisper_full_get_token_id(ctx, i, j);
-            if (id < 0 || id > TOKEN_ESPECIAL_MAX)  // pula tokens especiais
+            if (id < 0 || id > TOKEN_ESPECIAL_MAX) // pula tokens especiais
                 continue;
             somaProbabilidade += whisper_full_get_token_p(ctx, i, j);
             ++totalTokensValidos;
         }
 
-        const int64_t t0  = whisper_full_get_segment_t0(ctx, i) * 10;
-        QString       seg = QString::fromUtf8(texto).trimmed();
+        const int64_t t0 = whisper_full_get_segment_t0(ctx, i) * 10;
+        QString seg = QString::fromUtf8(texto).trimmed();
         segmentosLocais.emplace_back(t0, seg);
 
         if (!seg.isEmpty()) {
-            if (!textoCompleto.isEmpty()) textoCompleto += " ";
+            if (!textoCompleto.isEmpty())
+                textoCompleto += " ";
             textoCompleto += seg;
         }
     }
 
     // Sem nenhum token válido → fallback neutro 0.5 (nem confiante, nem descartável).
     const float confiancaMedia = (totalTokensValidos > 0)
-        ? (somaProbabilidade / static_cast<float>(totalTokensValidos))
-        : 0.5f;
+                                     ? (somaProbabilidade / static_cast<float>(totalTokensValidos))
+                                     : 0.5f;
 
     {
         std::lock_guard lock(pimpl_->segmentos_mutex);

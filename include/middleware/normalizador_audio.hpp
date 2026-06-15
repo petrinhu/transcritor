@@ -1,13 +1,13 @@
 #pragma once
 
-#include <vector>
-#include <memory>
 #include <cstdint>
+#include <memory>
+#include <vector>
 
 /**
  * @class NormalizadorAudio
  * @brief Normalização de áudio (AGC - Automatic Gain Control)
- * 
+ *
  * Camada: Middleware
  * Responsabilidade: Ajustar nível de áudio para um RMS alvo (ex: -16dB)
  * de forma suave e protegendo contra clipping.
@@ -39,4 +39,3 @@ private:
     struct Impl;
     std::unique_ptr<Impl> pimpl_;
 };
-

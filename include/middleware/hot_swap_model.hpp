@@ -1,11 +1,11 @@
 #pragma once
 
-#include <QString>
-#include <mutex>
-#include <memory>
-#include <atomic>
-#include "foundation/IMotorTranscricao.hpp"
 #include "foundation/IEngineFactory.hpp"
+#include "foundation/IMotorTranscricao.hpp"
+#include <QString>
+#include <atomic>
+#include <memory>
+#include <mutex>
 
 /**
  * @class HotSwapModel
@@ -48,8 +48,7 @@ public:
      * @return true se o engine foi trocado; false se a factory falhou, o modelo não
      *         carregou ou houve exceção (motor_ original preservado em todos os casos).
      */
-    bool trocarEngine(const QString& nomeEngine,
-                      IEngineFactory& factory,
+    bool trocarEngine(const QString& nomeEngine, IEngineFactory& factory,
                       const QString& caminhoModelo = {});
 
     [[nodiscard]] bool emTroca() const { return emTroca_; }
@@ -59,4 +58,3 @@ private:
     std::mutex mutexTroca_;
     std::atomic<bool> emTroca_{false};
 };
-

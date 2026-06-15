@@ -8,15 +8,15 @@
  * é resetado para identidade entre testes via init().
  */
 
-#include <QtTest>
-#include <QTemporaryDir>
 #include <QFile>
-#include <QFileInfo>
 #include <QFileDevice>
+#include <QFileInfo>
+#include <QTemporaryDir>
 #include <QTextStream>
+#include <QtTest>
 
-#include "utils/logger.hpp"
 #include "middleware/anonimizador_lgpd.hpp"
+#include "utils/logger.hpp"
 
 class TestLogger : public QObject {
     Q_OBJECT
@@ -26,7 +26,8 @@ class TestLogger : public QObject {
 
     QString lerLog() const {
         QFile f(logPath_);
-        if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return {};
+        if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+            return {};
         const QString c = QTextStream(&f).readAll();
         f.close();
         return c;
@@ -47,7 +48,7 @@ private slots:
     }
 
     void init() {
-        Logger::instancia().definirAnonimizador(nullptr);  // identidade
+        Logger::instancia().definirAnonimizador(nullptr); // identidade
         limparLog();
     }
 
@@ -70,12 +71,14 @@ private slots:
 
     void tdd_anonimizadorAplicadoAntesDeEscrever() {
         Logger::instancia().definirAnonimizador([](const QString& s) {
-            QString r = s; r.replace(QStringLiteral("SEGREDO"), QStringLiteral("[OCULTO]"));
+            QString r = s;
+            r.replace(QStringLiteral("SEGREDO"), QStringLiteral("[OCULTO]"));
             return r;
         });
         Logger::instancia().info(QStringLiteral("contém SEGREDO aqui"));
         const QString c = lerLog();
-        QVERIFY2(!c.contains(QStringLiteral("SEGREDO")), "PII não anonimizada vazou para o arquivo");
+        QVERIFY2(!c.contains(QStringLiteral("SEGREDO")),
+                 "PII não anonimizada vazou para o arquivo");
         QVERIFY(c.contains(QStringLiteral("[OCULTO]")));
     }
 
@@ -90,12 +93,12 @@ private slots:
     void tdd_logFilePermissoesRestritas() {
         Logger::instancia().info(QStringLiteral("linha qualquer para criar o arquivo"));
         const QFile::Permissions perms = QFileInfo(logPath_).permissions();
-        QVERIFY2(!(perms & QFileDevice::ReadGroup),  "log legível pelo grupo (ID-211)");
+        QVERIFY2(!(perms & QFileDevice::ReadGroup), "log legível pelo grupo (ID-211)");
         QVERIFY2(!(perms & QFileDevice::WriteGroup), "log gravável pelo grupo (ID-211)");
-        QVERIFY2(!(perms & QFileDevice::ReadOther),  "log legível por outros (ID-211)");
+        QVERIFY2(!(perms & QFileDevice::ReadOther), "log legível por outros (ID-211)");
         QVERIFY2(!(perms & QFileDevice::WriteOther), "log gravável por outros (ID-211)");
         // E mantém o acesso do dono (não pode ter zerado as permissões).
-        QVERIFY2(perms & QFileDevice::ReadOwner,  "dono perdeu leitura do log (ID-211)");
+        QVERIFY2(perms & QFileDevice::ReadOwner, "dono perdeu leitura do log (ID-211)");
         QVERIFY2(perms & QFileDevice::WriteOwner, "dono perdeu escrita do log (ID-211)");
     }
 

@@ -8,15 +8,15 @@
  *   3. toDisplayString retorna formato [ddmmyyyy - hh:mm:ss.d - utc±x] - [nome]: texto
  */
 
-#include <QtTest>
-#include <QDateTime>
-#include <QTimeZone>
-#include "foundation/segmento_transcricao.hpp"
-#include "foundation/foundation.hpp"
-#include "foundation/IMotorTranscricao.hpp"
-#include "foundation/IMotorDiarizacao.hpp"
 #include "foundation/IAudioCaptura.hpp"
 #include "foundation/ICriptografia.hpp"
+#include "foundation/IMotorDiarizacao.hpp"
+#include "foundation/IMotorTranscricao.hpp"
+#include "foundation/foundation.hpp"
+#include "foundation/segmento_transcricao.hpp"
+#include <QDateTime>
+#include <QTimeZone>
+#include <QtTest>
 
 // ── Mocks ─────────────────────────────────────────────────────────────────────
 
@@ -24,9 +24,7 @@ class MockMotorTranscricao : public IMotorTranscricao {
 public:
     bool carregarModelo(const QString&) override { return true; }
     bool modeloCarregado() const override { return true; }
-    std::optional<ResultadoTranscricao> transcrever(
-        IAudioFrame&&, const QString&) override
-    {
+    std::optional<ResultadoTranscricao> transcrever(IAudioFrame&&, const QString&) override {
         return ResultadoTranscricao{"transcrição teste", 0.85f};
     }
     void definirPromptInicial(const QString&) override {}
@@ -50,18 +48,28 @@ class MockMotorDiarizacao : public IMotorDiarizacao {
 public:
     bool inicializar() override { return true; }
     std::vector<float> extrairEmbedding(const IAudioFrame&) override { return {}; }
-    float compararEmbeddings(const std::vector<float>&, const std::vector<float>&) override { return 0.0f; }
+    float compararEmbeddings(const std::vector<float>&, const std::vector<float>&) override {
+        return 0.0f;
+    }
     void registrarMedico(const std::vector<float>&) override {}
     QString identificarFalante(const std::vector<float>&) override { return "MEDICO"; }
 };
 
 class MockCriptografia : public ICriptografia {
 public:
-    void setChaveMestre(SecureString) override {}  // ID-231
-    std::expected<QByteArray, ErroCripto> criptografarTexto(const QString&) override { return QByteArray{}; }
-    std::expected<SecureString, ErroCripto> descriptografarTexto(const QByteArray&) override { return SecureString{}; }
-    std::expected<void, ErroCripto> criptografarArquivo(const QString&, const QString&) override { return {}; }
-    std::expected<QByteArray, ErroCripto> descriptografarArquivo(const QString&) override { return QByteArray{}; }
+    void setChaveMestre(SecureString) override {} // ID-231
+    std::expected<QByteArray, ErroCripto> criptografarTexto(const QString&) override {
+        return QByteArray{};
+    }
+    std::expected<SecureString, ErroCripto> descriptografarTexto(const QByteArray&) override {
+        return SecureString{};
+    }
+    std::expected<void, ErroCripto> criptografarArquivo(const QString&, const QString&) override {
+        return {};
+    }
+    std::expected<QByteArray, ErroCripto> descriptografarArquivo(const QString&) override {
+        return QByteArray{};
+    }
 };
 
 // ── Suite ATDD + TDD ──────────────────────────────────────────────────────────
@@ -81,14 +89,14 @@ private slots:
      */
     void atdd_SegmentoTranscricaoExisteEmFoundation() {
         SegmentoTranscricao seg;
-        seg.ts_ms      = 1000LL;
+        seg.ts_ms = 1000LL;
         seg.falante_id = "MEDICO";
-        seg.texto      = "Pressão arterial 120x80.";
-        seg.confianca  = 0.9f;
+        seg.texto = "Pressão arterial 120x80.";
+        seg.confianca = 0.9f;
 
-        QCOMPARE(seg.ts_ms,      1000LL);
+        QCOMPARE(seg.ts_ms, 1000LL);
         QCOMPARE(seg.falante_id, QString("MEDICO"));
-        QCOMPARE(seg.texto,      QString("Pressão arterial 120x80."));
+        QCOMPARE(seg.texto, QString("Pressão arterial 120x80."));
         QVERIFY(seg.confianca > 0.0f);
     }
 
@@ -101,45 +109,42 @@ private slots:
      */
     void atdd_FoundationSinalTransportaSegmento() {
         auto mockMotor = std::make_unique<MockMotorTranscricao>();
-        auto mockDiar  = std::make_unique<MockMotorDiarizacao>();
-        auto mockCap   = std::make_unique<MockAudioCaptura>();
+        auto mockDiar = std::make_unique<MockMotorDiarizacao>();
+        auto mockCap = std::make_unique<MockAudioCaptura>();
         auto mockCripto = std::make_unique<MockCriptografia>();
 
-        Foundation foundation(
-            std::move(mockMotor),
-            std::move(mockDiar),
-            std::move(mockCap),
-            std::move(mockCripto));
+        Foundation foundation(std::move(mockMotor), std::move(mockDiar), std::move(mockCap),
+                              std::move(mockCripto));
         QVERIFY(foundation.inicializar());
 
         SegmentoTranscricao recebido;
         bool sinalEmitido = false;
 
-        connect(&foundation, &Foundation::novaTranscricao,
-                this, [&](const SegmentoTranscricao& seg) {
-            recebido = seg;
-            sinalEmitido = true;
-        });
+        connect(&foundation, &Foundation::novaTranscricao, this,
+                [&](const SegmentoTranscricao& seg) {
+                    recebido = seg;
+                    sinalEmitido = true;
+                });
 
         // Emite sinal com segmento simulado
         SegmentoTranscricao seg;
-        seg.ts_ms      = QDateTime::currentMSecsSinceEpoch();
+        seg.ts_ms = QDateTime::currentMSecsSinceEpoch();
         seg.falante_id = "MEDICO";
-        seg.texto      = "Texto da consulta.";
-        seg.confianca  = 0.8f;
+        seg.texto = "Texto da consulta.";
+        seg.confianca = 0.8f;
         emit foundation.novaTranscricao(seg);
 
-        QVERIFY2(sinalEmitido,       "Sinal novaTranscricao deve ser emitido");
+        QVERIFY2(sinalEmitido, "Sinal novaTranscricao deve ser emitido");
         QVERIFY2(!recebido.falante_id.isEmpty(), "falante_id não pode ser vazio");
-        QVERIFY2(!recebido.texto.isEmpty(),      "texto não pode ser vazio");
-        QVERIFY2(recebido.ts_ms > 0,             "ts_ms deve ser timestamp válido");
+        QVERIFY2(!recebido.texto.isEmpty(), "texto não pode ser vazio");
+        QVERIFY2(recebido.ts_ms > 0, "ts_ms deve ser timestamp válido");
     }
 
     // ── TDD — Construção ───────────────────────────────────────────────────────
 
     void testConstrucaoDefault() {
         SegmentoTranscricao seg;
-        QCOMPARE(seg.ts_ms,     0LL);
+        QCOMPARE(seg.ts_ms, 0LL);
         QVERIFY(seg.falante_id.isEmpty());
         QVERIFY(seg.texto.isEmpty());
         QCOMPARE(seg.confianca, 0.0f);
@@ -147,13 +152,13 @@ private slots:
 
     void testCamposIndependentes() {
         SegmentoTranscricao a, b;
-        a.ts_ms      = 500LL;
+        a.ts_ms = 500LL;
         a.falante_id = "PACIENTE_1";
-        a.texto      = "Dói aqui.";
-        a.confianca  = 0.75f;
+        a.texto = "Dói aqui.";
+        a.confianca = 0.75f;
 
         // b permanece default — sem vazamento de estado entre instâncias
-        QCOMPARE(b.ts_ms,     0LL);
+        QCOMPARE(b.ts_ms, 0LL);
         QVERIFY(b.falante_id.isEmpty());
     }
 
@@ -161,10 +166,10 @@ private slots:
 
     void testIgualdade() {
         SegmentoTranscricao a, b;
-        a.ts_ms      = 1000LL;
+        a.ts_ms = 1000LL;
         a.falante_id = "MEDICO";
-        a.texto      = "Ok.";
-        a.confianca  = 1.0f;
+        a.texto = "Ok.";
+        a.confianca = 1.0f;
 
         b = a;
         QVERIFY(a == b);
@@ -199,32 +204,27 @@ private slots:
      */
     void testToDisplayStringContemNomeETexto() {
         SegmentoTranscricao seg;
-        seg.ts_ms      = QDateTime::currentMSecsSinceEpoch();
+        seg.ts_ms = QDateTime::currentMSecsSinceEpoch();
         seg.falante_id = "MEDICO";
-        seg.texto      = "Diagnóstico preliminar.";
-        seg.confianca  = 0.9f;
+        seg.texto = "Diagnóstico preliminar.";
+        seg.confianca = 0.9f;
 
         QString display = seg.toDisplayString("Dr. Petrus");
 
-        QVERIFY2(display.contains("Dr. Petrus"),
-                 "Nome display deve aparecer no resultado");
-        QVERIFY2(display.contains("Diagnóstico preliminar."),
-                 "Texto deve aparecer no resultado");
+        QVERIFY2(display.contains("Dr. Petrus"), "Nome display deve aparecer no resultado");
+        QVERIFY2(display.contains("Diagnóstico preliminar."), "Texto deve aparecer no resultado");
     }
 
     void testToDisplayStringContemBrackets() {
         SegmentoTranscricao seg;
-        seg.ts_ms  = QDateTime::currentMSecsSinceEpoch();
-        seg.texto  = "Teste.";
+        seg.ts_ms = QDateTime::currentMSecsSinceEpoch();
+        seg.texto = "Teste.";
 
         QString display = seg.toDisplayString("médico");
 
-        QVERIFY2(display.startsWith("["),
-                 "Deve iniciar com '['");
-        QVERIFY2(display.contains("] - ["),
-                 "Deve conter '] - [' separando timestamp de nome");
-        QVERIFY2(display.contains("]: "),
-                 "Deve conter ']: ' separando nome de texto");
+        QVERIFY2(display.startsWith("["), "Deve iniciar com '['");
+        QVERIFY2(display.contains("] - ["), "Deve conter '] - [' separando timestamp de nome");
+        QVERIFY2(display.contains("]: "), "Deve conter ']: ' separando nome de texto");
     }
 
     void testToDisplayStringContemUtc() {
@@ -234,8 +234,7 @@ private slots:
 
         QString display = seg.toDisplayString("x");
 
-        QVERIFY2(display.contains("utc"),
-                 "Deve conter indicador de fuso 'utc'");
+        QVERIFY2(display.contains("utc"), "Deve conter indicador de fuso 'utc'");
     }
 
     /**
@@ -248,8 +247,8 @@ private slots:
         int64_t ts_ms = dt.toMSecsSinceEpoch();
 
         SegmentoTranscricao seg;
-        seg.ts_ms  = ts_ms;
-        seg.texto  = "teste";
+        seg.ts_ms = ts_ms;
+        seg.texto = "teste";
 
         // Converter para local para calcular o esperado
         QDateTime local = QDateTime::fromMSecsSinceEpoch(ts_ms, QTimeZone::systemTimeZone());
@@ -266,8 +265,8 @@ private slots:
 
     void testToDisplayStringDecisegundo() {
         // ts_ms com 700ms → decisegundo 7
-        QDateTime dt = QDateTime(QDate(2026, 4, 4), QTime(10, 30, 45, 700),
-                                 QTimeZone::systemTimeZone());
+        QDateTime dt =
+            QDateTime(QDate(2026, 4, 4), QTime(10, 30, 45, 700), QTimeZone::systemTimeZone());
         SegmentoTranscricao seg;
         seg.ts_ms = dt.toMSecsSinceEpoch();
         seg.texto = "dec";

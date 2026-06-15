@@ -11,12 +11,11 @@ bool GateRevisaoFalantes::ehRotuloGenerico(const QString& displayName) {
     return re.match(displayName).hasMatch();
 }
 
-QStringList GateRevisaoFalantes::pendentes(
-    const QVector<SegmentoTranscricao>& segmentos,
-    const QMap<QString, QString>&        aliases) {
+QStringList GateRevisaoFalantes::pendentes(const QVector<SegmentoTranscricao>& segmentos,
+                                           const QMap<QString, QString>& aliases) {
 
     QStringList pend;
-    QStringList vistos;  // ordem de primeira ocorrência, sem duplicar
+    QStringList vistos; // ordem de primeira ocorrência, sem duplicar
     for (const auto& seg : segmentos) {
         if (vistos.contains(seg.falante_id))
             continue;
@@ -29,9 +28,9 @@ QStringList GateRevisaoFalantes::pendentes(
     return pend;
 }
 
-QVector<SegmentoTranscricao> GateRevisaoFalantes::filtrarDescartados(
-    const QVector<SegmentoTranscricao>& segmentos,
-    const QStringList&                   descartados) {
+QVector<SegmentoTranscricao>
+GateRevisaoFalantes::filtrarDescartados(const QVector<SegmentoTranscricao>& segmentos,
+                                        const QStringList& descartados) {
 
     if (descartados.isEmpty())
         return segmentos;

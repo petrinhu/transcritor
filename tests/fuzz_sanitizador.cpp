@@ -30,15 +30,15 @@
 // QStandardPaths, que requer um QCoreApplication vivo.
 // ─────────────────────────────────────────────────────────────────────────────
 
-#include <cstdint>
-#include <cstddef>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 
-#include <QString>
-#include <QVector>
 #include <QChar>
 #include <QCoreApplication>
+#include <QString>
 #include <QTemporaryDir>
+#include <QVector>
 
 #include "middleware/sanitizador_medico.hpp"
 
@@ -70,12 +70,13 @@ bool ensureApp() {
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* Data, size_t Size) {
     // Constraint: sem QCoreApplication, PULA (não conta como crash).
-    if (!ensureApp()) return 0;
+    if (!ensureApp())
+        return 0;
 
     // Bytes arbitrários -> QString. fromUtf8 tolera UTF-8 inválido (substitui por
     // U+FFFD), o que é exatamente o que queremos fuzzar (entrada suja).
-    const QString texto = QString::fromUtf8(
-        reinterpret_cast<const char*>(Data), static_cast<int>(Size));
+    const QString texto =
+        QString::fromUtf8(reinterpret_cast<const char*>(Data), static_cast<int>(Size));
 
     // SanitizadorMedico é barato de construir, mas o ctor recarrega o JSON de
     // siglas a cada vez. Mantemos uma instância estática para focar o fuzzing no
@@ -95,8 +96,9 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* Data, size_t Size) {
     // controle inesperado quebre invariantes a jusante (sanity, sem custo real).
     const QVector<uint> ucs4 = resultado.toUcs4();
     volatile uint sink = 0;
-    for (uint cp : ucs4) sink ^= cp;
-    (void)sink;
+    for (uint cp : ucs4)
+        sink ^= cp;
+    (void) sink;
 
     return 0;
 }

@@ -14,9 +14,9 @@ QString ReconciliadorFalantes::resolver(const QString& id,
     return atual;
 }
 
-QVector<SegmentoTranscricao> ReconciliadorFalantes::aplicar(
-    const QVector<SegmentoTranscricao>& segmentos,
-    const QMap<QString, QString>&        redirects) {
+QVector<SegmentoTranscricao>
+ReconciliadorFalantes::aplicar(const QVector<SegmentoTranscricao>& segmentos,
+                               const QMap<QString, QString>& redirects) {
 
     if (redirects.isEmpty())
         return segmentos;
@@ -31,12 +31,12 @@ QVector<SegmentoTranscricao> ReconciliadorFalantes::aplicar(
     return out;
 }
 
-void ReconciliadorFalantes::fundir(QMap<QString, QString>& redirects,
-                                   const QString& origem, const QString& destino) {
+void ReconciliadorFalantes::fundir(QMap<QString, QString>& redirects, const QString& origem,
+                                   const QString& destino) {
     // Destino efetivo: se o destino já foi absorvido por outro, segue a cadeia.
     const QString destinoEfetivo = resolver(destino, redirects);
     if (origem == destinoEfetivo)
-        return;  // no-op: já apontam para o mesmo lugar (ou origem==destino)
+        return; // no-op: já apontam para o mesmo lugar (ou origem==destino)
 
     // Reaponta quem já apontava para `origem` (mantém o grafo plano = reversível
     // por aresta única). Ex.: se C→A existia e funde A→B, C passa a C→B.
@@ -47,7 +47,6 @@ void ReconciliadorFalantes::fundir(QMap<QString, QString>& redirects,
     redirects.insert(origem, destinoEfetivo);
 }
 
-bool ReconciliadorFalantes::desfazer(QMap<QString, QString>& redirects,
-                                     const QString& origem) {
+bool ReconciliadorFalantes::desfazer(QMap<QString, QString>& redirects, const QString& origem) {
     return redirects.remove(origem) > 0;
 }

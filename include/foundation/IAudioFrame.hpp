@@ -18,9 +18,9 @@
  * método. Fail-secure por construção.
  */
 struct IAudioFrame {
-    SecureVec<float> pcm;           ///< Amostras PCM; zeroadas no dtor/realloc.
-    int sampleRate = 16000;         ///< Taxa de amostragem em Hz (default 16 kHz).
-    int canais     = 1;             ///< Número de canais (default mono).
+    SecureVec<float> pcm;   ///< Amostras PCM; zeroadas no dtor/realloc.
+    int sampleRate = 16000; ///< Taxa de amostragem em Hz (default 16 kHz).
+    int canais = 1;         ///< Número de canais (default mono).
 
     IAudioFrame() = default;
 

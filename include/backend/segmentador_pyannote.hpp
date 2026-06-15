@@ -1,9 +1,9 @@
 #pragma once
 
-#include <vector>
+#include <QString>
 #include <cstdint>
 #include <memory>
-#include <QString>
+#include <vector>
 
 /**
  * @file segmentador_pyannote.hpp
@@ -35,9 +35,9 @@
  */
 struct SegmentoFalante {
     int64_t inicioMs = 0;
-    int64_t fimMs    = 0;
-    int     falante  = 0;     // 0 = speaker A, 1 = speaker B
-    bool    overlap  = false; // dois falantes ao mesmo tempo
+    int64_t fimMs = 0;
+    int falante = 0;      // 0 = speaker A, 1 = speaker B
+    bool overlap = false; // dois falantes ao mesmo tempo
 };
 
 /**
@@ -57,10 +57,10 @@ public:
     SegmentadorPyannote();
     ~SegmentadorPyannote();
 
-    SegmentadorPyannote(const SegmentadorPyannote&)            = delete;
+    SegmentadorPyannote(const SegmentadorPyannote&) = delete;
     SegmentadorPyannote& operator=(const SegmentadorPyannote&) = delete;
-    SegmentadorPyannote(SegmentadorPyannote&&)                 = delete;
-    SegmentadorPyannote& operator=(SegmentadorPyannote&&)      = delete;
+    SegmentadorPyannote(SegmentadorPyannote&&) = delete;
+    SegmentadorPyannote& operator=(SegmentadorPyannote&&) = delete;
 
     /// Carrega o modelo ONNX. Retorna false se não encontrado/falho → fallback trivial.
     bool inicializar(const QString& caminhoModelo);
@@ -73,10 +73,8 @@ public:
      * @param janelaStrideMs stride da janela deslizante de 5s (default 250ms).
      * @return lista de SegmentoFalante. Vazio se `pcm` vazio; 1 segmento se sem modelo.
      */
-    std::vector<SegmentoFalante> segmentar(
-        const std::vector<float>& pcm,
-        int sampleRate    = 16000,
-        int janelaStrideMs = 250);
+    std::vector<SegmentoFalante> segmentar(const std::vector<float>& pcm, int sampleRate = 16000,
+                                           int janelaStrideMs = 250);
 
 private:
     struct Impl;

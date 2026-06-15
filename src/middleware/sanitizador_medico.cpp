@@ -1,8 +1,8 @@
 #include "middleware/sanitizador_medico.hpp"
 #include <QDebug>
 #include <QFile>
-#include <QJsonDocument>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 
 SanitizadorMedico::SanitizadorMedico() {
@@ -25,15 +25,15 @@ void SanitizadorMedico::carregarRegrasPadrao() {
     // As demais (HDA, QP, HF, EV) já estão no JSON e seu valor canônico
     // prevalece; mantidas como fallback documentado.
     m_dicionarioSiglas[" hda "] = " História da Doença Atual ";
-    m_dicionarioSiglas[" qp "]  = " Queixa Principal ";
-    m_dicionarioSiglas[" hp "]  = " História Patológica ";
-    m_dicionarioSiglas[" hf "]  = " História Familiar ";
-    m_dicionarioSiglas[" hs "]  = " História Social ";
-    m_dicionarioSiglas[" ap "]  = " Antecedentes Pessoais ";
-    m_dicionarioSiglas[" ef "]  = " Exame Físico ";
-    m_dicionarioSiglas[" hd "]  = " Hipótese Diagnóstica ";
-    m_dicionarioSiglas[" ev "]  = " Evolução Clínica ";
-    m_dicionarioSiglas[" pc "]  = " Plano de Conduta ";
+    m_dicionarioSiglas[" qp "] = " Queixa Principal ";
+    m_dicionarioSiglas[" hp "] = " História Patológica ";
+    m_dicionarioSiglas[" hf "] = " História Familiar ";
+    m_dicionarioSiglas[" hs "] = " História Social ";
+    m_dicionarioSiglas[" ap "] = " Antecedentes Pessoais ";
+    m_dicionarioSiglas[" ef "] = " Exame Físico ";
+    m_dicionarioSiglas[" hd "] = " Hipótese Diagnóstica ";
+    m_dicionarioSiglas[" ev "] = " Evolução Clínica ";
+    m_dicionarioSiglas[" pc "] = " Plano de Conduta ";
 }
 
 #include "middleware/gerenciador_dicionario.hpp"
@@ -41,12 +41,14 @@ void SanitizadorMedico::carregarRegrasPadrao() {
 void SanitizadorMedico::carregarSiglasJson() {
     GerenciadorDicionario dict;
     QString caminho = dict.getCaminhoSiglas();
-    
+
     QFile file(caminho);
     if (!file.open(QIODevice::ReadOnly)) {
-        qWarning() << "SanitizadorMedico: Falha ao abrir arquivo local de siglas. Tentando recurso...";
+        qWarning()
+            << "SanitizadorMedico: Falha ao abrir arquivo local de siglas. Tentando recurso...";
         file.setFileName(":/data/siglas.json");
-        if (!file.open(QIODevice::ReadOnly)) return;
+        if (!file.open(QIODevice::ReadOnly))
+            return;
     }
 
     QByteArray data = file.readAll();
@@ -62,7 +64,7 @@ void SanitizadorMedico::carregarSiglasJson() {
         QJsonObject obj = val.toObject();
         QString chave = obj["chave"].toString();
         QString significado = obj["significado"].toString();
-        
+
         if (!chave.isEmpty() && !significado.isEmpty()) {
             // Adicionamos espaços para garantir substituição correta via regex \b
             m_dicionarioSiglas[" " + chave.toLower() + " "] = " " + significado + " ";
@@ -84,7 +86,8 @@ void SanitizadorMedico::carregarDicionarioCustom(const QStringList& termos) {
     int adicionados = 0;
     for (const QString& t : termos) {
         const QString limpo = t.trimmed();
-        if (limpo.isEmpty()) continue;
+        if (limpo.isEmpty())
+            continue;
         m_termosCustom.insert(limpo.toLower());
         ++adicionados;
     }
@@ -93,7 +96,8 @@ void SanitizadorMedico::carregarDicionarioCustom(const QStringList& termos) {
 }
 
 QString SanitizadorMedico::processar(const QString& texto) {
-    if (texto.isEmpty()) return texto;
+    if (texto.isEmpty())
+        return texto;
 
     QString resultado = texto;
 
@@ -107,7 +111,7 @@ QString SanitizadorMedico::processar(const QString& texto) {
     for (auto it = m_dicionarioSiglas.cbegin(); it != m_dicionarioSiglas.cend(); ++it) {
         const QString chave = it.key().trimmed();
         if (m_termosCustom.contains(chave.toLower())) {
-            continue;  // termo custom tem prioridade — não expande
+            continue; // termo custom tem prioridade — não expande
         }
         QRegularExpression re("\\b" + QRegularExpression::escape(chave) + "\\b",
                               QRegularExpression::CaseInsensitiveOption);

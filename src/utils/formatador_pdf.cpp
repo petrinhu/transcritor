@@ -3,8 +3,8 @@
 #include <QTextStream>
 
 QString FormatadorPDF::formatar(const QVector<SegmentoTranscricao>& segs,
-                                const QMap<QString,QString>&        aliases,
-                                const QString&                      titulo) const {
+                                const QMap<QString, QString>& aliases,
+                                const QString& titulo) const {
     QString html;
     QTextStream ts(&html);
 
@@ -23,11 +23,11 @@ QString FormatadorPDF::formatar(const QVector<SegmentoTranscricao>& segs,
        << QDateTime::currentDateTime().toString("dd/MM/yyyy hh:mm") << "</div>";
 
     for (const auto& seg : segs) {
-        int64_t ms  = seg.ts_ms;
+        int64_t ms = seg.ts_ms;
         QString time = QString("[%1:%2:%3]")
-            .arg(ms / 3600000, 2, 10, QChar('0'))
-            .arg((ms / 60000) % 60, 2, 10, QChar('0'))
-            .arg((ms / 1000) % 60, 2, 10, QChar('0'));
+                           .arg(ms / 3600000, 2, 10, QChar('0'))
+                           .arg((ms / 60000) % 60, 2, 10, QChar('0'))
+                           .arg((ms / 1000) % 60, 2, 10, QChar('0'));
 
         QString nome = aliases.value(seg.falante_id, seg.falante_id);
 

@@ -1,7 +1,7 @@
 // src/backend/engine_registry.cpp
 #include "backend/EngineRegistry.hpp"
-#include <algorithm>
 #include <QtGlobal>
+#include <algorithm>
 
 void EngineRegistry::registrar(const QString& key, EngineMetadata meta, FactoryFn fn) {
     // ID-235: registro pos-freeze e violacao do invariante de imutabilidade.
@@ -36,14 +36,15 @@ std::unique_ptr<IMotorTranscricao> EngineRegistry::criar(const QString& key) {
         return nullptr;
     }
     auto it = std::find_if(entries_.begin(), entries_.end(),
-        [&key](const Entry& e) { return e.meta.key == key; });
-    if (it == entries_.end()) return nullptr;
+                           [&key](const Entry& e) { return e.meta.key == key; });
+    if (it == entries_.end())
+        return nullptr;
     return it->fn();
 }
 
 bool EngineRegistry::temEngine(const QString& key) const {
     return std::any_of(entries_.begin(), entries_.end(),
-        [&key](const Entry& e) { return e.meta.key == key; });
+                       [&key](const Entry& e) { return e.meta.key == key; });
 }
 
 std::vector<EngineMetadata> EngineRegistry::listarEngines() const {

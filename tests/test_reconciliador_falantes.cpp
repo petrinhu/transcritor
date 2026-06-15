@@ -1,7 +1,7 @@
 // tests/test_reconciliador_falantes.cpp
 // ID-293c: lógica pura do redirect REVERSÍVEL de merge de falantes.
-#include <QtTest/QtTest>
 #include "frontend/reconciliador_falantes.hpp"
+#include <QtTest/QtTest>
 
 class TestReconciliadorFalantes : public QObject {
     Q_OBJECT
@@ -9,8 +9,8 @@ class TestReconciliadorFalantes : public QObject {
     static SegmentoTranscricao seg(const QString& id, const QString& txt) {
         SegmentoTranscricao s;
         s.falante_id = id;
-        s.texto      = txt;
-        s.ts_ms      = 1000;
+        s.texto = txt;
+        s.ts_ms = 1000;
         return s;
     }
 
@@ -18,18 +18,16 @@ private slots:
     // resolver(): id sem redirect retorna ele mesmo.
     void tdd_resolverSemRedirect() {
         QMap<QString, QString> r;
-        QCOMPARE(ReconciliadorFalantes::resolver("PACIENTE_1", r),
-                 QString("PACIENTE_1"));
+        QCOMPARE(ReconciliadorFalantes::resolver("PACIENTE_1", r), QString("PACIENTE_1"));
     }
 
     // fundir() + resolver(): origem passa a resolver para destino (reversível).
     void tdd_fundirRedirecionaOrigemParaDestino() {
         QMap<QString, QString> r;
         ReconciliadorFalantes::fundir(r, "PACIENTE_2", "PACIENTE_1");
-        QCOMPARE(ReconciliadorFalantes::resolver("PACIENTE_2", r),
-                 QString("PACIENTE_1"));
+        QCOMPARE(ReconciliadorFalantes::resolver("PACIENTE_2", r), QString("PACIENTE_1"));
         QCOMPARE(ReconciliadorFalantes::resolver("PACIENTE_1", r),
-                 QString("PACIENTE_1"));  // destino inalterado
+                 QString("PACIENTE_1")); // destino inalterado
     }
 
     // Reversibilidade: desfazer remove o redirect e o falante reaparece.
@@ -38,8 +36,8 @@ private slots:
         ReconciliadorFalantes::fundir(r, "PACIENTE_2", "PACIENTE_1");
         QVERIFY(ReconciliadorFalantes::desfazer(r, "PACIENTE_2"));
         QCOMPARE(ReconciliadorFalantes::resolver("PACIENTE_2", r),
-                 QString("PACIENTE_2"));  // voltou a ser ele mesmo
-        QVERIFY(!ReconciliadorFalantes::desfazer(r, "PACIENTE_2"));  // já não há
+                 QString("PACIENTE_2"));                            // voltou a ser ele mesmo
+        QVERIFY(!ReconciliadorFalantes::desfazer(r, "PACIENTE_2")); // já não há
     }
 
     // Cadeia A→B→C colapsa para grafo plano (A→C, B→C) sem laços quebrados.
@@ -65,7 +63,7 @@ private slots:
         const auto out = ReconciliadorFalantes::aplicar(segs, r);
         QCOMPARE(out.size(), 2);
         QCOMPARE(out[0].falante_id, QString("PACIENTE_1"));
-        QCOMPARE(out[1].falante_id, QString("PACIENTE_1"));  // redirecionado
+        QCOMPARE(out[1].falante_id, QString("PACIENTE_1")); // redirecionado
         // originais intactos (reversível: o dado não foi reescrito):
         QCOMPARE(segs[1].falante_id, QString("PACIENTE_2"));
     }
@@ -81,9 +79,9 @@ private slots:
     void tdd_resolverNaoTravaEmCiclo() {
         QMap<QString, QString> r;
         r.insert("A", "B");
-        r.insert("B", "A");  // ciclo construído à mão (fundir não criaria)
+        r.insert("B", "A"); // ciclo construído à mão (fundir não criaria)
         const QString res = ReconciliadorFalantes::resolver("A", r);
-        QVERIFY(res == "A" || res == "B");  // termina, não trava
+        QVERIFY(res == "A" || res == "B"); // termina, não trava
     }
 };
 

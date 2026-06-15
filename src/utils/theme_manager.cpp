@@ -1,9 +1,9 @@
 #include "utils/theme_manager.hpp"
 #include <QApplication>
+#include <QDebug>
 #include <QFile>
 #include <QPalette>
 #include <QStyleHints>
-#include <QDebug>
 
 ThemeManager::ThemeManager(QObject* parent) : QObject(parent) {
     // Inicializa com Auto
@@ -11,7 +11,8 @@ ThemeManager::ThemeManager(QObject* parent) : QObject(parent) {
 }
 
 void ThemeManager::setTheme(Theme theme) {
-    if (currentTheme_ == theme) return;
+    if (currentTheme_ == theme)
+        return;
     currentTheme_ = theme;
     applyTheme(theme);
     emit themeChanged(theme);
@@ -19,9 +20,15 @@ void ThemeManager::setTheme(Theme theme) {
 
 void ThemeManager::nextTheme() {
     switch (currentTheme_) {
-        case Theme::Light: setTheme(Theme::Dark); break;
-        case Theme::Dark:  setTheme(Theme::Auto); break;
-        case Theme::Auto:  setTheme(Theme::Light); break;
+    case Theme::Light:
+        setTheme(Theme::Dark);
+        break;
+    case Theme::Dark:
+        setTheme(Theme::Auto);
+        break;
+    case Theme::Auto:
+        setTheme(Theme::Light);
+        break;
     }
 }
 
@@ -34,7 +41,7 @@ void ThemeManager::applyTheme(Theme theme) {
     }
 
     QString qssPath = dark ? ":/styles/breeze_dark.qss" : ":/styles/breeze_light.qss";
-    
+
     QFile file(qssPath);
     if (file.open(QFile::ReadOnly)) {
         QString styleSheet = QLatin1String(file.readAll());
@@ -48,9 +55,12 @@ void ThemeManager::applyTheme(Theme theme) {
 
 QString ThemeManager::themeIconName() const {
     switch (currentTheme_) {
-        case Theme::Light: return "☀️ Light";
-        case Theme::Dark:  return "🌙 Dark";
-        case Theme::Auto:  return "🌓 Auto";
+    case Theme::Light:
+        return "☀️ Light";
+    case Theme::Dark:
+        return "🌙 Dark";
+    case Theme::Auto:
+        return "🌓 Auto";
     }
     return "🌓 Auto";
 }

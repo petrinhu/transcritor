@@ -13,10 +13,10 @@
  * existente fica PERMANENTEMENTE ilegível.
  */
 enum class ErroArmazenamento {
-    Indisponivel,   ///< keyring/D-Bus ausente (headless/CI) — NÃO é "não encontrado"
-    Bloqueado,      ///< wallet trancado e usuário não destrancou
-    FalhaBackend,   ///< erro do Secret Service/KWallet
-    Cancelado       ///< usuário cancelou o prompt de destravamento
+    Indisponivel, ///< keyring/D-Bus ausente (headless/CI) — NÃO é "não encontrado"
+    Bloqueado,    ///< wallet trancado e usuário não destrancou
+    FalhaBackend, ///< erro do Secret Service/KWallet
+    Cancelado     ///< usuário cancelou o prompt de destravamento
 };
 
 /**
@@ -33,16 +33,15 @@ public:
 
     /// Grava (sobrescreve) o segredo sob `chave`. O chamador deve zerar o segredo após uso.
     [[nodiscard]] virtual std::expected<void, ErroArmazenamento>
-        armazenar(const QString& chave, const QString& segredo) = 0;
+    armazenar(const QString& chave, const QString& segredo) = 0;
 
     /// Recupera. `nullopt` = chave inexistente (sucesso sem valor — primeiro boot/migração).
     /// `unexpected` = erro real (indisponível/bloqueado) → fail-secure: NÃO gerar banco novo.
     [[nodiscard]] virtual std::expected<std::optional<QString>, ErroArmazenamento>
-        recuperar(const QString& chave) = 0;
+    recuperar(const QString& chave) = 0;
 
     /// Remove o segredo sob `chave` (idempotente — remover inexistente é sucesso).
-    [[nodiscard]] virtual std::expected<void, ErroArmazenamento>
-        remover(const QString& chave) = 0;
+    [[nodiscard]] virtual std::expected<void, ErroArmazenamento> remover(const QString& chave) = 0;
 
     /// true se o keyring está acessível nesta sessão (D-Bus + wallet disponíveis).
     [[nodiscard]] virtual bool disponivel() const = 0;

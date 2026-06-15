@@ -7,9 +7,9 @@
  * computarMel() é validado pelo teste de dimensão indiretamente via transcrever().
  */
 
-#include <QtTest>
-#include <QtConcurrent>
 #include "backend/motor_faster_whisper.hpp"
+#include <QtConcurrent>
+#include <QtTest>
 
 class TestMotorFasterWhisper : public QObject {
     Q_OBJECT
@@ -59,7 +59,7 @@ private slots:
 
     void tdd_DefinirPromptNaoCrasha() {
         MotorFasterWhisper motor;
-        motor.definirPromptInicial("Médico:");  // não deve crashar
+        motor.definirPromptInicial("Médico:"); // não deve crashar
         QVERIFY(!motor.modeloCarregado());
     }
 
@@ -88,9 +88,7 @@ private slots:
         // Dois carregarModelo("") simultâneos não devem crashar
         MotorFasterWhisper motor;
         bool r1 = false, r2 = false;
-        QFuture<void> f = QtConcurrent::run([&]() {
-            r1 = motor.carregarModelo("");
-        });
+        QFuture<void> f = QtConcurrent::run([&]() { r1 = motor.carregarModelo(""); });
         r2 = motor.carregarModelo("");
         f.waitForFinished();
         QVERIFY(!r1);

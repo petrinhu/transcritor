@@ -38,10 +38,10 @@
  *   QEXPECT_FAIL (registra a dívida sem reprovar a suite).
  */
 
-#include <QtTest>
-#include <vector>
-#include <cmath>
 #include "middleware/normalizador_audio.hpp"
+#include <QtTest>
+#include <cmath>
+#include <vector>
 
 class TestNormalizadorAudio : public QObject {
     Q_OBJECT
@@ -55,16 +55,19 @@ private:
     // Verdadeiro se TODAS as amostras são finitas (sem NaN, sem +/-inf).
     static bool todasFinitas(const std::vector<float>& v) {
         for (float x : v) {
-            if (!std::isfinite(x)) return false;
+            if (!std::isfinite(x))
+                return false;
         }
         return true;
     }
 
     // RMS de referência calculado no teste (independente da implementação).
     static float rms(const std::vector<float>& v) {
-        if (v.empty()) return 0.0f;
+        if (v.empty())
+            return 0.0f;
         double soma = 0.0;
-        for (float x : v) soma += static_cast<double>(x) * static_cast<double>(x);
+        for (float x : v)
+            soma += static_cast<double>(x) * static_cast<double>(x);
         return static_cast<float>(std::sqrt(soma / static_cast<double>(v.size())));
     }
 

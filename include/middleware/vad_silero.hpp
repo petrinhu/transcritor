@@ -5,7 +5,7 @@
 
 #include <QString>
 
-#include "foundation/IProcessadorVAD.hpp"  // ID-229: porta de pipeline (Foundation)
+#include "foundation/IProcessadorVAD.hpp" // ID-229: porta de pipeline (Foundation)
 
 /**
  * @class VadSilero
@@ -31,10 +31,10 @@ public:
     VadSilero();
     ~VadSilero() override;
 
-    VadSilero(const VadSilero&)            = delete;
+    VadSilero(const VadSilero&) = delete;
     VadSilero& operator=(const VadSilero&) = delete;
-    VadSilero(VadSilero&&)                 = delete;
-    VadSilero& operator=(VadSilero&&)      = delete;
+    VadSilero(VadSilero&&) = delete;
+    VadSilero& operator=(VadSilero&&) = delete;
 
     /**
      * @brief Carrega o modelo ONNX Silero-VAD do caminho informado.

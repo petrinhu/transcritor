@@ -10,16 +10,16 @@
  * QSKIP. A colagem real é validada manualmente.
  */
 
-#include <QtTest>
-#include <QRegularExpression>
 #include "middleware/injetor_texto.hpp"
+#include <QRegularExpression>
+#include <QtTest>
 
 class TestInjetorTexto : public QObject {
     Q_OBJECT
 
 private slots:
     void tdd_construtorEstavel() {
-        InjetorTexto injetor;  // não pode crashar, com ou sem FakeInput
+        InjetorTexto injetor; // não pode crashar, com ou sem FakeInput
         QVERIFY(true);
     }
 

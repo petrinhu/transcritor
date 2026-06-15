@@ -10,14 +10,14 @@
  * Nota: cada teste usa QTemporaryDir para banco isolado.
  */
 
-#include <QtTest>
-#include <QTemporaryDir>
-#include <QFile>
-#include <QtSql/QSqlDatabase>
-#include <QtSql/QSqlQuery>
 #include "backend/gerenciador_banco.hpp"
 #include "foundation/IRepositorioSegmentos.hpp"
 #include "foundation/erros_db.hpp"
+#include <QFile>
+#include <QTemporaryDir>
+#include <QtSql/QSqlDatabase>
+#include <QtSql/QSqlQuery>
+#include <QtTest>
 
 class TestSessao : public QObject {
     Q_OBJECT
@@ -48,7 +48,8 @@ private slots:
             int sessaoId = banco.sessaoAtualId();
 
             // Salvar 2 segmentos
-            QVERIFY(banco.salvarSegmento(sessaoId, 1000, "MEDICO", "Qual é o problema?").has_value());
+            QVERIFY(
+                banco.salvarSegmento(sessaoId, 1000, "MEDICO", "Qual é o problema?").has_value());
             QVERIFY(banco.salvarSegmento(sessaoId, 2000, "PACIENTE_1", "Dor no peito").has_value());
         }
 
@@ -160,7 +161,8 @@ private slots:
         QVERIFY(banco.salvarSegmento(sessaoId, 1000, "MEDICO", "Texto 1").has_value());
 
         // Com audioRef (será testado futuramente quando audio crypto estiver pronto)
-        QVERIFY(banco.salvarSegmento(sessaoId, 2000, "MEDICO", "Texto 2", "audio_ref_criptografada").has_value());
+        QVERIFY(banco.salvarSegmento(sessaoId, 2000, "MEDICO", "Texto 2", "audio_ref_criptografada")
+                    .has_value());
     }
 
     /**

@@ -1,10 +1,10 @@
 #pragma once
 
+#include "foundation/IGerenciadorDicionario.hpp"
+#include <QMap>
 #include <QObject>
 #include <QStringList>
-#include <QMap>
 #include <QVariantMap>
-#include "foundation/IGerenciadorDicionario.hpp"
 
 /**
  * @class GerenciadorDicionario
@@ -64,4 +64,3 @@ public:
 private:
     void copiarRecursoSeNecessario(const QString& recurso, const QString& destino);
 };
-

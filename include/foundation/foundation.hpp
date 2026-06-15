@@ -1,24 +1,24 @@
 #pragma once
 
-#include "foundation/IMotorTranscricao.hpp"
-#include "foundation/IMotorDiarizacao.hpp"
+#include "foundation/IAliasMapCache.hpp"
 #include "foundation/IAudioCaptura.hpp"
 #include "foundation/ICriptografia.hpp"
-#include "foundation/IRepositorioSessao.hpp"
-#include "foundation/IRepositorioSegmentos.hpp"
-#include "foundation/IAliasMapCache.hpp"
-#include "foundation/IGerenciadorModelos.hpp"
 #include "foundation/IEngineFactory.hpp"
-#include "foundation/IProcessadorVAD.hpp"    // ID-229: estágio de pipeline injetável
-#include "foundation/ISupressorRuido.hpp"    // ID-229: estágio de pipeline injetável
 #include "foundation/IFoundation.hpp"
+#include "foundation/IGerenciadorModelos.hpp"
+#include "foundation/IMotorDiarizacao.hpp"
+#include "foundation/IMotorTranscricao.hpp"
+#include "foundation/IProcessadorVAD.hpp" // ID-229: estágio de pipeline injetável
+#include "foundation/IRepositorioSegmentos.hpp"
+#include "foundation/IRepositorioSessao.hpp"
+#include "foundation/ISupressorRuido.hpp" // ID-229: estágio de pipeline injetável
 #include "foundation/segmento_transcricao.hpp"
-#include <QObject>
-#include <QVector>
 #include <QMap>
+#include <QObject>
+#include <QString>
+#include <QVector>
 #include <memory>
 #include <vector>
-#include <QString>
 
 class IProcessadorComandos; // ID-183: porta só-sinais (ADR-0001)
 
@@ -41,17 +41,15 @@ public:
     explicit Foundation(QObject* parent = nullptr);
 
     /** Construtor de teste — recebe mocks via DI para ATDD sem hardware. */
-    Foundation(
-        std::unique_ptr<IMotorTranscricao> motor,
-        std::unique_ptr<IMotorDiarizacao>  diarizacao,
-        std::unique_ptr<IAudioCaptura>     capturador,
-        std::unique_ptr<ICriptografia>     cripto = nullptr,
-        QObject* parent = nullptr);
+    Foundation(std::unique_ptr<IMotorTranscricao> motor,
+               std::unique_ptr<IMotorDiarizacao> diarizacao,
+               std::unique_ptr<IAudioCaptura> capturador,
+               std::unique_ptr<ICriptografia> cripto = nullptr, QObject* parent = nullptr);
 
     ~Foundation() override;
 
     // Controle de Fluxo (IFoundation)
-    bool inicializar()    override;
+    bool inicializar() override;
 
     /**
      * ID-232: overload com injeção de dependências por parâmetro.
@@ -65,8 +63,7 @@ public:
      * momento da inicialização (composition root abre o banco depois) — nesse
      * caso o wiring de persistência é completado posteriormente.
      */
-    bool inicializar(IEngineFactory* factory,
-                     IRepositorioSegmentos* repo,
+    bool inicializar(IEngineFactory* factory, IRepositorioSegmentos* repo,
                      IAliasMapCache* aliasCache);
 
     /**
@@ -77,22 +74,19 @@ public:
      * concretos próprios (self-owned), preservando o caminho de produção.
      * Quando injetados, são raw não-owning (ownership no composition root/teste).
      */
-    bool inicializar(IEngineFactory* factory,
-                     IRepositorioSegmentos* repo,
-                     IAliasMapCache* aliasCache,
-                     IProcessadorVAD* vad,
-                     ISupressorRuido* supressor);
+    bool inicializar(IEngineFactory* factory, IRepositorioSegmentos* repo,
+                     IAliasMapCache* aliasCache, IProcessadorVAD* vad, ISupressorRuido* supressor);
 
-    bool iniciarSessao()  override;
-    void pararSessao()    override;
+    bool iniciarSessao() override;
+    void pararSessao() override;
     bool estaAtiva() const override;
 
     // Acessores — retornam ponteiros de interface (DIP)
-    IMotorTranscricao*   motor()              const; // fora da IFoundation — não consumido pela UI
-    IMotorDiarizacao*    diarizacao()         const override;
-    IAudioCaptura*       capturador()         const override;
+    IMotorTranscricao* motor() const; // fora da IFoundation — não consumido pela UI
+    IMotorDiarizacao* diarizacao() const override;
+    IAudioCaptura* capturador() const override;
     IGerenciadorModelos* gerenciadorModelos() const override;
-    IProcessadorComandos* comandos()          const override; // ID-183: porta só-sinais
+    IProcessadorComandos* comandos() const override; // ID-183: porta só-sinais
 
     // ID-293c: gestão nominal de falantes (delega ao motor pyannote via dynamic_cast).
     void fundirFalantes(const QString& origem, const QString& destino) override;
