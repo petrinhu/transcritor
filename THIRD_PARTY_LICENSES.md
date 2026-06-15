@@ -173,7 +173,7 @@ prática / exigência de licença.
 | Silero VAD | MIT | aviso de copyright | github.com/snakers4/silero-vad |
 | Vosk pt-BR (opcional) | Apache-2.0 | NOTICE | alphacephei.com/vosk/models |
 | WeSpeaker ECAPA-512 (**NÃO escolhido**) | **CC-BY-4.0** | ver "Atenção" abaixo | wespeaker / huggingface |
-| ECAPA speechbrain (**legado/removido**) | Apache-2.0 | referência ainda em `gerenciador_modelos.cpp:94` (URL) — ver achado menor | huggingface.co/speechbrain/spkrec-ecapa-voxceleb |
+| ECAPA speechbrain (**removida do código no ID-288/F5**) | Apache-2.0 | ref de download **removida** — anteriormente apontava para `speechbrain/spkrec-ecapa-voxceleb` (URL 404), substituída pelo CAM++ advanced; ver achado menor | huggingface.co/speechbrain/spkrec-ecapa-voxceleb |
 
 ---
 
@@ -197,11 +197,12 @@ prática / exigência de licença.
    estaticamente — a build atual usa Qt do sistema (dinâmico), o que está OK, mas
    confirmar no pacote final.
 
-3. **Referência legada ao speechbrain ECAPA.** `gerenciador_modelos.cpp:94`
-   ainda aponta para `huggingface.co/speechbrain/spkrec-ecapa-voxceleb` (Apache).
-   Com a migração para CAM++/pyannote (ADR-0005), essa URL/atribuição deveria ser
-   limpa do código quando o caminho `"ecapa"` for deprecado (não é tarefa deste
-   documento — apenas registrado para coerência da atribuição).
+3. **Referência ao speechbrain ECAPA — já removida do código (ID-288/F5).** O
+   catálogo de modelos **não** baixa mais nada de `speechbrain/spkrec-ecapa-voxceleb`:
+   a entrada (que apontava para uma URL 404) foi substituída pelo id `"diarizacao"`
+   → **CAM++ advanced (Apache-2.0)** no ID-288/F5. O `MotorDiarizacao` baseado em
+   ECAPA permanece apenas como caminho **legado/deprecated** (não dispara download
+   de rede). Registro mantido aqui só para coerência histórica da atribuição.
 
 4. **pyannote/segmentation-3.0 é gated.** Embora a **licença** seja MIT (uso
    comercial permitido, sem atribuição obrigatória — confirmado no card HF), o

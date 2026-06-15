@@ -145,8 +145,10 @@ Fusion) — isso é esperado e correto.
 - Política para **WeSpeaker (CC-BY-4.0)**: não foi escolhido; se um dia for
   oferecido para download, a atribuição CC-BY (incl. indicação de modificações)
   passa a ser obrigatória.
-- Limpar referência legada ao **speechbrain ECAPA** (`gerenciador_modelos.cpp:94`)
-  quando o caminho `"ecapa"` for deprecado (ADR-0005).
+- Referência ao **speechbrain ECAPA** **já removida** do catálogo de modelos no
+  ID-288/F5 (anteriormente apontava para uma URL 404; substituída pelo id
+  `"diarizacao"` → CAM++ advanced, Apache-2.0). O `MotorDiarizacao` ECAPA é apenas
+  caminho legado/deprecated e não baixa nada de rede — nada a limpar no código.
 - Confirmar **linkagem dinâmica do Qt e do FFmpeg-LGPL** no pacote CPack final
   (obrigação LGPL); a guarda `scripts/check_no_gpl_libs.sh` cobre o lado do
   FFmpeg (libs substituíveis + ausência de GPL).
