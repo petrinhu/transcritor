@@ -1,5 +1,6 @@
 #include "middleware/detector_gpu.hpp"
 #include <QDebug>
+#include <algorithm>
 #include <cstring>
 #include <sys/sysinfo.h>
 #include <vector>
@@ -48,7 +49,11 @@ void DetectorGPU::detectar() {
 #if defined(HAS_VULKAN)
     VkApplicationInfo appInfo{};
     appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
-    appInfo.apiVersion = VK_API_VERSION_1_0;
+    // Vulkan 1.1: vkGetPhysicalDeviceMemoryProperties2 é core a partir de 1.1.
+    // Necessário para consultar VK_EXT_memory_budget (VRAM LIVRE real, fix ID-307).
+    // O loader rebaixa para 1.0 se o driver não suportar 1.1 — nesse caso a
+    // detecção de VRAM cai no fallback conservador (total * 0.65).
+    appInfo.apiVersion = VK_API_VERSION_1_1;
 
     VkInstanceCreateInfo createInfo{};
     createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
@@ -130,7 +135,7 @@ void DetectorGPU::detectar() {
                                                           VK_MAX_PHYSICAL_DEVICE_NAME_SIZE) == 0;
                                    });
             if (it != devices.end()) {
-                vram_disponivel_ = detectarVramVulkan(*it);
+                vram_disponivel_ = detectarVramVulkan(*it, instance);
             }
 
             qDebug() << "DetectorGPU: Vulkan —" << nome_gpu_ << "(vendor" << vendor_ << ", type"
@@ -174,23 +179,100 @@ void DetectorGPU::forcarBackend(Backend b) {
     qDebug() << "DetectorGPU: Backend forçado para" << getNomeBackend();
 }
 
-qint64 DetectorGPU::detectarVramVulkan(const VkPhysicalDevice& dev) const {
-#if defined(HAS_VULKAN)
-    VkPhysicalDeviceMemoryProperties memProps{};
-    vkGetPhysicalDeviceMemoryProperties(dev, &memProps);
+// ── calcularVramLivreMb (lógica pura, testável — fix ID-307) ──────────────────
 
-    qint64 totalVram = 0;
-    for (uint32_t i = 0; i < memProps.memoryHeapCount; ++i) {
-        const auto& heap = memProps.memoryHeaps[i];
-        // Soma heaps de GPU (device local)
-        if (heap.flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) {
-            totalVram += heap.size;
+qint64 DetectorGPU::calcularVramLivreMb(quint64 budgetBytes, quint64 usageBytes,
+                                        quint64 totalBytes) {
+    constexpr qint64 kBytesPorMb = 1024LL * 1024LL;
+
+    // Caminho preferido: extensão VK_EXT_memory_budget forneceu o budget real.
+    // VRAM livre = budget - usage. Subtrai HEADROOM_VRAM_MB para absorver a
+    // flutuação do compositor entre a medição e o whisper_init.
+    if (budgetBytes > 0) {
+        const quint64 livreBytes = (budgetBytes > usageBytes) ? (budgetBytes - usageBytes) : 0;
+        const qint64 livreMb = static_cast<qint64>(livreBytes / kBytesPorMb);
+        const qint64 comHeadroom = livreMb - HEADROOM_VRAM_MB;
+        return comHeadroom > 0 ? comHeadroom : 0;
+    }
+
+    // Fallback (extensão ausente): nunca usar a total cheia. Estima a livre como
+    // uma fração conservadora do heap total — não superestima.
+    const qint64 totalMb = static_cast<qint64>(totalBytes / kBytesPorMb);
+    const qint64 estimadaMb = static_cast<qint64>(static_cast<double>(totalMb) * FRACAO_FALLBACK);
+    return estimadaMb > 0 ? estimadaMb : 0;
+}
+
+qint64 DetectorGPU::detectarVramVulkan(const VkPhysicalDevice& dev, VkInstance instance) const {
+#if defined(HAS_VULKAN)
+    // Localiza o heap DEVICE_LOCAL de maior capacidade (a VRAM real da GPU).
+    VkPhysicalDeviceMemoryProperties baseProps{};
+    vkGetPhysicalDeviceMemoryProperties(dev, &baseProps);
+
+    int deviceHeapIdx = -1;
+    quint64 maiorHeap = 0;
+    for (uint32_t i = 0; i < baseProps.memoryHeapCount; ++i) {
+        const auto& heap = baseProps.memoryHeaps[i];
+        if ((heap.flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) && heap.size > maiorHeap) {
+            maiorHeap = heap.size;
+            deviceHeapIdx = static_cast<int>(i);
         }
     }
-    // Converte para MB
-    return totalVram / (1024LL * 1024LL);
+    if (deviceHeapIdx < 0)
+        return 0; // sem heap device-local (não deveria ocorrer numa GPU real)
+
+    // Tenta a extensão VK_EXT_memory_budget para obter budget/usage REAIS via
+    // vkGetPhysicalDeviceMemoryProperties2 (core Vulkan 1.1). É uma device-level
+    // QUERY — não exige VkDevice criado. Se a função/extensão não existir, budget
+    // fica 0 → calcularVramLivreMb cai no fallback conservador.
+    quint64 budgetBytes = 0;
+    quint64 usageBytes = 0;
+
+    // 1) Dispositivo expõe VK_EXT_memory_budget?
+    bool temBudget = false;
+    uint32_t extCount = 0;
+    if (vkEnumerateDeviceExtensionProperties(dev, nullptr, &extCount, nullptr) == VK_SUCCESS &&
+        extCount > 0) {
+        std::vector<VkExtensionProperties> exts(extCount);
+        if (vkEnumerateDeviceExtensionProperties(dev, nullptr, &extCount, exts.data()) ==
+            VK_SUCCESS) {
+            for (const auto& e : exts) {
+                if (std::strcmp(e.extensionName, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME) == 0) {
+                    temBudget = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    // 2) Resolve vkGetPhysicalDeviceMemoryProperties2 via loader (robusto contra
+    //    instância rebaixada a 1.0: retorna nullptr se indisponível). Evita assumir
+    //    o símbolo estático em runtime de driver 1.0.
+    auto pfnGetMemProps2 = reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties2>(
+        vkGetInstanceProcAddr(instance, "vkGetPhysicalDeviceMemoryProperties2"));
+    if (pfnGetMemProps2 == nullptr) {
+        // Tenta a variante KHR (mesma assinatura) em loaders antigos.
+        pfnGetMemProps2 = reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties2>(
+            vkGetInstanceProcAddr(instance, "vkGetPhysicalDeviceMemoryProperties2KHR"));
+    }
+
+    if (temBudget && pfnGetMemProps2 != nullptr) {
+        VkPhysicalDeviceMemoryBudgetPropertiesEXT budgetProps{};
+        budgetProps.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT;
+
+        VkPhysicalDeviceMemoryProperties2 memProps2{};
+        memProps2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2;
+        memProps2.pNext = &budgetProps;
+
+        pfnGetMemProps2(dev, &memProps2);
+
+        budgetBytes = budgetProps.heapBudget[deviceHeapIdx];
+        usageBytes = budgetProps.heapUsage[deviceHeapIdx];
+    }
+
+    return calcularVramLivreMb(budgetBytes, usageBytes, maiorHeap);
 #else
     Q_UNUSED(dev);
+    Q_UNUSED(instance);
     return 0;
 #endif
 }

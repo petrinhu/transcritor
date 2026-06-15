@@ -6,6 +6,15 @@
 #include <algorithm>
 #include <limits>
 
+// ID-311: logging diagnóstico do pipeline de áudio, atrás de TRANSCRITOR_DEBUG_AUDIO.
+// Prova se há áudio real entrando e em que nível. Não polui produção (off por default).
+namespace {
+bool debugAudioAtivo() {
+    static const bool ativo = qEnvironmentVariableIsSet("TRANSCRITOR_DEBUG_AUDIO");
+    return ativo;
+}
+} // namespace
+
 CapturadorAudio::CapturadorAudio(QObject* parent)
     : IAudioCaptura(parent) // ID-230: a porta é o QObject base
       ,
@@ -230,6 +239,14 @@ void CapturadorAudio::processarTimeout() {
         rms = std::sqrt(static_cast<float>(somaQuadrados / static_cast<double>(numSamples)));
     }
 
+    // ID-311: por callback (~100ms), nº de amostras emitidas + RMS do bloco. Prova se
+    // há áudio REAL entrando (numSamples>0) e seu nível (rms). Se numSamples==0 sempre:
+    // dispositivo default sem captura (monitor/saída). Se rms≈0: silêncio/mudo.
+    if (debugAudioAtivo()) {
+        qInfo().noquote() << "[DEBUG_AUDIO] Capturador callback: amostras=" << numSamples
+                          << "rms=" << rms;
+    }
+
     emit nivelVolume(qBound(0.0f, rms * 5.0f, 1.0f)); // Multiplica por 5 para melhor visualização
     emit amostrasProntas(amostras);
 
@@ -275,6 +292,19 @@ void CapturadorAudio::inicializarAudio(const QString& nomeDispositivo) {
 
     dispositivoAtual_ = dispositivo;
     fonteAudio_ = std::make_unique<QAudioSource>(dispositivo, formato, this);
+
+    // ID-311: prova qual dispositivo abriu e em que formato o QAudioSource negociou.
+    // Se sampleRate != 16000 ou canais != 1, as amostras chegam em layout errado
+    // (whisper exige 16 kHz mono) — sem resample explícito, o pipeline vira lixo.
+    if (debugAudioAtivo()) {
+        qInfo().noquote() << "[DEBUG_AUDIO] Capturador: dispositivo aberto ="
+                          << dispositivo.description() << "| default ="
+                          << (dispositivo.description() ==
+                              QMediaDevices::defaultAudioInput().description())
+                          << "| formato negociado: sampleRate=" << formato.sampleRate()
+                          << "Hz canais=" << formato.channelCount()
+                          << "sampleFormat=" << static_cast<int>(formato.sampleFormat());
+    }
 }
 
 std::pair<QByteArray, bool> CapturadorAudio::lerAudio(char* buf, size_t maxSize) {

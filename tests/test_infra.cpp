@@ -57,7 +57,12 @@
 #include <rnnoise.h>                       // RNNoise via pkg-config
 
 // Deps do projeto — se CMakeLists.txt estiver incompleto, não compila
+#include "backend/motor_whisper.hpp"
 #include "middleware/detector_gpu.hpp"
+
+// 1 MB em bytes — usado nos TDDs de VRAM (ID-307). Fora da classe para não ser
+// confundido com slot pelo moc.
+static constexpr quint64 kMb = 1024ULL * 1024ULL;
 
 class TestInfra : public QObject {
     Q_OBJECT
@@ -329,6 +334,78 @@ private slots:
 #else
         QSKIP("HAS_VULKAN não definido");
 #endif
+    }
+
+    // ── TDD ID-307: VRAM LIVRE (não total) via VK_EXT_memory_budget ───────────
+    // CAUSA-RAIZ do crash de boot na RTX 3050: detectarVramVulkan retornava a
+    // VRAM TOTAL do heap; o app achava que cabia e estourava. A regra de cálculo
+    // agora vive em calcularVramLivreMb (pura, testável sem GPU real).
+    // (kMb = 1 MB em bytes — definido em escopo de arquivo, fora dos slots.)
+
+    // Budget disponível: livre = (budget - usage) - HEADROOM. RTX 3050 com KDE
+    // usando ~1,5 GB: budget=4096MB, usage=1536MB → 2560 - 512 = 2048 MB livres.
+    void tdd_vramLivreComBudgetSubtraiUsageEHeadroom() {
+        const quint64 budget = 4096ULL * kMb;
+        const quint64 usage = 1536ULL * kMb;
+        const quint64 total = 4096ULL * kMb;
+        const qint64 livre = DetectorGPU::calcularVramLivreMb(budget, usage, total);
+        // (4096 - 1536) - 512 = 2048
+        QCOMPARE(livre, static_cast<qint64>(2048));
+    }
+
+    // GPU ociosa: budget ≈ total, usage baixo → livre ≈ total - headroom.
+    void tdd_vramLivreGpuOciosaQuaseTotal() {
+        const quint64 budget = 4096ULL * kMb;
+        const quint64 usage = 0;
+        const qint64 livre = DetectorGPU::calcularVramLivreMb(budget, usage, budget);
+        QCOMPARE(livre, static_cast<qint64>(4096 - DetectorGPU::HEADROOM_VRAM_MB));
+    }
+
+    // Saturada (usage ≈ budget): livre nunca negativa, clamp em 0.
+    void tdd_vramLivreSaturadaClampZero() {
+        const quint64 budget = 4096ULL * kMb;
+        const quint64 usage = 4096ULL * kMb; // tudo em uso
+        const qint64 livre = DetectorGPU::calcularVramLivreMb(budget, usage, budget);
+        QCOMPARE(livre, static_cast<qint64>(0));
+    }
+
+    // Usage > budget (pode ocorrer com overcommit do driver): clamp em 0, sem underflow.
+    void tdd_vramLivreUsageMaiorQueBudget() {
+        const quint64 budget = 2048ULL * kMb;
+        const quint64 usage = 4096ULL * kMb;
+        const qint64 livre = DetectorGPU::calcularVramLivreMb(budget, usage, 4096ULL * kMb);
+        QCOMPARE(livre, static_cast<qint64>(0));
+    }
+
+    // Fallback (extensão ausente → budget=0): usa fração conservadora do total,
+    // NUNCA a total cheia. 4096 * 0.65 = 2662 MB.
+    void tdd_vramLivreFallbackFracaoDoTotal() {
+        const quint64 total = 4096ULL * kMb;
+        const qint64 livre = DetectorGPU::calcularVramLivreMb(0, 0, total);
+        const auto esperado =
+            static_cast<qint64>(static_cast<double>(4096) * DetectorGPU::FRACAO_FALLBACK);
+        QCOMPARE(livre, esperado); // 2662
+        QVERIFY2(livre < 4096, "fallback nunca pode reportar a VRAM total cheia");
+    }
+
+    // Integração da causa-raiz: VRAM livre medida (2048) + medium (1533) →
+    // avaliarModeloNaGpu = PrecisaCpu (1533 + 1500 = 3033 > 2048). Era o caminho
+    // que crashava quando getVramDisponivel() mentia 4096.
+    void tdd_vramLivreBaixaForcaCpuNoMedium() {
+        const qint64 vramLivre =
+            DetectorGPU::calcularVramLivreMb(4096ULL * kMb, 1536ULL * kMb, 4096ULL * kMb);
+        QCOMPARE(vramLivre, static_cast<qint64>(2048));
+        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(1533, static_cast<int>(vramLivre)),
+                 MotorWhisper::AjusteModelo::PrecisaCpu);
+    }
+
+    // Contraprova: GPU desktop ociosa (8 GB livres reais) + medium → GpuOk.
+    void tdd_vramLivreAltaPermiteGpu() {
+        const qint64 vramLivre =
+            DetectorGPU::calcularVramLivreMb(8192ULL * kMb, 0, 8192ULL * kMb); // 7680
+        QVERIFY(vramLivre >= 8000 - DetectorGPU::HEADROOM_VRAM_MB);
+        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(1533, static_cast<int>(vramLivre)),
+                 MotorWhisper::AjusteModelo::GpuOk);
     }
 
     /**

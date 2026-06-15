@@ -44,6 +44,13 @@
 
 namespace {
 
+// ID-311: logging diagnóstico atrás de TRANSCRITOR_DEBUG_AUDIO. Prova se as amostras
+// chegam à Foundation, se o buffer enche aos 3s e se o worker chega ao whisper.
+bool debugAudioAtivo() {
+    static const bool ativo = qEnvironmentVariableIsSet("TRANSCRITOR_DEBUG_AUDIO");
+    return ativo;
+}
+
 // ID-42: mapeia o valor de QSettings (SK::kEspecialidadeMedica) para o enum do
 // GerenciadorPrompts. Case-insensitive; valor desconhecido/ausente => Geral
 // (fail-safe: prompt genérico em vez de nenhum). Tabela alinhada com listarEspecialidades().
@@ -377,7 +384,17 @@ void Foundation::processarBufferCompleto(IAudioFrame frame) {
     // para a chamada do VAD; o frame original segue para STT/diarização.
     SecureBuffer<float> vadInput(std::vector<float>(frame.pcm.begin(), frame.pcm.end()));
 
-    if (pimpl_->vad->detectarVoz(vadInput.vector())) {
+    // ID-311: prova que o worker de 3s ENTROU. Se este log nunca aparece: o worker não
+    // é disparado (buffer não enche / backpressure). Se aparece mas "vad passou" não:
+    // o VAD está descartando (ver [DEBUG_AUDIO] VAD).
+    const bool vadPassou = pimpl_->vad->detectarVoz(vadInput.vector());
+    if (debugAudioAtivo()) {
+        qInfo().noquote() << "[DEBUG_AUDIO] Foundation::processarBufferCompleto: ENTROU"
+                          << "| pcm=" << frame.pcm.size() << "amostras"
+                          << "| VAD passou=" << vadPassou;
+    }
+
+    if (vadPassou) {
         // transcrever() consome o quadro por move (ADR-0004); a diarização precisa do
         // frame depois. Transcrevemos a partir de um quadro movível derivado do pcm e
         // mantemos `frame` para a diarização async (extrai embedding + identifica).
@@ -391,7 +408,19 @@ void Foundation::processarBufferCompleto(IAudioFrame frame) {
         QFuture<QString> futFalante =
             DiarizacaoAsync::iniciarAsync(pimpl_->diarizacao.get(), std::move(frameParaDiarizacao));
         // STT roda concorrentemente com a diarização (overlap real ID-112).
+        // ID-311: prova que o whisper FOI chamado (logo antes de transcrever()). Se
+        // este log aparece mas nenhum texto sai, o problema está no motor STT, não no
+        // pipeline de captura/VAD.
+        if (debugAudioAtivo()) {
+            qInfo().noquote() << "[DEBUG_AUDIO] Foundation: chamando motor->transcrever()"
+                              << "com" << frame.pcm.size() << "amostras (whisper)";
+        }
         auto res = pimpl_->motor->transcrever(std::move(frameSTT));
+        if (debugAudioAtivo()) {
+            qInfo().noquote() << "[DEBUG_AUDIO] Foundation: transcrever() retornou. tem_valor="
+                              << res.has_value()
+                              << "texto_vazio=" << (res.has_value() ? res->texto.isEmpty() : true);
+        }
         if (res.has_value() && !res->texto.isEmpty()) {
             SegmentoTranscricao seg;
             seg.ts_ms = QDateTime::currentMSecsSinceEpoch();
@@ -467,6 +496,16 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     // SecureBuffer::anexar() roteia o crescimento por redimensionar(), que zera
     // (OPENSSL_cleanse) o bloco antigo antes do realloc.
     pimpl_->bufferAcumulado.anexar(samplesFloat.vector().begin(), samplesFloat.vector().end());
+
+    // ID-311: prova que as amostras chegam à Foundation e o buffer enche aos 3s.
+    // Se "recebidas" sempre 0 ou o buffer nunca atinge 48000: o áudio não está vindo
+    // (default sem captura / connect quebrado / supressor zerando tudo).
+    if (debugAudioAtivo()) {
+        qInfo().noquote() << "[DEBUG_AUDIO] Foundation::processarAudio: recebidas="
+                          << amostras.size()
+                          << "| bufferAcumulado=" << pimpl_->bufferAcumulado.tamanho() << "/ "
+                          << (16000 * 3) << "(limiar 3s)";
+    }
 
     if (pimpl_->bufferAcumulado.tamanho() < static_cast<size_t>(16000 * 3)) {
         return; // abaixo do limiar de 3s: acumula, não dispara o worker

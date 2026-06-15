@@ -4,6 +4,15 @@
 #include <cmath>
 #include <numeric>
 
+// ID-311: logging diagnóstico atrás de TRANSCRITOR_DEBUG_AUDIO. Prova se o VAD está
+// descartando o áudio por nível baixo (rms vs limiar dinâmico).
+namespace {
+bool debugAudioAtivo() {
+    static const bool ativo = qEnvironmentVariableIsSet("TRANSCRITOR_DEBUG_AUDIO");
+    return ativo;
+}
+} // namespace
+
 /**
  * @file processador_vad.cpp
  * @brief Implementação do detector de voz (VAD) via Energia RMS e Hysteresis
@@ -69,6 +78,19 @@ bool ProcessadorVAD::detectarVoz(const std::vector<float>& amostras) {
         } else {
             pimpl_->estadoVoz = false;
         }
+    }
+
+    // ID-311: prova se o VAD descarta o áudio. Mostra o rms do bloco, o limiar
+    // dinâmico (ruido_fundo+threshold), o nº de amostras e o veredito retornado.
+    // Se rms < limiar consistentemente, o whisper NUNCA é chamado (causa do "não
+    // transcreve"). Atenção: aqui `amostras` é o bloco INTEIRO de ~3s (não um frame
+    // de 30ms), então o rms é a média sobre 3s — tende a ficar abaixo do limiar.
+    if (debugAudioAtivo()) {
+        qInfo().noquote() << "[DEBUG_AUDIO] VAD: amostras=" << amostras.size() << "rms=" << rms
+                          << "ruido_fundo=" << pimpl_->ruido_fundo
+                          << "limiar=" << (pimpl_->ruido_fundo + pimpl_->threshold)
+                          << "vozNoFrame=" << vozPresenteNoFrame
+                          << "=> retorno=" << pimpl_->estadoVoz;
     }
 
     return pimpl_->estadoVoz;
