@@ -95,6 +95,17 @@ public:
     [[nodiscard]] QString getNomeBackend() const;
     [[nodiscard]] bool temSuporteGpu() const { return backend_ != Backend::CPU; }
 
+    /**
+     * @brief Vendor da GPU ativa: "NVIDIA" | "AMD" | "Intel" | "GPU_0x..." | "".
+     *
+     * Acessor do vendor já detectado (simétrico a getBackend()). String vazia
+     * quando backend == CPU (sem GPU). Usado pelo SeletorEngine (R1.4) para
+     * escolher o engine STT por vendor — NVIDIA → sherpa-onnx/CUDA, demais →
+     * whisper.cpp/Vulkan. É a fonte de verdade do vendor; não reimplementar a
+     * detecção fora daqui.
+     */
+    [[nodiscard]] const QString& getVendor() const { return vendor_; }
+
     // Detecção forçada (útil para config e testes)
     void forcarBackend(Backend b);
 

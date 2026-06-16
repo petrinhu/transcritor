@@ -14,6 +14,7 @@
 #include "middleware/processador_comandos.hpp"
 #include "middleware/sanitizador_medico.hpp"
 #include "middleware/secure_buffer.hpp"
+#include "middleware/seletor_engine.hpp" // R1.4: seleção de engine STT por vendor de GPU
 #include "middleware/supressor_ruido.hpp"
 #include "middleware/vad_silero_whisper.hpp" // ID-323 F2: gate VAD Silero nativo + seleção
 #include "utils/criptografia.hpp"
@@ -242,19 +243,65 @@ bool Foundation::inicializar() {
             pimpl_->capturador = std::move(cap);
         }
 
+        // R1.4: engine STT selecionado por VENDOR de GPU (default/recomendação),
+        // respeitando override EXPLÍCITO do usuário. NVIDIA → "whisper-sherpa"
+        // (sherpa-onnx/CUDA, se compilado/registrado — C4); AMD/Intel/CPU →
+        // "whisper" (whisper.cpp/Vulkan). Reusado abaixo para resolver o caminho do
+        // modelo (ciente do engine). Default fora do path de produção: "whisper".
+        QString engineEfetivo = QStringLiteral("whisper");
         if (!pimpl_->motor) {
             if (pimpl_->engineFactory_) {
-                QSettings engineSettings;
-                QString key = engineSettings.value(SK::kAiEngine, "whisper").toString();
-                if (pimpl_->engineFactory_->temEngine(key)) {
-                    pimpl_->motor = pimpl_->engineFactory_->criar(key);
+                // Override consciente persistido (vazio = "automático" → recomenda).
+                const QString engineGravado = QSettings().value(SK::kAiEngine).toString();
+                // vendor já detectado no construtor do Impl (DetectorGPU).
+                const auto vendor = SeletorEngine::mapearVendor(pimpl_->detector.getVendor());
+                // Predicado de disponibilidade = o registry congelado (C4: nunca
+                // selecionar um engine não-registrado/não-compilado).
+                auto* factory = pimpl_->engineFactory_;
+                const auto sel =
+                    SeletorEngine::selecionar(engineGravado, vendor, [factory](const QString& k) {
+                        return factory->temEngine(k);
+                    });
+                engineEfetivo = sel.engine;
+
+                if (sel.overrideRespeitado) {
+                    qInfo() << "Foundation: engine STT por escolha do usuario:" << engineEfetivo
+                            << "(vendor" << pimpl_->detector.getVendor() << ")";
+                    if (sel.overrideInadequado) {
+                        // Respeitamos a escolha, mas avisamos: sherpa-onnx é CUDA-only
+                        // e numa GPU não-NVIDIA cai para CPU no onnxruntime (lento).
+                        qWarning() << "Foundation: engine" << engineEfetivo
+                                   << "escolhido manualmente e CUDA-only; em GPU não-NVIDIA"
+                                   << "(vendor" << pimpl_->detector.getVendor()
+                                   << ") cairá para CPU no onnxruntime (lento). Considere"
+                                   << "'whisper' (Vulkan) ou deixe a seleção automática.";
+                    }
                 } else {
-                    qWarning() << "Foundation: engine nao registrado:" << key
-                               << "usando MotorWhisper como fallback";
+                    qInfo() << "Foundation: engine STT recomendado por vendor:" << engineEfetivo
+                            << "(vendor" << pimpl_->detector.getVendor() << ", backend"
+                            << pimpl_->detector.getNomeBackend() << ")";
+                    if (!engineGravado.isEmpty() &&
+                        engineGravado.compare(QString::fromLatin1(SeletorEngine::kEngineAuto),
+                                              Qt::CaseInsensitive) != 0) {
+                        // O usuário tinha um engine gravado que NÃO existe neste build
+                        // (ex.: "whisper-sherpa" sem WITH_SHERPA_ONNX). Caiu na
+                        // recomendação — registrar a causa, não falhar em silêncio.
+                        qWarning() << "Foundation: engine gravado" << engineGravado
+                                   << "não está registrado neste build — usando recomendação"
+                                   << engineEfetivo;
+                    }
                 }
+
+                if (factory->temEngine(engineEfetivo))
+                    pimpl_->motor = factory->criar(engineEfetivo);
+                else
+                    qWarning() << "Foundation: engine selecionado nao registrado:" << engineEfetivo
+                               << "usando MotorWhisper como fallback";
             }
-            if (!pimpl_->motor)
+            if (!pimpl_->motor) {
                 pimpl_->motor = std::make_unique<MotorWhisper>();
+                engineEfetivo = QStringLiteral("whisper");
+            }
         }
 
         if (!pimpl_->diarizacao) {
@@ -326,8 +373,10 @@ bool Foundation::inicializar() {
         QSettings settings;
         QString nomeModelo = settings.value(SK::kAiModeloPadrao, "base").toString();
         // ID-131b: caminho ciente do engine. faster-whisper => diretório CT2;
-        // whisper.cpp => arquivo ggml-*.bin (via GerenciadorModelos).
-        const QString engine = settings.value(SK::kAiEngine, "whisper").toString();
+        // whisper.cpp/whisper-sherpa => arquivo/diretório resolvido por engine.
+        // R1.4: usa o engine EFETIVAMENTE selecionado (por vendor/override), não o
+        // valor cru de QSettings — mantém o caminho coerente com o motor criado.
+        const QString& engine = engineEfetivo;
         QString path = resolverCaminhoModelo(engine, nomeModelo, pimpl_->gerenciadorModelos.get());
 
         qDebug() << "Foundation: Tentando carregar modelo:" << nomeModelo << "(engine" << engine

@@ -149,6 +149,10 @@ add_test_exec(tests_engine_registry test_engine_registry.cpp)
 # sem GPU). Fase A — ID-312/313/314/315.
 add_test_exec(tests_recomendador_modelo test_recomendador_modelo.cpp)
 
+# SeletorEngine: seleção de engine STT por vendor de GPU (R1.4) — lógica pura.
+# NVIDIA→whisper-sherpa (se compilado), AMD/Intel/CPU→whisper; respeita override.
+add_test_exec(tests_seletor_engine test_seletor_engine.cpp)
+
 # AppBootstrap: composition root extraído do ctor de JanelaPrincipal (W5 ID-185 Fase 1)
 add_test_exec(tests_app_bootstrap test_app_bootstrap.cpp)
 
