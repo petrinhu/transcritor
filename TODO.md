@@ -31,7 +31,11 @@ Auditoria completa multi-lente (Workflow `w5asimta6`: 7 lentes + verificação a
 **IDs que o novo plano RESOLVE:** 308/335/336/337/338 (diarização), 322/323/325 (chunking/VAD), 307/309/310/316/317/318/319 (UX de modelo/microfone/CPU-GPU).
 **Correções factuais (mover p/ Concluídos):** ID-302 e ID-283 já feitos no código; ID-340 obsoleto.
 **Dead code a remover na reescrita:** motores Vosk/Parakeet/Qwen3 (~567 linhas) + NormalizadorAudio.
-**Regressão a corrigir antes de commitar o WIP:** nome do médico em plaintext no QSettings (`setup_wizard.cpp:479`).
+**Regressão a corrigir antes de commitar o WIP:** nome do médico em plaintext no QSettings (`setup_wizard.cpp:479`). ✅ CORRIGIDA na R0c.
+
+**STATUS DA EXECUÇÃO (branch `reescrita-core-sherpa`):**
+- **R0 ✅ COMPLETA** (de-risco + limpeza): R0a spike sherpa-onnx GO (`docs/specs/2026-06-16-spike-sherpa-resultado.md`) · R0b dead code removido (`4a2a283`, −1202 linhas) · R0c WIP finalizado + nome do médico cifrado (`1070980`). Build + `ctest` 44/44.
+- **R1 ⏳ próxima** (engine STT sherpa-onnx + chunking VAD-driven): plano `docs/specs/2026-06-16-plano-R1-stt.md`.
 
 Detalhe: memória `project_auditoria_decisao_sherpa_onnx` + `tool-results/{b6i0data0,b0ts3cbjn,b8ua1lc73}.txt`.
 
