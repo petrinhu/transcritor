@@ -6,6 +6,10 @@
 #include <QFile>
 #include <QtGlobal>
 
+#include <algorithm> // std::max
+#include <cstdint>   // int64_t
+#include <vector>
+
 #include <whisper.h>
 
 /**
@@ -134,6 +138,42 @@ bool VadSileroWhisper::temVozNoBloco(const std::vector<float>& amostras) {
     }
 
     return n >= 1;
+}
+
+std::vector<SegmentoFala> VadSileroWhisper::segmentosFala(const std::vector<float>& amostras) {
+    // Sem modelo: degradação graciosa para o fatiamento RMS do ProcessadorVAD.
+    if (!pimpl_->ctx)
+        return pimpl_->fallback.segmentosFala(amostras);
+
+    if (amostras.empty())
+        return {};
+
+    whisper_vad_segments* segsRaw = whisper_vad_segments_from_samples(
+        pimpl_->ctx.get(), pimpl_->params, amostras.data(), static_cast<int>(amostras.size()));
+    if (!segsRaw) {
+        qWarning()
+            << "VadSileroWhisper: inferência VAD retornou nullptr → fallback RMS (segmentos)";
+        return pimpl_->fallback.segmentosFala(amostras);
+    }
+    VadSegmentsPtr segs(segsRaw); // RAII: whisper_vad_free_segments garantido
+
+    const int n = whisper_vad_segments_n_segments(segs.get());
+    std::vector<SegmentoFala> out;
+    out.reserve(static_cast<std::size_t>(std::max(0, n)));
+    for (int i = 0; i < n; ++i) {
+        // whisper_vad_segments_get_segment_t0/t1 retornam CENTISEGUNDOS (samples_to_cs
+        // em whisper.cpp; o log da lib divide por 100 p/ exibir segundos). ms = cs*10.
+        const float t0cs = whisper_vad_segments_get_segment_t0(segs.get(), i);
+        const float t1cs = whisper_vad_segments_get_segment_t1(segs.get(), i);
+        out.push_back(
+            {static_cast<int64_t>(t0cs * 10.0f + 0.5f), static_cast<int64_t>(t1cs * 10.0f + 0.5f)});
+    }
+
+    if (debugAudioAtivo()) {
+        qInfo().noquote() << "[DEBUG_AUDIO] VadSileroWhisper::segmentosFala: amostras="
+                          << amostras.size() << "segmentos=" << out.size();
+    }
+    return out;
 }
 
 // ─── Fábrica de seleção (composition root) ───────────────────────────────────

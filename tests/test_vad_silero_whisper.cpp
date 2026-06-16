@@ -109,6 +109,36 @@ private slots:
         // carrega, roda sem crash, e rejeita silêncio. Voz real → smoke-test manual.
         QVERIFY2(!vad.temVozNoBloco({}), "Entrada vazia: false sem crash no caminho neural");
     }
+
+    // ID-322: segmentosFala NEURAL (gated). Valida o caminho nativo do Silero —
+    // conversão cs→ms, RAII dos handles e degradação graciosa — sobre o modelo real.
+    void tdd_sileroSegmentosFalaNeural() {
+        const QString caminho = caminhoVadReal();
+        if (!QFile::exists(caminho))
+            QSKIP("Modelo ggml-silero-v6.2.0.bin ausente — pula teste neural (padrão do projeto).");
+
+        VadSileroWhisper vad(caminho.toStdString(), false);
+        QVERIFY2(vad.modeloCarregado(), "Modelo presente deve carregar o contexto VAD neural");
+
+        // Silêncio absoluto: nenhum segmento de fala (o LSTM não inventa fala no zero).
+        auto segsSilencio = vad.segmentosFala(blocoSilencio());
+        QVERIFY2(segsSilencio.empty(), "Silêncio absoluto não deve produzir segmentos no Silero");
+
+        // Entrada vazia: vetor vazio sem crash.
+        QVERIFY2(vad.segmentosFala({}).empty(), "Entrada vazia: sem segmentos, sem crash");
+
+        // Invariante de domínio em qualquer saída: inicio_ms <= fim_ms, ordenados e
+        // dentro da duração do bloco (3 s = 3000 ms). Square wave pode ou não gerar
+        // segmento (não é fala); só exigimos que, SE gerar, respeite as invariantes.
+        auto segs = vad.segmentosFala(blocoSinalAlto());
+        int64_t anteriorFim = -1;
+        for (const auto& s : segs) {
+            QVERIFY2(s.inicio_ms <= s.fim_ms, "inicio_ms <= fim_ms");
+            QVERIFY2(s.inicio_ms >= anteriorFim, "segmentos em ordem temporal");
+            QVERIFY2(s.fim_ms <= 3000, "fim dentro da duração do bloco (3 s)");
+            anteriorFim = s.fim_ms;
+        }
+    }
 };
 
 QTEST_MAIN(TestVadSileroWhisper)

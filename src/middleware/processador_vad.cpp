@@ -134,6 +134,16 @@ bool ProcessadorVAD::temVozNoBloco(const std::vector<float>& amostras) {
     return false;
 }
 
+std::vector<SegmentoFala> ProcessadorVAD::segmentosFala(const std::vector<float>& amostras) {
+    // ID-322: a porta entrega o tipo de domínio SegmentoFala; reaproveitamos a
+    // detecção fatiada de extrairSegmentosVoz (sampleRate real) e só adaptamos o
+    // par → struct nomeada. Uma única máquina de estados (sem duplicação).
+    std::vector<SegmentoFala> segmentos;
+    for (const auto& [inicio, fim] : extrairSegmentosVoz(amostras))
+        segmentos.push_back({inicio, fim});
+    return segmentos;
+}
+
 std::vector<std::pair<int64_t, int64_t>>
 ProcessadorVAD::extrairSegmentosVoz(const std::vector<float>& amostras) {
     // Para extração em lote, dividimos em janelas de 30ms

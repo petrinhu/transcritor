@@ -42,6 +42,16 @@ public:
     bool temVozNoBloco(const std::vector<float>& amostras) override;
 
     /**
+     * @brief Segmentos de fala do bloco (porta IProcessadorVAD, ID-322).
+     *
+     * Sobrescreve a default da porta (que assume 16 kHz) para usar o sampleRate
+     * REAL configurado em inicializar(). Reaproveita o fatiamento de 30 ms de
+     * extrairSegmentosVoz e adapta o par (inicio,fim) ao tipo de domínio
+     * SegmentoFala — uma única lógica de detecção, sem duplicar a máquina de estados.
+     */
+    std::vector<SegmentoFala> segmentosFala(const std::vector<float>& amostras) override;
+
+    /**
      * @brief Processa chunk e retorna segmentos de voz
      * @param amostras Áudio completo
      * @return Lista de (inicio_ms, fim_ms) dos segmentos de voz

@@ -651,6 +651,178 @@ private slots:
     }
 };
 
+// ── ID-322 / R1.5: chunking VAD-driven (fim do corte de 3 s por relógio) ───────
+//
+// CAUSA-RAIZ C1: o Foundation cortava o áudio em blocos de EXATAMENTE 3 s por
+// relógio e despachava cada bloco ao STT. O Whisper foi treinado em janelas de até
+// 30 s; receber 3 s cortados no meio de palavras destrói o contexto e a qualidade.
+// A R1.5 troca o gate por DESPACHO POR FIM-DE-FALA: acumula PCM até o VAD acusar
+// silêncio sustentado (~250-300 ms — fala médica é pausada) OU até o teto (~30 s).
+//
+// Duas frentes de teste:
+//  (1) a POLÍTICA pura (Foundation::deveDespacharJanela) — decisão determinística
+//      dada {segmentos de fala, duração do buffer, params}; sem pipeline/threads.
+//  (2) a INTEGRAÇÃO em processarAudio com FakeVAD + FakeMotor injetados: prova que
+//      o motor recebe a JANELA DE FALA acumulada (não um bloco de 3 s por relógio).
+class TestFoundationChunkingVad : public QObject {
+    Q_OBJECT
+
+    // FakeVAD com segmentos PROGRAMÁVEIS: temVozNoBloco/detectarVoz seguem os
+    // segmentos; segmentosFala devolve a lista configurada (relativa ao bloco).
+    class FakeVadSegmentos : public IProcessadorVAD {
+    public:
+        std::vector<SegmentoFala> segmentosProgramados;
+        bool detectarVoz(const std::vector<float>&) override {
+            return !segmentosProgramados.empty();
+        }
+        bool temVozNoBloco(const std::vector<float>&) override {
+            return !segmentosProgramados.empty();
+        }
+        std::vector<SegmentoFala> segmentosFala(const std::vector<float>&) override {
+            return segmentosProgramados;
+        }
+    };
+
+    // FakeMotor que registra o tamanho (nº de amostras) de cada janela recebida —
+    // thread-safe (o despacho roda em worker QtConcurrent). Prova o tamanho real da
+    // janela VAD-driven (vs os 48000 fixos do corte de 3 s).
+    class FakeMotorContador : public IMotorTranscricao {
+    public:
+        bool carregarModelo(const QString&) override { return true; }
+        bool modeloCarregado() const override { return true; }
+        std::optional<ResultadoTranscricao> transcrever(IAudioFrame&& f,
+                                                        const QString& = "pt") override {
+            std::lock_guard<std::mutex> lk(m_);
+            tamanhos_.push_back(static_cast<int>(f.pcm.size()));
+            return ResultadoTranscricao{"x", 0.9f};
+        }
+        void definirPromptInicial(const QString&) override {}
+        QString backendAtivo() const override { return "Fake"; }
+
+        std::vector<int> tamanhos() {
+            std::lock_guard<std::mutex> lk(m_);
+            return tamanhos_;
+        }
+
+    private:
+        std::mutex m_;
+        std::vector<int> tamanhos_;
+    };
+
+private slots:
+    // ── (1) Política pura de despacho ──────────────────────────────────────────
+    // Assinatura: deveDespacharJanela(houveFala, silencioFinalMs, duracaoBufferMs,
+    //                                 silencioFimFalaMs, tetoMs).
+
+    // Fim de fala: houve fala e o silêncio FINAL ≥ limiar → despacha.
+    void tdd_politicaDespachaNoFimDeFala() {
+        // Buffer de 1500 ms; 300 ms de silêncio contíguo no fim ≥ 250 ms → fim de fala.
+        QVERIFY2(Foundation::deveDespacharJanela(/*houveFala*/ true, /*silFinal*/ 300,
+                                                 /*durMs*/ 1500, /*silFimFala*/ 250,
+                                                 /*tetoMs*/ 30000),
+                 "300 ms de silêncio no fim (>=250) deve disparar o despacho");
+    }
+
+    // Fala ainda em curso: silêncio final < limiar e abaixo do teto → ACUMULA.
+    void tdd_politicaAcumulaQuandoFalaEmCurso() {
+        QVERIFY2(!Foundation::deveDespacharJanela(true, /*silFinal*/ 50, 1500, 250, 30000),
+                 "50 ms de silêncio no fim (<250) NÃO deve despachar (fala em curso)");
+    }
+
+    // Teto: mesmo sem fim de fala (fala ininterrupta, silêncio final 0), ao atingir
+    // ~30 s despacha.
+    void tdd_politicaDespachaNoTeto() {
+        QVERIFY2(Foundation::deveDespacharJanela(true, /*silFinal*/ 0, 30000, 250, 30000),
+                 "Ao atingir o teto de 30 s deve despachar mesmo sem fim de fala");
+        QVERIFY2(Foundation::deveDespacharJanela(true, 0, 30100, 250, 30000),
+                 "Acima do teto também despacha");
+    }
+
+    // Só silêncio (houveFala=false) abaixo do teto → ACUMULA (nada a transcrever).
+    void tdd_politicaAcumulaSilencioPuroAbaixoDoTeto() {
+        QVERIFY2(!Foundation::deveDespacharJanela(/*houveFala*/ false, /*silFinal*/ 2000, 2000, 250,
+                                                  30000),
+                 "Silêncio puro abaixo do teto não deve despachar (nada a transcrever)");
+        // Silêncio puro que estoura o teto despacha (limita o crescimento do buffer).
+        QVERIFY2(Foundation::deveDespacharJanela(false, 30000, 30000, 250, 30000),
+                 "Silêncio puro no teto despacha para não crescer indefinidamente");
+    }
+
+    // ── (2) Integração: processarAudio despacha a JANELA DE FALA (não 3 s fixos) ──
+
+    // Com o VAD acusando fim de fala num buffer < 3 s, o antigo gate NÃO despacharia
+    // (buffer < 48000). A nova política DEVE despachar a janela acumulada ao motor.
+    void tdd_processarAudioDespachaJanelaNoFimDeFala() {
+        auto* motorPtr = new FakeMotorContador(); // ownership move p/ Foundation
+        FakeVadSegmentos fakeVad;
+        // 1,5 s de fala "terminada" 300 ms antes do fim do buffer → fim de fala.
+        fakeVad.segmentosProgramados = {{0, 1200}};
+
+        Foundation f(std::unique_ptr<IMotorTranscricao>(motorPtr),
+                     std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
+                     std::make_unique<FakeCriptografia>());
+        // Injeta o FakeVAD (raw não-owning) + supressor nullptr (Foundation cria, fica
+        // desligado por default). Sem factory/repo/alias.
+        QVERIFY(f.inicializar(nullptr, nullptr, nullptr, &fakeVad, nullptr));
+        QVERIFY(f.iniciarSessao());
+
+        QSignalSpy spy(&f, &Foundation::novaTranscricao);
+
+        // 1,5 s @16k = 24000 amostras (< 48000 = 3 s). No gate ANTIGO isso jamais
+        // despacharia; com a política VAD-driven (fim de fala) deve despachar.
+        std::vector<int16_t> pcm(24000);
+        for (int i = 0; i < 24000; ++i) {
+            const double t = static_cast<double>(i) / 16000.0;
+            pcm[i] = static_cast<int16_t>(8000.0 * std::sin(2.0 * M_PI * 220.0 * t));
+        }
+        emit f.capturador()->amostrasProntas(pcm);
+
+        // O worker QtConcurrent emite novaTranscricao via QueuedConnection ao terminar.
+        QVERIFY2(spy.wait(3000), "deve emitir novaTranscricao da janela VAD-driven");
+        QCOMPARE(spy.count(), 1);
+
+        auto tams = motorPtr->tamanhos();
+        QCOMPARE(static_cast<int>(tams.size()), 1);
+        QVERIFY2(tams[0] == 24000,
+                 qPrintable(QString("motor recebeu janela de %1 amostras (esperado 24000, "
+                                    "a janela de fala acumulada — não 3 s fixos)")
+                                .arg(tams[0])));
+
+        f.pararSessao();
+        QVERIFY(!f.estaAtiva());
+    }
+
+    // Sem fim de fala e abaixo do teto, NÃO despacha (preserva a invariante do
+    // tdd_processarAudio_AbaixoDoLimiar: acumula em silêncio sem emitir/crashar).
+    void tdd_processarAudioAcumulaSemFimDeFala() {
+        auto* motorPtr = new FakeMotorContador();
+        FakeVadSegmentos fakeVad;
+        // Fala cobrindo TODO o bloco recebido (sem silêncio no fim) → fala em curso.
+        // segmentosFala devolve [0, dur] proporcional? O fake é estático; usamos um
+        // segmento que cobre além do buffer pequeno → silêncio final = 0 → acumula.
+        fakeVad.segmentosProgramados = {{0, 100000}};
+
+        Foundation f(std::unique_ptr<IMotorTranscricao>(motorPtr),
+                     std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
+                     std::make_unique<FakeCriptografia>());
+        QVERIFY(f.inicializar(nullptr, nullptr, nullptr, &fakeVad, nullptr));
+        QVERIFY(f.iniciarSessao());
+
+        QSignalSpy spy(&f, &Foundation::novaTranscricao);
+
+        std::vector<int16_t> pcm(16000); // 1 s — fala em curso, longe do teto
+        for (int i = 0; i < 16000; ++i)
+            pcm[i] = 4000;
+        emit f.capturador()->amostrasProntas(pcm);
+
+        QVERIFY2(!spy.wait(400), "fala em curso (sem fim de fala) não deve despachar");
+        QCOMPARE(spy.count(), 0);
+        QVERIFY2(motorPtr->tamanhos().empty(), "motor não deve ser chamado sem fim de fala/teto");
+
+        f.pararSessao();
+    }
+};
+
 // Registra AMBAS as classes no mesmo binário de teste.
 // QTEST_GUILESS_MAIN não aceita múltiplas classes; usamos QTest::qExec manual.
 int main(int argc, char* argv[]) {
@@ -675,6 +847,10 @@ int main(int argc, char* argv[]) {
     {
         TestFoundationGestaoNominal t5;
         result |= QTest::qExec(&t5, argc, argv);
+    }
+    {
+        TestFoundationChunkingVad t6;
+        result |= QTest::qExec(&t6, argc, argv);
     }
     return result;
 }

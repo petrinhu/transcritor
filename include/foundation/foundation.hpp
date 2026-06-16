@@ -118,6 +118,36 @@ public:
     int vramDisponivelMb() const override;
     void forcarCpuNaProximaCarga(bool ativo) override;
 
+    // ── ID-322 / R1.5: política de chunking VAD-driven (pura, testável) ─────────
+    //
+    // Decide se a janela de PCM acumulada deve ser despachada AGORA ao motor STT.
+    // Substitui o gate de 3 s por relógio (causa-raiz C1: cortava no meio de
+    // palavras, destruindo o contexto do Whisper, treinado em janelas de até 30 s).
+    //
+    // Regra (em ordem):
+    //  1. duracaoBufferMs >= tetoMs        → despacha (teto duro ~30 s);
+    //  2. houveFala && silencioFinalMs >= silencioFimFalaMs → despacha (FIM DE FALA);
+    //  3. caso contrário                   → acumula (fala em curso, ou silêncio
+    //                                        puro sob o teto).
+    //
+    // Pura (sem estado/IO) e estática → unit-testável sem o pipeline nem threads. A
+    // política é a parte arriscada; teto e silêncio sustentado são calibração clínica
+    // (fala médica é pausada). Os PARÂMETROS de entrada (houveFala, silencioFinalMs)
+    // são derivados em processarAudio de forma O(1) por bloco (flag de fala acumulada
+    // + VAD sobre a CAUDA do buffer), evitando reprocessar o buffer inteiro a cada
+    // bloco de captura (que seria O(n²)). Documentada como ponto de teste, no espírito
+    // de computarFbankParaTeste (ID-288).
+    //
+    // @param houveFala         Houve fala em ALGUM ponto do buffer acumulado?
+    // @param silencioFinalMs   Silêncio contíguo no FIM do buffer, em ms.
+    // @param duracaoBufferMs   Duração total do PCM acumulado, em ms.
+    // @param silencioFimFalaMs Silêncio sustentado que conta como fim de fala (~250-300).
+    // @param tetoMs            Teto duro de acúmulo, em ms (~30000).
+    // @return true = despachar a janela agora; false = continuar acumulando.
+    [[nodiscard]] static bool deveDespacharJanela(bool houveFala, int64_t silencioFinalMs,
+                                                  int64_t duracaoBufferMs,
+                                                  int64_t silencioFimFalaMs, int64_t tetoMs);
+
 public slots:
     // ID-18+19: Registrar embedding do médico após DoctorLock calibração
     void registrarMedico(float threshold, const std::vector<float>& embedding) override;

@@ -56,6 +56,18 @@ public:
      */
     bool temVozNoBloco(const std::vector<float>& amostras) override;
 
+    /**
+     * @brief Segmentos de fala NATIVOS do Silero (porta IProcessadorVAD, ID-322).
+     *
+     * Caminho neural: roda whisper_vad_segments_from_samples sobre o bloco e
+     * converte os t0/t1 do LSTM (em centisegundos) para SegmentoFala em ms. São
+     * fronteiras de fala bem mais precisas que o RMS fatiado — é o que a Foundation
+     * usa para detectar FIM DE FALA (silêncio sustentado) no chunking VAD-driven.
+     * Fallback (sem modelo / inferência nula): delega ao ProcessadorVAD interno
+     * (fatiamento RMS), preservando a degradação graciosa do resto da classe.
+     */
+    std::vector<SegmentoFala> segmentosFala(const std::vector<float>& amostras) override;
+
     /// @return true se o modelo neural carregou (false → operando em fallback RMS).
     [[nodiscard]] bool modeloCarregado() const;
 

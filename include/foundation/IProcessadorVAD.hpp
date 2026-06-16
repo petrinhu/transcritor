@@ -1,7 +1,26 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <vector>
+
+/**
+ * @struct SegmentoFala
+ * @brief Fronteiras temporais de UM trecho de fala dentro de um bloco de áudio.
+ *
+ * Camada: Foundation (tipo de domínio do estágio VAD; ubiquitous language).
+ *
+ * ID-322: dá nome às fronteiras t0/t1 que o VAD computa — substitui o
+ * std::pair<int64_t,int64_t> mágico (em que first/second não dizem o que são).
+ * Os tempos são RELATIVOS ao início do bloco analisado (não Unix epoch), em
+ * milissegundos. Invariante: inicio_ms <= fim_ms.
+ */
+struct SegmentoFala {
+    int64_t inicio_ms = 0; ///< Início da fala no bloco, em ms (relativo ao bloco).
+    int64_t fim_ms = 0;    ///< Fim da fala no bloco, em ms (relativo ao bloco).
+
+    bool operator==(const SegmentoFala&) const = default;
+};
 
 /**
  * @class IProcessadorVAD
@@ -10,7 +29,10 @@
  * Camada: Foundation (Core)
  * ID-229: a Foundation orquestra o pipeline contra esta abstração em vez de
  * depender do concreto ProcessadorVAD (Middleware). Mínima por design —
- * expõe apenas o método consumido internamente em processarAudio().
+ * expõe apenas os métodos consumidos internamente em processarAudio().
+ *
+ * ISP: 3 métodos (detectarVoz, temVozNoBloco, segmentosFala) — todos com a mesma
+ * responsabilidade (decisão de voz/silêncio sobre um bloco), abaixo do teto de 5.
  *
  * Não é QObject: o estágio é chamado de forma síncrona dentro do worker
  * QtConcurrent, sem sinais.
@@ -60,5 +82,58 @@ public:
                 return true;
         }
         return false;
+    }
+
+    /**
+     * @brief Extrai os SEGMENTOS de fala (fronteiras t0/t1) do bloco — base do
+     *        chunking VAD-driven (ID-322).
+     *
+     * O chunking de 3 s por relógio (causa-raiz nº1 da baixa qualidade, C1) corta o
+     * áudio no meio de palavras; o Whisper foi treinado em janelas de até 30 s e
+     * precisa de fala completa para contextualizar. A Foundation usa estes segmentos
+     * para acumular PCM até o FIM DE FALA (silêncio sustentado) e só então despachar
+     * uma janela de fala íntegra ao motor STT.
+     *
+     * Implementação default (16 kHz, fatiamento de 30 ms reusando detectarVoz):
+     * abre um segmento quando uma janela tem voz e o fecha quando volta o silêncio,
+     * exatamente como ProcessadorVAD::extrairSegmentosVoz. Mantém a porta mínima
+     * (ISP) e serve a TODOS os implementadores legados (VadSilero, fakes de teste)
+     * sem obrigá-los a implementar. Concretos com informação melhor sobrescrevem:
+     *  - ProcessadorVAD usa o sampleRate REAL configurado;
+     *  - VadSileroWhisper devolve os segmentos NATIVOS do LSTM Silero (t0/t1 do
+     *    whisper_vad), bem mais precisos que o RMS fatiado.
+     *
+     * @param amostras Bloco de áudio float32 (16 kHz mono na default).
+     * @return Segmentos de fala em ordem temporal; vazio se só houver silêncio.
+     */
+    virtual std::vector<SegmentoFala> segmentosFala(const std::vector<float>& amostras) {
+        constexpr std::size_t kSampleRate = 16000;
+        constexpr std::size_t kFrame = (kSampleRate * 30) / 1000; // 480 amostras = 30 ms @16k
+        std::vector<SegmentoFala> segmentos;
+        if (kFrame == 0 || amostras.size() < kFrame)
+            return segmentos;
+
+        bool emVoz = false;
+        int64_t inicioMs = 0;
+        for (std::size_t i = 0; i + kFrame <= amostras.size(); i += kFrame) {
+            const std::vector<float> janela(amostras.begin() + static_cast<std::ptrdiff_t>(i),
+                                            amostras.begin() +
+                                                static_cast<std::ptrdiff_t>(i + kFrame));
+            const bool voz = detectarVoz(janela);
+            const auto tempoMs = static_cast<int64_t>(i) * 1000 / static_cast<int64_t>(kSampleRate);
+            if (voz && !emVoz) {
+                emVoz = true;
+                inicioMs = tempoMs;
+            } else if (!voz && emVoz) {
+                emVoz = false;
+                segmentos.push_back({inicioMs, tempoMs});
+            }
+        }
+        if (emVoz) {
+            const auto fimMs =
+                static_cast<int64_t>(amostras.size()) * 1000 / static_cast<int64_t>(kSampleRate);
+            segmentos.push_back({inicioMs, fimMs});
+        }
+        return segmentos;
     }
 };

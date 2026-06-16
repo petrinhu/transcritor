@@ -114,10 +114,27 @@ public:
 
 // FakeVAD injetável via inicializar(...,vad,...). O comportamento (true/false) é
 // parametrizável no ctor — um único fake serve aos dois cenários E2E.
+//
+// ID-322 / R1.5: o chunking deixou de ser por relógio (3 s) e passou a ser VAD-driven
+// (despacha no FIM DE FALA = silêncio sustentado, ou no teto ~30 s). Por isso o fake
+// "detecta=true" precisa simular fim de fala: além de detectarVoz()==true, segmentosFala()
+// devolve um segmento que TERMINA deixando silêncio final ≥ limiar (300 ms) — senão a
+// política trataria o bloco como fala-em-curso e nunca despacharia. O segmento é
+// derivado da duração do próprio bloco (90% inicial = fala; 10% final = silêncio).
 class FakeVADE2E : public IProcessadorVAD {
 public:
     explicit FakeVADE2E(bool detecta) : detecta_(detecta) {}
     bool detectarVoz(const std::vector<float>&) override { return detecta_; }
+    bool temVozNoBloco(const std::vector<float>&) override { return detecta_; }
+    std::vector<SegmentoFala> segmentosFala(const std::vector<float>& a) override {
+        if (!detecta_ || a.empty())
+            return {};
+        // 16 kHz mono: duração do bloco em ms. Fala ocupa 90% e termina deixando ~10%
+        // de silêncio no fim — suficiente para a política acusar fim de fala (≥300 ms
+        // num bloco de 3 s = 300 ms de silêncio final).
+        const int64_t durMs = static_cast<int64_t>(a.size()) * 1000 / 16000;
+        return {{0, durMs * 9 / 10}};
+    }
 
 private:
     bool detecta_;
@@ -222,12 +239,14 @@ private slots:
     //     in-place (não muda o tamanho do buffer, ver foundation.cpp l.367) e por
     //     isso NÃO altera o disparo do limiar — só a amplitude. O VAD (fake) decide.
     //
-    // Limiar: processarAudio só despacha o worker com ≥ 16000*3 amostras (3s @ 16kHz).
-    // Por isso injetamos 48000 amostras de uma vez — caso contrário o worker nunca
-    // dispara e o teste seria um falso-positivo silencioso (acumularia para sempre).
+    // ID-322 / R1.5: o despacho é VAD-driven (fim de fala = silêncio sustentado, ou
+    // teto ~30 s) — NÃO mais por relógio de 3 s. Injetamos 48000 amostras (3 s) de
+    // uma vez e o FakeVADE2E(true) simula fim de fala (segmentosFala termina deixando
+    // ~10% de silêncio final ≥ 300 ms), fechando a janela e disparando o worker num
+    // único bloco. Sem o fim de fala simulado, a política acumularia até o teto.
 
     void tdd_pipelineE2E_AmostrasProntasEmiteNovaTranscricao() {
-        FakeVADE2E fakeVAD(/*detecta=*/true); // sempre detecta voz → força a transcrição
+        FakeVADE2E fakeVAD(/*detecta=*/true); // detecta voz + simula fim de fala → transcreve
 
         Foundation f(std::make_unique<FakeMotorTranscricaoE2E>(),
                      std::make_unique<FakeMotorDiarizacaoE2E>(),
@@ -275,9 +294,10 @@ private slots:
         QSignalSpy spy(&f, &Foundation::novaTranscricao);
         QVERIFY(spy.isValid());
 
-        // Mesmo volume de amostras (≥ limiar) → o worker DISPARA, mas o FakeVAD retorna
-        // false: detectarVoz==false em processarBufferCompleto curto-circuita antes do
-        // STT. Logo nenhum SegmentoTranscricao é emitido.
+        // ID-322 / R1.5: FakeVAD(false) → detectarVoz/temVozNoBloco==false e
+        // segmentosFala vazio. A política nunca acusa fala (houveFala=false) → não
+        // despacha (e mesmo que despachasse, o gate de voz em processarBufferCompleto
+        // curto-circuitaria antes do STT). Logo nenhum SegmentoTranscricao é emitido.
         std::vector<int16_t> pcm(48000);
         for (int i = 0; i < 48000; ++i) {
             double t = static_cast<double>(i) / 16000.0;

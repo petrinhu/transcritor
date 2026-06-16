@@ -261,6 +261,89 @@ private slots:
         QVERIFY2(vad.temVozNoBloco(bloco),
                  "Gate fatiado (30ms) deve abrir quando há voz em qualquer frame");
     }
+
+    // ─── ID-322: segmentosFala (porta IProcessadorVAD) — chunking VAD-driven ──────
+    //
+    // O novo método da porta entrega as FRONTEIRAS de fala (t0/t1), base do chunking
+    // VAD-driven que substitui o corte de 3s por relógio. ProcessadorVAD o implementa
+    // via o mesmo fatiamento de extrairSegmentosVoz (sampleRate real), adaptando ao
+    // tipo de domínio SegmentoFala.
+
+    // Silêncio total → nenhum segmento.
+    void tdd_SegmentosFalaSilencioTotal() {
+        ProcessadorVAD vad;
+        vad.inicializar(16000);
+        auto segs = vad.segmentosFala(amostras(16000, 0.0f));
+        QVERIFY(segs.empty());
+    }
+
+    // Caso central da tarefa: FALA — SILÊNCIO — FALA ⇒ 2 segmentos distintos.
+    void tdd_SegmentosFalaFalaSilencioFalaDoisSegmentos() {
+        ProcessadorVAD vad;
+        vad.inicializar(16000);
+
+        const int sr = 16000;
+        // 0,5 s voz | 0,5 s silêncio | 0,5 s voz = 1,5 s. O silêncio do meio (500 ms)
+        // supera o hangover (~300 ms), então a máquina de estados fecha o 1º segmento
+        // e abre o 2º. Sinal forte (0,5) para abrir o gate sem ambiguidade.
+        std::vector<float> bloco;
+        const auto bloco1 = amostras(sr / 2, 0.5f);   // 0,5 s voz
+        const auto silencio = amostras(sr / 2, 0.0f); // 0,5 s silêncio
+        const auto bloco2 = amostras(sr / 2, 0.5f);   // 0,5 s voz
+        bloco.insert(bloco.end(), bloco1.begin(), bloco1.end());
+        bloco.insert(bloco.end(), silencio.begin(), silencio.end());
+        bloco.insert(bloco.end(), bloco2.begin(), bloco2.end());
+
+        auto segs = vad.segmentosFala(bloco);
+        QCOMPARE(static_cast<int>(segs.size()), 2);
+        // Ordem temporal e invariante inicio<=fim.
+        QVERIFY2(segs[0].inicio_ms <= segs[0].fim_ms, "inicio<=fim no 1º segmento");
+        QVERIFY2(segs[1].inicio_ms <= segs[1].fim_ms, "inicio<=fim no 2º segmento");
+        QVERIFY2(segs[0].fim_ms <= segs[1].inicio_ms, "segmentos ordenados sem sobreposição");
+        // O 2º segmento começa depois da pausa (após ~0,5 s do início do bloco).
+        QVERIFY2(segs[1].inicio_ms >= 400, "2º segmento começa após a pausa de silêncio");
+    }
+
+    // Voz contínua → exatamente 1 segmento (sem pausa, não fragmenta).
+    void tdd_SegmentosFalaVozContinuaUmSegmento() {
+        ProcessadorVAD vad;
+        vad.inicializar(16000);
+        auto segs = vad.segmentosFala(amostras(16000, 0.5f));
+        QCOMPARE(static_cast<int>(segs.size()), 1);
+        QVERIFY(segs[0].fim_ms <= 1000); // timestamps em ms (1 s de áudio)
+    }
+
+    // A DEFAULT da porta (16 kHz, fatiamento) funciona para implementadores que só
+    // sobrescrevem detectarVoz — sem obrigá-los a reimplementar segmentosFala (ISP).
+    void tdd_SegmentosFalaDefaultDaPortaViaImplementadorMinimo() {
+        // Implementador mínimo: só detectarVoz (RMS > 0,1). Herda segmentosFala da
+        // porta (default 16 kHz). Prova que a default não força os fakes/legados a mudar.
+        struct VadMinimo : IProcessadorVAD {
+            bool detectarVoz(const std::vector<float>& a) override {
+                if (a.empty())
+                    return false;
+                double sq = 0.0;
+                for (float s : a)
+                    sq += static_cast<double>(s) * s;
+                return std::sqrt(sq / a.size()) > 0.1;
+            }
+        };
+        VadMinimo vad;
+
+        const int sr = 16000;
+        std::vector<float> bloco;
+        const auto v1 = std::vector<float>(sr / 2, 0.5f);
+        const auto sil = std::vector<float>(sr / 2, 0.0f);
+        const auto v2 = std::vector<float>(sr / 2, 0.5f);
+        bloco.insert(bloco.end(), v1.begin(), v1.end());
+        bloco.insert(bloco.end(), sil.begin(), sil.end());
+        bloco.insert(bloco.end(), v2.begin(), v2.end());
+
+        auto segs = vad.segmentosFala(bloco);
+        QVERIFY2(segs.size() == 2,
+                 "default da porta deve fatiar fala-silêncio-fala em 2 segmentos");
+        QVERIFY(vad.segmentosFala(std::vector<float>(16000, 0.0f)).empty()); // silêncio → vazio
+    }
 };
 
 QTEST_GUILESS_MAIN(TestProcessadorVAD)
