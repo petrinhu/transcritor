@@ -11,10 +11,14 @@
  *      spike em /tmp/spike-sherpa/models/... se existirem.
  */
 
+#include "backend/gerenciador_modelos.hpp" // R1.6: contrato de caminho do catálogo
 #include "backend/motor_sherpa_whisper.hpp"
 #include "foundation/IAudioFrame.hpp"
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QtConcurrent>
 #include <QtTest>
 #include <cmath>
@@ -46,6 +50,14 @@ class TestMotorSherpaWhisper : public QObject {
     Q_OBJECT
 
 private slots:
+
+    void initTestCase() {
+        // R1.6: isola o diretório de modelos do GerenciadorModelos (AppConfigLocation)
+        // num sandbox temporário — os testes de catálogo não tocam o ~/.config real.
+        QStandardPaths::setTestModeEnabled(true);
+        QCoreApplication::setOrganizationName("voice-medical-transcriber-test");
+        QCoreApplication::setApplicationName("transcritor-test-sherpa");
+    }
 
     // ─── (a) Estado inicial / contrato ────────────────────────────────────────
 
@@ -95,6 +107,118 @@ private slots:
         MotorSherpaWhisper motor;
         QVERIFY(!motor.carregarModelo(tmp.path()));
         QVERIFY(!motor.modeloCarregado());
+    }
+
+    // ─── R1.6: contrato de layout do modelo (fonte única da verdade) ───────────
+    // O wiring E2E exige que adapter, Foundation e catálogo concordem sobre ONDE
+    // os 3 arquivos vivem e COMO se chamam. Essas constantes/helper são a
+    // autoridade do layout — os outros pontos as importam (DRY estrito).
+
+    void tdd_LayoutConstantesNativas() {
+        // Os 3 nomes de arquivo são EXATAMENTE os do tarball sherpa-onnx (nativos),
+        // não os ids soltos prefixados do catálogo. Casa com resolverArquivosModelo.
+        QCOMPARE(QString::fromLatin1(MotorSherpaWhisper::kEncoderNome),
+                 QStringLiteral("large-v3-encoder.int8.onnx"));
+        QCOMPARE(QString::fromLatin1(MotorSherpaWhisper::kDecoderNome),
+                 QStringLiteral("large-v3-decoder.int8.onnx"));
+        QCOMPARE(QString::fromLatin1(MotorSherpaWhisper::kTokensNome),
+                 QStringLiteral("large-v3-tokens.txt"));
+        // Subdir canônico (relativo ao diretório de modelos).
+        QCOMPARE(QString::fromLatin1(MotorSherpaWhisper::kSubdirModelo),
+                 QStringLiteral("sherpa-whisper-large-v3"));
+    }
+
+    void tdd_ModeloPresenteEmFalsoSemArquivos() {
+        // Diretório vazio → presença = false (mesma checagem do adapter).
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        QVERIFY(!MotorSherpaWhisper::modeloPresenteEm(tmp.path()));
+        // Caminho inexistente também é false (sem crash).
+        QVERIFY(!MotorSherpaWhisper::modeloPresenteEm("/nonexistent/sherpa-dir"));
+        QVERIFY(!MotorSherpaWhisper::modeloPresenteEm(QString()));
+    }
+
+    void tdd_ModeloPresenteEmVerdadeiroComOsTresArquivos() {
+        // Cria os 3 arquivos nativos (vazios) no subdir → presença = true.
+        // NÃO baixa 1.7 GB: a checagem é só de existência (QFile::exists).
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        const QString subdir =
+            tmp.path() + "/" + QString::fromLatin1(MotorSherpaWhisper::kSubdirModelo);
+        QVERIFY(QDir().mkpath(subdir));
+        for (const char* nome : {MotorSherpaWhisper::kEncoderNome, MotorSherpaWhisper::kDecoderNome,
+                                 MotorSherpaWhisper::kTokensNome}) {
+            QFile f(subdir + "/" + QString::fromLatin1(nome));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("x");
+            f.close();
+        }
+        QVERIFY(MotorSherpaWhisper::modeloPresenteEm(subdir));
+
+        // Faltando UM arquivo (tokens) → false (defesa: os 3 são obrigatórios).
+        QVERIFY(QFile::remove(subdir + "/" + QString::fromLatin1(MotorSherpaWhisper::kTokensNome)));
+        QVERIFY(!MotorSherpaWhisper::modeloPresenteEm(subdir));
+    }
+
+    // ─── R1.6: catálogo aponta os ids sherpa para o subdir + nome NATIVO ───────
+    // ANTES (gap): caminhoModelo() devolvia <dirModelos>/sherpa-whisper-large-v3-
+    // encoder.int8.onnx (id solto prefixado, SOLTO no dirModelos) — nome que o
+    // adapter NÃO procura. DEPOIS: <dirModelos>/sherpa-whisper-large-v3/<nativo>.
+
+    void tdd_CatalogoApontaIdsSherpaProSubdirComNomeNativo() {
+        GerenciadorModelos g;
+        const QString dirModelos = g.getDiretorioModelos();
+        QVERIFY(!dirModelos.isEmpty());
+        const QString subdir =
+            dirModelos + "/" + QString::fromLatin1(MotorSherpaWhisper::kSubdirModelo);
+
+        QCOMPARE(g.caminhoModelo("whisper-sherpa-large-v3-encoder"),
+                 subdir + "/" + QString::fromLatin1(MotorSherpaWhisper::kEncoderNome));
+        QCOMPARE(g.caminhoModelo("whisper-sherpa-large-v3-decoder"),
+                 subdir + "/" + QString::fromLatin1(MotorSherpaWhisper::kDecoderNome));
+        QCOMPARE(g.caminhoModelo("whisper-sherpa-large-v3-tokens"),
+                 subdir + "/" + QString::fromLatin1(MotorSherpaWhisper::kTokensNome));
+    }
+
+    void tdd_CatalogoNaoRegridiuParaOutrosEngines() {
+        // Engine-aware: ggml (whisper.cpp) e diarização permanecem como ARQUIVOS no
+        // dirModelos raiz — R1.6 NÃO pode mexer nesses caminhos.
+        GerenciadorModelos g;
+        const QString dir = g.getDiretorioModelos();
+        QCOMPARE(g.caminhoModelo("base"), dir + "/ggml-base.bin");
+        QCOMPARE(g.caminhoModelo("large-v3"), dir + "/ggml-large-v3.bin");
+        QCOMPARE(g.caminhoModelo("diarizacao"), dir + "/diarizacao.onnx");
+        QCOMPARE(g.caminhoModelo("pyannote-segmentation"), dir + "/pyannote-segmentation.onnx");
+    }
+
+    void tdd_CatalogoSherpaCasaComResolverArquivosDoAdapter() {
+        // Costura ponta-a-ponta da LÓGICA (sem baixar): se os 3 ids do catálogo
+        // forem materializados nos seus caminhoModelo(), o subdir resultante é
+        // exatamente o que modeloPresenteEm()/o adapter reconhecem.
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        // Reaponta o GerenciadorModelos para o sandbox via AppConfigLocation? Ele
+        // deriva do QStandardPaths — em test mode já é sandbox. Materializamos os
+        // 3 arquivos NOS caminhos que o catálogo declara e validamos a presença.
+        GerenciadorModelos g;
+        const QStringList ids = {"whisper-sherpa-large-v3-encoder",
+                                 "whisper-sherpa-large-v3-decoder",
+                                 "whisper-sherpa-large-v3-tokens"};
+        QString subdirResolvido;
+        for (const QString& id : ids) {
+            const QString caminho = g.caminhoModelo(id);
+            const QFileInfo fi(caminho);
+            subdirResolvido = fi.absolutePath();
+            QVERIFY(QDir().mkpath(subdirResolvido));
+            QFile f(caminho);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("x");
+            f.close();
+        }
+        // O subdir onde o catálogo gravou os 3 é reconhecido pela checagem do adapter.
+        QVERIFY(MotorSherpaWhisper::modeloPresenteEm(subdirResolvido));
+        // Limpa o sandbox (não polui execuções seguintes do mesmo processo).
+        QDir(subdirResolvido).removeRecursively();
     }
 
     // ─── transcrever sem modelo ───────────────────────────────────────────────

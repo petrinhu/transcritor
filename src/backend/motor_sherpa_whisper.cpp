@@ -16,11 +16,14 @@
 #endif
 
 // ── Nomes canônicos dos arquivos do tarball sherpa-onnx-whisper-large-v3 ──────
+// R1.6: a FONTE DA VERDADE migrou para o header (MotorSherpaWhisper::kEncoderNome
+// etc.) — adapter, Foundation e catálogo a compartilham (DRY). Aliases locais só
+// para legibilidade do código de inferência abaixo.
 // (ver docs/specs/2026-06-16-spike-sherpa-resultado.md §5.1 e engines.json R1.2)
 namespace {
-constexpr const char* kEncoderNome = "large-v3-encoder.int8.onnx";
-constexpr const char* kDecoderNome = "large-v3-decoder.int8.onnx";
-constexpr const char* kTokensNome = "large-v3-tokens.txt";
+constexpr const char* kEncoderNome = MotorSherpaWhisper::kEncoderNome;
+constexpr const char* kDecoderNome = MotorSherpaWhisper::kDecoderNome;
+constexpr const char* kTokensNome = MotorSherpaWhisper::kTokensNome;
 } // namespace
 
 // ── Impl (pimpl) ──────────────────────────────────────────────────────────────
@@ -89,7 +92,8 @@ bool resolverArquivosModelo(const QString& caminho, QString& enc, QString& dec, 
     enc = dir.absoluteFilePath(QString::fromLatin1(kEncoderNome));
     dec = dir.absoluteFilePath(QString::fromLatin1(kDecoderNome));
     tok = dir.absoluteFilePath(QString::fromLatin1(kTokensNome));
-    return QFile::exists(enc) && QFile::exists(dec) && QFile::exists(tok);
+    // R1.6: presença = mesma autoridade que a Foundation usa (modeloExisteNoDisco).
+    return MotorSherpaWhisper::modeloPresenteEm(dir.absolutePath());
 }
 
 } // namespace
@@ -99,6 +103,22 @@ bool resolverArquivosModelo(const QString& caminho, QString& enc, QString& dec, 
 
 MotorSherpaWhisper::MotorSherpaWhisper() : pimpl_(std::make_unique<Impl>()) {}
 MotorSherpaWhisper::~MotorSherpaWhisper() = default;
+
+// ── modeloPresenteEm (R1.6) — checagem de layout, disponível SEMPRE ───────────
+// Autoridade única da "presença do modelo": os 3 arquivos nativos existem em `dir`.
+// Compilado COM ou SEM HAS_SHERPA_ONNX (a Foundation a usa para resolverCaminho/
+// modeloExisteNoDisco e os testes de contrato rodam sem GPU). Sem I/O pesado.
+bool MotorSherpaWhisper::modeloPresenteEm(const QString& dir) {
+    if (dir.isEmpty())
+        return false;
+    const QFileInfo info(dir);
+    if (!info.isDir())
+        return false; // o subdir do modelo precisa existir como diretório
+    const QDir d(dir);
+    return QFile::exists(d.absoluteFilePath(QString::fromLatin1(kEncoderNome))) &&
+           QFile::exists(d.absoluteFilePath(QString::fromLatin1(kDecoderNome))) &&
+           QFile::exists(d.absoluteFilePath(QString::fromLatin1(kTokensNome)));
+}
 
 // ── resolverIdioma (pura) — espelha MotorWhisper ──────────────────────────────
 

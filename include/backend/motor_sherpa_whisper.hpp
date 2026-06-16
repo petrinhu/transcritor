@@ -49,6 +49,36 @@ public:
 #endif
     }
 
+    // ── R1.6: contrato de layout do modelo (FONTE ÚNICA DA VERDADE) ───────────
+    //
+    // O Whisper large-v3 ONNX do sherpa-onnx são 3 arquivos com nomes NATIVOS do
+    // tarball (sherpa-onnx-whisper-large-v3.tar.bz2). Para que adapter, Foundation
+    // (resolverCaminhoModelo/modeloExisteNoDisco) e catálogo (GerenciadorModelos)
+    // concordem sobre ONDE eles vivem e COMO se chamam — sem string mágica repetida
+    // (DRY) — o adapter, que é quem efetivamente LÊ os arquivos, é a autoridade do
+    // layout. Os demais pontos importam estas constantes.
+    //
+    // Layout canônico em disco:
+    //   <dirModelos>/<kSubdirModelo>/<kEncoderNome>
+    //   <dirModelos>/<kSubdirModelo>/<kDecoderNome>
+    //   <dirModelos>/<kSubdirModelo>/<kTokensNome>
+    static constexpr const char* kEncoderNome = "large-v3-encoder.int8.onnx";
+    static constexpr const char* kDecoderNome = "large-v3-decoder.int8.onnx";
+    static constexpr const char* kTokensNome = "large-v3-tokens.txt";
+    // Subdiretório (relativo ao diretório de modelos) onde os 3 arquivos vivem.
+    static constexpr const char* kSubdirModelo = "sherpa-whisper-large-v3";
+
+    /**
+     * @brief true se `dir` contém os 3 arquivos nativos do modelo sherpa-onnx.
+     *
+     * É EXATAMENTE a checagem que carregarModelo()/resolverArquivosModelo() fazem
+     * (existência de encoder + decoder + tokens). Disponível SEMPRE (independe de
+     * HAS_SHERPA_ONNX) para que a Foundation valide o layout sem #ifdef e sem
+     * duplicar os nomes de arquivo. NÃO faz I/O pesado — só QFile::exists.
+     * Aceita o DIRETÓRIO do modelo (o subdir), não o diretório de modelos raiz.
+     */
+    [[nodiscard]] static bool modeloPresenteEm(const QString& dir);
+
     /**
      * @brief Resolve o idioma efetivo passado ao Whisper (pura, testável).
      *

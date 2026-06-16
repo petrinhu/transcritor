@@ -3,6 +3,7 @@
 #include "backend/diarizacao_async.hpp" // ID-112/ID-115: STT ∥ diarização
 #include "backend/gerenciador_modelos.hpp"
 #include "backend/motor_diarizacao_pyannote.hpp" // ID-302: único motor de diarização vivo
+#include "backend/motor_sherpa_whisper.hpp"      // R1.6: layout do modelo sherpa (fonte da verdade)
 #include "backend/motor_whisper.hpp"
 #include "foundation/IAliasMapCache.hpp"
 #include "foundation/IProcessadorComandos.hpp" // ID-183: tipo de retorno de comandos()
@@ -67,6 +68,15 @@ bool debugAudioAtivo() {
 // sufixo ".bin"); para qualquer outro engine, mantém-se o caminho ggml do
 // GerenciadorModelos (única fonte de verdade do path do whisper.cpp).
 //
+// R1.6: o engine "whisper-sherpa" carrega um DIRETÓRIO (3 arquivos ONNX nativos:
+// encoder + decoder + tokens). Esse diretório é o SUBDIRETÓRIO canônico
+// `<dirModelos>/<MotorSherpaWhisper::kSubdirModelo>` (fonte da verdade do layout no
+// header do adapter — mesmo lugar onde o catálogo grava e onde o adapter lê).
+// Hoje o sherpa tem UM único modelo (large-v3); o nomeModelo cru de QSettings vem
+// do namespace do whisper.cpp ("base"/"medium", sem contrapartida sherpa) e por
+// isso é IGNORADO aqui — o subdir é fixo. Se mais modelos sherpa surgirem, este é o
+// ponto a generalizar.
+//
 // dirModelos é derivado igual ao GerenciadorModelos::Impl (AppConfigLocation +
 // "/models"); reproduzir aqui evita ampliar a interface do gerenciador só para
 // expor o diretório-base, e a Foundation já é o composition root que conhece o
@@ -79,16 +89,28 @@ QString resolverCaminhoModelo(const QString& engine, const QString& nomeModelo,
             QStringLiteral("/models");
         return dirModelos + QStringLiteral("/") + nomeModelo;
     }
+    if (engine == QStringLiteral("whisper-sherpa")) {
+        const QString dirModelos =
+            QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) +
+            QStringLiteral("/models");
+        return dirModelos + QStringLiteral("/") +
+               QString::fromLatin1(MotorSherpaWhisper::kSubdirModelo);
+    }
     return gerenciador ? gerenciador->caminhoModelo(nomeModelo) : QString{};
 }
 
 // ID-131b: validação de existência ciente do formato. faster-whisper => o alvo é
 // um DIRETÓRIO (QFileInfo::isDir); whisper.cpp => é um ARQUIVO (QFile::exists).
+// R1.6: whisper-sherpa => DIRETÓRIO com os 3 arquivos nativos. Delega a checagem ao
+// adapter (modeloPresenteEm) — EXATAMENTE a mesma lógica que carregarModelo() usa,
+// sem duplicar os nomes de arquivo nem precisar de #ifdef HAS_SHERPA_ONNX.
 bool modeloExisteNoDisco(const QString& engine, const QString& caminho) {
     if (caminho.isEmpty())
         return false;
     if (engine == QStringLiteral("faster-whisper"))
         return QFileInfo(caminho).isDir();
+    if (engine == QStringLiteral("whisper-sherpa"))
+        return MotorSherpaWhisper::modeloPresenteEm(caminho);
     return QFile::exists(caminho);
 }
 

@@ -142,22 +142,30 @@ struct GerenciadorModelos::Impl {
             .arg(nome);
     }
 
-    // Nome do arquivo final (sem diretório) de um modelo. Fonte única usada por
-    // caminhoFinal()/caminhoTemp() — evita divergência de extensão entre os dois.
+    // Nome (ou caminho RELATIVO ao diretório de modelos) do arquivo final de um
+    // modelo. Fonte única usada por caminhoFinal()/caminhoTemp() — evita divergência
+    // de extensão/local entre os dois.
     // R1.2: os ONNX do sherpa têm nome de arquivo próprio (encoder/decoder/seg em
     // .onnx, tokens em .txt); os ggml do whisper.cpp seguem o padrão ggml-<id>.bin.
+    // R1.6: os 3 ids do Whisper sherpa NÃO ficam soltos no diretório de modelos —
+    // vivem no SUBDIRETÓRIO <kSubdirModelo>/ com os NOMES NATIVOS do tarball, que é
+    // exatamente o que o adapter (MotorSherpaWhisper) procura. As constantes vêm do
+    // header do adapter (fonte única da verdade do layout — DRY).
     QString nomeArquivoFinal(const QString& nome) const {
         if (nome == "diarizacao") {
             return QStringLiteral("diarizacao.onnx");
         }
         if (nome == "whisper-sherpa-large-v3-encoder") {
-            return QStringLiteral("sherpa-whisper-large-v3-encoder.int8.onnx");
+            return QString::fromLatin1(MotorSherpaWhisper::kSubdirModelo) + "/" +
+                   QString::fromLatin1(MotorSherpaWhisper::kEncoderNome);
         }
         if (nome == "whisper-sherpa-large-v3-decoder") {
-            return QStringLiteral("sherpa-whisper-large-v3-decoder.int8.onnx");
+            return QString::fromLatin1(MotorSherpaWhisper::kSubdirModelo) + "/" +
+                   QString::fromLatin1(MotorSherpaWhisper::kDecoderNome);
         }
         if (nome == "whisper-sherpa-large-v3-tokens") {
-            return QStringLiteral("sherpa-whisper-large-v3-tokens.txt");
+            return QString::fromLatin1(MotorSherpaWhisper::kSubdirModelo) + "/" +
+                   QString::fromLatin1(MotorSherpaWhisper::kTokensNome);
         }
         if (nome == "pyannote-segmentation") {
             return QStringLiteral("pyannote-segmentation.onnx");
@@ -599,6 +607,11 @@ void GerenciadorModelos::processarFimRequest() {
 
     // Abrir arquivo para escrever (append se resume, truncate se novo)
     if (!impl.arquivoTemp.isOpen()) {
+        // R1.6: caminhoFinal/caminhoTemp de alguns modelos (Whisper sherpa) vivem num
+        // SUBDIRETÓRIO (<dirModelos>/sherpa-whisper-large-v3/...). O ctor só cria o
+        // dirModelos raiz — sem este mkpath, open()/rename() falhariam para o sherpa.
+        // QFileInfo(...).absolutePath() é o diretório-pai do .part (= o subdir alvo).
+        QDir().mkpath(QFileInfo(impl.info.caminhoTemp).absolutePath());
         impl.arquivoTemp.setFileName(impl.info.caminhoTemp);
         QIODevice::OpenMode mode =
             (impl.info.jaBaixado > 0) ? QIODevice::Append : QIODevice::WriteOnly;
