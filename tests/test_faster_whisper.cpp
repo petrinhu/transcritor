@@ -95,6 +95,88 @@ private slots:
         QVERIFY(!r2);
         QVERIFY(!motor.modeloCarregado());
     }
+
+    // ─── Byte-level BPE decode (GPT-2 / Whisper) ─────────────────────────────
+    //
+    // Tokens BPE crus do Whisper são byte-level (estilo GPT-2): cada byte UTF-8 do
+    // texto foi mapeado para um code point unicode imprimível via bytes_to_unicode.
+    // Os literais abaixo são as strings byte-encoded EXATAS (gravadas como bytes
+    // UTF-8 dos code points), geradas pela tabela GPT-2 de referência:
+    //   ' ' (espaço) -> Ġ (U+0120)        -> bytes UTF-8 "\xc4\xa0"
+    //   'ç' (0xc3 0xa7) -> "Ã§" byte-enc   -> bytes UTF-8 "\xc3\x83\xc2\xa7"
+    //   'ã' (0xc3 0xa3) -> "Ã£" byte-enc   -> bytes UTF-8 "\xc3\x83\xc2\xa3"
+
+    void tdd_DecodeTokenSimplesSemEspaco() {
+        // "Paciente" sem espaço inicial → texto idêntico (todos os bytes são ASCII
+        // mapeados pra si mesmos no GPT-2).
+        const std::vector<std::string> tokens = {"\x50\x61\x63\x69\x65\x6e\x74\x65"};
+        QCOMPARE(MotorFasterWhisper::decodificarBpeBytes(tokens), QString::fromUtf8("Paciente"));
+    }
+
+    void tdd_DecodeEspacoLideranteViraEspacoReal() {
+        // "ĠPaciente" (Ġ = espaço byte-encoded) → " Paciente".
+        const std::vector<std::string> tokens = {"\xc4\xa0\x50\x61\x63\x69\x65\x6e\x74\x65"};
+        QCOMPARE(MotorFasterWhisper::decodificarBpeBytes(tokens), QString::fromUtf8(" Paciente"));
+    }
+
+    void tdd_DecodeAcentoUmTokenSai_coracao() {
+        // "ĠcoraÃ§Ã£o" (byte-encoded de " coração") → " coração" com acentos corretos.
+        // É exatamente o caso que a concatenação crua quebrava ("Ã§Ã£").
+        const std::vector<std::string> tokens = {
+            "\xc4\xa0\x63\x6f\x72\x61\xc3\x83\xc2\xa7\xc3\x83\xc2\xa3\x6f"};
+        QCOMPARE(MotorFasterWhisper::decodificarBpeBytes(tokens), QString::fromUtf8(" coração"));
+    }
+
+    void tdd_DecodeAcentoPartidoEntreDoisTokens() {
+        // BPE pode partir um caractere multi-byte no MEIO de dois tokens. O decode
+        // só pode interpretar UTF-8 DEPOIS de concatenar todos os tokens — provar isso.
+        // tokenA = "Ġcora", tokenB = "Ã§Ã£o" → junto = " coração".
+        const std::vector<std::string> tokens = {
+            "\xc4\xa0\x63\x6f\x72\x61",            // "Ġcora"
+            "\xc3\x83\xc2\xa7\xc3\x83\xc2\xa3\x6f" // "Ã§Ã£o"
+        };
+        QCOMPARE(MotorFasterWhisper::decodificarBpeBytes(tokens), QString::fromUtf8(" coração"));
+    }
+
+    void tdd_DecodeFraseComEspeciaisIgnorados() {
+        // Sequência realista do Whisper: tokens especiais <|...|> + texto.
+        // "<|startoftranscript|>" "<|pt|>" "<|transcribe|>" "<|notimestamps|>"
+        // "ĠPaciente" "Ġdo" "Ġsexo" → " Paciente do sexo".
+        const std::vector<std::string> tokens = {
+            "<|startoftranscript|>",
+            "<|pt|>",
+            "<|transcribe|>",
+            "<|notimestamps|>",
+            "\xc4\xa0\x50\x61\x63\x69\x65\x6e\x74\x65", // "ĠPaciente"
+            "\xc4\xa0\x64\x6f",                         // "Ġdo"
+            "\xc4\xa0\x73\x65\x78\x6f"                  // "Ġsexo"
+        };
+        QCOMPARE(MotorFasterWhisper::decodificarBpeBytes(tokens),
+                 QString::fromUtf8(" Paciente do sexo"));
+    }
+
+    void tdd_DecodeFraseAcentuadaCompleta() {
+        // Frase médica completa com acento, conferindo o resultado legível final.
+        // "ĠPaciente" "Ġcom" "ĠdorĠnoĠcoração" partido em tokens com Ġ embutido.
+        const std::vector<std::string> tokens = {
+            "\xc4\xa0\x50\x61\x63\x69\x65\x6e\x74\x65",                    // "ĠPaciente"
+            "\xc4\xa0\x63\x6f\x6d",                                        // "Ġcom"
+            "\xc4\xa0\x64\x6f\x72",                                        // "Ġdor"
+            "\xc4\xa0\x6e\x6f",                                            // "Ġno"
+            "\xc4\xa0\x63\x6f\x72\x61\xc3\x83\xc2\xa7\xc3\x83\xc2\xa3\x6f" // "Ġcoração"
+        };
+        QCOMPARE(MotorFasterWhisper::decodificarBpeBytes(tokens),
+                 QString::fromUtf8(" Paciente com dor no coração"));
+    }
+
+    void tdd_DecodeListaVaziaRetornaVazio() {
+        QCOMPARE(MotorFasterWhisper::decodificarBpeBytes({}), QString());
+    }
+
+    void tdd_DecodeSoEspeciaisRetornaVazio() {
+        const std::vector<std::string> tokens = {"<|startoftranscript|>", "<|notimestamps|>"};
+        QCOMPARE(MotorFasterWhisper::decodificarBpeBytes(tokens), QString());
+    }
 };
 
 QTEST_MAIN(TestMotorFasterWhisper)

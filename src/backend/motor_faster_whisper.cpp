@@ -7,8 +7,13 @@
 #include <QJsonObject>
 #include <QString>
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <mutex>
+#include <string>
+#include <unordered_map>
+#include <vector>
 
 #ifdef HAS_FASTER_WHISPER
 #include <ctranslate2/models/whisper.h>
@@ -31,6 +36,58 @@ static constexpr int kNFreqs = kNFft / 2 + 1; // 201
 static constexpr int kNFrames = 3000;
 static constexpr float kFMax = 8000.0f;
 static constexpr float kFMin = 0.0f;
+
+// ── Byte-level BPE decode (GPT-2 / Whisper) ──────────────────────────────────
+// O tokenizer do Whisper mapeia cada byte UTF-8 do texto para um code point unicode
+// "imprimível" via a tabela bytes_to_unicode (Radford et al., GPT-2). Para recuperar
+// o texto é preciso reverter esse mapa: code point unicode → byte original, depois
+// interpretar a sequência de bytes como UTF-8.
+namespace {
+
+// Constrói o mapa inverso { code point unicode → byte (0..255) } da tabela
+// bytes_to_unicode do GPT-2.
+//
+// bs = ['!'..'~'] + ['¡'..'¬'] + ['®'..'ÿ']   (bytes já "imprimíveis", mapeados pra si)
+// para cada byte b 0..255 não presente em bs: bs.append(b); cs.append(256 + n); n++
+// resultado direto = { byte → code point }; aqui devolvemos o INVERSO.
+const std::unordered_map<uint32_t, uint8_t>& mapaUnicodeParaByte() {
+    static const std::unordered_map<uint32_t, uint8_t> mapa = [] {
+        std::array<bool, 256> incluido{}; // byte já tem code point "natural"?
+        std::vector<uint8_t> bs;          // bytes na ordem de construção
+        std::vector<uint32_t> cs;         // code points correspondentes
+
+        auto adicionarRange = [&](uint32_t lo, uint32_t hi) {
+            for (uint32_t c = lo; c <= hi; ++c) {
+                bs.push_back(static_cast<uint8_t>(c));
+                cs.push_back(c);
+                incluido[c] = true;
+            }
+        };
+        // Os três ranges "imprimíveis" do GPT-2: '!'..'~', '¡'..'¬', '®'..'ÿ'.
+        adicionarRange(static_cast<uint32_t>('!'), static_cast<uint32_t>('~')); // 33..126
+        adicionarRange(0xA1, 0xAC);                                             // ¡..¬
+        adicionarRange(0xAE, 0xFF);                                             // ®..ÿ
+
+        // Bytes restantes ganham code points 256, 257, … na ordem crescente do byte.
+        uint32_t n = 0;
+        for (uint32_t b = 0; b < 256; ++b) {
+            if (!incluido[b]) {
+                bs.push_back(static_cast<uint8_t>(b));
+                cs.push_back(256 + n);
+                ++n;
+            }
+        }
+
+        std::unordered_map<uint32_t, uint8_t> inverso;
+        inverso.reserve(256);
+        for (size_t i = 0; i < bs.size(); ++i)
+            inverso.emplace(cs[i], bs[i]); // code point → byte
+        return inverso;
+    }();
+    return mapa;
+}
+
+} // namespace
 
 // ── Mel filterbank ────────────────────────────────────────────────────────────
 // Escala O'Shaughnessy: mel = 1127 * ln(1 + f/700)
@@ -211,6 +268,42 @@ MotorFasterWhisper::MotorFasterWhisper() : pimpl_(std::make_unique<Impl>()) {}
 
 MotorFasterWhisper::~MotorFasterWhisper() = default;
 
+QString MotorFasterWhisper::decodificarBpeBytes(const std::vector<std::string>& tokens) {
+    // 1. Concatena tokens BPE crus, ignorando os especiais (<|...|>). Um token
+    //    especial começa com '<' e termina com '>' (ex.: "<|startoftranscript|>").
+    //    O resultado é uma string UTF-8 de code points byte-encoded (Ġ, etc.).
+    std::string concatenado;
+    for (const auto& token : tokens) {
+        if (token.empty())
+            continue;
+        if (token.front() == '<' && token.back() == '>')
+            continue; // token especial — não faz parte do texto
+        concatenado += token;
+    }
+
+    // 2. Itera por CODE POINT (não por byte): a string concatenada é UTF-8 com code
+    //    points > 127 (Ġ = U+0120, etc.). Usar QString resolve a decodificação UTF-8
+    //    e expõe os code points via toUcs4().
+    const QString comoUnicode =
+        QString::fromUtf8(concatenado.c_str(), static_cast<int>(concatenado.size()));
+    const QVector<uint32_t> codePoints = comoUnicode.toUcs4();
+
+    // 3. Reverte cada code point para o byte original via o mapa inverso, montando
+    //    a sequência de bytes do texto. Code points fora da tabela (256 entradas) são
+    //    ignorados defensivamente — não devem ocorrer em saída válida do tokenizer.
+    const auto& inverso = mapaUnicodeParaByte();
+    std::string bytes;
+    bytes.reserve(static_cast<size_t>(codePoints.size()));
+    for (const uint32_t cp : codePoints) {
+        const auto it = inverso.find(cp);
+        if (it != inverso.end())
+            bytes.push_back(static_cast<char>(it->second));
+    }
+
+    // 4. A sequência de bytes é o texto UTF-8 original (acentos e espaços corretos).
+    return QString::fromUtf8(bytes.c_str(), static_cast<int>(bytes.size()));
+}
+
 bool MotorFasterWhisper::carregarModelo(const QString& caminho) {
     if (caminho.isEmpty())
         return false;
@@ -336,12 +429,11 @@ MotorFasterWhisper::transcrever(IAudioFrame&& frame, const QString& idioma) {
         if (result.sequences.empty())
             return std::nullopt;
 
-        // Decodifica tokens; ignora tokens especiais (<|...|>)
-        QString texto;
-        for (const auto& token : result.sequences[0]) {
-            if (!token.empty() && token.front() != '<')
-                texto += QString::fromStdString(token);
-        }
+        // Decodifica os tokens BPE byte-level (GPT-2/Whisper) → texto legível.
+        // Concatenar os tokens crus produziria lixo (ex.: "ĠPacienteĠdo", "ção"→"Ã§Ã£o");
+        // decodificarBpeBytes() reverte o mapa bytes_to_unicode e re-decodifica UTF-8,
+        // além de descartar os tokens especiais (<|...|>).
+        const QString texto = decodificarBpeBytes(result.sequences[0]);
 
         float confianca = 1.0f;
         if (result.has_scores())
