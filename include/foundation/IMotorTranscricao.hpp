@@ -29,4 +29,20 @@ public:
                                                             const QString& idioma = "pt") = 0;
     virtual void definirPromptInicial(const QString& prompt) = 0;
     virtual QString backendAtivo() const = 0;
+
+    /**
+     * @brief Fixa a preferência de dispositivo de inferência (GPU vs CPU).
+     *
+     * Generaliza o toggle "Usar na CPU" (ID-305/306) para qualquer engine STT.
+     * `forcarCpu=true` instrui o engine a NÃO usar a GPU na próxima carga de
+     * modelo (ex.: provider="cpu" no sherpa-onnx, use_gpu=false no whisper.cpp).
+     *
+     * Default no-op (virtual NÃO-puro): engines que não distinguem dispositivo
+     * (ou que tratam o toggle por outro caminho, como MotorWhisper::forcarCpu)
+     * ignoram a chamada sem precisar implementá-la. Aplicar ANTES de
+     * carregarModelo() — engines que já criaram contexto podem ignorar.
+     *
+     * @param forcarCpu true = forçar CPU; false = permitir GPU (default do engine).
+     */
+    virtual void definirPreferenciaDispositivo(bool forcarCpu) { (void) forcarCpu; }
 };

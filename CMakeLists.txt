@@ -353,6 +353,7 @@ set(SOURCES
     src/backend/capturador_audio.cpp
     src/backend/motor_whisper.cpp
     src/backend/motor_faster_whisper.cpp
+    src/backend/motor_sherpa_whisper.cpp
     src/backend/motor_diarizacao_pyannote.cpp
     src/backend/diarizacao_async.cpp
     src/backend/segmentador_pyannote.cpp

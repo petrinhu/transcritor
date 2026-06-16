@@ -160,6 +160,23 @@ add_executable(tests_faster_whisper test_faster_whisper.cpp)
 target_link_libraries(tests_faster_whisper PRIVATE transcritor_core Qt6::Test Qt6::Concurrent)
 add_test(NAME tests_faster_whisper COMMAND tests_faster_whisper)
 
+# MotorSherpaWhisper: adapter sherpa-onnx (Whisper large-v3 ONNX CUDA) (R1.3).
+# HAS_SHERPA_ONNX é propagado transitivamente pelo transcritor_core (alvo PUBLIC
+# sherpa_onnx::cxx). O decode real é gated por HAS_SHERPA_ONNX + presença do modelo
+# em disco (QSKIP se ausente — não baixa 1.7 GB). Aplica o rpath/LD_LIBRARY_PATH do
+# sherpa para que o decode real ache as .so CUDA (igual ao sherpa_smoke).
+add_executable(tests_sherpa_whisper test_sherpa_whisper.cpp)
+target_link_libraries(tests_sherpa_whisper PRIVATE transcritor_core Qt6::Test Qt6::Concurrent)
+add_test(NAME tests_sherpa_whisper COMMAND tests_sherpa_whisper)
+if(WITH_SHERPA_ONNX)
+    sherpa_onnx_apply_rpath(tests_sherpa_whisper)
+    set_tests_properties(tests_sherpa_whisper PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;LD_LIBRARY_PATH=${SHERPA_ONNX_RUNTIME_LIB_DIR}:$ENV{LD_LIBRARY_PATH}")
+else()
+    set_tests_properties(tests_sherpa_whisper PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
+
 # SegmentadorPyannote: pyannote/segmentation-3.0 ONNX + log-mel (pocketfft) (ID-138)
 # FFT vem do transcritor_core (pocketfft vendored); sem dependência externa de FFT.
 add_test_exec(tests_segmentador_pyannote test_segmentador_pyannote.cpp)

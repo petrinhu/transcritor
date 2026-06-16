@@ -1,10 +1,12 @@
 #include "backend/gerenciador_modelos.hpp"
 #include "backend/model_checksum.hpp"
+#include "backend/motor_sherpa_whisper.hpp" // R1.3/C4: capacidade compile-time (HAS_SHERPA_ONNX)
 #include <QCoreApplication>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
@@ -330,6 +332,39 @@ QJsonDocument GerenciadorModelos::carregarCatalogo() {
     // segue. Fail-safe: o resource embarcado (:/data/engines.json) é o último
     // recurso e está sempre presente no binário.
 
+    // R1.3/C4: rebaixa "installed" de engines que dependem de compilação quando o
+    // binário NÃO foi compilado com a feature. Fecha o C4: oferecer um engine
+    // não-compilado faz a UI deixar selecioná-lo e a transcrição voltar VAZIA em
+    // silêncio. A capacidade é compile-time (MotorSherpaWhisper::compiladoComSherpa).
+    // Política: só REBAIXA (true→false); nunca promove (um engine marcado false no
+    // JSON por outro motivo — ex.: modelo não baixado — permanece false).
+    const auto ajustarInstalledPorCompilacao = [](QJsonDocument doc) -> QJsonDocument {
+        if (MotorSherpaWhisper::compiladoComSherpa())
+            return doc; // compilado com sherpa → respeita o JSON como está.
+        QJsonObject raiz = doc.object();
+        QJsonArray engines = raiz.value(QStringLiteral("engines")).toArray();
+        bool mudou = false;
+        for (QJsonValueRef ref : engines) {
+            QJsonObject eng = ref.toObject();
+            const QString id = eng.value(QStringLiteral("id")).toString();
+            // Engines que SÓ existem sob HAS_SHERPA_ONNX.
+            if ((id == QStringLiteral("whisper-sherpa") ||
+                 id == QStringLiteral("diarizacao-sherpa")) &&
+                eng.value(QStringLiteral("installed")).toBool()) {
+                eng[QStringLiteral("installed")] = false;
+                ref = eng;
+                mudou = true;
+                qInfo() << "GerenciadorModelos: engine" << id
+                        << "rebaixado para installed=false (binário sem HAS_SHERPA_ONNX).";
+            }
+        }
+        if (mudou) {
+            raiz[QStringLiteral("engines")] = engines;
+            return QJsonDocument(raiz);
+        }
+        return doc;
+    };
+
     // Lambda: lê um caminho e devolve QJsonDocument válido (com "engines") ou nulo.
     const auto tentar = [](const QString& caminho) -> QJsonDocument {
         QFile f(caminho);
@@ -367,7 +402,7 @@ QJsonDocument GerenciadorModelos::carregarCatalogo() {
         QJsonDocument doc = tentar(fonte);
         if (!doc.isNull()) {
             qDebug() << "GerenciadorModelos::carregarCatalogo: catálogo carregado de" << fonte;
-            return doc;
+            return ajustarInstalledPorCompilacao(std::move(doc));
         }
     }
 

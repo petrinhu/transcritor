@@ -16,6 +16,7 @@
 #include "backend/EngineRegistry.hpp"
 #include "backend/gerenciador_banco.hpp"
 #include "backend/motor_faster_whisper.hpp"
+#include "backend/motor_sherpa_whisper.hpp"
 #include "backend/motor_whisper.hpp"
 #include "backend/resolvedor_chave_mestra.hpp"
 #include "foundation/ICriptografia.hpp"
@@ -142,6 +143,20 @@ bool AppBootstrap::montar() {
                        .vramMinMB = 0,
                        .descricao = "Whisper via CTranslate2 — até 4× mais rápido, CPU-only INT8"},
         []() { return std::make_unique<MotorFasterWhisper>(); });
+    // R1.3: sherpa-onnx (Whisper large-v3 ONNX CUDA). Registrado SÓ quando compilado
+    // (HAS_SHERPA_ONNX) — C4: não oferecer um engine não-compilado, que transcreveria
+    // vazio em silêncio. A consulta de capacidade é compile-time
+    // (MotorSherpaWhisper::compiladoComSherpa()).
+    if (MotorSherpaWhisper::compiladoComSherpa()) {
+        pimpl_->engineRegistry_->registrar(
+            "whisper-sherpa",
+            EngineMetadata{.nomeDisplay = "Whisper large-v3 ONNX (sherpa-onnx, CUDA)",
+                           .idiomas = {"pt", "pt-BR", "*"},
+                           .vramMinMB = 3800,
+                           .descricao = "Whisper large-v3 ONNX INT8 via sherpa-onnx (k2-fsa) "
+                                        "sobre onnxruntime CUDA — STT na GPU (RTF ~0.2-0.33)"},
+            []() { return std::make_unique<MotorSherpaWhisper>(); });
+    }
     pimpl_->engineRegistry_->freeze();
 
     // ID-232: wiring por parâmetro. O banco SQLite só é aberto MAIS ABAIXO (a
