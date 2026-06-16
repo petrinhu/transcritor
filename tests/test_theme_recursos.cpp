@@ -24,14 +24,28 @@
 #include "middleware/gerenciador_dicionario.hpp"
 #include "utils/theme_manager.hpp"
 #include <QApplication>
+#include <QColor>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QtTest>
 
 class TestThemeRecursos : public QObject {
     Q_OBJECT
+
+    // Extrai o valor de uma propriedade QSS de um bloco. Ancorada em início de declaração
+    // (após '{' ou ';') para NÃO casar substrings: "color" não pode casar dentro de
+    // "selection-color"/"background-color", nem "background-color" dentro de
+    // "selection-background-color".
+    static QString extrairValor(const QString& bloco, const QString& prop) {
+        const QRegularExpression re(QStringLiteral("(?:\\{|;)\\s*") +
+                                    QRegularExpression::escape(prop) +
+                                    QStringLiteral("\\s*:\\s*([^;}]+)"));
+        const QRegularExpressionMatch m = re.match(bloco);
+        return m.hasMatch() ? m.captured(1).trimmed() : QString();
+    }
 
 private slots:
 
@@ -74,6 +88,41 @@ private slots:
         QVERIFY2(!qssDark.isEmpty(), "setTheme(Dark) deve aplicar stylesheet nao-vazio");
 
         QVERIFY2(qssLight != qssDark, "Light e Dark devem produzir stylesheets diferentes");
+    }
+
+    // ID-304: regressão do bug branco-no-branco. A área de transcrição (QTextEdit) ficava
+    // ilegível no tema CLARO porque o corpo do texto era pintado com a palette global
+    // (forçada escura no main.cpp = texto branco) sobre o fundo claro definido pelo QSS.
+    // A correção fixou cor de texto explícita no bloco QTextEdit de cada QSS, casando com
+    // o fundo do mesmo tema. Este teste prova que ambos os QSS declaram `color:` no
+    // QTextEdit e que as cores de texto NÃO coincidem com o respectivo fundo.
+    //
+    // arrange: lê o QSS de cada tema / act: extrai background-color e color do QTextEdit /
+    //          assert: ambos definidos e distintos (sem branco-no-branco / preto-no-preto).
+    void tdd_qssTextEditTemCorDeTextoComContraste() {
+        for (const QString& path : {QStringLiteral(":/styles/breeze_light.qss"),
+                                    QStringLiteral(":/styles/breeze_dark.qss")}) {
+            QFile f(path);
+            QVERIFY2(f.open(QFile::ReadOnly), qPrintable("Falha ao abrir " + path));
+            const QString qss = QString::fromUtf8(f.readAll());
+            f.close();
+
+            // Recorta o bloco "QTextEdit { ... }" para não casar com regras de outros widgets.
+            const qsizetype ini = qss.indexOf("QTextEdit");
+            QVERIFY2(ini >= 0, qPrintable("Bloco QTextEdit ausente em " + path));
+            const qsizetype fim = qss.indexOf('}', ini);
+            QVERIFY(fim > ini);
+            const QString bloco = qss.mid(ini, fim - ini);
+
+            const QString fundo = extrairValor(bloco, "background-color");
+            const QString texto = extrairValor(bloco, "color");
+
+            QVERIFY2(!fundo.isEmpty(), qPrintable("QTextEdit sem background-color em " + path));
+            QVERIFY2(!texto.isEmpty(),
+                     qPrintable("QTextEdit sem color (texto) explicito em " + path));
+            QVERIFY2(QColor(fundo) != QColor(texto),
+                     qPrintable("Texto igual ao fundo (ilegivel) em " + path));
+        }
     }
 
     // arrange: recursos / act: existencia / assert: dicionarios :/data tambem carregam

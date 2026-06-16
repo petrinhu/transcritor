@@ -91,11 +91,16 @@
 #include <openssl/crypto.h>
 #include <openssl/rand.h>
 
-// ID-27-29: paleta de cores para falantes (file-local, não acessível de fora)
+// ID-27-29 / ID-304: paleta de cores para falantes (file-local, não acessível de fora).
+// Tons MÉDIOS escolhidos para contraste legível em AMBOS os temas — sobre o fundo claro
+// do QTextEdit (#fcfcfc, breeze_light) E o escuro (#232629, breeze_dark). A paleta antiga
+// usava Qt::blue (#0000ff, ilegível no escuro) e verde claro (#5cd674, fraco no claro);
+// só funcionava no tema escuro. Cada tom aqui tem luminância intermediária, garantindo
+// distinção entre falantes sem depender do tema do sistema.
 namespace {
-static const QList<QColor> kPaletaFalantes = {Qt::blue,          QColor("#5cd674"),
-                                              QColor("#d4a44a"), QColor("#a44ad4"),
-                                              QColor("#d4d44a"), QColor("#d44a9e")};
+static const QList<QColor> kPaletaFalantes = {QColor("#2a82da"), QColor("#2e9e5b"),
+                                              QColor("#c0703a"), QColor("#9b59b6"),
+                                              QColor("#c19c1e"), QColor("#cc4a86")};
 
 // LGPD: zera chaves e valores de um QMap<QString,QString> antes de clear().
 // const_cast nas chaves é seguro aqui: clear() vem imediatamente depois,
@@ -599,8 +604,11 @@ void JanelaPrincipal::setupConexoes() {
             QTextCursor cursor(pimpl_->editorTranscricao->document());
             cursor.movePosition(QTextCursor::End);
 
+            // ID-304: cinza médio (#7f8c8d) em vez de Qt::gray (#a0a0a0). Qt::gray tem
+            // contraste fraco no tema claro (~2:1); este cinza é legível sobre fundo
+            // claro (#fcfcfc) E escuro (#232629).
             QTextCharFormat fmtTs;
-            fmtTs.setForeground(Qt::gray);
+            fmtTs.setForeground(QColor("#7f8c8d"));
             QDateTime dt = QDateTime::fromMSecsSinceEpoch(seg.ts_ms);
             cursor.insertText(dt.toString("[HH:mm:ss] - "), fmtTs);
 
@@ -613,8 +621,14 @@ void JanelaPrincipal::setupConexoes() {
             fmtNome.setFontWeight(ehMedico ? QFont::Bold : QFont::Normal);
             cursor.insertText("[" + displayName + "]: ", fmtNome);
 
+            // ID-304: o corpo do texto NÃO fixa cor — herda a cor do QTextEdit definida
+            // pelo QSS de tema (breeze_light/dark). Fixar QApplication::palette().text()
+            // aqui causava branco-no-branco no tema CLARO: a palette global (main.cpp) é
+            // forçada escura (texto branco), enquanto o QSS pinta o fundo claro (#fcfcfc).
+            // clearForeground() deixa o documento usar a cor de texto do widget → contraste
+            // garantido em ambos os temas.
             QTextCharFormat fmtTexto;
-            fmtTexto.setForeground(QApplication::palette().text().color());
+            fmtTexto.clearForeground();
             cursor.insertText(seg.texto + "\n", fmtTexto);
 
             pimpl_->labelStatus->setText(QString("🎤 Capturando... (Confiança: %1%)")
@@ -1014,8 +1028,9 @@ void JanelaPrincipal::_renderizarEditor() {
         QString displayName = pimpl_->aliasesAtuais_.value(fidEfetivo, fidEfetivo);
         QColor cor = pimpl_->listaFalantes->corDoFalante(fidEfetivo);
 
+        // ID-304: cinza médio legível em ambos os temas (ver append incremental).
         QTextCharFormat fmtTs;
-        fmtTs.setForeground(Qt::gray);
+        fmtTs.setForeground(QColor("#7f8c8d"));
         QDateTime dt = QDateTime::fromMSecsSinceEpoch(seg.ts_ms);
         cursor.insertText(dt.toString("[HH:mm:ss] - "), fmtTs);
 
@@ -1026,8 +1041,11 @@ void JanelaPrincipal::_renderizarEditor() {
         fmtNome.setFontWeight(ehMedico ? QFont::Bold : QFont::Normal);
         cursor.insertText("[" + displayName + "]: ", fmtNome);
 
+        // ID-304: herda a cor de texto do QTextEdit (QSS de tema) — ver comentário no
+        // append incremental. Não fixar QApplication::palette().text() (branco-no-branco
+        // no tema claro).
         QTextCharFormat fmtTexto;
-        fmtTexto.setForeground(QApplication::palette().text().color());
+        fmtTexto.clearForeground();
         cursor.insertText(seg.texto + "\n", fmtTexto);
     }
     pimpl_->editorTranscricao->setUpdatesEnabled(true);

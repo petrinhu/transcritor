@@ -12,6 +12,7 @@ QMainWindow {
 
 QTextEdit {
     background-color: #232629;
+    color: #eff0f1;
     border: 1px solid #4d5052;
     border-radius: 4px;
     padding: 10px;
