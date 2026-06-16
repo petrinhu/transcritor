@@ -31,8 +31,10 @@ struct SegmentoFala {
  * depender do concreto ProcessadorVAD (Middleware). Mínima por design —
  * expõe apenas os métodos consumidos internamente em processarAudio().
  *
- * ISP: 3 métodos (detectarVoz, temVozNoBloco, segmentosFala) — todos com a mesma
- * responsabilidade (decisão de voz/silêncio sobre um bloco), abaixo do teto de 5.
+ * ISP: 4 métodos (detectarVoz, temVozNoBloco, temEnergiaDeFala, segmentosFala) —
+ * todos com a mesma responsabilidade (decisão de voz/silêncio sobre um bloco),
+ * abaixo do teto de 5. temEnergiaDeFala (R1.7) é o gate BARATO por-bloco curto;
+ * temVozNoBloco/segmentosFala podem usar o caminho NEURAL (janela longa).
  *
  * Não é QObject: o estágio é chamado de forma síncrona dentro do worker
  * QtConcurrent, sem sinais.
@@ -82,6 +84,35 @@ public:
                 return true;
         }
         return false;
+    }
+
+    /**
+     * @brief Gate de PRESENÇA DE FALA por-bloco, BARATO e robusto a blocos curtos.
+     *
+     * R1.7 (causa-raiz do "captou mas não transcreveu" na voz real): o gate de
+     * despacho do pipeline (Foundation::processarAudio) é chamado a cada BLOCO de
+     * captura de ~70–100 ms (~1100–1600 amostras @16k). O VAD NEURAL (whisper_vad
+     * Silero) precisa de uma janela contínua de vários segundos para AGRUPAR um
+     * segmento de fala (min_speech/min_silence + janela LSTM de 512); sobre ~100 ms
+     * ele SEMPRE devolve 0 segmentos (medido: 2 segmentos sobre 11 s de fala, 0
+     * sobre 100 ms do MESMO áudio). Usar temVozNoBloco (neural) como gate por-bloco
+     * trava o pipeline: houveFala nunca vira true → nunca despacha → engine ocioso.
+     *
+     * Este método decide presença de fala por ENERGIA (RMS fatiado), que é confiável
+     * já em ~100 ms (RMS de blocos de fala medido 0.013–0.17 >> piso 0.008). É o gate
+     * por-bloco; o whisper_vad NEURAL fica reservado a segmentosFala() sobre o BUFFER
+     * ACUMULADO (≥ 1 s), onde tem contexto para achar o fim-de-fala com precisão.
+     *
+     * Default (porta): delega a temVozNoBloco() — preserva o comportamento de fakes
+     * de teste e de implementadores puramente-RMS (ProcessadorVAD), em que os dois já
+     * são energia. Concretos NEURAIS (VadSileroWhisper) SOBRESCREVEM para roteá-lo ao
+     * detector de energia interno, NUNCA ao LSTM (senão reintroduzem o bug).
+     *
+     * @param amostras Bloco de áudio float32 (tipicamente ~70–100 ms na captura).
+     * @return true se há energia de fala no bloco (gate barato, sem inferência neural).
+     */
+    virtual bool temEnergiaDeFala(const std::vector<float>& amostras) {
+        return temVozNoBloco(amostras);
     }
 
     /**

@@ -57,6 +57,20 @@ public:
     bool temVozNoBloco(const std::vector<float>& amostras) override;
 
     /**
+     * @brief Gate de PRESENÇA DE FALA por-bloco (R1.7) — SEMPRE por energia RMS.
+     *
+     * Sobrescreve a default da porta (que delegaria a temVozNoBloco → LSTM neural).
+     * O whisper_vad neural NÃO forma segmento sobre os ~70–100 ms de UM bloco de
+     * captura (precisa de janela longa para min_speech/min_silence) → retornaria
+     * sempre 0 e travaria o gate de despacho do pipeline. Aqui roteamos SEMPRE ao
+     * ProcessadorVAD interno (RMS híbrido do ID-311), que decide presença de fala já
+     * em ~100 ms. O caminho neural fica reservado a segmentosFala() sobre o BUFFER
+     * ACUMULADO, onde tem contexto para achar o fim-de-fala. Independe de o modelo
+     * neural ter carregado: o ProcessadorVAD interno está sempre inicializado.
+     */
+    bool temEnergiaDeFala(const std::vector<float>& amostras) override;
+
+    /**
      * @brief Segmentos de fala NATIVOS do Silero (porta IProcessadorVAD, ID-322).
      *
      * Caminho neural: roda whisper_vad_segments_from_samples sobre o bloco e

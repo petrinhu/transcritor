@@ -140,6 +140,17 @@ bool VadSileroWhisper::temVozNoBloco(const std::vector<float>& amostras) {
     return n >= 1;
 }
 
+bool VadSileroWhisper::temEnergiaDeFala(const std::vector<float>& amostras) {
+    // R1.7: gate por-bloco SEMPRE por energia RMS, NUNCA pelo LSTM neural. O
+    // whisper_vad não forma segmento sobre os ~70–100 ms de um bloco de captura
+    // (medido: 0 segmentos sobre 100 ms vs 2 sobre 11 s do mesmo áudio) → usá-lo
+    // como gate por-bloco trava o despacho do pipeline (houveFala nunca vira true).
+    // O ProcessadorVAD interno (fallback) está sempre inicializado a 16 kHz e faz o
+    // gate RMS fatiado do ID-311 — confiável já em ~100 ms. Reusamos esse detector
+    // independentemente de o contexto neural ter carregado (sem duplicar o RMS aqui).
+    return pimpl_->fallback.temVozNoBloco(amostras);
+}
+
 std::vector<SegmentoFala> VadSileroWhisper::segmentosFala(const std::vector<float>& amostras) {
     // Sem modelo: degradação graciosa para o fatiamento RMS do ProcessadorVAD.
     if (!pimpl_->ctx)

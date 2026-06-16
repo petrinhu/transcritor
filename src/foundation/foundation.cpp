@@ -525,11 +525,19 @@ void Foundation::processarBufferCompleto(IAudioFrame frame) {
     // ID-311: prova que o worker de 3s ENTROU. Se este log nunca aparece: o worker não
     // é disparado (buffer não enche / backpressure). Se aparece mas "vad passou" não:
     // o VAD está descartando (ver [DEBUG_AUDIO] VAD).
-    // ID-311: gate fatiado. O bloco aqui é o acúmulo INTEIRO de ~3 s. Chamar
-    // detectarVoz() sobre 3 s reprova fala com pausas (RMS médio diluído < limiar)
-    // → whisper nunca era chamado. temVozNoBloco() fatia em frames de 30 ms e abre
-    // se QUALQUER frame tiver voz (decisão do líder: falso-negativo > falso-positivo).
-    const bool vadPassou = pimpl_->vad->temVozNoBloco(vadInput.vector());
+    // ID-311: gate fatiado. O bloco aqui é a JANELA de fala já acumulada e despachada.
+    // Chamar detectarVoz() sobre ela reprova fala com pausas (RMS médio diluído <
+    // limiar) → whisper nunca era chamado. temEnergiaDeFala() fatia em frames de 30 ms
+    // e abre se QUALQUER frame tiver voz (decisão do líder: falso-negativo >
+    // falso-positivo).
+    //
+    // R1.7: este último gate usa ENERGIA (temEnergiaDeFala), a MESMA fonte de verdade
+    // que decidiu o despacho em processarAudio. NÃO usar o caminho NEURAL aqui: a
+    // janela despachada por fim-de-fala pode ser curta (~1,5 s de fala pausada) e o
+    // whisper_vad poderia, marginalmente, não a aprovar — descartando silenciosamente
+    // uma janela que o pipeline já julgou conter fala. Energia mantém os dois gates
+    // coerentes (aprovou despachar ⇒ transcreve).
+    const bool vadPassou = pimpl_->vad->temEnergiaDeFala(vadInput.vector());
     if (debugAudioAtivo()) {
         qInfo().noquote() << "[DEBUG_AUDIO] Foundation::processarBufferCompleto: ENTROU"
                           << "| pcm=" << frame.pcm.size() << "amostras"
@@ -679,7 +687,16 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     // Flag de fala acumulada: atualizado de forma BARATA (O(bloco)) com o bloco NOVO
     // que acabou de chegar — não reprocessa o buffer inteiro. Vira o "houveFala" da
     // política: só faz sentido cortar por fim-de-fala uma janela que CONTÉM fala.
-    if (!pimpl_->houveFalaNoBuffer && pimpl_->vad->temVozNoBloco(samplesFloat.vector()))
+    //
+    // R1.7 (causa-raiz do "captou mas não transcreveu"): o bloco recebido é minúsculo
+    // (~70–100 ms da captura). O VAD NEURAL (whisper_vad) NÃO forma segmento de fala
+    // sobre ~100 ms (precisa de janela longa p/ min_speech/min_silence) → temVozNoBloco
+    // neural retornava SEMPRE false → houveFalaNoBuffer nunca virava true → o gate de
+    // despacho nunca disparava (engine ocioso). Por isso o gate POR-BLOCO usa
+    // temEnergiaDeFala (RMS barato, confiável já em ~100 ms); o caminho NEURAL fica
+    // reservado a segmentosFala() sobre o BUFFER ACUMULADO (≥ kPisoVadMs), onde tem
+    // contexto para achar o FIM-DE-FALA com precisão.
+    if (!pimpl_->houveFalaNoBuffer && pimpl_->vad->temEnergiaDeFala(samplesFloat.vector()))
         pimpl_->houveFalaNoBuffer = true;
 
     // Silêncio contíguo no FIM do buffer. Só rodamos o VAD sobre o buffer quando já

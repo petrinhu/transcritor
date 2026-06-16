@@ -683,6 +683,53 @@ class TestFoundationChunkingVad : public QObject {
         }
     };
 
+    // R1.7: FakeVAD que REPRODUZ o comportamento neural real (causa-raiz da regressão
+    // da voz real). O whisper_vad neural NÃO forma segmento sobre um bloco curto de
+    // captura (~100 ms) — só sobre uma janela longa (≥ ~1 s) com contexto. Este fake:
+    //  - temEnergiaDeFala: gate BARATO por energia RMS do bloco (limiar 0.01). Dispara
+    //    já em ~100 ms de fala — é o gate por-bloco que o pipeline deve usar (R1.7).
+    //  - temVozNoBloco / segmentosFala: simulam o NEURAL — só "veem" fala quando o
+    //    buffer tem energia E é LONGO (≥ ~1 s). Em ~100 ms retornam 0/vazio (o bug).
+    // Assim, se a Foundation usasse o gate NEURAL por-bloco (regressão), houveFala
+    // nunca viraria true → o teste falharia (motor nunca chamado). Com o gate por
+    // ENERGIA (R1.7), dispara no fim-de-fala.
+    class FakeVadNeuralRealista : public IProcessadorVAD {
+    public:
+        static constexpr std::size_t kJanelaNeuralMin = 16000; // ~1 s para o LSTM "ver" fala
+        static float rms(const std::vector<float>& a) {
+            if (a.empty())
+                return 0.0f;
+            double s = 0.0;
+            for (float x : a)
+                s += static_cast<double>(x) * static_cast<double>(x);
+            return static_cast<float>(std::sqrt(s / static_cast<double>(a.size())));
+        }
+        bool detectarVoz(const std::vector<float>& a) override { return rms(a) > 0.01f; }
+        // Gate por-bloco BARATO por energia — confiável já em ~100 ms.
+        bool temEnergiaDeFala(const std::vector<float>& a) override { return rms(a) > 0.01f; }
+        // NEURAL: só "vê" fala em janela longa com energia (em ~100 ms → false, o bug).
+        bool temVozNoBloco(const std::vector<float>& a) override {
+            return a.size() >= kJanelaNeuralMin && rms(a) > 0.01f;
+        }
+        // NEURAL: segmento [0, fimFala] só quando o buffer é longo e tem energia. O
+        // fimFala fica < duração para deixar SILÊNCIO no fim (gatilho de fim-de-fala).
+        std::vector<SegmentoFala> segmentosFala(const std::vector<float>& a) override {
+            if (a.size() < kJanelaNeuralMin)
+                return {};
+            // Mede energia na cauda: se os últimos ~300 ms são silêncio, o segmento de
+            // fala termina antes do fim do buffer (silêncio final ≥ 300 ms → despacha).
+            const std::size_t kCauda = 4800; // 300 ms @16k
+            const std::size_t ini = a.size() > kCauda ? a.size() - kCauda : 0;
+            const std::vector<float> cauda(a.begin() + static_cast<std::ptrdiff_t>(ini), a.end());
+            const int64_t durMs = static_cast<int64_t>(a.size()) * 1000 / 16000;
+            if (rms(cauda) <= 0.01f)
+                // Cauda silenciosa: fala terminou ~300 ms antes do fim.
+                return {{0, durMs - 300}};
+            // Cauda com fala: ainda em curso (fim do segmento = fim do buffer).
+            return {{0, durMs}};
+        }
+    };
+
     // FakeMotor que registra o tamanho (nº de amostras) de cada janela recebida —
     // thread-safe (o despacho roda em worker QtConcurrent). Prova o tamanho real da
     // janela VAD-driven (vs os 48000 fixos do corte de 3 s).
@@ -820,6 +867,67 @@ private slots:
         QVERIFY2(motorPtr->tamanhos().empty(), "motor não deve ser chamado sem fim de fala/teto");
 
         f.pararSessao();
+    }
+
+    // ── R1.7: blocos de captura de ~100 ms (FALA → SILÊNCIO) DEVEM despachar ────────
+    //
+    // Causa-raiz da voz real: a captura entrega blocos de ~70–100 ms, não janelas de
+    // 3 s. O VAD NEURAL não forma segmento sobre ~100 ms → se o gate por-bloco fosse
+    // neural, houveFala nunca viraria true e NADA transcreveria (o que o líder viu).
+    // Com o gate por ENERGIA (R1.7), os blocos de fala acendem houveFala; quando vêm
+    // blocos de SILÊNCIO e o buffer passa do piso (1 s), o whisper_vad sobre o BUFFER
+    // ACUMULADO acha o fim-de-fala (300 ms de silêncio) → despacha a janela ao motor.
+    //
+    // Este teste FALHARIA com a regressão (gate por-bloco neural): FakeVadNeuralRealista
+    // devolve temVozNoBloco=false em 100 ms — só temEnergiaDeFala (energia) o aprova.
+    void tdd_R17_blocosCurtosDeFalaDespachamNoFimDeFala() {
+        auto* motorPtr = new FakeMotorContador();
+        FakeVadNeuralRealista fakeVad;
+
+        Foundation f(std::unique_ptr<IMotorTranscricao>(motorPtr),
+                     std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
+                     std::make_unique<FakeCriptografia>());
+        QVERIFY(f.inicializar(nullptr, nullptr, nullptr, &fakeVad, nullptr));
+        QVERIFY(f.iniciarSessao());
+
+        QSignalSpy spy(&f, &Foundation::novaTranscricao);
+
+        // Bloco de ~100 ms (1600 amostras @16k), amplitude de FALA (RMS ≈ 0.25 > 0.01).
+        auto blocoFala = []() {
+            std::vector<int16_t> b(1600);
+            for (int i = 0; i < 1600; ++i)
+                b[i] = static_cast<int16_t>((i % 2 == 0) ? 8000 : -8000);
+            return b;
+        };
+        // Bloco de ~100 ms de SILÊNCIO (zeros → RMS 0 < 0.01).
+        const std::vector<int16_t> blocoSilencio(1600, 0);
+
+        // 15 blocos de fala (~1,5 s) — passa o piso de 1 s do VAD e enche o buffer com
+        // fala. Cada bloco isolado é ~100 ms: o gate NEURAL por-bloco daria 0 (o bug);
+        // o gate por ENERGIA acende houveFala já no 1º bloco.
+        for (int k = 0; k < 15; ++k)
+            emit f.capturador()->amostrasProntas(blocoFala());
+        // 4 blocos de silêncio (~400 ms ≥ 300 ms) no fim → fim-de-fala detectado pelo
+        // whisper_vad sobre o buffer ACUMULADO (≥ 1 s) → despacha a janela.
+        for (int k = 0; k < 4; ++k)
+            emit f.capturador()->amostrasProntas(blocoSilencio);
+
+        QVERIFY2(spy.wait(3000),
+                 "blocos de ~100 ms (fala→silêncio) devem despachar a janela VAD-driven "
+                 "(o gate por-bloco DEVE ser por energia, não neural — senão fica 0 eterno)");
+        QVERIFY2(spy.count() >= 1, "deve emitir ao menos uma transcrição da janela acumulada");
+
+        const auto tams = motorPtr->tamanhos();
+        QVERIFY2(!tams.empty(),
+                 "motor DEVE ter sido chamado (R1.7: o engine não pode ficar ocioso)");
+        // A janela despachada contém a fala acumulada (≥ ~1,5 s = 24000 amostras).
+        QVERIFY2(tams[0] >= 16000,
+                 qPrintable(QString("janela despachada com %1 amostras (esperado ≥ 16000 = a fala "
+                                    "acumulada até o fim-de-fala)")
+                                .arg(tams[0])));
+
+        f.pararSessao();
+        QVERIFY(!f.estaAtiva());
     }
 };
 
