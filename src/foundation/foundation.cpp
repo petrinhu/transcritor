@@ -52,6 +52,45 @@ bool debugAudioAtivo() {
     return ativo;
 }
 
+// ID-131b: resolução de caminho de modelo CIENTE DO ENGINE.
+//
+// O whisper.cpp carrega um ARQUIVO único `ggml-<nome>.bin` — é o que
+// GerenciadorModelos::caminhoModelo() devolve. Já o faster-whisper/CTranslate2
+// carrega um DIRETÓRIO inteiro (model.bin + config.json + tokenizer.json +
+// vocabulary.json + preprocessor_config.json). Os dois formatos NÃO são
+// intercambiáveis: passar o ggml para o CT2 (ou o diretório para o whisper.cpp)
+// falha o carregamento.
+//
+// Regra: quando o engine ativo (QSettings[SK::kAiEngine]) é "faster-whisper", o
+// caminho é o DIRETÓRIO `<dirModelos>/<nomeModelo>` (sem prefixo "ggml-" nem
+// sufixo ".bin"); para qualquer outro engine, mantém-se o caminho ggml do
+// GerenciadorModelos (única fonte de verdade do path do whisper.cpp).
+//
+// dirModelos é derivado igual ao GerenciadorModelos::Impl (AppConfigLocation +
+// "/models"); reproduzir aqui evita ampliar a interface do gerenciador só para
+// expor o diretório-base, e a Foundation já é o composition root que conhece o
+// engine selecionado.
+QString resolverCaminhoModelo(const QString& engine, const QString& nomeModelo,
+                              GerenciadorModelos* gerenciador) {
+    if (engine == QStringLiteral("faster-whisper")) {
+        const QString dirModelos =
+            QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) +
+            QStringLiteral("/models");
+        return dirModelos + QStringLiteral("/") + nomeModelo;
+    }
+    return gerenciador ? gerenciador->caminhoModelo(nomeModelo) : QString{};
+}
+
+// ID-131b: validação de existência ciente do formato. faster-whisper => o alvo é
+// um DIRETÓRIO (QFileInfo::isDir); whisper.cpp => é um ARQUIVO (QFile::exists).
+bool modeloExisteNoDisco(const QString& engine, const QString& caminho) {
+    if (caminho.isEmpty())
+        return false;
+    if (engine == QStringLiteral("faster-whisper"))
+        return QFileInfo(caminho).isDir();
+    return QFile::exists(caminho);
+}
+
 // ID-42: mapeia o valor de QSettings (SK::kEspecialidadeMedica) para o enum do
 // GerenciadorPrompts. Case-insensitive; valor desconhecido/ausente => Geral
 // (fail-safe: prompt genérico em vez de nenhum). Tabela alinhada com listarEspecialidades().
@@ -286,11 +325,15 @@ bool Foundation::inicializar() {
         // Carregar modelo padrão do QSettings
         QSettings settings;
         QString nomeModelo = settings.value(SK::kAiModeloPadrao, "base").toString();
-        QString path = pimpl_->gerenciadorModelos->caminhoModelo(nomeModelo);
+        // ID-131b: caminho ciente do engine. faster-whisper => diretório CT2;
+        // whisper.cpp => arquivo ggml-*.bin (via GerenciadorModelos).
+        const QString engine = settings.value(SK::kAiEngine, "whisper").toString();
+        QString path = resolverCaminhoModelo(engine, nomeModelo, pimpl_->gerenciadorModelos.get());
 
-        qDebug() << "Foundation: Tentando carregar modelo:" << nomeModelo << "em" << path;
+        qDebug() << "Foundation: Tentando carregar modelo:" << nomeModelo << "(engine" << engine
+                 << ") em" << path;
 
-        if (!path.isEmpty() && QFile::exists(path)) {
+        if (modeloExisteNoDisco(engine, path)) {
             if (pimpl_->motor->carregarModelo(path)) {
                 qDebug() << "Foundation: Modelo carregado com sucesso!";
             } else {
@@ -694,15 +737,25 @@ QString Foundation::infoHardware() const {
 int Foundation::modeloSelecionadoMb() const {
     QSettings settings;
     const QString nome = settings.value(SK::kAiModeloPadrao, "base").toString();
+    // ID-131b: caminho ciente do engine (faster-whisper => diretório CT2).
+    const QString engine = settings.value(SK::kAiEngine, "whisper").toString();
 
     // Fonte de verdade preferida: tamanho REAL do arquivo em disco — é exatamente o
     // que vai para a VRAM. Mais fiel do que o sizeMB do catálogo (estimativa).
     if (pimpl_->gerenciadorModelos) {
-        const QString path = pimpl_->gerenciadorModelos->caminhoModelo(nome);
+        const QString path = resolverCaminhoModelo(engine, nome, pimpl_->gerenciadorModelos.get());
         if (!path.isEmpty()) {
             const QFileInfo fi(path);
-            if (fi.exists() && fi.size() > 0)
+            // ID-131b: para faster-whisper o path é um DIRETÓRIO — o peso real é o
+            // model.bin do CTranslate2 (o resto são JSONs de KB). Para o whisper.cpp
+            // o próprio path já é o arquivo ggml-*.bin.
+            if (fi.isDir()) {
+                const QFileInfo modelBin(path + QStringLiteral("/model.bin"));
+                if (modelBin.exists() && modelBin.size() > 0)
+                    return static_cast<int>(modelBin.size() / (1024 * 1024));
+            } else if (fi.exists() && fi.size() > 0) {
                 return static_cast<int>(fi.size() / (1024 * 1024));
+            }
         }
     }
 
