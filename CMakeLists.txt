@@ -231,57 +231,6 @@ else()
     message(STATUS "MotorFasterWhisper: desativado (use -DWITH_FASTER_WHISPER=ON para habilitar).")
 endif()
 
-# ── libvosk (Vosk Kaldi-based backend, ID-132) — opcional ────────────────────
-# Vosk é leve (CPU ≤500MB RAM), pt-BR oficial, 100% offline. Distribuído como lib
-# pré-compilada (libvosk.so) + headers. Sem a flag (default), MotorVosk compila em
-# modo stub: carregarModelo()→false, transcrever()→nullopt; o app não bloqueia.
-# Habilite com -DWITH_VOSK=ON e aponte VOSK_ROOT (ou tenha libvosk no PATH do linker).
-option(WITH_VOSK "Compilar MotorVosk com libvosk (Kaldi)" OFF)
-if(WITH_VOSK)
-    find_path(VOSK_INCLUDE_DIR vosk_api.h
-        HINTS ${VOSK_ROOT} ${VOSK_ROOT}/include /usr/include /usr/local/include)
-    find_library(VOSK_LIBRARY NAMES vosk
-        HINTS ${VOSK_ROOT} ${VOSK_ROOT}/lib /usr/lib /usr/local/lib)
-    if(VOSK_INCLUDE_DIR AND VOSK_LIBRARY)
-        add_compile_definitions(HAS_VOSK)
-        message(STATUS "MotorVosk: libvosk habilitada (${VOSK_LIBRARY}).")
-    else()
-        message(WARNING "MotorVosk: WITH_VOSK=ON mas libvosk não encontrada "
-                        "(defina -DVOSK_ROOT=...). Compilando em modo stub.")
-    endif()
-else()
-    message(STATUS "MotorVosk: desativado (use -DWITH_VOSK=ON para habilitar).")
-endif()
-
-# ── Parakeet-TDT (NVIDIA, ONNX Runtime backend, ID-133) — opcional ───────────
-# Parakeet-TDT-0.6B-v3 exportado para ONNX, STT multilíngue 100% offline. Usa o
-# ONNX Runtime já requerido (PkgConfig::ONNXRUNTIME) — não precisa de lib extra,
-# só do define HAS_PARAKEET. Sem a flag (default), MotorParakeet compila em modo
-# stub: carregarModelo()→false, transcrever()→nullopt; o app não bloqueia.
-# ⚠️ Recomendado apenas para idioma ≠ pt-BR (sem modelo Parakeet oficial pt-BR).
-option(WITH_PARAKEET "Compilar MotorParakeet com ONNX Runtime (Parakeet-TDT)" OFF)
-if(WITH_PARAKEET)
-    add_compile_definitions(HAS_PARAKEET)
-    message(STATUS "MotorParakeet: habilitado via ONNX Runtime (Parakeet-TDT).")
-else()
-    message(STATUS "MotorParakeet: desativado (use -DWITH_PARAKEET=ON para habilitar).")
-endif()
-
-# ── Qwen3-ASR (Alibaba, ONNX Runtime backend, ID-134) — opcional ─────────────
-# Qwen3-ASR-1.7B exportado para ONNX, STT multilíngue (52 idiomas incl. pt-BR,
-# Apache 2.0) 100% offline. Usa o ONNX Runtime já requerido (PkgConfig::ONNXRUNTIME)
-# — não precisa de lib extra, só do define HAS_QWEN3. Sem a flag (default),
-# MotorQwen3ASR compila em modo stub: carregarModelo()→false, transcrever()→nullopt;
-# o app não bloqueia.
-# ⚠️ Modelo 1.7B requer VRAM ≥4GB para inferência fluida em GPU.
-option(WITH_QWEN3 "Compilar MotorQwen3ASR com ONNX Runtime (Qwen3-ASR-1.7B)" OFF)
-if(WITH_QWEN3)
-    add_compile_definitions(HAS_QWEN3)
-    message(STATUS "MotorQwen3ASR: habilitado via ONNX Runtime (Qwen3-ASR-1.7B).")
-else()
-    message(STATUS "MotorQwen3ASR: desativado (use -DWITH_QWEN3=ON para habilitar).")
-endif()
-
 # ── QtKeychain (guarda da chave-mestra no keyring do SO, ID-169 / ADR-0002) ───
 # Abstrai Secret Service (ksecretd) e KWallet (kwalletd6). Preferimos o pacote do
 # sistema (qtkeychain-qt6) quando presente; caso contrário buildamos só a lib via
@@ -373,9 +322,6 @@ set(SOURCES
     src/backend/capturador_audio.cpp
     src/backend/motor_whisper.cpp
     src/backend/motor_faster_whisper.cpp
-    src/backend/motor_vosk.cpp
-    src/backend/motor_parakeet.cpp
-    src/backend/motor_qwen3_asr.cpp
     src/backend/motor_diarizacao_pyannote.cpp
     src/backend/diarizacao_async.cpp
     src/backend/segmentador_pyannote.cpp
@@ -393,7 +339,6 @@ set(SOURCES
     # Middleware
     src/middleware/processador_vad.cpp
     src/middleware/vad_silero_whisper.cpp
-    src/middleware/normalizador_audio.cpp
     src/middleware/gerenciador_embeddings.cpp
     src/middleware/hot_swap_model.cpp
     src/middleware/detector_gpu.cpp
@@ -464,9 +409,6 @@ set(HEADERS
     include/backend/capturador_audio.hpp
     include/backend/motor_whisper.hpp
     include/backend/motor_faster_whisper.hpp
-    include/backend/motor_vosk.hpp
-    include/backend/motor_parakeet.hpp
-    include/backend/motor_qwen3_asr.hpp
     include/backend/motor_diarizacao_pyannote.hpp
     include/backend/diarizacao_async.hpp
     include/backend/segmentador_pyannote.hpp
@@ -480,7 +422,6 @@ set(HEADERS
 
     include/middleware/processador_vad.hpp
     include/middleware/vad_silero_whisper.hpp
-    include/middleware/normalizador_audio.hpp
     include/middleware/gerenciador_embeddings.hpp
     include/middleware/secure_buffer.hpp
     include/middleware/hot_swap_model.hpp
@@ -577,11 +518,6 @@ elseif(WITH_FASTER_WHISPER)
     # Caminho B: from-source (target ctranslate2).
     target_link_libraries(transcritor_core PUBLIC ctranslate2)
     target_include_directories(transcritor_core PRIVATE ${ctranslate2_SOURCE_DIR}/include)
-endif()
-
-if(WITH_VOSK AND VOSK_INCLUDE_DIR AND VOSK_LIBRARY)
-    target_link_libraries(transcritor_core PUBLIC ${VOSK_LIBRARY})
-    target_include_directories(transcritor_core PRIVATE ${VOSK_INCLUDE_DIR})
 endif()
 
 if(Vulkan_FOUND)

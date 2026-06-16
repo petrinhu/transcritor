@@ -93,42 +93,6 @@
           "wer": "lowest"
         }
       ]
-    },
-    {
-      "id": "vosk",
-      "displayName": "Vosk (offline leve)",
-      "installed": false,
-      "idiomas": ["pt-BR"],
-      "vramMinMB": 0,
-      "ramMinMB": 500,
-      "descricao": "Kaldi-based, extremamente leve, pt-BR oficial",
-      "models": [
-        {
-          "id": "vosk-model-pt",
-          "url": "https://alphacephei.com/vosk/models/vosk-model-pt-fb-v0.1.1-20220516_2113.zip",
-          "sha256": "",
-          "sizeMB": 160,
-          "wer": "medium-high"
-        }
-      ]
-    },
-    {
-      "id": "parakeet",
-      "displayName": "Parakeet TDT (ONNX)",
-      "installed": false,
-      "idiomas": ["en", "pt"],
-      "vramMinMB": 2048,
-      "descricao": "NVIDIA Parakeet — só recomendado para idioma ≠ pt-BR",
-      "models": []
-    },
-    {
-      "id": "qwen3-asr",
-      "displayName": "Qwen3 ASR (ONNX)",
-      "installed": false,
-      "idiomas": ["*"],
-      "vramMinMB": 4096,
-      "descricao": "Qwen3 ASR 1.7B — 52 idiomas incluindo pt-BR, VRAM ≥4GB",
-      "models": []
     }
   ]
 }

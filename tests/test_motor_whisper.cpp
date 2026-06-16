@@ -8,9 +8,6 @@
  * Nota: transcrição real requer arquivo .bin/.gguf — testada via integração.
  */
 
-#include "backend/motor_parakeet.hpp"
-#include "backend/motor_qwen3_asr.hpp"
-#include "backend/motor_vosk.hpp"
 #include "backend/motor_whisper.hpp"
 #include "backend/whisper_context_pool.hpp"
 #include <QtTest>
@@ -239,70 +236,6 @@ private slots:
         auto r = mw.transcrever(std::move(frame));
         if (r)
             QVERIFY(r->confianca >= 0.0f && r->confianca <= 1.0f);
-    }
-
-    // ─── MotorVosk (W6 ID-132) ────────────────────────────────────────────────
-    // Sem libvosk (modo stub, default) ou com path inválido, o adapter deve
-    // degradar graciosamente: carregarModelo()→false, transcrever()→nullopt, sem crash.
-
-    // TDD principal do ID-132: ausência da lib/modelo é não-fatal.
-    void tdd_motorVoskSemLibraryNaoFatal() {
-        MotorVosk mv;
-        QVERIFY(!mv.modeloCarregado());             // estado inicial limpo
-        QVERIFY(!mv.carregarModelo("/nao/existe")); // stub/path inválido → false, não crasha
-        QVERIFY(!mv.modeloCarregado());
-        std::vector<float> audio(16000, 0.0f);
-        QVERIFY(!mv.transcrever(IAudioFrame(std::move(audio))).has_value()); // nullopt
-        QVERIFY(!mv.transcrever(IAudioFrame{}).has_value());                 // vazio → nullopt
-    }
-
-    void tdd_motorVoskImplementaIMotorTranscricao() {
-        MotorVosk mv;
-        IMotorTranscricao* iface = &mv; // compila → DIP satisfeito
-        QVERIFY(iface != nullptr);
-        QVERIFY(!iface->modeloCarregado());
-    }
-
-    void tdd_motorVoskCaminhoVazioRetornaFalse() {
-        MotorVosk mv;
-        QVERIFY(!mv.carregarModelo(""));
-        QVERIFY(!mv.modeloCarregado());
-    }
-
-    void tdd_motorVoskBackendNaoVazio() {
-        MotorVosk mv;
-        QString backend = mv.backendAtivo();
-        QVERIFY(!backend.isEmpty());
-        QVERIFY(backend.contains("vosk")); // identifica o engine
-    }
-
-    void tdd_motorVoskDefinirPromptNaoCrasha() {
-        MotorVosk mv;
-        mv.definirPromptInicial("consulta médica PT-BR");
-        mv.definirPromptInicial("");
-        QVERIFY(true); // setter inócuo no Vosk; não deve crashar
-    }
-
-    // ─── MotorParakeet (W6 ID-133) ────────────────────────────────────────────
-    // Sem HAS_PARAKEET (modo stub, default) ou sem modelo .onnx, o adapter deve
-    // degradar graciosamente: carregarModelo()→false, transcrever()→nullopt, sem crash.
-    // Política líder: Parakeet só recomendado para idioma ≠ pt-BR (sem modelo oficial pt-BR).
-
-    void tdd_motorParakeetStubNaoFatal() {
-        MotorParakeet mp;
-        QVERIFY(!mp.carregarModelo("/nao/existe"));          // path inválido/stub → false
-        QVERIFY(!mp.transcrever(IAudioFrame{}).has_value()); // sem modelo/frame vazio → nullopt
-    }
-
-    // ─── MotorQwen3ASR (W6 ID-134) ────────────────────────────────────────────
-    // Sem HAS_QWEN3 (modo stub, default) ou sem modelo .onnx, o adapter deve
-    // degradar graciosamente: carregarModelo()→false, transcrever()→nullopt, sem crash.
-    // Qwen3-ASR cobre 52 idiomas incluindo pt-BR (Apache 2.0); requer VRAM ≥4GB.
-
-    void tdd_motorQwen3StubNaoFatal() {
-        MotorQwen3ASR mq;
-        QVERIFY(!mq.carregarModelo("/nao/existe"));          // path inválido/stub → false
-        QVERIFY(!mq.transcrever(IAudioFrame{}).has_value()); // sem modelo/frame vazio → nullopt
     }
 
     // ─── Margem de VRAM: avaliarModeloNaGpu (ID-305/ID-313/ID-318) ─────────────
