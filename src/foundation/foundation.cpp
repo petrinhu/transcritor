@@ -12,10 +12,10 @@
 #include "middleware/detector_gpu.hpp"
 #include "middleware/gerenciador_prompts.hpp" // ID-42: initial prompt por especialidade
 #include "middleware/processador_comandos.hpp"
-#include "middleware/processador_vad.hpp"
 #include "middleware/sanitizador_medico.hpp"
 #include "middleware/secure_buffer.hpp"
 #include "middleware/supressor_ruido.hpp"
+#include "middleware/vad_silero_whisper.hpp" // ID-323 F2: gate VAD Silero nativo + seleção
 #include "utils/criptografia.hpp"
 #include "utils/settings_keys.hpp"
 #include <QDateTime>
@@ -26,6 +26,7 @@
 #include <QJsonArray> // ID-306: fallback sizeMB do catálogo
 #include <QJsonObject>
 #include <QSettings>
+#include <QStandardPaths> // ID-323 F2: diretório de modelos para o VAD Silero
 #include <QVector>
 #include <algorithm> // std::remove_if
 #include <mutex>
@@ -107,7 +108,9 @@ struct Foundation::Impl {
     IProcessadorVAD* vad = nullptr;
     ISupressorRuido* supressor = nullptr;
     // Ownership dos concretos quando a Foundation os cria (fallback de produção).
-    std::unique_ptr<ProcessadorVAD> ownedVAD;
+    // ID-323 F2: tipo da PORTA (não ProcessadorVAD) — o composition root injeta o
+    // VadSileroWhisper (neural) quando o modelo VAD existe, senão o ProcessadorVAD.
+    std::unique_ptr<IProcessadorVAD> ownedVAD;
     std::unique_ptr<SupressorRuido> ownedSupressor;
 
     // Middleware sem interface própria ainda
@@ -245,8 +248,17 @@ bool Foundation::inicializar() {
         // injetados (path de produção). O overload de 5 params já pode ter setado
         // pimpl_->vad/supressor para mocks (raw não-owning) — não sobrescrever.
         if (!pimpl_->vad) {
-            pimpl_->ownedVAD = std::make_unique<ProcessadorVAD>();
-            pimpl_->ownedVAD->inicializar(16000);
+            // ID-323 F2: gate de produção = VAD Silero NATIVO do whisper.cpp quando o
+            // modelo ggml-silero existe no diretório de modelos; senão degrada para o
+            // ProcessadorVAD (RMS híbrido do ID-311). criarVadParaPipeline() mantém a
+            // porta IProcessadorVAD (DIP — a Foundation não muda, só o concreto). O
+            // modelo VAD vive ao lado dos modelos STT (mesmo AppConfigLocation/models).
+            const QString dirModelos =
+                QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + "/models";
+            const QString caminhoVad = dirModelos + "/ggml-silero-v6.2.0.bin";
+            DetectorGPU detectorVad;
+            pimpl_->ownedVAD =
+                criarVadParaPipeline(caminhoVad.toStdString(), detectorVad.temSuporteGpu());
             pimpl_->vad = pimpl_->ownedVAD.get();
         }
 

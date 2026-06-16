@@ -327,6 +327,7 @@ set(SOURCES
 
     # Middleware
     src/middleware/processador_vad.cpp
+    src/middleware/vad_silero_whisper.cpp
     src/middleware/normalizador_audio.cpp
     src/middleware/gerenciador_embeddings.cpp
     src/middleware/hot_swap_model.cpp
@@ -413,6 +414,7 @@ set(HEADERS
     include/backend/whisper_context_pool.hpp
 
     include/middleware/processador_vad.hpp
+    include/middleware/vad_silero_whisper.hpp
     include/middleware/normalizador_audio.hpp
     include/middleware/gerenciador_embeddings.hpp
     include/middleware/secure_buffer.hpp

@@ -79,6 +79,8 @@ add_test_exec(tests_frontend test_frontend.cpp)
 add_test_exec(tests_vad test_processador_vad.cpp)
 # Middleware: VadSilero — VAD neural ONNX com fallback RMS (W6 ID-141)
 add_test_exec(tests_vad_silero test_vad_silero.cpp)
+# Middleware: VadSileroWhisper — VAD Silero NATIVO do whisper.cpp + seleção/fallback (ID-323 F2)
+add_test_exec(tests_vad_silero_whisper test_vad_silero_whisper.cpp)
 
 # Diarização viva — MotorDiarizacaoPyannoteCpp (overflow/gestão nominal) + GerenciadorEmbeddings + DiarizacaoAsync
 add_test_exec(tests_diarizacao test_motor_diarizacao.cpp)
