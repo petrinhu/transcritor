@@ -2,11 +2,40 @@
 
 > Schema canônico `/tab_pendencias` (9 col + Notas). Linhas em **ordem de execução** (topo = primeiro). Coluna **Onda** = passos paralelizáveis de igual valor. Ordenado por topological(deps)+WSJF(prio/dif), política de ondas consolidada por Cosmo/COO (arch+PM) em 2026-05-28.
 
-**Total:** 345 IDs — 33 não-concluídos (26 ⏳ 1 🟡 1 🔄), 312 ✅ concluídos (90.4%). Sincronizado automaticamente em 2026-06-16 por `scripts/sync_todo_header.sh`.
+**Total:** 347 IDs — 35 não-concluídos (28 ⏳ 1 🟡 1 🔄), 312 ✅ concluídos (89.9%). Sincronizado automaticamente em 2026-06-16 por `scripts/sync_todo_header.sh`.
 
-**Não-concluídos restantes:** ~~W10 ✅~~ · ~~W11 ✅~~ · ~~W12 ✅~~ · **Só pós-1.0:** 284 llvmpipe→CPU, 283 clang-format-sweep, 302 remover-motor-legado, 303 bundle-offline (opcional), 285 wiki 🟡 (pré-req tag v1.0.0).
+**Não-concluídos restantes:** ⚠️ Ver **Auditoria 2026-06-16** logo abaixo — reinício estratégico (migração sherpa-onnx + reescrita do core STT). O backlog detalhado da reescrita virá do DESIGN aprovado. Já concluídos no código: 283 clang-format-sweep, 302 remover-motor-legado (mover p/ Concluídos). Segue pós-tag: 285 wiki 🟡. **Superseded:** 131b/340/341 (caminho CTranslate2 abandonado).
 
 **Status:** ✅ Concluído · 🔄 Em andamento · 🟡 Parcial · ⏳ Pendente · 💡 Decisão · 🎨 Design · 🔍 Verificação. **Estado Auditado:** — não auditado · ✓ aprovado · ⚠ ressalvas.
+
+## ⚠️ Auditoria 2026-06-16 — Reinício estratégico (LER PRIMEIRO)
+
+Auditoria completa multi-lente (Workflow `w5asimta6`: 7 lentes + verificação adversarial, 26 agentes). **Diagnóstico:** fundação sólida (cripto/LGPD/banco/DIP/CAM++/DetectorGPU/UI); 3 funções centrais nunca validadas E2E + dívida de distribuição. O "312/345 ✅" mascarava que "concluído" ≠ "funciona na máquina".
+
+**Decisões do líder (vinculantes):**
+1. Preservar a fundação; **reescrever só o core STT** (cirúrgico, não greenfield).
+2. **Engine STT → sherpa-onnx** (Whisper large-v3 ONNX/GPU via onnxruntime-gpu). Zero-Python.
+3. **Diarização → sherpa-onnx** `OfflineSpeakerDiarization` (mesmo CAM++ já baixado).
+4. **Distribuição → pacotes nativos rpm + deb + aur** (não Flatpak/AppImage).
+5. Backlog detalhado da reescrita virá do **DESIGN** (a aprovar antes de implementar).
+
+**4 críticos confirmados (verificação adversarial; dos 19 alegados, só 4 reais):**
+- **C1** — Chunking 3s fixo (`foundation.cpp:575`) = causa-raiz da qualidade → VAD-driven ~30s (ID-322).
+- **C2** — Toda voz vira "MEDICO" (atalho `motor_diarizacao_pyannote.cpp:245` + DoctorLock nunca aberto) (ID-337/338).
+- **C3** — 1 falante por bloco; `segmentar()` nunca wired em produção (ID-335).
+- **C4** — `engines.json` installed:true vs build sem o engine → transcrição vazia silenciosa.
+
+**Novos pedidos do líder (2026-06-16):** ID-342 (aumentar muito a área de visualização do texto transcrito na UI) · ID-343 (rótulo genérico `pessoa_0/1/2` por ordem de aparição — NUNCA assumir médico; refina C2/ID-337).
+
+**IDs SUPERSEDED pela migração sherpa-onnx:** 131b, 340, 341 (caminho CTranslate2/cuBLAS abandonado).
+**IDs que o novo plano RESOLVE:** 308/335/336/337/338 (diarização), 322/323/325 (chunking/VAD), 307/309/310/316/317/318/319 (UX de modelo/microfone/CPU-GPU).
+**Correções factuais (mover p/ Concluídos):** ID-302 e ID-283 já feitos no código; ID-340 obsoleto.
+**Dead code a remover na reescrita:** motores Vosk/Parakeet/Qwen3 (~567 linhas) + NormalizadorAudio.
+**Regressão a corrigir antes de commitar o WIP:** nome do médico em plaintext no QSettings (`setup_wizard.cpp:479`).
+
+Detalhe: memória `project_auditoria_decisao_sherpa_onnx` + `tool-results/{b6i0data0,b0ts3cbjn,b8ua1lc73}.txt`.
+
+---
 
 ## Ondas (ordem de ataque)
 
@@ -31,6 +60,8 @@
 
 | ID | Onda | Grupo | Descrição Técnica | Prioridade | Pré-requisito | Dificuldade | Status | Estado Auditado | Notas |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **342** | — | FRONTEND | **Aumentar bem mais a área de visualização do texto transcrito na UI** — o painel de transcrição deve ocupar muito mais espaço na janela principal (texto clínico longo precisa de leitura confortável); revisar layout/splitter/proporções. Pedido do líder 2026-06-16 | ALTA | — | Fácil | ⏳ Pendente | — | Reescrita/UX. Delegar: ux-ui-designer + frontend-engineer. |
+| **343** | — | BACKEND | **Rótulo genérico de falante: NUNCA assumir médico pela ordem** — a 1ª fala detectada nem sempre é do médico; rotular sempre `pessoa_0, pessoa_1, pessoa_2, ...` (índice por ordem de aparição) e só virar nome real após identificação/calibração explícita. Refina C2/ID-337 (remover atalho 'primeiro=MEDICO') | ALTA | ID-337 | Média | ⏳ Pendente | — | Pedido do líder 2026-06-16. Diarização sherpa-onnx. Delegar: backend-engineer. |
 | **252** | — | QT | **`CapturadorAudio` ctor bloqueia enumerando áudio** — `capturador_audio.cpp:18`: `connect` a `QMediaDevices::audioInputsChanged` no construtor dispara `connectNotify`→`audioDevices()` bloqueante (pipewire, `QLatch::waitInternal`); pipewire lento/headless trava o ctor → `QTest::WatchDog` `qFatal`→SIGABRT (DrKonqi popup). Achado via coredump 2026-05-30 | ALTA | — | Fácil | ✅ Concluído | ✓ | Lazy hotplug: connect em `iniciar()`, disconnect em `parar()`; CMake força offscreen em todos os testes. Commits eb73ad4+3ba98f8. TDD |
 | **188** | — | INFRA | **`avcodec_find_decoder` nullptr não checado** — `leitor_escritor_arquivos.cpp:61-62`: codec desconhecido retorna `nullptr`; `parameters_to_context`/`open2` a seguir = UB/crash | CRÍTICA | — | Fácil | ✅ Concluído | ✓ | Commit 8f690c0 |
 | **190** | — | INFRA | **`pimpl_->ativa` não-atômico (data race)** — `foundation.cpp:215-233`: `bool ativa` checado sem sync enquanto `pararSessao` o seta `false` de outro contexto → UB | CRÍTICA | — | Fácil | ✅ Concluído | ✓ | `std::atomic<bool>`. Commit 8f690c0 |
