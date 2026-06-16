@@ -1,4 +1,7 @@
-cmake_minimum_required(VERSION 3.20)
+# 3.24 exigido por FetchContent OVERRIDE_FIND_PACKAGE (usado para satisfazer o
+# find_package(SPIRV-Headers CONFIG REQUIRED) que o ggml-vulkan do whisper.cpp
+# v1.8.6 introduziu, sem instalar spirv-headers-devel no sistema — build self-contained).
+cmake_minimum_required(VERSION 3.24)
 project(transcritor VERSION 0.1.0 LANGUAGES CXX)
 
 # ── Requer Ninja: cmake -G Ninja -B build ────────────────────────────────────
@@ -99,16 +102,44 @@ endif()
 
 # ── whisper.cpp via FetchContent ─────────────────────────────────────────────
 include(FetchContent)
+
+# SPIRV-Headers self-contained (NÃO instalar spirv-headers-devel no sistema).
+# O ggml-vulkan da whisper.cpp v1.8.6 introduziu
+# `find_package(SPIRV-Headers CONFIG REQUIRED)` em
+# ggml/src/ggml-vulkan/CMakeLists.txt. Com OVERRIDE_FIND_PACKAGE (CMake 3.24+),
+# esse find_package é redirecionado automaticamente para este FetchContent —
+# o ggml-vulkan o enxerga como satisfeito sem precisar do pacote de sistema.
+# GIT_TAG vulkan-sdk-1.4.341.0 casa com os vulkan-headers 1.4.341 do sistema.
+set(SPIRV_HEADERS_SKIP_EXAMPLES ON CACHE BOOL "" FORCE)
+set(SPIRV_HEADERS_SKIP_INSTALL  ON CACHE BOOL "" FORCE)
+FetchContent_Declare(
+    SPIRV-Headers
+    GIT_REPOSITORY https://github.com/KhronosGroup/SPIRV-Headers.git
+    GIT_TAG 04f10f650d514df88b76d25e83db360142c7b174 # vulkan-sdk-1.4.341.0
+    OVERRIDE_FIND_PACKAGE
+)
+FetchContent_MakeAvailable(SPIRV-Headers)
+
 FetchContent_Declare(
     whisper
     GIT_REPOSITORY https://github.com/ggerganov/whisper.cpp.git
-    GIT_TAG 6266a9f9e56a5b925e9892acf650f3eb1245814d # tag: v1.7.2
+    GIT_TAG 23ee03506a91ac3d3f0071b40e66a430eebdfa1d # tag: v1.8.6 (ID-323: VAD Silero nativo)
 )
 set(WHISPER_BUILD_TESTS       OFF CACHE BOOL "" FORCE)
 set(WHISPER_BUILD_EXAMPLES    OFF CACHE BOOL "" FORCE)
 set(WHISPER_BUILD_SHARED_LIB  OFF CACHE BOOL "" FORCE)
 set(GGML_VULKAN               ON  CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(whisper)
+
+# O ggml-vulkan da whisper.cpp v1.8.6 faz `find_package(SPIRV-Headers CONFIG REQUIRED)`
+# (satisfeito acima pelo OVERRIDE_FIND_PACKAGE), porém NÃO linka o target — assume que
+# os headers SPIR-V já estão num include path global (ex.: Vulkan SDK no PATH). Como o
+# nosso fetch é self-contained, propagamos manualmente o include dir do SPIRV-Headers
+# para o alvo ggml-vulkan, senão ggml-vulkan.cpp:48 falha com
+# "fatal error: spirv/unified1/spirv.hpp: arquivo inexistente".
+if(TARGET ggml-vulkan AND TARGET SPIRV-Headers::SPIRV-Headers)
+    target_link_libraries(ggml-vulkan PRIVATE SPIRV-Headers::SPIRV-Headers)
+endif()
 
 # ── CTranslate2 (faster-whisper backend, ID-131) — opcional ──────────────────
 option(WITH_FASTER_WHISPER "Compilar MotorFasterWhisper com CTranslate2" OFF)
