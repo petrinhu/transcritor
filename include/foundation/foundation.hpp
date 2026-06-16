@@ -159,6 +159,28 @@ public:
                                                   int64_t duracaoBufferMs,
                                                   int64_t silencioFimFalaMs, int64_t tetoMs);
 
+    // ── Detecção de fim-de-fala INCREMENTAL e BARATA O(bloco) (fix de performance) ──
+    //
+    // Substitui a derivação de `silencioFinalMs` via VAD NEURAL (segmentosFala) sobre o
+    // BUFFER INTEIRO a cada callback (~100 ms) — que era O(n²): o buffer cresce
+    // (1 s→…→30 s) e o whisper_vad (~3,3 s para 5 s de áudio) reprocessava tudo a cada
+    // bloco, entupindo o slot e impedindo o despacho ao STT (sintoma: "transcreveu muito
+    // pouco"). Aqui o silêncio contíguo no FIM do buffer é rastreado INCREMENTALMENTE:
+    // a cada bloco novo (~70–100 ms), se o bloco tem fala (RMS), zera o acumulado; se é
+    // silêncio, soma a duração do bloco. Custo O(bloco) — independe do tamanho do buffer.
+    //
+    // A semântica que alimenta deveDespacharJanela é a MESMA (≥300 ms de silêncio fecha a
+    // frase), mas obtida sem inferência neural sobre o buffer todo.
+    //
+    // Pura (sem estado/IO) e estática → unit-testável sem o pipeline nem threads.
+    //
+    // @param silencioFinalMsAtual Silêncio contíguo no fim acumulado até o bloco anterior.
+    // @param blocoTemFala         O bloco recém-chegado contém fala? (RMS via temEnergiaDeFala)
+    // @param duracaoBlocoMs       Duração do bloco recém-chegado, em ms.
+    // @return Novo silêncio contíguo no fim: 0 se o bloco tem fala; +duracaoBlocoMs senão.
+    [[nodiscard]] static int64_t atualizarSilencioFinal(int64_t silencioFinalMsAtual,
+                                                        bool blocoTemFala, int64_t duracaoBlocoMs);
+
     // ── R2-T3a: casamento turno↔texto por SOBREPOSIÇÃO TEMPORAL (pura, testável) ──
     //
     // Atribui o `pessoa_id` do clustering em LOTE (pós-stop) a cada SegmentoTranscricao
@@ -230,6 +252,17 @@ private:
      * reenfileirados na thread do objeto (QueuedConnection).
      */
     void processarBufferCompleto(IAudioFrame frame);
+
+    /**
+     * Despacha uma janela de PCM acumulado ao motor STT (backpressure + worker).
+     *
+     * Extraído de processarAudio para ser reutilizado pelo flush de pararSessao (a
+     * última frase residual, não fechada por fim-de-fala, é despachada no stop).
+     * Recebe o PCM por move (zero-cópia). Aplica o backpressure (ID-115, ≤3 workers)
+     * e dispara um worker QtConcurrent que chama processarBufferCompleto. Buffer vazio
+     * = no-op. LGPD: no caminho de descarte por backpressure, o PCM cru é zerado.
+     */
+    void despacharAoMotor(std::vector<float>&& audio);
 
     /**
      * R2-T3a: corpo do worker QtConcurrent de diarização em LOTE pós-stop.

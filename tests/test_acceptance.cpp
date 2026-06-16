@@ -116,25 +116,34 @@ public:
 // FakeVAD injetável via inicializar(...,vad,...). O comportamento (true/false) é
 // parametrizável no ctor — um único fake serve aos dois cenários E2E.
 //
-// ID-322 / R1.5: o chunking deixou de ser por relógio (3 s) e passou a ser VAD-driven
-// (despacha no FIM DE FALA = silêncio sustentado, ou no teto ~30 s). Por isso o fake
-// "detecta=true" precisa simular fim de fala: além de detectarVoz()==true, segmentosFala()
-// devolve um segmento que TERMINA deixando silêncio final ≥ limiar (300 ms) — senão a
-// política trataria o bloco como fala-em-curso e nunca despacharia. O segmento é
-// derivado da duração do próprio bloco (90% inicial = fala; 10% final = silêncio).
+// ID-322 / R1.5 + fix de performance: o chunking é VAD-driven (despacha no FIM DE FALA =
+// silêncio sustentado, ou no teto ~30 s). O fim-de-fala AGORA é INCREMENTAL O(bloco) —
+// derivado de temEnergiaDeFala (RMS) no bloco recém-chegado, NÃO de segmentosFala (neural)
+// sobre o buffer inteiro (que era O(n²) e entupia o slot). Por isso este fake decide fala
+// por ENERGIA quando detecta_=true (como produção): bloco de fala (RMS alto) → silêncio
+// final zera; bloco de silêncio (zeros) → acumula até fechar a frase. Quando detecta_=false,
+// nunca acusa fala. segmentosFala é mantido só por completude (NÃO chamado no caminho quente).
 class FakeVADE2E : public IProcessadorVAD {
 public:
     explicit FakeVADE2E(bool detecta) : detecta_(detecta) {}
-    bool detectarVoz(const std::vector<float>&) override { return detecta_; }
-    bool temVozNoBloco(const std::vector<float>&) override { return detecta_; }
+    static float rms(const std::vector<float>& a) {
+        if (a.empty())
+            return 0.0f;
+        double s = 0.0;
+        for (float x : a)
+            s += static_cast<double>(x) * static_cast<double>(x);
+        return static_cast<float>(std::sqrt(s / static_cast<double>(a.size())));
+    }
+    bool detectarVoz(const std::vector<float>& a) override { return detecta_ && rms(a) > 0.01f; }
+    bool temVozNoBloco(const std::vector<float>& a) override { return detecta_ && rms(a) > 0.01f; }
+    bool temEnergiaDeFala(const std::vector<float>& a) override {
+        return detecta_ && rms(a) > 0.01f;
+    }
     std::vector<SegmentoFala> segmentosFala(const std::vector<float>& a) override {
-        if (!detecta_ || a.empty())
+        if (!detecta_ || a.empty() || rms(a) <= 0.01f)
             return {};
-        // 16 kHz mono: duração do bloco em ms. Fala ocupa 90% e termina deixando ~10%
-        // de silêncio no fim — suficiente para a política acusar fim de fala (≥300 ms
-        // num bloco de 3 s = 300 ms de silêncio final).
         const int64_t durMs = static_cast<int64_t>(a.size()) * 1000 / 16000;
-        return {{0, durMs * 9 / 10}};
+        return {{0, durMs}};
     }
 
 private:
@@ -259,15 +268,20 @@ private slots:
         QSignalSpy spy(&f, &Foundation::novaTranscricao);
         QVERIFY(spy.isValid());
 
-        // 48000 amostras = exatamente o limiar de 3s → dispara o worker em um único bloco.
-        // Onda senoidal de 220 Hz (igual ao teste de test_foundation.cpp); o conteúdo é
-        // irrelevante aqui pois o FakeVAD ignora o sinal e sempre retorna true.
+        // Fix de chunking: o despacho ao vivo agora é por SILÊNCIO FINAL (RMS incremental
+        // por bloco via temEnergiaDeFala), não mais por segmentosFala neural sobre o buffer
+        // inteiro (era O(n²)). Alimentamos um bloco de FALA (senóide 220 Hz, rms > limiar)
+        // seguido de um bloco de SILÊNCIO (zeros) ≥ 300 ms: o silencioFinalMs acumula até
+        // fechar a janela e disparar o worker. Espelha o streaming real (blocos pequenos).
         std::vector<int16_t> pcm(48000);
         for (int i = 0; i < 48000; ++i) {
             double t = static_cast<double>(i) / 16000.0;
             pcm[i] = static_cast<int16_t>(8000.0 * std::sin(2.0 * M_PI * 220.0 * t));
         }
         emit f.capturador()->amostrasProntas(pcm);
+        // Bloco de silêncio (8000 amostras = 500 ms ≥ 300 ms de fim-de-fala) → despacha.
+        std::vector<int16_t> silencio(8000, 0);
+        emit f.capturador()->amostrasProntas(silencio);
 
         // O worker roda em thread QtConcurrent; o emit volta à thread do objeto via
         // QueuedConnection. spy.wait roda o event loop até o sinal chegar (≤2s).

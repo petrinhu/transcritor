@@ -228,6 +228,11 @@ struct Foundation::Impl {
     // despachar a janela e em pararSessao() junto com o bufferAcumulado. Acessado só
     // na thread do objeto (processarAudio é slot de amostrasProntas) — sem mutex.
     bool houveFalaNoBuffer = false;
+    // Fix de performance: silêncio contíguo no FIM do buffer, acumulado de forma
+    // INCREMENTAL (O(bloco)) a cada callback — substitui o segmentosFala neural O(n²)
+    // sobre o buffer inteiro. Resetado ao despachar a janela e em pararSessao(). Acessado
+    // só na thread do objeto (slot) — sem mutex, como houveFalaNoBuffer.
+    int64_t silencioFinalMs = 0;
     QString ultimoFalante;
     std::mutex mutexFalante_; // ID-143: protege ultimoFalante contra data race em workers paralelos
 
@@ -650,6 +655,27 @@ bool Foundation::deveDespacharJanela(bool houveFala, int64_t silencioFinalMs,
     return houveFala && silencioFinalMs >= silencioFimFalaMs;
 }
 
+// ── Fix de performance: detecção de fim-de-fala INCREMENTAL O(bloco) ──────────────
+//
+// Antes (BUG O(n²)): processarAudio chamava segmentosFala (VAD NEURAL whisper_vad/Silero)
+// sobre o bufferAcumulado INTEIRO e crescente a CADA callback (~100 ms) só para medir o
+// silêncio final. O VAD neural leva ~3,3 s para 5 s de áudio; conforme a fala continua o
+// buffer cresce (1 s→…→30 s) e cada chamada reprocessa tudo → quadrático, mais lento que
+// tempo-real, entupindo o slot e impedindo o despacho ao STT ("transcreveu muito pouco").
+//
+// Agora (O(bloco)): o silêncio contíguo no FIM é rastreado de forma incremental. A cada
+// bloco novo, decide-se fala/silêncio por ENERGIA (RMS, O(bloco)) e:
+//   - bloco COM fala  → zera (a frase ainda está em curso);
+//   - bloco SILÊNCIO  → soma a duração do bloco (silêncio acumulando no fim).
+// O resultado alimenta deveDespacharJanela com a MESMA semântica (≥300 ms fecha a frase),
+// sem nenhuma inferência neural sobre o buffer. Pura/estática → unit-testável.
+int64_t Foundation::atualizarSilencioFinal(int64_t silencioFinalMsAtual, bool blocoTemFala,
+                                           int64_t duracaoBlocoMs) {
+    if (blocoTemFala)
+        return 0; // fala reseta o contador de silêncio-no-fim (frase em curso)
+    return silencioFinalMsAtual + duracaoBlocoMs; // silêncio contíguo cresce no fim
+}
+
 // ── R2-T3a: casamento turno↔texto por SOBREPOSIÇÃO TEMPORAL (pura) ────────────────
 
 QVector<SegmentoTranscricao>
@@ -818,56 +844,48 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     //    cortar no meio, mas fecha a frase rápido o bastante para baixa latência.
     //  - kTetoMs              30 s — teto duro: o Whisper foi treinado em janelas de
     //    até 30 s; acima disso não há ganho de contexto e a latência/VRAM explodem.
-    //  - kPisoVadMs           1 s — abaixo disso é cedo demais para haver frase
-    //    completa; pulamos o VAD (custo) e só acumulamos. Evita rodar segmentosFala
-    //    a cada bloco de ~100 ms quando o buffer ainda é minúsculo.
+    //
+    // FIX DE PERFORMANCE: removido o kPisoVadMs e a chamada de segmentosFala (VAD NEURAL)
+    // sobre o buffer inteiro — era O(n²) e entupia o slot. O fim-de-fala agora é medido
+    // INCREMENTALMENTE por bloco (RMS), sem piso nem reprocessamento do buffer.
     constexpr int64_t kSampleRate = 16000;
     constexpr int64_t kSilencioFimFalaMs = 300;
     constexpr int64_t kTetoMs = 30000;
-    constexpr int64_t kPisoVadMs = 1000;
 
     const int64_t totalAmostras = static_cast<int64_t>(pimpl_->bufferAcumulado.tamanho());
     const int64_t duracaoBufferMs = totalAmostras * 1000 / kSampleRate;
+    // Duração do BLOCO recém-chegado (não do buffer): base da contagem incremental.
+    const int64_t duracaoBlocoMs =
+        static_cast<int64_t>(samplesFloat.vector().size()) * 1000 / kSampleRate;
 
-    // Flag de fala acumulada: atualizado de forma BARATA (O(bloco)) com o bloco NOVO
-    // que acabou de chegar — não reprocessa o buffer inteiro. Vira o "houveFala" da
-    // política: só faz sentido cortar por fim-de-fala uma janela que CONTÉM fala.
+    // Decisão de fala/silêncio sobre o BLOCO NOVO (O(bloco)) por ENERGIA (RMS). É a
+    // ÚNICA chamada de VAD no caminho quente — barata e confiável já em ~70–100 ms.
     //
-    // R1.7 (causa-raiz do "captou mas não transcreveu"): o bloco recebido é minúsculo
-    // (~70–100 ms da captura). O VAD NEURAL (whisper_vad) NÃO forma segmento de fala
-    // sobre ~100 ms (precisa de janela longa p/ min_speech/min_silence) → temVozNoBloco
-    // neural retornava SEMPRE false → houveFalaNoBuffer nunca virava true → o gate de
-    // despacho nunca disparava (engine ocioso). Por isso o gate POR-BLOCO usa
-    // temEnergiaDeFala (RMS barato, confiável já em ~100 ms); o caminho NEURAL fica
-    // reservado a segmentosFala() sobre o BUFFER ACUMULADO (≥ kPisoVadMs), onde tem
-    // contexto para achar o FIM-DE-FALA com precisão.
-    if (!pimpl_->houveFalaNoBuffer && pimpl_->vad->temEnergiaDeFala(samplesFloat.vector()))
+    // R1.7: o VAD NEURAL (whisper_vad/Silero) não forma segmento sobre ~100 ms (precisa
+    // de janela longa p/ min_speech/min_silence); por isso o gate por-bloco usa
+    // temEnergiaDeFala (RMS). FIX DE PERFORMANCE: o caminho NEURAL (segmentosFala) sobre
+    // o BUFFER INTEIRO foi REMOVIDO daqui — era O(n²) (reprocessava o buffer crescente a
+    // cada callback, ~3,3 s para 5 s de áudio), entupia o slot e impedia o despacho ao
+    // STT. O fim-de-fala agora é INCREMENTAL: silencioFinalMs acumula a duração dos blocos
+    // de silêncio contíguos no fim e zera quando volta a fala (Foundation::atualizarSilencioFinal).
+    const bool blocoTemFala = pimpl_->vad->temEnergiaDeFala(samplesFloat.vector());
+
+    // "houveFala" da política: só faz sentido cortar por fim-de-fala uma janela que
+    // CONTÉM fala. Setado uma vez e mantido até o despacho esvaziar o buffer.
+    if (blocoTemFala)
         pimpl_->houveFalaNoBuffer = true;
 
-    // Silêncio contíguo no FIM do buffer. Só rodamos o VAD sobre o buffer quando já
-    // houve fala E o buffer passou do piso — senão não há frase a fechar (acumula
-    // barato). Sobre o buffer todo (não a cauda) para que o silêncio final seja
-    // medido com precisão pelo último segmento de fala detectado.
-    int64_t silencioFinalMs = 0;
-    if (pimpl_->houveFalaNoBuffer && duracaoBufferMs >= kPisoVadMs) {
-        const auto segmentos = pimpl_->vad->segmentosFala(pimpl_->bufferAcumulado.vector());
-        if (!segmentos.empty())
-            // std::max defensivo: o fim do último segmento nunca deveria exceder a
-            // duração do buffer (o VAD opera sobre ele), mas um padding/arredondamento
-            // do segmento poderia gerar valor negativo — clampa em 0 (= sem silêncio).
-            silencioFinalMs = std::max<int64_t>(0, duracaoBufferMs - segmentos.back().fim_ms);
-        else
-            // Houve fala em algum bloco, mas o VAD do buffer inteiro não encontra
-            // segmento agora (ex.: rajada curta abaixo do min_speech do Silero): trata
-            // o buffer todo como silêncio no fim → deixa o teto/próximos blocos decidir.
-            silencioFinalMs = duracaoBufferMs;
-    }
+    // Silêncio contíguo no FIM do buffer — rastreado INCREMENTALMENTE (O(bloco)).
+    pimpl_->silencioFinalMs =
+        atualizarSilencioFinal(pimpl_->silencioFinalMs, blocoTemFala, duracaoBlocoMs);
+    const int64_t silencioFinalMs = pimpl_->silencioFinalMs;
 
     if (debugAudioAtivo()) {
         qInfo().noquote() << "[DEBUG_AUDIO] Foundation::processarAudio: recebidas="
                           << amostras.size() << "| bufferAcumulado=" << totalAmostras
                           << "amostras (" << duracaoBufferMs
                           << "ms) | houveFala=" << pimpl_->houveFalaNoBuffer
+                          << "| blocoTemFala=" << blocoTemFala
                           << "| silencioFinalMs=" << silencioFinalMs << "| teto=" << kTetoMs
                           << "ms";
     }
@@ -877,15 +895,26 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
         return; // janela ainda não fechou (fala em curso / silêncio sob o teto): acumula
     }
 
-    // Janela de fala fechada (fim de fala OU teto): vai despachar. Reseta o flag para
-    // a próxima janela (o bufferAcumulado é esvaziado pelo move abaixo).
+    // Janela de fala fechada (fim de fala OU teto): vai despachar. Reseta o estado de
+    // chunking para a próxima janela (o bufferAcumulado é esvaziado pelo move abaixo).
     pimpl_->houveFalaNoBuffer = false;
+    pimpl_->silencioFinalMs = 0;
 
     // ID-176: move o PCM acumulado para fora do bufferAcumulado (zero cópia — o
     // std::move transfere o ponteiro de heap e esvazia o buffer, sem PCM residual).
-    // O worker recebe o vector por valor (move até processarBufferCompleto), onde um
-    // SecureBuffer faz o cleanse ao fim.
-    std::vector<float> audioParaProcessar(std::move(pimpl_->bufferAcumulado.vector()));
+    despacharAoMotor(std::move(pimpl_->bufferAcumulado.vector()));
+}
+
+// ── Despacho da janela acumulada ao motor STT (backpressure + worker) ─────────────
+//
+// Extraído de processarAudio para ser REUTILIZADO pelo flush de pararSessao (a última
+// frase residual, que não fechou por fim-de-fala, é despachada no stop). Recebe o PCM
+// por move (zero-cópia); aplica o backpressure (ID-115) e dispara o worker QtConcurrent.
+// LGPD: no caminho de descarte (backpressure) o PCM cru é zerado manualmente.
+void Foundation::despacharAoMotor(std::vector<float>&& audio) {
+    std::vector<float> audioParaProcessar(std::move(audio));
+    if (audioParaProcessar.empty())
+        return; // nada a despachar (flush de buffer vazio)
 
     std::lock_guard<std::mutex> lock(pimpl_->mutexFuturos);
     // Limpa futuros já concluídos (evita crescimento indefinido do vetor)
@@ -906,8 +935,7 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
         // caminho ele não chega a ser copiado para o IAudioFrame (que faria o cleanse),
         // então zeramos o PCM biométrico manualmente antes do return — senão o bloco
         // de heap seria liberado em claro.
-        if (!audioParaProcessar.empty())
-            OPENSSL_cleanse(audioParaProcessar.data(), audioParaProcessar.size() * sizeof(float));
+        OPENSSL_cleanse(audioParaProcessar.data(), audioParaProcessar.size() * sizeof(float));
         return;
     }
 
@@ -977,6 +1005,21 @@ void Foundation::pararSessao() {
     pimpl_->capturador->parar();
     pimpl_->ativa = false;
 
+    // (1b) FLUSH da última frase: o bufferAcumulado pode conter fala que NÃO fechou por
+    // fim-de-fala (o usuário parou no meio de uma frase, sem os 300 ms de silêncio que
+    // disparariam o despacho). Sem este flush a última frase NUNCA viraria texto
+    // (bufferAcumulado.limpar() a descartava). Despacha o residual ao STT ANTES da
+    // drenagem (2) para que o worker do flush seja aguardado por waitForFinished e o
+    // segmento residual fique persistido (via invokeMethod FIFO na thread do objeto)
+    // ANTES da diarização em lote carregar os segmentos (etapa 4). A captura já parou:
+    // este é o último acesso ao bufferAcumulado nesta sessão (sem race). Só flusha se
+    // houve fala — silêncio puro não tem o que transcrever.
+    if (pimpl_->houveFalaNoBuffer && !pimpl_->bufferAcumulado.vector().empty()) {
+        despacharAoMotor(std::move(pimpl_->bufferAcumulado.vector()));
+    }
+    pimpl_->houveFalaNoBuffer = false;
+    pimpl_->silencioFinalMs = 0;
+
     // (2) DRENA os workers de transcrição em voo ANTES de tocar o pcmSessao/sessaoId.
     // Invariante de threading (R2-T3a): a diarização em lote lê o pcmSessao acumulado e
     // os segmentos persistidos; isso só é seguro quando NENHUM worker de transcrição
@@ -1014,8 +1057,11 @@ void Foundation::pararSessao() {
         // de SecureString vazio, descartando o segredo anterior do adapter.
         pimpl_->cripto->setChaveMestre(SecureString{});
     }
+    // O flush (1b) já moveu o residual; limpar() garante buffer vazio/zerado mesmo no
+    // caminho sem flush (silêncio puro). houveFalaNoBuffer/silencioFinalMs já resetados.
     pimpl_->bufferAcumulado.limpar();
     pimpl_->houveFalaNoBuffer = false; // ID-322: reseta o estado do chunking VAD-driven
+    pimpl_->silencioFinalMs = 0;
 
     emit statusAlterado("Pronto");
 

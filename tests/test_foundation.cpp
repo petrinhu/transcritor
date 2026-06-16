@@ -667,19 +667,32 @@ private slots:
 class TestFoundationChunkingVad : public QObject {
     Q_OBJECT
 
-    // FakeVAD com segmentos PROGRAMÁVEIS: temVozNoBloco/detectarVoz seguem os
-    // segmentos; segmentosFala devolve a lista configurada (relativa ao bloco).
-    class FakeVadSegmentos : public IProcessadorVAD {
+    // FakeVAD por ENERGIA: o fim-de-fala AO VIVO agora é INCREMENTAL O(bloco) — derivado
+    // de temEnergiaDeFala (RMS) no bloco recém-chegado, NÃO de segmentosFala (neural)
+    // sobre o buffer inteiro (que era O(n²) e entupia o slot). Este fake decide fala por
+    // RMS, como o caminho de produção. segmentosFala é mantido só por completude da porta
+    // (NÃO deve ser chamado no caminho quente — ver tdd_segmentosFalaNaoEhChamadoAoVivo).
+    class FakeVadEnergia : public IProcessadorVAD {
     public:
-        std::vector<SegmentoFala> segmentosProgramados;
-        bool detectarVoz(const std::vector<float>&) override {
-            return !segmentosProgramados.empty();
+        static float rms(const std::vector<float>& a) {
+            if (a.empty())
+                return 0.0f;
+            double s = 0.0;
+            for (float x : a)
+                s += static_cast<double>(x) * static_cast<double>(x);
+            return static_cast<float>(std::sqrt(s / static_cast<double>(a.size())));
         }
-        bool temVozNoBloco(const std::vector<float>&) override {
-            return !segmentosProgramados.empty();
-        }
-        std::vector<SegmentoFala> segmentosFala(const std::vector<float>&) override {
-            return segmentosProgramados;
+        bool detectarVoz(const std::vector<float>& a) override { return rms(a) > 0.01f; }
+        bool temVozNoBloco(const std::vector<float>& a) override { return rms(a) > 0.01f; }
+        bool temEnergiaDeFala(const std::vector<float>& a) override { return rms(a) > 0.01f; }
+        // Guarda de regressão: se algum dia o caminho quente voltar a chamar o VAD neural
+        // sobre o buffer inteiro (O(n²)), este contador acende e o teste dedicado falha.
+        mutable std::atomic<int> chamadasSegmentosFala{0};
+        std::vector<SegmentoFala> segmentosFala(const std::vector<float>& a) override {
+            ++chamadasSegmentosFala;
+            const int64_t durMs = static_cast<int64_t>(a.size()) * 1000 / 16000;
+            return rms(a) > 0.01f ? std::vector<SegmentoFala>{{0, durMs}}
+                                  : std::vector<SegmentoFala>{};
         }
     };
 
@@ -795,15 +808,75 @@ private slots:
                  "Silêncio puro no teto despacha para não crescer indefinidamente");
     }
 
+    // ── (1b) Detecção de fim-de-fala INCREMENTAL O(bloco) (fix de performance) ──────
+    //
+    // Prova a substituição do VAD NEURAL O(n²) (segmentosFala sobre o buffer inteiro a
+    // cada callback) por contagem barata por bloco. A função pura
+    // Foundation::atualizarSilencioFinal acumula silêncio contíguo no fim do buffer.
+
+    // Bloco COM fala → zera o silêncio final (a frase ainda não terminou).
+    void tdd_silencioFinalZeraComFala() {
+        // Mesmo partindo de 1 s de silêncio acumulado, um bloco de fala reseta para 0.
+        QCOMPARE(Foundation::atualizarSilencioFinal(/*atual*/ 1000, /*temFala*/ true,
+                                                    /*durBlocoMs*/ 100),
+                 static_cast<int64_t>(0));
+        QCOMPARE(Foundation::atualizarSilencioFinal(/*atual*/ 0, true, 100),
+                 static_cast<int64_t>(0));
+    }
+
+    // Bloco de SILÊNCIO → acumula a duração do bloco no silêncio final.
+    void tdd_silencioFinalAcumulaComSilencio() {
+        QCOMPARE(Foundation::atualizarSilencioFinal(/*atual*/ 0, /*temFala*/ false,
+                                                    /*durBlocoMs*/ 100),
+                 static_cast<int64_t>(100));
+        QCOMPARE(Foundation::atualizarSilencioFinal(/*atual*/ 200, false, 100),
+                 static_cast<int64_t>(300));
+    }
+
+    // 300 ms de silêncio contíguo (3–4 blocos de ~100 ms) fecha a frase via
+    // deveDespacharJanela — SEM tocar no VAD neural. Esta é a granularidade real da
+    // captura (~70–100 ms por bloco): a contagem por bloco basta para o limiar clínico.
+    void tdd_silencioIncrementalDisparaDespachoEm300ms() {
+        // Fala acumulada (houveFala=true), buffer de 1,5 s, blocos de 100 ms.
+        constexpr int64_t kSilFimFala = 300;
+        constexpr int64_t kTeto = 30000;
+        constexpr int64_t kBloco = 100;
+        int64_t sil = 0;
+        // 2 blocos de silêncio (200 ms) — ainda NÃO fecha a frase.
+        sil = Foundation::atualizarSilencioFinal(sil, /*temFala*/ false, kBloco);
+        sil = Foundation::atualizarSilencioFinal(sil, false, kBloco);
+        QVERIFY2(!Foundation::deveDespacharJanela(true, sil, 1700, kSilFimFala, kTeto),
+                 "200 ms de silêncio (<300) NÃO deve despachar (fala em curso)");
+        // 3º bloco de silêncio (300 ms) — fim de fala atingido.
+        sil = Foundation::atualizarSilencioFinal(sil, false, kBloco);
+        QCOMPARE(sil, static_cast<int64_t>(300));
+        QVERIFY2(Foundation::deveDespacharJanela(true, sil, 1800, kSilFimFala, kTeto),
+                 "300 ms de silêncio contíguo deve fechar a frase (despacha)");
+    }
+
     // ── (2) Integração: processarAudio despacha a JANELA DE FALA (não 3 s fixos) ──
 
-    // Com o VAD acusando fim de fala num buffer < 3 s, o antigo gate NÃO despacharia
-    // (buffer < 48000). A nova política DEVE despachar a janela acumulada ao motor.
+    // Helpers de PCM: bloco de FALA (seno audível) e de SILÊNCIO (zeros), N amostras.
+    static std::vector<int16_t> blocoFalaN(int n) {
+        std::vector<int16_t> pcm(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / 16000.0;
+            pcm[static_cast<std::size_t>(i)] =
+                static_cast<int16_t>(8000.0 * std::sin(2.0 * M_PI * 220.0 * t));
+        }
+        return pcm;
+    }
+    static std::vector<int16_t> blocoSilencioN(int n) {
+        return std::vector<int16_t>(static_cast<std::size_t>(n), 0);
+    }
+
+    // Com fala acumulada (< 3 s) seguida de SILÊNCIO contíguo ≥ 300 ms, a política
+    // VAD-driven DEVE despachar a janela ao motor (o antigo gate de 3 s não o faria).
+    // O fim-de-fala é detectado de forma INCREMENTAL (RMS por bloco), não pelo VAD
+    // neural sobre o buffer inteiro.
     void tdd_processarAudioDespachaJanelaNoFimDeFala() {
         auto* motorPtr = new FakeMotorContador(); // ownership move p/ Foundation
-        FakeVadSegmentos fakeVad;
-        // 1,5 s de fala "terminada" 300 ms antes do fim do buffer → fim de fala.
-        fakeVad.segmentosProgramados = {{0, 1200}};
+        FakeVadEnergia fakeVad;
 
         Foundation f(std::unique_ptr<IMotorTranscricao>(motorPtr),
                      std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
@@ -815,14 +888,14 @@ private slots:
 
         QSignalSpy spy(&f, &Foundation::novaTranscricao);
 
-        // 1,5 s @16k = 24000 amostras (< 48000 = 3 s). No gate ANTIGO isso jamais
-        // despacharia; com a política VAD-driven (fim de fala) deve despachar.
-        std::vector<int16_t> pcm(24000);
-        for (int i = 0; i < 24000; ++i) {
-            const double t = static_cast<double>(i) / 16000.0;
-            pcm[i] = static_cast<int16_t>(8000.0 * std::sin(2.0 * M_PI * 220.0 * t));
-        }
-        emit f.capturador()->amostrasProntas(pcm);
+        // 1,5 s de fala em UM bloco (24000 amostras < 48000 = 3 s do gate antigo) → o
+        // buffer marca houveFala; silêncio final ainda 0 (não despacha).
+        emit f.capturador()->amostrasProntas(blocoFalaN(24000));
+        // 4 blocos de 100 ms de SILÊNCIO → fim-de-fala incremental dispara ao atingir
+        // 300 ms (no 3º bloco): silêncio acumula 100→200→300 ms. No 3º bloco o buffer já
+        // tem 24000 + 3×1600 = 28800 amostras quando deveDespacharJanela vira true.
+        for (int k = 0; k < 4; ++k)
+            emit f.capturador()->amostrasProntas(blocoSilencioN(1600));
 
         // O worker QtConcurrent emite novaTranscricao via QueuedConnection ao terminar.
         QVERIFY2(spy.wait(3000), "deve emitir novaTranscricao da janela VAD-driven");
@@ -830,9 +903,11 @@ private slots:
 
         auto tams = motorPtr->tamanhos();
         QCOMPARE(static_cast<int>(tams.size()), 1);
-        QVERIFY2(tams[0] == 24000,
-                 qPrintable(QString("motor recebeu janela de %1 amostras (esperado 24000, "
-                                    "a janela de fala acumulada — não 3 s fixos)")
+        // Janela = fala (24000) + 3 blocos de silêncio (300 ms = limiar) = 28800. O 4º
+        // bloco de silêncio cai num buffer NOVO (a janela já foi despachada no 3º).
+        QVERIFY2(tams[0] == 28800,
+                 qPrintable(QString("motor recebeu janela de %1 amostras (esperado 28800 = fala "
+                                    "1,5 s + 300 ms de silêncio final — não 3 s fixos)")
                                 .arg(tams[0])));
 
         f.pararSessao();
@@ -840,14 +915,10 @@ private slots:
     }
 
     // Sem fim de fala e abaixo do teto, NÃO despacha (preserva a invariante do
-    // tdd_processarAudio_AbaixoDoLimiar: acumula em silêncio sem emitir/crashar).
+    // tdd_processarAudio_AbaixoDoLimiar: acumula em fala contínua sem emitir/crashar).
     void tdd_processarAudioAcumulaSemFimDeFala() {
         auto* motorPtr = new FakeMotorContador();
-        FakeVadSegmentos fakeVad;
-        // Fala cobrindo TODO o bloco recebido (sem silêncio no fim) → fala em curso.
-        // segmentosFala devolve [0, dur] proporcional? O fake é estático; usamos um
-        // segmento que cobre além do buffer pequeno → silêncio final = 0 → acumula.
-        fakeVad.segmentosProgramados = {{0, 100000}};
+        FakeVadEnergia fakeVad;
 
         Foundation f(std::unique_ptr<IMotorTranscricao>(motorPtr),
                      std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
@@ -857,16 +928,44 @@ private slots:
 
         QSignalSpy spy(&f, &Foundation::novaTranscricao);
 
-        std::vector<int16_t> pcm(16000); // 1 s — fala em curso, longe do teto
-        for (int i = 0; i < 16000; ++i)
-            pcm[i] = 4000;
-        emit f.capturador()->amostrasProntas(pcm);
+        // 1 s de FALA contínua (RMS alto), longe do teto e SEM silêncio no fim → o
+        // silêncio final fica 0 → fala em curso → acumula (não despacha).
+        emit f.capturador()->amostrasProntas(blocoFalaN(16000));
 
         QVERIFY2(!spy.wait(400), "fala em curso (sem fim de fala) não deve despachar");
         QCOMPARE(spy.count(), 0);
         QVERIFY2(motorPtr->tamanhos().empty(), "motor não deve ser chamado sem fim de fala/teto");
 
         f.pararSessao();
+    }
+
+    // Guarda de PERFORMANCE (causa-raiz): o VAD NEURAL (segmentosFala) NUNCA deve ser
+    // chamado no caminho quente de processarAudio. Era O(n²) — reprocessava o buffer
+    // crescente a cada callback de ~100 ms, entupindo o slot e impedindo o despacho ao
+    // STT ("transcreveu muito pouco"). Mesmo com muitos blocos de fala+silêncio, o
+    // contador de chamadas a segmentosFala deve permanecer ZERO.
+    void tdd_segmentosFalaNaoEhChamadoAoVivo() {
+        auto* motorPtr = new FakeMotorContador();
+        FakeVadEnergia fakeVad;
+
+        Foundation f(std::unique_ptr<IMotorTranscricao>(motorPtr),
+                     std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
+                     std::make_unique<FakeCriptografia>());
+        QVERIFY(f.inicializar(nullptr, nullptr, nullptr, &fakeVad, nullptr));
+        QVERIFY(f.iniciarSessao());
+
+        QSignalSpy spy(&f, &Foundation::novaTranscricao);
+        // 20 blocos de fala (~2 s) + 4 de silêncio (fim-de-fala) → 1 despacho.
+        for (int k = 0; k < 20; ++k)
+            emit f.capturador()->amostrasProntas(blocoFalaN(1600));
+        for (int k = 0; k < 4; ++k)
+            emit f.capturador()->amostrasProntas(blocoSilencioN(1600));
+
+        QVERIFY2(spy.wait(3000), "deve despachar a janela ao motor (fim-de-fala incremental)");
+        QCOMPARE(fakeVad.chamadasSegmentosFala.load(), 0);
+
+        f.pararSessao();
+        QVERIFY(!f.estaAtiva());
     }
 
     // ── R1.7: blocos de captura de ~100 ms (FALA → SILÊNCIO) DEVEM despachar ────────
@@ -928,6 +1027,44 @@ private slots:
 
         f.pararSessao();
         QVERIFY(!f.estaAtiva());
+    }
+
+    // ── Flush no STOP: a última frase residual (não-despachada) DEVE ir ao STT ──────
+    //
+    // Causa-raiz secundária: se o usuário para a gravação no meio de uma frase (sem os
+    // 300 ms de silêncio que fechariam a janela), o bufferAcumulado residual continha
+    // fala que era DESCARTADA por pararSessao (bufferAcumulado.limpar() sem despachar).
+    // A última frase nunca virava texto. Este teste prova que pararSessao FLUSHA o
+    // residual ao motor antes de encerrar.
+    void tdd_pararSessaoFlushaResidualAoSTT() {
+        auto* motorPtr = new FakeMotorContador();
+        FakeVadEnergia fakeVad;
+
+        Foundation f(std::unique_ptr<IMotorTranscricao>(motorPtr),
+                     std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
+                     std::make_unique<FakeCriptografia>());
+        QVERIFY(f.inicializar(nullptr, nullptr, nullptr, &fakeVad, nullptr));
+        QVERIFY(f.iniciarSessao());
+
+        QSignalSpy spy(&f, &Foundation::novaTranscricao);
+
+        // 1,5 s de FALA contínua, SEM silêncio no fim → NÃO dispara fim-de-fala (fica
+        // acumulado no buffer residual). Nenhum despacho ao vivo.
+        emit f.capturador()->amostrasProntas(blocoFalaN(24000));
+        QVERIFY2(!spy.wait(300), "fala em curso não despacha ao vivo (residual acumulado)");
+        QVERIFY2(motorPtr->tamanhos().empty(), "motor não chamado ainda (sem fim-de-fala)");
+
+        // PARAR no meio da frase → o residual (24000 amostras) deve ser FLUSHADO ao STT.
+        f.pararSessao();
+        QVERIFY(!f.estaAtiva());
+
+        // O flush despacha um worker QtConcurrent; aguarda o emit via QueuedConnection.
+        QVERIFY2(spy.wait(3000), "pararSessao deve flushar o residual ao STT (última frase)");
+        const auto tams = motorPtr->tamanhos();
+        QVERIFY2(!tams.empty(), "motor DEVE receber o buffer residual no stop (não descartar)");
+        QVERIFY2(tams.back() == 24000,
+                 qPrintable(QString("flush deve enviar o residual de 24000 amostras, veio %1")
+                                .arg(tams.back())));
     }
 };
 
@@ -1118,13 +1255,21 @@ private slots:
     // (STT) segue normal. Usa o FakeVadSegmentos da suite de chunking para forçar fim de
     // fala e disparar o worker.
     void tdd_aoVivoEmiteFalanteProvisorio() {
+        // VAD por ENERGIA (como produção): fim-de-fala incremental via temEnergiaDeFala.
         struct FakeVad : public IProcessadorVAD {
-            std::vector<SegmentoFala> seg = {{0, 1200}};
-            bool detectarVoz(const std::vector<float>&) override { return true; }
-            bool temVozNoBloco(const std::vector<float>&) override { return true; }
-            bool temEnergiaDeFala(const std::vector<float>&) override { return true; }
+            static float rms(const std::vector<float>& a) {
+                if (a.empty())
+                    return 0.0f;
+                double s = 0.0;
+                for (float x : a)
+                    s += static_cast<double>(x) * static_cast<double>(x);
+                return static_cast<float>(std::sqrt(s / static_cast<double>(a.size())));
+            }
+            bool detectarVoz(const std::vector<float>& a) override { return rms(a) > 0.01f; }
+            bool temVozNoBloco(const std::vector<float>& a) override { return rms(a) > 0.01f; }
+            bool temEnergiaDeFala(const std::vector<float>& a) override { return rms(a) > 0.01f; }
             std::vector<SegmentoFala> segmentosFala(const std::vector<float>&) override {
-                return seg;
+                return {};
             }
         } fakeVad;
 
@@ -1137,12 +1282,16 @@ private slots:
         QSignalSpy spyTrans(&f, &Foundation::novaTranscricao);
         QSignalSpy spyFalante(&f, &Foundation::falanteAtivoAlterado);
 
-        std::vector<int16_t> pcm(24000); // 1,5 s → fim de fala (silêncio final ≥300 ms)
+        // 1,5 s de fala (passa o piso) + 400 ms de silêncio (≥300 ms) → fim-de-fala.
+        std::vector<int16_t> fala(24000);
         for (int i = 0; i < 24000; ++i) {
             const double t = static_cast<double>(i) / 16000.0;
-            pcm[i] = static_cast<int16_t>(8000.0 * std::sin(2.0 * M_PI * 220.0 * t));
+            fala[i] = static_cast<int16_t>(8000.0 * std::sin(2.0 * M_PI * 220.0 * t));
         }
-        emit f.capturador()->amostrasProntas(pcm);
+        emit f.capturador()->amostrasProntas(fala);
+        const std::vector<int16_t> silencio(1600, 0);
+        for (int k = 0; k < 4; ++k)
+            emit f.capturador()->amostrasProntas(silencio);
 
         QVERIFY2(spyTrans.wait(3000), "deve emitir novaTranscricao ao vivo");
         auto seg = spyTrans.takeFirst()[0].value<SegmentoTranscricao>();
@@ -1164,13 +1313,21 @@ private slots:
 
         FakeRepoUpdates fakeRepo;
 
+        // VAD por ENERGIA (como produção): fim-de-fala incremental via temEnergiaDeFala.
         struct FakeVad : public IProcessadorVAD {
-            std::vector<SegmentoFala> seg = {{0, 1200}};
-            bool detectarVoz(const std::vector<float>&) override { return true; }
-            bool temVozNoBloco(const std::vector<float>&) override { return true; }
-            bool temEnergiaDeFala(const std::vector<float>&) override { return true; }
+            static float rms(const std::vector<float>& a) {
+                if (a.empty())
+                    return 0.0f;
+                double s = 0.0;
+                for (float x : a)
+                    s += static_cast<double>(x) * static_cast<double>(x);
+                return static_cast<float>(std::sqrt(s / static_cast<double>(a.size())));
+            }
+            bool detectarVoz(const std::vector<float>& a) override { return rms(a) > 0.01f; }
+            bool temVozNoBloco(const std::vector<float>& a) override { return rms(a) > 0.01f; }
+            bool temEnergiaDeFala(const std::vector<float>& a) override { return rms(a) > 0.01f; }
             std::vector<SegmentoFala> segmentosFala(const std::vector<float>&) override {
-                return seg;
+                return {};
             }
         } fakeVad;
 
@@ -1182,9 +1339,10 @@ private slots:
         f.definirSessaoAtual(1); // sessão > 0 → persiste
         QVERIFY(f.iniciarSessao());
 
-        // Despacha 2 janelas de fala ao vivo (cada uma vira 1 segmento provisório).
+        // Despacha 2 janelas de fala ao vivo (cada uma = 1,5 s de fala + 400 ms de
+        // silêncio que fecha a frase via fim-de-fala incremental → 1 segmento provisório).
         QSignalSpy spyTrans(&f, &Foundation::novaTranscricao);
-        auto bloco = []() {
+        auto fala = []() {
             std::vector<int16_t> pcm(24000);
             for (int i = 0; i < 24000; ++i) {
                 const double t = static_cast<double>(i) / 16000.0;
@@ -1192,9 +1350,15 @@ private slots:
             }
             return pcm;
         };
-        emit f.capturador()->amostrasProntas(bloco());
+        const std::vector<int16_t> silencio(1600, 0);
+        auto despacharJanela = [&]() {
+            emit f.capturador()->amostrasProntas(fala());
+            for (int k = 0; k < 4; ++k)
+                emit f.capturador()->amostrasProntas(silencio);
+        };
+        despacharJanela();
         QVERIFY(spyTrans.wait(3000));
-        emit f.capturador()->amostrasProntas(bloco());
+        despacharJanela();
         QVERIFY(spyTrans.wait(3000) || spyTrans.count() >= 1);
         // Drena os emits/persistência pendentes na main thread.
         QCoreApplication::processEvents();
