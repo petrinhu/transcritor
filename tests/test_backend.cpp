@@ -286,13 +286,17 @@ private slots:
     }
 
     /**
-     * @brief ATDD ID-09 — Lista disponível contém exatamente 6 modelos.
+     * @brief ATDD ID-09 / R1.2 — composição exata do catálogo.
      *
-     * Critério de aceitação: tiny, base, small, medium, large-v3, diarizacao.
+     * Eram 6 modelos (ID-09): tiny, base, small, medium, large-v3, diarizacao.
+     * R1.2 adiciona os 4 modelos ONNX do sherpa-onnx (encoder/decoder/tokens do
+     * Whisper large-v3 + pyannote-segmentation) SEM remover os 6 legados →
+     * 10 modelos. A contagem exata é guarda anti-regressão: detecta tanto a perda
+     * de um modelo legado quanto a duplicação acidental de um id sherpa.
      */
     void atdd_listaSeisModelosDisponiveis() {
         auto modelos = GerenciadorModelos::catalogoModelos();
-        QCOMPARE(static_cast<int>(modelos.size()), 6);
+        QCOMPARE(static_cast<int>(modelos.size()), 10);
     }
 
     /**
@@ -307,6 +311,90 @@ private slots:
         for (const auto& m : modelos)
             nomes << m;
         QVERIFY2(nomes.contains("diarizacao"), "Lista deve conter 'diarizacao' para diarização");
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // R1.2 — catálogo dos modelos ONNX do sherpa-onnx (Whisper large-v3 ONNX +
+    // pyannote-segmentation). Não baixa nada (1.7 GB) — testa só a LÓGICA do
+    // catálogo (IDs, caminho .onnx) e do checksum (SHA-256 pinados do spike
+    // 2026-06-16-spike-sherpa-resultado.md §5.1). NÃO remove os modelos ggml
+    // (whisper.cpp/Vulkan ainda os usa).
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /**
+     * @brief R1.2 — o catálogo LISTA o Whisper large-v3 ONNX do sherpa (3 arquivos).
+     *
+     * O tarball sherpa-onnx-whisper-large-v3 expande em encoder.int8.onnx +
+     * decoder.int8.onnx + tokens.txt. Cada arquivo é um ID próprio no catálogo
+     * (permite pinar os 3 SHA-256 por-arquivo do spike, já que o tarball não tem
+     * hash estável próprio). O downloader real (extração) é R1.3/R2.
+     */
+    void atdd_catalogoListaWhisperSherpaOnnx() {
+        auto modelos = GerenciadorModelos::catalogoModelos();
+        QStringList nomes;
+        for (const auto& m : modelos)
+            nomes << m;
+        QVERIFY2(nomes.contains("whisper-sherpa-large-v3-encoder"),
+                 "Catálogo deve conter o encoder ONNX do Whisper large-v3 (sherpa)");
+        QVERIFY2(nomes.contains("whisper-sherpa-large-v3-decoder"),
+                 "Catálogo deve conter o decoder ONNX do Whisper large-v3 (sherpa)");
+        QVERIFY2(nomes.contains("whisper-sherpa-large-v3-tokens"),
+                 "Catálogo deve conter o tokens.txt do Whisper large-v3 (sherpa)");
+    }
+
+    /**
+     * @brief R1.2 — o catálogo LISTA o pyannote-segmentation-3.0 ONNX (ID-308).
+     *
+     * Resolve o ID-308 (segmentador sem modelo no catálogo): o
+     * pyannote-segmentation-3.0/model.onnx (5.8 MB) passa a ser baixável/pinável.
+     */
+    void atdd_catalogoListaPyannoteSegmentation() {
+        auto modelos = GerenciadorModelos::catalogoModelos();
+        QStringList nomes;
+        for (const auto& m : modelos)
+            nomes << m;
+        QVERIFY2(nomes.contains("pyannote-segmentation"),
+                 "Catálogo deve conter 'pyannote-segmentation' (ID-308)");
+    }
+
+    /**
+     * @brief R1.2 — NÃO remover os modelos ggml legados (whisper.cpp/Vulkan).
+     *
+     * Guarda anti-regressão: a adição dos modelos sherpa não pode apagar os
+     * ggml-*.bin do whisper.cpp ainda em uso. O catálogo cresce, não troca.
+     */
+    void atdd_catalogoPreservaModelosGgml() {
+        auto modelos = GerenciadorModelos::catalogoModelos();
+        QStringList nomes;
+        for (const auto& m : modelos)
+            nomes << m;
+        const QStringList ggmls = {"tiny", "base", "small", "medium", "large-v3", "diarizacao"};
+        for (const QString& ggml : ggmls) {
+            QVERIFY2(nomes.contains(ggml),
+                     qPrintable("Modelo legado '" + ggml + "' não pode sair do catálogo"));
+        }
+    }
+
+    /**
+     * @brief R1.2 — caminho do modelo de segmentação e dos ONNX sherpa termina em .onnx.
+     *
+     * Coerente com 'diarizacao' (CAM++): formato ONNX, não .bin. O tokens.txt é
+     * texto e termina em .txt.
+     */
+    void atdd_caminhoModelosSherpaExtensaoCoerente() {
+        GerenciadorModelos gm;
+        QVERIFY2(gm.caminhoModelo("pyannote-segmentation").endsWith(".onnx"),
+                 qPrintable("pyannote-segmentation deve resolver .onnx: " +
+                            gm.caminhoModelo("pyannote-segmentation")));
+        QVERIFY2(gm.caminhoModelo("whisper-sherpa-large-v3-encoder").endsWith(".onnx"),
+                 qPrintable("encoder ONNX deve resolver .onnx: " +
+                            gm.caminhoModelo("whisper-sherpa-large-v3-encoder")));
+        QVERIFY2(gm.caminhoModelo("whisper-sherpa-large-v3-decoder").endsWith(".onnx"),
+                 qPrintable("decoder ONNX deve resolver .onnx: " +
+                            gm.caminhoModelo("whisper-sherpa-large-v3-decoder")));
+        QVERIFY2(gm.caminhoModelo("whisper-sherpa-large-v3-tokens").endsWith(".txt"),
+                 qPrintable("tokens deve resolver .txt: " +
+                            gm.caminhoModelo("whisper-sherpa-large-v3-tokens")));
     }
 
     /**
@@ -667,6 +755,189 @@ private slots:
             QStringLiteral("aa3cfc16963a10586a9393f5035d6d6b57e98d358b347f80c2a30bf4f00ceba2"));
         // Modelo desconhecido continua sem pin oficial.
         QVERIFY(!ModelChecksum::temHashPinado("modelo-xyz-desconhecido"));
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // R1.2 — SHA-256 pinados dos modelos ONNX do sherpa-onnx.
+    // Fonte: docs/specs/2026-06-16-spike-sherpa-resultado.md §5.1 (URLs oficiais
+    // k2-fsa/sherpa-onnx + SHA-256 dos 5 modelos). Pinar = fail-secure (ID-178):
+    // sem hash o modelo é RECUSADO; com hash errado, false-negative garantido.
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /**
+     * @brief R1.2 — os 3 arquivos do Whisper large-v3 ONNX têm SHA-256 pinado.
+     *
+     * Valores EXATOS do spike §5.1 (não inventados): encoder d531cf17…,
+     * decoder ebc6bfd8…, tokens b34b360d…. temHashPinado() == true para cada um.
+     */
+    void tdd_sherpaWhisperOnnxTemHashPinado() {
+        QCOMPARE(
+            ModelChecksum::getHashEsperado("whisper-sherpa-large-v3-encoder"),
+            QStringLiteral("d531cf17248acc43e8c09b472a0877055e770877857a5332fc1304b36534ec85"));
+        QCOMPARE(
+            ModelChecksum::getHashEsperado("whisper-sherpa-large-v3-decoder"),
+            QStringLiteral("ebc6bfd88e162a46cb3edee8a7e727e1dcbc65cabecb19e2573695e4d495e1af"));
+        QCOMPARE(
+            ModelChecksum::getHashEsperado("whisper-sherpa-large-v3-tokens"),
+            QStringLiteral("b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126"));
+        QVERIFY(ModelChecksum::temHashPinado("whisper-sherpa-large-v3-encoder"));
+        QVERIFY(ModelChecksum::temHashPinado("whisper-sherpa-large-v3-decoder"));
+        QVERIFY(ModelChecksum::temHashPinado("whisper-sherpa-large-v3-tokens"));
+    }
+
+    /**
+     * @brief R1.2 — o pyannote-segmentation-3.0 ONNX tem SHA-256 pinado (ID-308).
+     *
+     * Valor EXATO do spike §5.1: 220ad67c… (model.onnx, 5.8 MB).
+     */
+    void tdd_sherpaPyannoteSegmentationTemHashPinado() {
+        QCOMPARE(
+            ModelChecksum::getHashEsperado("pyannote-segmentation"),
+            QStringLiteral("220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079"));
+        QVERIFY(ModelChecksum::temHashPinado("pyannote-segmentation"));
+    }
+
+    /**
+     * @brief R1.2 — todos os hashes pinados dos modelos sherpa são SHA-256 válidos.
+     *
+     * Guarda anti-regressão (espelha tdd_GetHashEsperadoModelosConhecidos para os
+     * novos IDs): 64 hex exatos. Impede colar hash truncado/SHA-1/vazio que, com o
+     * fail-secure de validar() (ID-178), recusaria o modelo legítimo para sempre.
+     */
+    void tdd_sherpaModelosHashBemFormado() {
+        static const QRegularExpression sha256Hex("^[0-9a-fA-F]{64}$");
+        const QStringList novos = {"whisper-sherpa-large-v3-encoder",
+                                   "whisper-sherpa-large-v3-decoder",
+                                   "whisper-sherpa-large-v3-tokens", "pyannote-segmentation"};
+        for (const QString& m : novos) {
+            const QString h = ModelChecksum::getHashEsperado(m);
+            QVERIFY2(!h.isEmpty(), qPrintable("Modelo sherpa '" + m + "' sem hash pinado (R1.2)"));
+            QVERIFY2(sha256Hex.match(h).hasMatch(),
+                     qPrintable("Hash de '" + m + "' não é SHA-256 válido (64 hex): " + h));
+        }
+    }
+
+    /**
+     * @brief R1.2 — verificação SHA-256 funciona com os hashes pinados sherpa.
+     *
+     * Prova a LÓGICA do checksum SEM baixar (1.7 GB): grava um arquivo cujo
+     * conteúdo bate o hash pinado do encoder e confirma hash-correto→OK,
+     * hash-errado→falha. (Calcular o SHA do conteúdo e validar com o mesmo hash
+     * exercita exatamente o caminho de validar() usado em produção.)
+     */
+    void tdd_sherpaChecksumVerificaConteudo() {
+        QTemporaryFile tmp;
+        QVERIFY(tmp.open());
+        tmp.write("conteudo-fake-de-modelo-sherpa-R1.2");
+        tmp.flush();
+
+        // hash CORRETO do conteúdo real → valida.
+        const QString hashReal = ModelChecksum::calcularSHA256(tmp.fileName());
+        QCOMPARE(hashReal.length(), 64);
+        QVERIFY2(ModelChecksum::validar(tmp.fileName(), hashReal),
+                 "validar() deve passar quando o hash bate o conteúdo");
+
+        // hash PINADO do encoder (diferente do conteúdo fake) → falha (detecta
+        // arquivo errado/corrompido), provando o cotejo real contra o pin.
+        const QString hashEncoder =
+            ModelChecksum::getHashEsperado("whisper-sherpa-large-v3-encoder");
+        QVERIFY(!hashEncoder.isEmpty());
+        QVERIFY2(hashEncoder.compare(hashReal, Qt::CaseInsensitive) != 0,
+                 "pré-condição: o conteúdo fake não pode colidir com o pin do encoder");
+        QVERIFY2(!ModelChecksum::validar(tmp.fileName(), hashEncoder),
+                 "validar() deve falhar quando o arquivo não bate o hash pinado");
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // R1.2 — engines.json: o catálogo de engines passa a ter o engine sherpa-onnx
+    // (Whisper large-v3 ONNX) e o segmentador pyannote. Lê o JSON do filesystem
+    // (resources/engines.json) como tdd_catalogoEnginesCarrega, evitando depender
+    // do resource embarcado em binário de teste estático.
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /**
+     * @brief R1.2 — engines.json declara um engine sherpa com os 3 SHA-256 pinados.
+     *
+     * Procura, no array "engines", o engine cujo id contém "sherpa" e verifica que
+     * seus modelos carregam os 3 SHA-256 do spike (encoder/decoder/tokens).
+     */
+    void atdd_enginesJsonContemSherpaComSha() {
+        const QString base = QString("%1/resources").arg(QString(__FILE__).section('/', 0, -3));
+        const QString fsPath = base + "/engines.json";
+        QFile f(fsPath);
+        QVERIFY2(f.open(QIODevice::ReadOnly), qPrintable("engines.json não encontrado: " + fsPath));
+        QJsonParseError err{};
+        const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &err);
+        f.close();
+        QVERIFY2(err.error == QJsonParseError::NoError,
+                 qPrintable("engines.json não parseável: " + err.errorString()));
+
+        const QJsonArray engines = doc.object().value("engines").toArray();
+        // Concatena todos os sha256 declarados sob qualquer engine "sherpa"
+        // (seja em models[].sha256 ou models[].files[].sha256 — a estrutura
+        // multi-arquivo é representada por um sub-array "files").
+        QStringList shasSherpa;
+        bool achouSherpa = false;
+        for (const QJsonValue& ev : engines) {
+            const QJsonObject eng = ev.toObject();
+            if (!eng.value("id").toString().contains("sherpa"))
+                continue;
+            achouSherpa = true;
+            for (const QJsonValue& mv : eng.value("models").toArray()) {
+                const QJsonObject m = mv.toObject();
+                if (m.contains("sha256"))
+                    shasSherpa << m.value("sha256").toString();
+                for (const QJsonValue& fv : m.value("files").toArray())
+                    shasSherpa << fv.toObject().value("sha256").toString();
+            }
+        }
+        QVERIFY2(achouSherpa, "engines.json deve declarar um engine 'sherpa'");
+        QVERIFY2(
+            shasSherpa.contains("d531cf17248acc43e8c09b472a0877055e770877857a5332fc1304b36534ec85"),
+            "engines.json (sherpa) deve pinar o SHA do encoder ONNX");
+        QVERIFY2(
+            shasSherpa.contains("ebc6bfd88e162a46cb3edee8a7e727e1dcbc65cabecb19e2573695e4d495e1af"),
+            "engines.json (sherpa) deve pinar o SHA do decoder ONNX");
+        QVERIFY2(
+            shasSherpa.contains("b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126"),
+            "engines.json (sherpa) deve pinar o SHA do tokens.txt");
+    }
+
+    /**
+     * @brief R1.2 — engines.json declara o segmentador pyannote com o SHA pinado.
+     *
+     * Varre o JSON inteiro (qualquer engine/model/file) à procura do SHA do
+     * pyannote-segmentation-3.0 (220ad67c…) — não fixa em qual engine ele mora.
+     */
+    void atdd_enginesJsonContemPyannoteSegmentationSha() {
+        const QString base = QString("%1/resources").arg(QString(__FILE__).section('/', 0, -3));
+        const QString fsPath = base + "/engines.json";
+        QFile f(fsPath);
+        QVERIFY2(f.open(QIODevice::ReadOnly), qPrintable("engines.json não encontrado: " + fsPath));
+        const QByteArray bruto = f.readAll();
+        f.close();
+        QVERIFY2(bruto.contains("220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079"),
+                 "engines.json deve pinar o SHA do pyannote-segmentation-3.0 (ID-308)");
+    }
+
+    /**
+     * @brief R1.2 — engines.json (config/) e (resources/) permanecem idênticos.
+     *
+     * As duas fontes do catálogo (override do usuário em config/ e o resource
+     * embarcado em resources/) devem ser bit-a-bit iguais — a edição de R1.2 não
+     * pode divergir uma da outra.
+     */
+    void atdd_enginesJsonConfigEResourcesIdenticos() {
+        const QString raiz = QString(__FILE__).section('/', 0, -3); // .../transcritor
+        QFile fc(raiz + "/config/engines.json");
+        QFile fr(raiz + "/resources/engines.json");
+        QVERIFY2(fc.open(QIODevice::ReadOnly), "config/engines.json não encontrado");
+        QVERIFY2(fr.open(QIODevice::ReadOnly), "resources/engines.json não encontrado");
+        const QByteArray c = fc.readAll();
+        const QByteArray r = fr.readAll();
+        fc.close();
+        fr.close();
+        QCOMPARE(c, r);
     }
 
     void tdd_SHA256CaseInsensitive() {

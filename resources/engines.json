@@ -93,6 +93,70 @@
           "wer": "lowest"
         }
       ]
+    },
+    {
+      "id": "whisper-sherpa",
+      "displayName": "Whisper large-v3 ONNX (sherpa-onnx, CUDA)",
+      "installed": false,
+      "idiomas": ["pt", "pt-BR", "*"],
+      "vramMinMB": 3800,
+      "descricao": "Whisper large-v3 ONNX INT8 via sherpa-onnx (k2-fsa) sobre onnxruntime CUDA. STT na GPU (RTF ~0.2-0.33; ~6x CPU). Pico VRAM medido 3.2-3.8 GB (spike 2026-06-16). Licença Whisper = MIT. R1.2/R1.3.",
+      "models": [
+        {
+          "id": "large-v3",
+          "format": "onnx-tarball",
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-large-v3.tar.bz2",
+          "sizeMB": 1700,
+          "wer": "lowest",
+          "files": [
+            {
+              "id": "whisper-sherpa-large-v3-encoder",
+              "arquivo": "large-v3-encoder.int8.onnx",
+              "sha256": "d531cf17248acc43e8c09b472a0877055e770877857a5332fc1304b36534ec85",
+              "sizeMB": 732
+            },
+            {
+              "id": "whisper-sherpa-large-v3-decoder",
+              "arquivo": "large-v3-decoder.int8.onnx",
+              "sha256": "ebc6bfd88e162a46cb3edee8a7e727e1dcbc65cabecb19e2573695e4d495e1af",
+              "sizeMB": 962
+            },
+            {
+              "id": "whisper-sherpa-large-v3-tokens",
+              "arquivo": "large-v3-tokens.txt",
+              "sha256": "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126",
+              "sizeMB": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "diarizacao-sherpa",
+      "displayName": "Diarização (sherpa-onnx: pyannote-segmentation + CAM++)",
+      "installed": false,
+      "idiomas": ["*"],
+      "vramMinMB": 220,
+      "descricao": "Diarização offline via sherpa-onnx: segmentação pyannote-segmentation-3.0 (ID-308) + embedding CAM++ advanced (3D-Speaker, Apache-2.0, EER 0.50%). Pico VRAM ~219 MB (spike 2026-06-16). R1.2/R2.",
+      "models": [
+        {
+          "id": "pyannote-segmentation",
+          "format": "onnx-tarball",
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2",
+          "sha256": "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079",
+          "arquivo": "model.onnx",
+          "sizeMB": 6,
+          "licenca": "MIT (gated no HF; LGPD ID-299: gated/não baixado em runtime)"
+        },
+        {
+          "id": "diarizacao",
+          "format": "onnx",
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
+          "sha256": "aa3cfc16963a10586a9393f5035d6d6b57e98d358b347f80c2a30bf4f00ceba2",
+          "sizeMB": 28,
+          "licenca": "Apache-2.0"
+        }
+      ]
     }
   ]
 }

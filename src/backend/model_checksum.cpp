@@ -77,6 +77,28 @@ QString ModelChecksum::getHashEsperado(const QString& nomeModelo) {
         // sem hash estável). SHA-256 verificado por download direto em 2026-06-06:
         //   curl -sL <url CAM++ advanced> | sha256sum  →  aa3cfc16...ceba2
         {"diarizacao", "aa3cfc16963a10586a9393f5035d6d6b57e98d358b347f80c2a30bf4f00ceba2"},
+
+        // R1.2 — modelos ONNX do sherpa-onnx (k2-fsa). Artefatos OFICIAIS e
+        // estáveis (GitHub releases), logo PINÁVEIS. SHA-256 EXATOS do spike
+        // docs/specs/2026-06-16-spike-sherpa-resultado.md §5.1 (não inventados).
+        //
+        // Whisper large-v3 ONNX INT8 — o tarball sherpa-onnx-whisper-large-v3.tar.bz2
+        // expande em 3 arquivos; cada um é um id próprio (o tarball não tem hash
+        // estável próprio — pinamos os arquivos finais que o downloader/extrator
+        // (R1.3/R2) verifica individualmente). Licença Whisper = MIT (OpenAI).
+        {"whisper-sherpa-large-v3-encoder",
+         "d531cf17248acc43e8c09b472a0877055e770877857a5332fc1304b36534ec85"},
+        {"whisper-sherpa-large-v3-decoder",
+         "ebc6bfd88e162a46cb3edee8a7e727e1dcbc65cabecb19e2573695e4d495e1af"},
+        {"whisper-sherpa-large-v3-tokens",
+         "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126"},
+
+        // pyannote-segmentation-3.0 (model.onnx, 5.8 MB) — resolve o ID-308
+        // (segmentador sem modelo no catálogo). Tarball
+        // sherpa-onnx-pyannote-segmentation-3-0.tar.bz2. Licença MIT (gated no HF;
+        // risco LGPD já classificado em ID-299: gated/não baixado em runtime).
+        {"pyannote-segmentation",
+         "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079"},
     };
 
     return hashes.value(nomeModelo);

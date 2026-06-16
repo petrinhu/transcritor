@@ -75,7 +75,22 @@ struct GerenciadorModelos::Impl {
         // ID-288/F5: id do modelo de diarização renomeado "ecapa-tdnn" → "diarizacao"
         // (id neutro, purpose-based). O artefato agora é o CAM++ advanced (3D-Speaker,
         // Apache-2.0, dim 192) — vide urlParaModelo()/ModelChecksum.
-        modelosDisponiveis = {"tiny", "base", "small", "medium", "large-v3", "diarizacao"};
+        //
+        // R1.2: modelos ONNX do sherpa-onnx. O Whisper large-v3 ONNX (tarball que
+        // expande em encoder+decoder+tokens) é representado como 3 ids próprios —
+        // cada arquivo final tem seu SHA-256 pinado (ModelChecksum). O segmentador
+        // pyannote-segmentation-3.0 resolve o ID-308. Os ggml-*.bin permanecem
+        // (whisper.cpp/Vulkan ainda os usa) — o catálogo CRESCE, não troca.
+        modelosDisponiveis = {"tiny",
+                              "base",
+                              "small",
+                              "medium",
+                              "large-v3",
+                              "diarizacao",
+                              "whisper-sherpa-large-v3-encoder",
+                              "whisper-sherpa-large-v3-decoder",
+                              "whisper-sherpa-large-v3-tokens",
+                              "pyannote-segmentation"};
         manager = new QNetworkAccessManager();
     }
 
@@ -102,23 +117,58 @@ struct GerenciadorModelos::Impl {
                    "speaker-recongition-models/"
                    "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx";
         }
+        // R1.2 — modelos ONNX do sherpa-onnx (k2-fsa GitHub releases). Todos os 3
+        // arquivos do Whisper large-v3 ONNX vivem dentro de UM tarball
+        // (sherpa-onnx-whisper-large-v3.tar.bz2). Aqui a URL é a do tarball para os
+        // 3 ids — a extração que separa encoder/decoder/tokens e os move para os
+        // caminhoFinal() é responsabilidade do downloader/extrator (R1.3/R2); este
+        // catálogo apenas conhece o artefato e pina os SHA-256 por-arquivo. URLs
+        // do spike §5.2. NoLessSafeRedirectPolicy mantém HTTPS-only no salto.
+        if (nome == "whisper-sherpa-large-v3-encoder" ||
+            nome == "whisper-sherpa-large-v3-decoder" || nome == "whisper-sherpa-large-v3-tokens") {
+            return "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
+                   "asr-models/sherpa-onnx-whisper-large-v3.tar.bz2";
+        }
+        if (nome == "pyannote-segmentation") {
+            // pyannote-segmentation-3.0 (ID-308). Tarball expande em model.onnx.
+            return "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
+                   "speaker-segmentation-models/"
+                   "sherpa-onnx-pyannote-segmentation-3-0.tar.bz2";
+        }
         // Usa modelo multilinguagem (sem .en) — melhor para PT-BR
         return QString("https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-%1.bin")
             .arg(nome);
     }
 
-    QString caminhoFinal(const QString& nome) const {
+    // Nome do arquivo final (sem diretório) de um modelo. Fonte única usada por
+    // caminhoFinal()/caminhoTemp() — evita divergência de extensão entre os dois.
+    // R1.2: os ONNX do sherpa têm nome de arquivo próprio (encoder/decoder/seg em
+    // .onnx, tokens em .txt); os ggml do whisper.cpp seguem o padrão ggml-<id>.bin.
+    QString nomeArquivoFinal(const QString& nome) const {
         if (nome == "diarizacao") {
-            return diretorioModelos + "/diarizacao.onnx";
+            return QStringLiteral("diarizacao.onnx");
         }
-        return diretorioModelos + "/ggml-" + nome + ".bin";
+        if (nome == "whisper-sherpa-large-v3-encoder") {
+            return QStringLiteral("sherpa-whisper-large-v3-encoder.int8.onnx");
+        }
+        if (nome == "whisper-sherpa-large-v3-decoder") {
+            return QStringLiteral("sherpa-whisper-large-v3-decoder.int8.onnx");
+        }
+        if (nome == "whisper-sherpa-large-v3-tokens") {
+            return QStringLiteral("sherpa-whisper-large-v3-tokens.txt");
+        }
+        if (nome == "pyannote-segmentation") {
+            return QStringLiteral("pyannote-segmentation.onnx");
+        }
+        return "ggml-" + nome + ".bin";
+    }
+
+    QString caminhoFinal(const QString& nome) const {
+        return diretorioModelos + "/" + nomeArquivoFinal(nome);
     }
 
     QString caminhoTemp(const QString& nome) const {
-        if (nome == "diarizacao") {
-            return diretorioModelos + "/diarizacao.onnx.part";
-        }
-        return diretorioModelos + "/ggml-" + nome + ".bin.part";
+        return diretorioModelos + "/" + nomeArquivoFinal(nome) + ".part";
     }
 
     // ID-212 (CWE-22/CWE-23 path traversal): o nomeDestino vem do chamador e era
@@ -257,7 +307,20 @@ GerenciadorModelos::GerenciadorModelos(QObject* parent)
 GerenciadorModelos::~GerenciadorModelos() = default;
 
 std::vector<QString> GerenciadorModelos::catalogoModelos() {
-    return {"tiny", "base", "small", "medium", "large-v3", "diarizacao"};
+    // R1.2: além dos ggml-*.bin (whisper.cpp) e do CAM++ ('diarizacao'), os
+    // modelos ONNX do sherpa-onnx — Whisper large-v3 ONNX (3 arquivos do tarball:
+    // encoder/decoder/tokens) e pyannote-segmentation-3.0 (ID-308). Mantém esta
+    // lista em sincronia com Impl::modelosDisponiveis (mesma fonte da verdade).
+    return {"tiny",
+            "base",
+            "small",
+            "medium",
+            "large-v3",
+            "diarizacao",
+            "whisper-sherpa-large-v3-encoder",
+            "whisper-sherpa-large-v3-decoder",
+            "whisper-sherpa-large-v3-tokens",
+            "pyannote-segmentation"};
 }
 
 QJsonDocument GerenciadorModelos::carregarCatalogo() {
