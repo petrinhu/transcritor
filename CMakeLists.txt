@@ -355,6 +355,7 @@ set(SOURCES
     src/backend/motor_faster_whisper.cpp
     src/backend/motor_sherpa_whisper.cpp
     src/backend/motor_diarizacao_pyannote.cpp
+    src/backend/motor_diarizacao_sherpa.cpp
     src/backend/diarizacao_async.cpp
     src/backend/segmentador_pyannote.cpp
     src/backend/gerenciador_modelos.cpp
@@ -421,6 +422,7 @@ set(HEADERS
     include/foundation/foundation.hpp
     include/foundation/IMotorTranscricao.hpp
     include/foundation/IMotorDiarizacao.hpp
+    include/foundation/IDiarizadorLote.hpp
     include/foundation/IAudioCaptura.hpp
     include/foundation/IDispositivosAudio.hpp
     include/foundation/ICriptografia.hpp
@@ -443,6 +445,7 @@ set(HEADERS
     include/backend/motor_whisper.hpp
     include/backend/motor_faster_whisper.hpp
     include/backend/motor_diarizacao_pyannote.hpp
+    include/backend/motor_diarizacao_sherpa.hpp
     include/backend/diarizacao_async.hpp
     include/backend/segmentador_pyannote.hpp
     include/backend/gerenciador_modelos.hpp

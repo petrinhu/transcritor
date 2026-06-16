@@ -181,6 +181,22 @@ else()
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
+# MotorDiarizacaoSherpa: adapter de diarização em LOTE via sherpa OfflineSpeakerDiarization
+# (R2-T2). HAS_SHERPA_ONNX é propagado transitivamente pelo transcritor_core. O decode real
+# é gated por HAS_SHERPA_ONNX + presença dos 2 modelos ONNX em disco + fixture WAV (QSKIP se
+# ausentes — não baixa nada). Aplica o rpath/LD_LIBRARY_PATH do sherpa p/ achar as .so CUDA.
+add_executable(tests_diarizacao_sherpa test_diarizacao_sherpa.cpp)
+target_link_libraries(tests_diarizacao_sherpa PRIVATE transcritor_core Qt6::Test)
+add_test(NAME tests_diarizacao_sherpa COMMAND tests_diarizacao_sherpa)
+if(WITH_SHERPA_ONNX)
+    sherpa_onnx_apply_rpath(tests_diarizacao_sherpa)
+    set_tests_properties(tests_diarizacao_sherpa PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;LD_LIBRARY_PATH=${SHERPA_ONNX_RUNTIME_LIB_DIR}:$ENV{LD_LIBRARY_PATH}")
+else()
+    set_tests_properties(tests_diarizacao_sherpa PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
+
 # SegmentadorPyannote: pyannote/segmentation-3.0 ONNX + log-mel (pocketfft) (ID-138)
 # FFT vem do transcritor_core (pocketfft vendored); sem dependência externa de FFT.
 add_test_exec(tests_segmentador_pyannote test_segmentador_pyannote.cpp)
