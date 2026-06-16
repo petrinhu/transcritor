@@ -2,7 +2,9 @@
 #include "backend/capturador_audio.hpp"
 #include "backend/gerenciador_modelos.hpp"
 #include "backend/motor_whisper.hpp" // ID-306/ID-135: avaliarModeloNaGpu (regra canônica de VRAM)
+#include "backend/resolvedor_chave_mestra.hpp" // R0c: chave-mestra do keystore p/ cifrar o nome
 #include "middleware/detector_gpu.hpp"
+#include "utils/criptografia.hpp" // R0c: AES-256-GCM do nome do médico (PII — espelha doctor_lock)
 #include "utils/settings_keys.hpp"
 #include <QAudioDevice>
 #include <QAudioFormat>
@@ -33,6 +35,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <openssl/crypto.h> // R0c: OPENSSL_cleanse das QStrings de chave na borda (ID-231)
 
 /**
  * @file setup_wizard.cpp
@@ -75,9 +78,10 @@ SetupWizard::SetupWizard(QWidget* parent, IDispositivosAudio* dispositivos,
 
     setPage(0, new WelcomePage(this));
     setPage(1, new AudioPage(dispositivos, this));
-    setPage(2, new ModelPage(download, this));
-    setPage(3, new EcapaPage(download, this));
-    setPage(4, new FinishPage(this));
+    setPage(2, new PaginaIdentificacao(this)); // BUG 2: especialidade + nome do médico
+    setPage(3, new ModelPage(download, this));
+    setPage(4, new EcapaPage(download, this));
+    setPage(5, new FinishPage(this));
 
     setWindowTitle("Assistente de Configuração");
     setWizardStyle(QWizard::ModernStyle);
@@ -405,6 +409,130 @@ void AudioPage::finalizarTeste() {
 bool AudioPage::validatePage() {
     QSettings settings;
     settings.setValue(SK::kAudioDispositivoPadrao, comboDispositivos_->currentText());
+    return true;
+}
+
+// ── PaginaIdentificacao (BUG 2) ─────────────────────────────────────────────────
+
+namespace {
+// Especialidades do wizard. O .first é o rótulo de UI; o .second é o id lowercase
+// gravado em SK::kEspecialidadeMedica — exatamente o que foundation.cpp
+// (especialidadeDeTexto) reconhece. Mantê-los pareados aqui evita derivar a chave
+// do texto exibido (que carrega acentos/barras: "Clínica Geral", "Ginecologia/...").
+struct OpcaoEspecialidade {
+    const char* rotulo;
+    const char* chave;
+};
+constexpr OpcaoEspecialidade kEspecialidades[] = {
+    {"Clínica Geral", "geral"},       {"Cardiologia", "cardiologia"},
+    {"Neurologia", "neurologia"},     {"Psiquiatria", "psiquiatria"},
+    {"Ortopedia", "ortopedia"},       {"Pediatria", "pediatria"},
+    {"Cirurgia", "cirurgia"},         {"Ginecologia", "ginecologia"},
+    {"Dermatologia", "dermatologia"}, {"Oftalmologia", "oftalmologia"},
+};
+} // namespace
+
+PaginaIdentificacao::PaginaIdentificacao(QWidget* parent) : QWizardPage(parent) {
+    setTitle("Identificação Clínica");
+    setSubTitle("Estes dados afinam o reconhecimento de voz e a identificação de quem fala.");
+
+    auto* layout = new QVBoxLayout(this);
+
+    layout->addWidget(new QLabel("Especialidade médica:", this));
+    comboEspecialidade_ = new QComboBox(this);
+    comboEspecialidade_->setObjectName("comboEspecialidade");
+    comboEspecialidade_->setAccessibleName("Especialidade médica");
+    comboEspecialidade_->setToolTip(
+        "Ajusta o vocabulário técnico esperado pelo motor de transcrição.");
+    for (const auto& opt : kEspecialidades) {
+        // UserRole guarda a chave lowercase (fonte da verdade salva); o texto é o
+        // rótulo de UI. Mesmo padrão do combo de engines (ID-286).
+        comboEspecialidade_->addItem(QString::fromUtf8(opt.rotulo), QString::fromUtf8(opt.chave));
+    }
+    layout->addWidget(comboEspecialidade_);
+
+    layout->addWidget(new QLabel("Nome do médico:", this));
+    editNomeMedico_ = new QLineEdit(this);
+    editNomeMedico_->setObjectName("editNomeMedico");
+    editNomeMedico_->setAccessibleName("Nome do médico");
+    editNomeMedico_->setPlaceholderText("Dr. Nome Completo");
+    editNomeMedico_->setToolTip("Usado para nomear o médico na identificação de falantes.");
+    layout->addWidget(editNomeMedico_);
+
+    layout->addStretch();
+}
+
+void PaginaIdentificacao::initializePage() {
+    QWizardPage::initializePage();
+
+    // Edição NÃO-destrutiva: pré-carrega os valores atuais (default "geral" / vazio).
+    QSettings settings;
+    const QString espAtual = settings.value(SK::kEspecialidadeMedica, "geral").toString();
+    const int idx = comboEspecialidade_->findData(espAtual, Qt::UserRole);
+    comboEspecialidade_->setCurrentIndex(idx >= 0 ? idx : 0);
+
+    // R0c: o nome do médico é PII de sessão clínica. Ler do valor CIFRADO
+    // (kDoctorNomeMedicoEnc); fallback à chave plaintext legada apenas se não houver
+    // cifrado. Espelha exatamente a leitura do DoctorLock (ID-148).
+    QString nomeLido;
+    const QString enc = settings.value(SK::kDoctorNomeMedicoEnc).toString();
+    if (!enc.isEmpty()) {
+        QString chave = ChaveMestra::doProcesso(); // ID-169: keystore do SO
+        if (!chave.isEmpty()) {
+            Criptografia c;
+            // ID-231: borda QString→SecureString para a chave; zerar a QString origem.
+            QByteArray chaveUtf8 = chave.toUtf8();
+            c.setChaveMestre(
+                SecureString(chaveUtf8.constData(), static_cast<size_t>(chaveUtf8.size())));
+            if (!chaveUtf8.isEmpty())
+                OPENSSL_cleanse(chaveUtf8.data(), static_cast<size_t>(chaveUtf8.size()));
+            OPENSSL_cleanse(chave.data(), static_cast<size_t>(chave.size()) * sizeof(QChar));
+            auto dec = c.descriptografarTexto(QByteArray::fromBase64(enc.toLatin1()));
+            if (dec && !dec->empty())
+                nomeLido = QString::fromUtf8(dec->data(), static_cast<int>(dec->size()));
+        }
+    } else {
+        nomeLido = settings.value(SK::kDoctorNomeMedico).toString();
+    }
+    editNomeMedico_->setText(nomeLido);
+}
+
+bool PaginaIdentificacao::validatePage() {
+    QSettings settings;
+    // Chave lowercase do UserRole — nunca o currentText() decorado/acentuado.
+    const QString chaveEsp = comboEspecialidade_->currentData(Qt::UserRole).toString();
+    settings.setValue(SK::kEspecialidadeMedica,
+                      chaveEsp.isEmpty() ? QStringLiteral("geral") : chaveEsp);
+
+    // R0c: persistir o nome do médico CIFRADO (AES-256-GCM, chave do keystore do SO)
+    // e NUNCA em plaintext no QSettings — ~/.config sincroniza p/ nuvem (IDrive) e o
+    // nome é PII de sessão clínica. Espelha o DoctorLock (ID-148/237/118).
+    const QString nome = editNomeMedico_->text().trimmed();
+    QString chave = ChaveMestra::doProcesso(); // ID-169: keystore do SO
+    if (!chave.isEmpty()) {
+        Criptografia c;
+        // ID-231: borda QString→SecureString para a chave; zerar a QString origem.
+        QByteArray chaveUtf8 = chave.toUtf8();
+        c.setChaveMestre(
+            SecureString(chaveUtf8.constData(), static_cast<size_t>(chaveUtf8.size())));
+        if (!chaveUtf8.isEmpty())
+            OPENSSL_cleanse(chaveUtf8.data(), static_cast<size_t>(chaveUtf8.size()));
+        OPENSSL_cleanse(chave.data(), static_cast<size_t>(chave.size()) * sizeof(QChar));
+        auto encBytes = c.criptografarTexto(nome);
+        // ID-237/118: só gravar cifrado E apagar o plaintext legado APÓS confirmar que
+        // a cifra deu certo; senão gravaria vazio e removeria o legado = perde o nome.
+        if (encBytes) {
+            settings.setValue(SK::kDoctorNomeMedicoEnc, QString::fromLatin1(encBytes->toBase64()));
+            settings.remove(SK::kDoctorNomeMedico); // apaga plaintext legado
+        } else {
+            qWarning() << "PaginaIdentificacao: cifra do nome do médico falhou — "
+                          "mantendo estado anterior";
+        }
+    } else {
+        // Edge: keyring indisponível — fallback plaintext (mesmo comportamento degradado
+        // do DoctorLock; sem chave não há como cifrar).
+        settings.setValue(SK::kDoctorNomeMedico, nome);
+    }
     return true;
 }
 

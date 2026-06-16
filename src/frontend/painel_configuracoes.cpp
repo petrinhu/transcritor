@@ -374,7 +374,13 @@ void PainelConfiguracoes::aceitarConfig() {
 
     settings.setValue(SK::kUiTipoPastaSaida, tipo);
     settings.setValue(SK::kUiPastaSaida, editPastaSaida_->text());
-    settings.setValue(SK::kAiModeloPadrao, comboModelo_->currentText());
+    // BUG 1 / espelha ID-286: grava o ID PURO do modelo (Qt::UserRole), não o
+    // currentText() decorado ("★ Recomendado: small [CPU ✅]"). O Foundation lê
+    // SK::kAiModeloPadrao esperando o id ("small", "large-v3-q5_0") — o rótulo
+    // decorado fazia carregar "modelo desconhecido".
+    const QString idModelo = comboModelo_->currentData(Qt::UserRole).toString();
+    if (!idModelo.isEmpty())
+        settings.setValue(SK::kAiModeloPadrao, idModelo);
     if (spinMaxFalantes_) {
         settings.setValue(SK::kDiarizacaoMaxFalantes, spinMaxFalantes_->value());
     }
@@ -404,7 +410,10 @@ void PainelConfiguracoes::popularModelosBaixados() {
     // Sem a porta injetada (teste de widget puro) mantém o comportamento legado:
     // lista estática dos modelos Whisper conhecidos, sem filtro de presença.
     if (!download_) {
-        comboModelo_->addItems({"tiny", "base", "small", "medium", "large-v3"});
+        // BUG 1: cada item guarda o id puro em Qt::UserRole (fonte da verdade lida
+        // por aceitarConfig). O texto pode mudar/decorar sem afetar o que é salvo.
+        for (const QString& id : {"tiny", "base", "small", "medium", "large-v3"})
+            comboModelo_->addItem(id, id);
         if (btnAbrirAssistenteModelos_)
             btnAbrirAssistenteModelos_->hide();
         return;
@@ -429,14 +438,19 @@ void PainelConfiguracoes::popularModelosBaixados() {
         return;
     }
 
-    comboModelo_->addItems(baixados);
+    // BUG 1: id puro também no Qt::UserRole (não só no texto) — aceitarConfig grava
+    // currentData(UserRole). Aqui texto e id coincidem (lista não-decorada), mas a
+    // fonte da verdade é explícita para resistir a futura decoração do rótulo.
+    for (const QString& id : baixados)
+        comboModelo_->addItem(id, id);
     if (btnAbrirAssistenteModelos_)
         btnAbrirAssistenteModelos_->hide();
 
     // Seleciona o modelo salvo se estiver baixado; senão cai no primeiro baixado
-    // (nunca deixa a seleção apontando para um modelo ausente).
+    // (nunca deixa a seleção apontando para um modelo ausente). Casa pelo id puro
+    // (Qt::UserRole), não pelo texto.
     const QString salvo = QSettings().value(SK::kAiModeloPadrao).toString();
-    const int idx = comboModelo_->findText(salvo);
+    const int idx = comboModelo_->findData(salvo, Qt::UserRole);
     comboModelo_->setCurrentIndex(idx >= 0 ? idx : 0);
 }
 

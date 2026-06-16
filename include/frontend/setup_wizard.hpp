@@ -153,6 +153,33 @@ private:
 };
 
 /**
+ * @class PaginaIdentificacao
+ * @brief Página de identificação clínica do wizard (BUG 2) — entre AudioPage e ModelPage.
+ *
+ * Coleta dois ajustes que antes só existiam fora do wizard e ficavam nos defaults:
+ *  - Especialidade médica (SK::kEspecialidadeMedica): alimenta o initial prompt do STT
+ *    (GerenciadorPrompts). O combo guarda o id lowercase em Qt::UserRole (o que o
+ *    foundation.cpp:especialidadeDeTexto espera); o texto é o rótulo de UI. NUNCA
+ *    parsear o texto — segue o padrão do combo de engines (ID-286).
+ *  - Nome do médico (SK::kDoctorNomeMedico): usado pela diarização para nomear o falante.
+ *
+ * Edição NÃO-destrutiva: pré-carrega os valores atuais do QSettings em initializePage()
+ * e só persiste em validatePage() (ao avançar), como as demais páginas.
+ */
+class PaginaIdentificacao : public QWizardPage {
+    Q_OBJECT
+public:
+    explicit PaginaIdentificacao(QWidget* parent = nullptr);
+
+    void initializePage() override;
+    bool validatePage() override;
+
+private:
+    QComboBox* comboEspecialidade_ = nullptr;
+    QLineEdit* editNomeMedico_ = nullptr;
+};
+
+/**
  * @class ModelDownloadPage
  * @brief Página base de download de modelo — concentra a estrutura comum às páginas
  *        do wizard que baixam um modelo (Whisper, ECAPA-TDNN).

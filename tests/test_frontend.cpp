@@ -42,14 +42,16 @@
 // por transcritor_core (mini_painel.cpp.o já linkado pela suite).
 #include "../src/frontend/mini_painel.hpp"
 #include "backend/gerenciador_modelos.hpp"
-#include "frontend/preview_audio.hpp" // W4 ID-205 smoke 2: API de PreviewAudio
-#include "utils/settings_keys.hpp"    // ID-45: chaves de auto-save
-#include "utils/theme_manager.hpp"    // W4 ID-205 smoke 3: ThemeManager standalone
-#include <algorithm>                  // ID-45: std::max (espelha o clamp de iniciarGravacao)
-#include <cmath>                      // W6 ID-44/61: std::sin / M_PI (bloco PCM senoidal)
-#include <cstddef>                    // W6 ID-44/61: std::size_t
-#include <cstdint>                    // W4 ID-205 smoke 2: int16_t
-#include <vector>                     // W4 ID-205 smoke 2: buffer de áudio
+#include "backend/resolvedor_chave_mestra.hpp" // R0c: ChaveMestra::doProcesso() p/ decifrar o nome
+#include "frontend/preview_audio.hpp"          // W4 ID-205 smoke 2: API de PreviewAudio
+#include "utils/criptografia.hpp"  // R0c: cifra/decifra do nome do médico (espelha doctor_lock)
+#include "utils/settings_keys.hpp" // ID-45: chaves de auto-save
+#include "utils/theme_manager.hpp" // W4 ID-205 smoke 3: ThemeManager standalone
+#include <algorithm>               // ID-45: std::max (espelha o clamp de iniciarGravacao)
+#include <cmath>                   // W6 ID-44/61: std::sin / M_PI (bloco PCM senoidal)
+#include <cstddef>                 // W6 ID-44/61: std::size_t
+#include <cstdint>                 // W4 ID-205 smoke 2: int16_t
+#include <vector>                  // W4 ID-205 smoke 2: buffer de áudio
 
 // Probe de teste (ID-286): expõe modeloAlvo() (protected) para regressão direta.
 // Sem novos sinais/slots → dispensa Q_OBJECT.
@@ -195,15 +197,139 @@ private slots:
                  "FinishPage construtor NAO deve salvar geral/primeira_execucao");
     }
 
-    // ── TDD: SetupWizard tem 5 páginas (0-4) ──────────────────────────────────
+    // ── TDD: SetupWizard tem 6 páginas (0-5) ──────────────────────────────────
+    // BUG 2: PaginaIdentificacao inserida no índice 2 (entre AudioPage e ModelPage).
 
-    void tdd_wizardTem5Paginas() {
+    void tdd_wizardTem6Paginas() {
         SetupWizard wizard;
         QVERIFY(wizard.page(0) != nullptr); // WelcomePage
         QVERIFY(wizard.page(1) != nullptr); // AudioPage
-        QVERIFY(wizard.page(2) != nullptr); // ModelPage (Whisper)
-        QVERIFY(wizard.page(3) != nullptr); // EcapaPage (ECAPA-TDNN) — novo ID-22
-        QVERIFY(wizard.page(4) != nullptr); // FinishPage
+        QVERIFY(wizard.page(2) != nullptr); // PaginaIdentificacao (especialidade + médico)
+        QVERIFY(wizard.page(3) != nullptr); // ModelPage (Whisper)
+        QVERIFY(wizard.page(4) != nullptr); // EcapaPage (ECAPA-TDNN)
+        QVERIFY(wizard.page(5) != nullptr); // FinishPage
+    }
+
+    // ── BUG 2: PaginaIdentificacao persiste especialidade + nome do médico ─────
+
+    void tdd_paginaIdentificacaoSalvaEspecialidadeComoChaveLowercase() {
+        PaginaIdentificacao page;
+        auto* combo = page.findChild<QComboBox*>("comboEspecialidade");
+        QVERIFY(combo != nullptr);
+
+        // Seleciona "Cardiologia" pela CHAVE (UserRole), não pelo texto.
+        const int idx = combo->findData(QStringLiteral("cardiologia"), Qt::UserRole);
+        QVERIFY2(idx >= 0, "combo deve ter a chave 'cardiologia' em Qt::UserRole");
+        combo->setCurrentIndex(idx);
+
+        QVERIFY(page.validatePage()); // persiste no QSettings
+
+        const QString salvo = QSettings().value(SK::kEspecialidadeMedica).toString();
+        QCOMPARE(salvo, QStringLiteral("cardiologia")); // lowercase, não "Cardiologia"
+    }
+
+    void tdd_paginaIdentificacaoSalvaNomeMedicoTrimmed() {
+        // R0c: o nome agora é gravado CIFRADO (não plaintext). O trim é verificado
+        // decifrando kDoctorNomeMedicoEnc. Sem keyring → QSKIP (igual ao doctor_lock).
+        const QString chave = ChaveMestra::doProcesso();
+        if (chave.isEmpty())
+            QSKIP("Keystore do SO indisponivel: nome do medico exige a chave-mestra para cifrar.");
+
+        PaginaIdentificacao page;
+        auto* edit = page.findChild<QLineEdit*>("editNomeMedico");
+        QVERIFY(edit != nullptr);
+        edit->setText("  Dr. House  ");
+
+        QVERIFY(page.validatePage());
+
+        const QString enc = QSettings().value(SK::kDoctorNomeMedicoEnc).toString();
+        QVERIFY(!enc.isEmpty());
+        Criptografia c;
+        QByteArray chaveUtf8 = chave.toUtf8();
+        c.setChaveMestre(
+            SecureString(chaveUtf8.constData(), static_cast<size_t>(chaveUtf8.size())));
+        auto dec = c.descriptografarTexto(QByteArray::fromBase64(enc.toLatin1()));
+        QVERIFY(dec.has_value());
+        QCOMPARE(QString::fromUtf8(dec->data(), static_cast<int>(dec->size())),
+                 QStringLiteral("Dr. House")); // trimmed
+    }
+
+    void tdd_paginaIdentificacaoPreCarregaValoresAtuais() {
+        // Edição não-destrutiva: initializePage reflete o que já está salvo.
+        QSettings s;
+        s.setValue(SK::kEspecialidadeMedica, "neurologia");
+        s.setValue(SK::kDoctorNomeMedico, "Dra. Grey");
+        s.sync();
+
+        PaginaIdentificacao page;
+        page.initializePage();
+
+        auto* combo = page.findChild<QComboBox*>("comboEspecialidade");
+        auto* edit = page.findChild<QLineEdit*>("editNomeMedico");
+        QVERIFY(combo != nullptr && edit != nullptr);
+        QCOMPARE(combo->currentData(Qt::UserRole).toString(), QStringLiteral("neurologia"));
+        QCOMPARE(edit->text(), QStringLiteral("Dra. Grey"));
+    }
+
+    // ── R0c (SEGURANÇA): o nome do médico é PII de sessão clínica e NÃO pode ser
+    // gravado em PLAINTEXT no QSettings (~/.config sincroniza p/ nuvem). A
+    // PaginaIdentificacao deve cifrar em kDoctorNomeMedicoEnc (AES-256-GCM, chave do
+    // keystore do SO) e NÃO gravar kDoctorNomeMedico em claro — espelhando o padrão
+    // já consolidado no DoctorLock (ID-148). Decifrar usa exatamente o caminho de
+    // leitura do doctor_lock (ChaveMestra::doProcesso + Criptografia).
+    void tdd_paginaIdentificacaoCifraNomeMedicoNaoGravaPlaintext() {
+        // Padrão do projeto: o keystore real (Secret Service/KWallet) é validado em
+        // sessão KDE; headless/sem keyring → QSKIP honesto. Sem a chave, o fallback
+        // plaintext do doctor_lock é o comportamento degradado intencional (edge).
+        const QString chave = ChaveMestra::doProcesso();
+        if (chave.isEmpty())
+            QSKIP("Keystore do SO indisponivel (headless/sem Secret Service): a cifra do "
+                  "nome do medico exige a chave-mestra. Caminho cifrado validado em sessao KDE.");
+
+        PaginaIdentificacao page;
+        auto* edit = page.findChild<QLineEdit*>("editNomeMedico");
+        QVERIFY(edit != nullptr);
+        edit->setText("  Dra. Cuddy  ");
+
+        QVERIFY(page.validatePage()); // deve cifrar, não gravar plaintext
+
+        QSettings s;
+        // (a) PLAINTEXT não pode existir: vazar PII de sessão clínica em ~/.config.
+        QVERIFY2(!s.contains(SK::kDoctorNomeMedico),
+                 "kDoctorNomeMedico (plaintext) NAO deve ser gravado — e regressao de seguranca");
+
+        // (b) A chave cifrada deve existir e decifrar para o nome digitado (trimmed).
+        const QString enc = s.value(SK::kDoctorNomeMedicoEnc).toString();
+        QVERIFY2(!enc.isEmpty(), "kDoctorNomeMedicoEnc deve existir (nome cifrado)");
+
+        Criptografia c;
+        QByteArray chaveUtf8 = chave.toUtf8();
+        c.setChaveMestre(
+            SecureString(chaveUtf8.constData(), static_cast<size_t>(chaveUtf8.size())));
+        auto dec = c.descriptografarTexto(QByteArray::fromBase64(enc.toLatin1()));
+        QVERIFY2(dec.has_value(),
+                 "kDoctorNomeMedicoEnc deve decifrar com a chave-mestra do processo");
+        const QString nomeDecifrado = QString::fromUtf8(dec->data(), static_cast<int>(dec->size()));
+        QCOMPARE(nomeDecifrado, QStringLiteral("Dra. Cuddy")); // trimmed, decifrado
+    }
+
+    // ── BUG 1: PainelConfiguracoes salva o ID PURO do modelo (não o texto) ─────
+
+    void tdd_painelSalvaIdModeloNaoTextoDecorado() {
+        // Sem porta de download injetada, o combo lista os ids estáticos com o id
+        // em Qt::UserRole. aceitarConfig() deve gravar o id puro em kAiModeloPadrao.
+        PainelConfiguracoes painel;
+        auto* combo = painel.findChild<QComboBox*>("comboModelo");
+        QVERIFY(combo != nullptr);
+
+        const int idx = combo->findData(QStringLiteral("small"), Qt::UserRole);
+        QVERIFY2(idx >= 0, "combo do painel deve carregar o id 'small' em Qt::UserRole");
+        combo->setCurrentIndex(idx);
+
+        painel.aceitarConfig(); // salva no QSettings
+
+        const QString salvo = QSettings().value(SK::kAiModeloPadrao).toString();
+        QCOMPARE(salvo, QStringLiteral("small")); // id puro, não "★ Recomendado: small ..."
     }
 
     // ── Wizard OBRIGATÓRIO no primeiro uso (decisão do líder) ──────────────────
@@ -672,10 +798,11 @@ private slots:
     // ── ATDD ID 22: EcapaPage (nova página) ────────────────────────────────
 
     void atdd_ecapaPageExisteNoWizard() {
-        // ID-22: Wizard deve ter página 3 como EcapaPage
+        // ID-22 (+BUG 2): EcapaPage deslocou de page(3) → page(4) após a inserção
+        // da PaginaIdentificacao no índice 2.
         SetupWizard wizard;
-        auto* ecapa = qobject_cast<EcapaPage*>(wizard.page(3));
-        QVERIFY2(ecapa != nullptr, "Wizard page(3) deve ser EcapaPage");
+        auto* ecapa = qobject_cast<EcapaPage*>(wizard.page(4));
+        QVERIFY2(ecapa != nullptr, "Wizard page(4) deve ser EcapaPage");
     }
 
     void atdd_ecapaPageTemBotaoDownload() {

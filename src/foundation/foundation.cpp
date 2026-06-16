@@ -645,7 +645,11 @@ bool Foundation::iniciarSessao() {
     // o prompt genérico já setado em inicializar().
     aplicarPromptEspecialidade(pimpl_->motor.get(), pimpl_->gerenciadorPrompts.get());
 
-    if (pimpl_->capturador->iniciar()) {
+    // BUG 3: aplica o microfone escolhido no Wizard/Painel (SK::kAudioDispositivoPadrao).
+    // Sem isso, iniciar() abria sempre o defaultAudioInput(), ignorando a seleção
+    // persistida. Vazio => CapturadorAudio cai no dispositivo default (fail-safe).
+    const QString dispositivo = QSettings().value(SK::kAudioDispositivoPadrao).toString();
+    if (pimpl_->capturador->iniciar(dispositivo)) {
         pimpl_->ativa = true;
         emit statusAlterado("Gravando...");
         return true;
