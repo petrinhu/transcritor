@@ -37,18 +37,18 @@ private slots:
 
     void tdd_missCarregaDoRepositorio() {
         FakeRepositorioAlias fake;
-        fake.dados[1] = {{"MEDICO", "Dr. Silva"}};
+        fake.dados[1] = {{"pessoa_0", "Dr. Silva"}};
         AliasMapLRUCache cache(&fake);
 
         QMap<QString, QString> mapa = cache.buscarMapa(1);
 
         QCOMPARE(fake.carregarCount, 1);
-        QCOMPARE(mapa["MEDICO"], QString("Dr. Silva"));
+        QCOMPARE(mapa["pessoa_0"], QString("Dr. Silva"));
     }
 
     void tdd_hitNaoChamaBanco() {
         FakeRepositorioAlias fake;
-        fake.dados[1] = {{"MEDICO", "Dr. Silva"}};
+        fake.dados[1] = {{"pessoa_0", "Dr. Silva"}};
         AliasMapLRUCache cache(&fake);
 
         cache.buscarMapa(1);
@@ -61,21 +61,21 @@ private slots:
         FakeRepositorioAlias fake;
         AliasMapLRUCache cache(&fake);
 
-        cache.escreverAlias(1, "PACIENTE_1", "Maria");
+        cache.escreverAlias(1, "pessoa_1", "Maria");
 
         QCOMPARE(fake.salvarCount, 1);
-        QCOMPARE(fake.dados[1]["PACIENTE_1"], QString("Maria"));
+        QCOMPARE(fake.dados[1]["pessoa_1"], QString("Maria"));
     }
 
     void tdd_escreverAliasAtualizaCache() {
         FakeRepositorioAlias fake;
         AliasMapLRUCache cache(&fake);
 
-        cache.escreverAlias(1, "MEDICO", "Dr. Costa");
+        cache.escreverAlias(1, "pessoa_0", "Dr. Costa");
 
         QMap<QString, QString> mapa = cache.buscarMapa(1);
         QCOMPARE(fake.carregarCount, 0);
-        QCOMPARE(mapa["MEDICO"], QString("Dr. Costa"));
+        QCOMPARE(mapa["pessoa_0"], QString("Dr. Costa"));
     }
 
     void tdd_escreverAliasAtualizaQuandoJaExisteNoCache() {
@@ -83,24 +83,24 @@ private slots:
         AliasMapLRUCache cache(&fake);
 
         // Primeira escrita: sessao fria -> chama salvarAlias
-        cache.escreverAlias(1, "MEDICO", "Dr. Silva");
+        cache.escreverAlias(1, "pessoa_0", "Dr. Silva");
         QCOMPARE(fake.salvarCount, 1);
         QCOMPARE(fake.atualizarCount, 0);
 
         // Segunda escrita: alias ja existe no cache -> chama atualizarAlias
-        cache.escreverAlias(1, "MEDICO", "Dr. Costa");
+        cache.escreverAlias(1, "pessoa_0", "Dr. Costa");
         QCOMPARE(fake.salvarCount, 1);
         QCOMPARE(fake.atualizarCount, 1);
 
         // Cache reflete o novo valor sem chamar carregarAliasMap
         QMap<QString, QString> mapa = cache.buscarMapa(1);
         QCOMPARE(fake.carregarCount, 0);
-        QCOMPARE(mapa["MEDICO"], QString("Dr. Costa"));
+        QCOMPARE(mapa["pessoa_0"], QString("Dr. Costa"));
     }
 
     void tdd_invalidarForcaRecarga() {
         FakeRepositorioAlias fake;
-        fake.dados[1] = {{"MEDICO", "Dr. Silva"}};
+        fake.dados[1] = {{"pessoa_0", "Dr. Silva"}};
         AliasMapLRUCache cache(&fake);
 
         cache.buscarMapa(1);

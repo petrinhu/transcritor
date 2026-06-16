@@ -17,8 +17,8 @@ private slots:
 
     void tdd_corDoFalanteRetornaCorCorreta() {
         ListaFalantes lista;
-        lista.adicionarFalante("MEDICO", "Dr. Silva", Qt::blue);
-        QCOMPARE(lista.corDoFalante("MEDICO"), QColor(Qt::blue));
+        lista.adicionarFalante("pessoa_0", "Dr. Silva", Qt::blue);
+        QCOMPARE(lista.corDoFalante("pessoa_0"), QColor(Qt::blue));
     }
 
     void tdd_corDoFalanteDesconhecidoRetornaGray() {
@@ -53,19 +53,19 @@ private slots:
 
     void tdd_limparNaoReadiciona() {
         ListaFalantes lista;
-        lista.adicionarFalante("MEDICO", "Dr. Silva", Qt::blue);
+        lista.adicionarFalante("pessoa_0", "Dr. Silva", Qt::blue);
         lista.limpar();
         QCOMPARE(lista.count(), 0);
     }
 
     void tdd_setFalanteAtivoBuscaPorUserRole() {
         ListaFalantes lista;
-        lista.adicionarFalante("MEDICO", "Dr. Silva", Qt::blue);
-        lista.adicionarFalante("PACIENTE 1", "João da Silva", Qt::green);
+        lista.adicionarFalante("pessoa_0", "Dr. Silva", Qt::blue);
+        lista.adicionarFalante("pessoa_1", "João da Silva", Qt::green);
 
-        lista.setFalanteAtivo("PACIENTE 1");
+        lista.setFalanteAtivo("pessoa_1");
 
-        QCOMPARE(lista.currentItem()->data(Qt::UserRole).toString(), QString("PACIENTE 1"));
+        QCOMPARE(lista.currentItem()->data(Qt::UserRole).toString(), QString("pessoa_1"));
     }
 
     void tdd_roundRobinAcimaDe6Falantes() {
@@ -79,21 +79,21 @@ private slots:
         QCOMPARE(lista.corDoFalante("F6"), QColor(Qt::blue));
     }
 
-    // ID-30: ao adicionar o 9º paciente (teto), a lista emite o aviso de limite
-    // exatamente uma vez. O médico não conta para o teto.
+    // ID-30 / R2-T1: ao adicionar o 9º falante (teto), a lista emite o aviso de limite
+    // exatamente uma vez. Clustering puro: NÃO há médico — TODOS os falantes (pessoa_x)
+    // contam para o teto.
     void tdd_limiteFalantesAviso() {
         ListaFalantes lista;
         QSignalSpy spy(&lista, &ListaFalantes::limiteFalantesAtingido);
 
-        lista.adicionarFalante("MEDICO", "Dr. Silva", Qt::blue);
-        for (int i = 1; i <= 8; ++i)
-            lista.adicionarFalante(QString("PACIENTE %1").arg(i), QString("PACIENTE %1").arg(i),
+        for (int i = 0; i < 8; ++i)
+            lista.adicionarFalante(QString("pessoa_%1").arg(i), QString("pessoa_%1").arg(i),
                                    Qt::green);
 
-        QCOMPARE(spy.count(), 0); // médico + 8 pacientes: ainda sob o teto
+        QCOMPARE(spy.count(), 0); // 8 falantes: ainda sob o teto
         QVERIFY(!lista.limiteAtingido());
 
-        lista.adicionarFalante("PACIENTE 9", "PACIENTE 9", Qt::green); // 9º paciente
+        lista.adicionarFalante("pessoa_8", "pessoa_8", Qt::green); // 9º falante
 
         QCOMPARE(lista.totalPacientes(), 9);
         QVERIFY(lista.limiteAtingido());
@@ -103,9 +103,9 @@ private slots:
         QVERIFY(aviso.contains("9"));
 
         // 10ª adição não re-emite (avisoEmitido_ trava o spam)
-        lista.adicionarFalante("PACIENTE 10", "PACIENTE 10", Qt::green);
+        lista.adicionarFalante("pessoa_9", "pessoa_9", Qt::green);
         QSignalSpy spy2(&lista, &ListaFalantes::limiteFalantesAtingido);
-        lista.adicionarFalante("PACIENTE 11", "PACIENTE 11", Qt::green);
+        lista.adicionarFalante("pessoa_10", "pessoa_10", Qt::green);
         QCOMPARE(spy2.count(), 0);
 
         // limpar() reseta o estado para a próxima sessão
@@ -152,41 +152,41 @@ private slots:
     // ID-293c: removerFalante tira o item e emite falanteRemovido.
     void tdd_removerFalanteEmiteSinal() {
         ListaFalantes lista;
-        lista.adicionarFalante("PACIENTE_1", "João", Qt::green);
-        lista.adicionarFalante("PACIENTE_2", "Maria", Qt::red);
+        lista.adicionarFalante("pessoa_0", "João", Qt::green);
+        lista.adicionarFalante("pessoa_1", "Maria", Qt::red);
         QSignalSpy spy(&lista, &ListaFalantes::falanteRemovido);
 
-        lista.removerFalante("PACIENTE_1");
+        lista.removerFalante("pessoa_0");
 
         QCOMPARE(spy.count(), 1);
-        QCOMPARE(spy.takeFirst().at(0).toString(), QString("PACIENTE_1"));
+        QCOMPARE(spy.takeFirst().at(0).toString(), QString("pessoa_0"));
         QCOMPARE(lista.count(), 1);
-        QCOMPARE(lista.item(0)->data(Qt::UserRole).toString(), QString("PACIENTE_2"));
+        QCOMPARE(lista.item(0)->data(Qt::UserRole).toString(), QString("pessoa_1"));
         QCOMPARE(lista.totalPacientes(), 1); // decrementou
     }
 
     // ID-293c: fundirFalantes remove a origem e emite falantesFundidos(o,d).
     void tdd_fundirFalantesRemoveOrigemEEmite() {
         ListaFalantes lista;
-        lista.adicionarFalante("PACIENTE_1", "João", Qt::green);
-        lista.adicionarFalante("PACIENTE_2", "João S.", Qt::red);
+        lista.adicionarFalante("pessoa_0", "João", Qt::green);
+        lista.adicionarFalante("pessoa_1", "João S.", Qt::red);
         QSignalSpy spy(&lista, &ListaFalantes::falantesFundidos);
 
-        lista.fundirFalantes("PACIENTE_2", "PACIENTE_1");
+        lista.fundirFalantes("pessoa_1", "pessoa_0");
 
         QCOMPARE(spy.count(), 1);
         auto args = spy.takeFirst();
-        QCOMPARE(args[0].toString(), QString("PACIENTE_2")); // origem
-        QCOMPARE(args[1].toString(), QString("PACIENTE_1")); // destino
-        QCOMPARE(lista.count(), 1);                          // origem sumiu
-        QCOMPARE(lista.item(0)->data(Qt::UserRole).toString(), QString("PACIENTE_1"));
+        QCOMPARE(args[0].toString(), QString("pessoa_1")); // origem
+        QCOMPARE(args[1].toString(), QString("pessoa_0")); // destino
+        QCOMPARE(lista.count(), 1);                        // origem sumiu
+        QCOMPARE(lista.item(0)->data(Qt::UserRole).toString(), QString("pessoa_0"));
     }
 
     // ID-293c: fundir com origem == destino é no-op (não remove nem emite garbage).
     void tdd_fundirMesmoIdNaoRemove() {
         ListaFalantes lista;
-        lista.adicionarFalante("PACIENTE_1", "João", Qt::green);
-        lista.fundirFalantes("PACIENTE_1", "PACIENTE_1");
+        lista.adicionarFalante("pessoa_0", "João", Qt::green);
+        lista.fundirFalantes("pessoa_0", "pessoa_0");
         QCOMPARE(lista.count(), 1);
     }
 
@@ -194,15 +194,15 @@ private slots:
     // inclusive em sequência rápida (troca de ativo antes do timeout).
     void tdd_pulseAnimationNaoCrasha() {
         ListaFalantes lista;
-        lista.adicionarFalante("MEDICO", "Dr. Silva", Qt::blue);
-        lista.adicionarFalante("PACIENTE 1", "João da Silva", Qt::green);
+        lista.adicionarFalante("pessoa_0", "Dr. Silva", Qt::blue);
+        lista.adicionarFalante("pessoa_1", "João da Silva", Qt::green);
 
-        lista.setFalanteAtivo("MEDICO");
-        lista.setFalanteAtivo("PACIENTE 1"); // troca antes do timeout
-        lista.setFalanteAtivo("MEDICO");
+        lista.setFalanteAtivo("pessoa_0");
+        lista.setFalanteAtivo("pessoa_1"); // troca antes do timeout
+        lista.setFalanteAtivo("pessoa_0");
         lista.setFalanteAtivo("INEXISTENTE"); // id ausente: no-op seguro
 
-        QCOMPARE(lista.currentItem()->data(Qt::UserRole).toString(), QString("MEDICO"));
+        QCOMPARE(lista.currentItem()->data(Qt::UserRole).toString(), QString("pessoa_0"));
 
         // deixa o timer de 500ms disparar e restaurar o fundo sem crash
         QTest::qWait(ListaFalantes::PULSE_MS + 120);

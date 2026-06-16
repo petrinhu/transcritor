@@ -14,11 +14,12 @@
  *
  * Invariante clínica (decisão do líder 2026-06-05, não-negociável): nenhum
  * prontuário EXPORTADO pode conter um falante com rótulo genérico
- * (`PACIENTE_N`, `MANUAL_N`, `Desconhecido`). O médico deve nomear (rótulo
- * clínico real) ou descartar como ruído cada pendência antes de o arquivo sair.
+ * (`pessoa_N`, `PACIENTE_N`, `MANUAL_N`, `Desconhecido`). O usuário deve nomear
+ * (rótulo clínico real) ou descartar como ruído cada pendência antes de o arquivo
+ * sair. R2-T1: `pessoa_N` é o rótulo do clustering não-supervisionado puro.
  *
  * Esta classe NÃO toca no banco cifrado interno (o salvamento incremental pode
- * manter `PACIENTE_N` transitório). Age somente sobre o conjunto a EXPORTAR:
+ * manter `pessoa_N` transitório). Age somente sobre o conjunto a EXPORTAR:
  *   - detecta os falantes pendentes presentes nos segmentos exibidos;
  *   - filtra (remove) os segmentos de falantes descartados como ruído.
  *
@@ -30,10 +31,10 @@ public:
     /**
      * @brief Decide se um display name resolvido é um rótulo genérico pendente.
      *
-     * Casa (case-insensitive) com `^PACIENTE_\d+$`, `^MANUAL_\d+$` ou
-     * `^Desconhecido$`. Um falante_id cujo display foi renomeado para um rótulo
+     * Casa (case-insensitive) com `^pessoa_\d+$`, `^PACIENTE_\d+$`, `^MANUAL_\d+$`
+     * ou `^Desconhecido$`. Um falante_id cujo display foi renomeado para um rótulo
      * clínico real ("Paciente", "Acompanhante", "Mãe do paciente") NÃO é
-     * pendente. `MEDICO` resolvido para um nome real também não é pendente.
+     * pendente. R2-T1: `pessoa_N` (clustering puro) é genérico até o usuário nomear.
      *
      * @param displayName Nome de exibição já resolvido via AliasMap.
      * @return true se o rótulo é genérico (precisa de revisão).

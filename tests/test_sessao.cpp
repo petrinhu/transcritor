@@ -49,8 +49,8 @@ private slots:
 
             // Salvar 2 segmentos
             QVERIFY(
-                banco.salvarSegmento(sessaoId, 1000, "MEDICO", "Qual é o problema?").has_value());
-            QVERIFY(banco.salvarSegmento(sessaoId, 2000, "PACIENTE_1", "Dor no peito").has_value());
+                banco.salvarSegmento(sessaoId, 1000, "pessoa_0", "Qual é o problema?").has_value());
+            QVERIFY(banco.salvarSegmento(sessaoId, 2000, "pessoa_1", "Dor no peito").has_value());
         }
 
         // Reabrir banco e verificar dados
@@ -63,10 +63,10 @@ private slots:
 
         QCOMPARE(segs.size(), 2);
         QCOMPARE(segs[0].texto, QString("Qual é o problema?"));
-        QCOMPARE(segs[0].falante_id, QString("MEDICO"));
+        QCOMPARE(segs[0].falante_id, QString("pessoa_0"));
         QCOMPARE(segs[0].ts_ms, 1000LL);
         QCOMPARE(segs[1].texto, QString("Dor no peito"));
-        QCOMPARE(segs[1].falante_id, QString("PACIENTE_1"));
+        QCOMPARE(segs[1].falante_id, QString("pessoa_1"));
         QCOMPARE(segs[1].ts_ms, 2000LL);
     }
 
@@ -84,7 +84,7 @@ private slots:
             QVERIFY(banco.abrirBanco(dbPath, "senha-medica").has_value());
             QVERIFY(banco.salvarSessao("Consulta", "Dr. Silva").has_value());
             int sessaoId = banco.sessaoAtualId();
-            QVERIFY(banco.salvarSegmento(sessaoId, 1000, "MEDICO", "Pressão 120/80").has_value());
+            QVERIFY(banco.salvarSegmento(sessaoId, 1000, "pessoa_0", "Pressão 120/80").has_value());
         }
 
         // Ler bytes crus do arquivo
@@ -112,8 +112,8 @@ private slots:
             int sessaoId = banco.sessaoAtualId();
 
             // Salvar alias + segmento
-            QVERIFY(banco.salvarAlias(sessaoId, "PACIENTE_1", "Maria Silva").has_value());
-            QVERIFY(banco.salvarSegmento(sessaoId, 1000, "PACIENTE_1", "Teste").has_value());
+            QVERIFY(banco.salvarAlias(sessaoId, "pessoa_1", "Maria Silva").has_value());
+            QVERIFY(banco.salvarSegmento(sessaoId, 1000, "pessoa_1", "Teste").has_value());
         }
 
         // Reabrir e verificar alias
@@ -125,7 +125,7 @@ private slots:
         const auto& aliasMap = *aliasMapR;
 
         QCOMPARE(aliasMap.size(), 1);
-        QCOMPARE(aliasMap["PACIENTE_1"], QString("Maria Silva"));
+        QCOMPARE(aliasMap["pessoa_1"], QString("Maria Silva"));
     }
 
     // ─── TDD ID-26: comportamentos unitários ─────────────────────────────────────
@@ -158,11 +158,12 @@ private slots:
         int sessaoId = banco.sessaoAtualId();
 
         // Sem audioRef (padrão vazio)
-        QVERIFY(banco.salvarSegmento(sessaoId, 1000, "MEDICO", "Texto 1").has_value());
+        QVERIFY(banco.salvarSegmento(sessaoId, 1000, "pessoa_0", "Texto 1").has_value());
 
         // Com audioRef (será testado futuramente quando audio crypto estiver pronto)
-        QVERIFY(banco.salvarSegmento(sessaoId, 2000, "MEDICO", "Texto 2", "audio_ref_criptografada")
-                    .has_value());
+        QVERIFY(
+            banco.salvarSegmento(sessaoId, 2000, "pessoa_0", "Texto 2", "audio_ref_criptografada")
+                .has_value());
     }
 
     /**
@@ -175,7 +176,7 @@ private slots:
         GerenciadorBanco banco;
         // Não abre banco, não salva sessão. sessaoId=0 viola a precondição → SessaoInvalida
         // (ID-118): erro DISTINGUÍVEL de I/O, diz ao chamador que é bug de uso.
-        auto r = banco.salvarSegmento(0, 1000, "MEDICO", "Texto");
+        auto r = banco.salvarSegmento(0, 1000, "pessoa_0", "Texto");
         QVERIFY(!r.has_value());
         QCOMPARE(r.error(), ErroDb::SessaoInvalida);
     }
@@ -194,9 +195,9 @@ private slots:
         int sessaoId = banco.sessaoAtualId();
 
         // Salvar fora de ordem
-        QVERIFY(banco.salvarSegmento(sessaoId, 3000, "MEDICO", "Terceiro").has_value());
-        QVERIFY(banco.salvarSegmento(sessaoId, 1000, "MEDICO", "Primeiro").has_value());
-        QVERIFY(banco.salvarSegmento(sessaoId, 2000, "MEDICO", "Segundo").has_value());
+        QVERIFY(banco.salvarSegmento(sessaoId, 3000, "pessoa_0", "Terceiro").has_value());
+        QVERIFY(banco.salvarSegmento(sessaoId, 1000, "pessoa_0", "Primeiro").has_value());
+        QVERIFY(banco.salvarSegmento(sessaoId, 2000, "pessoa_0", "Segundo").has_value());
 
         auto segsR = banco.carregarSegmentos(sessaoId);
         QVERIFY(segsR.has_value());

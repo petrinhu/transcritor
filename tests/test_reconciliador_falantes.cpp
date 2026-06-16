@@ -18,26 +18,26 @@ private slots:
     // resolver(): id sem redirect retorna ele mesmo.
     void tdd_resolverSemRedirect() {
         QMap<QString, QString> r;
-        QCOMPARE(ReconciliadorFalantes::resolver("PACIENTE_1", r), QString("PACIENTE_1"));
+        QCOMPARE(ReconciliadorFalantes::resolver("pessoa_0", r), QString("pessoa_0"));
     }
 
     // fundir() + resolver(): origem passa a resolver para destino (reversível).
     void tdd_fundirRedirecionaOrigemParaDestino() {
         QMap<QString, QString> r;
-        ReconciliadorFalantes::fundir(r, "PACIENTE_2", "PACIENTE_1");
-        QCOMPARE(ReconciliadorFalantes::resolver("PACIENTE_2", r), QString("PACIENTE_1"));
-        QCOMPARE(ReconciliadorFalantes::resolver("PACIENTE_1", r),
-                 QString("PACIENTE_1")); // destino inalterado
+        ReconciliadorFalantes::fundir(r, "pessoa_1", "pessoa_0");
+        QCOMPARE(ReconciliadorFalantes::resolver("pessoa_1", r), QString("pessoa_0"));
+        QCOMPARE(ReconciliadorFalantes::resolver("pessoa_0", r),
+                 QString("pessoa_0")); // destino inalterado
     }
 
     // Reversibilidade: desfazer remove o redirect e o falante reaparece.
     void tdd_desfazerRestauraOrigem() {
         QMap<QString, QString> r;
-        ReconciliadorFalantes::fundir(r, "PACIENTE_2", "PACIENTE_1");
-        QVERIFY(ReconciliadorFalantes::desfazer(r, "PACIENTE_2"));
-        QCOMPARE(ReconciliadorFalantes::resolver("PACIENTE_2", r),
-                 QString("PACIENTE_2"));                            // voltou a ser ele mesmo
-        QVERIFY(!ReconciliadorFalantes::desfazer(r, "PACIENTE_2")); // já não há
+        ReconciliadorFalantes::fundir(r, "pessoa_1", "pessoa_0");
+        QVERIFY(ReconciliadorFalantes::desfazer(r, "pessoa_1"));
+        QCOMPARE(ReconciliadorFalantes::resolver("pessoa_1", r),
+                 QString("pessoa_1"));                            // voltou a ser ele mesmo
+        QVERIFY(!ReconciliadorFalantes::desfazer(r, "pessoa_1")); // já não há
     }
 
     // Cadeia A→B→C colapsa para grafo plano (A→C, B→C) sem laços quebrados.
@@ -54,18 +54,18 @@ private slots:
     // aplicar(): produz cópia com falante_id resolvido, sem tocar nos originais.
     void tdd_aplicarResolveSemMutarOriginais() {
         QVector<SegmentoTranscricao> segs = {
-            seg("PACIENTE_1", "olá"),
-            seg("PACIENTE_2", "dói aqui"),
+            seg("pessoa_0", "olá"),
+            seg("pessoa_1", "dói aqui"),
         };
         QMap<QString, QString> r;
-        ReconciliadorFalantes::fundir(r, "PACIENTE_2", "PACIENTE_1");
+        ReconciliadorFalantes::fundir(r, "pessoa_1", "pessoa_0");
 
         const auto out = ReconciliadorFalantes::aplicar(segs, r);
         QCOMPARE(out.size(), 2);
-        QCOMPARE(out[0].falante_id, QString("PACIENTE_1"));
-        QCOMPARE(out[1].falante_id, QString("PACIENTE_1")); // redirecionado
+        QCOMPARE(out[0].falante_id, QString("pessoa_0"));
+        QCOMPARE(out[1].falante_id, QString("pessoa_0")); // redirecionado
         // originais intactos (reversível: o dado não foi reescrito):
-        QCOMPARE(segs[1].falante_id, QString("PACIENTE_2"));
+        QCOMPARE(segs[1].falante_id, QString("pessoa_1"));
     }
 
     // fundir() é no-op quando origem == destino (efetivo).

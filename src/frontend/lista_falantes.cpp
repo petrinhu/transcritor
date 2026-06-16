@@ -40,13 +40,13 @@ void ListaFalantes::adicionarFalante(const QString& falanteId, const QString& di
     item->setFlags(item->flags() | Qt::ItemIsEditable);
     cores_[falanteId] = cor;
 
-    // ID-30: contabiliza pacientes (exclui o médico) e dispara o aviso ao teto.
-    // "Desconhecido" é o id que o backend usa quando JÁ estourou o limite
-    // (motor_diarizacao.cpp) — tratá-lo como gatilho garante o aviso mesmo que
-    // a UI não tenha visto os 9 slots intermediários.
-    const bool ehMedico = falanteId.compare("MEDICO", Qt::CaseInsensitive) == 0;
+    // ID-30 / R2-T1: contabiliza falantes (pessoa_x) e dispara o aviso ao teto. NÃO há
+    // mais médico — a diarização é clustering puro, todos os falantes são pessoas
+    // genéricas para contagem/cor. "Desconhecido" é o id usado quando o embedding é
+    // vazio (frame sem áudio) — tratá-lo como gatilho garante o aviso mesmo que a UI
+    // não tenha visto os slots intermediários.
     const bool ehEstourado = falanteId.compare("Desconhecido", Qt::CaseInsensitive) == 0;
-    if (!ehMedico && !ehEstourado)
+    if (!ehEstourado)
         ++pacientes_;
 
     if (!avisoEmitido_ && (pacientes_ >= LIMITE_PACIENTES || ehEstourado)) {
@@ -97,9 +97,10 @@ QString ListaFalantes::adicionarFalanteManual(const QString& displayName) {
 void ListaFalantes::removerFalante(const QString& falanteId) {
     for (int i = 0; i < count(); ++i) {
         if (item(i)->data(Qt::UserRole).toString() == falanteId) {
-            const bool ehMedico = falanteId.compare("MEDICO", Qt::CaseInsensitive) == 0;
+            // R2-T1: clustering puro — todo falante (pessoa_x) conta; só "Desconhecido"
+            // (embedding vazio) fica fora da contagem de teto.
             const bool ehEstourado = falanteId.compare("Desconhecido", Qt::CaseInsensitive) == 0;
-            if (!ehMedico && !ehEstourado && pacientes_ > 0)
+            if (!ehEstourado && pacientes_ > 0)
                 --pacientes_;
 
             // LGPD: zera a chave do mapa de cores antes de remover.
@@ -123,9 +124,10 @@ void ListaFalantes::fundirFalantes(const QString& idOrigem, const QString& idDes
     // de FUSÃO (não o de remoção) para a janela aplicar o redirect reversível.
     for (int i = 0; i < count(); ++i) {
         if (item(i)->data(Qt::UserRole).toString() == idOrigem) {
-            const bool ehMedico = idOrigem.compare("MEDICO", Qt::CaseInsensitive) == 0;
+            // R2-T1: clustering puro — todo falante (pessoa_x) conta; só "Desconhecido"
+            // (embedding vazio) fica fora da contagem de teto.
             const bool ehEstourado = idOrigem.compare("Desconhecido", Qt::CaseInsensitive) == 0;
-            if (!ehMedico && !ehEstourado && pacientes_ > 0)
+            if (!ehEstourado && pacientes_ > 0)
                 --pacientes_;
 
             if (auto it = cores_.find(idOrigem); it != cores_.end()) {

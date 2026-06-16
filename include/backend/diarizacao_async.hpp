@@ -20,8 +20,10 @@
  * falante para montar o SegmentoTranscricao.
  *
  * Fallback (ID-112): se o ponteiro IMotorDiarizacao for null (motor de diarização
- * ausente/indisponível), retorna um QFuture já resolvido com "MEDICO" — o sistema
- * degrada graciosamente atribuindo todas as falas ao médico em vez de falhar.
+ * ausente/indisponível), retorna um QFuture já resolvido com "pessoa_0" — o sistema
+ * degrada graciosamente atribuindo todas as falas a um único falante genérico em vez
+ * de falhar. R2-T1: NUNCA "MEDICO" (não há identificação de médico por voz); o usuário
+ * renomeia o falante manualmente na sidebar depois da transcrição.
  *
  * LGPD: o embedding biométrico (std::vector<float>) extraído na thread pool é zerado
  * com OPENSSL_cleanse antes de sair de escopo — não persiste material biométrico em
@@ -35,12 +37,12 @@ public:
      * Dispara extração de embedding + identificação de falante no thread pool.
      *
      * @param diarizacao porta IMotorDiarizacao (NÃO-owning; pode ser null → fallback
-     *                   "MEDICO"). O caller garante que o objeto sobrevive até o
+     *                   "pessoa_0"). O caller garante que o objeto sobrevive até o
      *                   QFuture finalizar (em geral é membro estável da Foundation).
      * @param frame      cópia do quadro de áudio (passada por valor; pcm em SecureVec)
      *                   — lifetime garantido dentro da tarefa async, sem UAF.
-     * @return QFuture<QString> com o ID opaco do falante identificado (ex.: "MEDICO",
-     *         "PACIENTE 1"); "MEDICO" no caminho de fallback.
+     * @return QFuture<QString> com o ID opaco do falante identificado (ex.: "pessoa_0",
+     *         "pessoa_1"); "pessoa_0" no caminho de fallback.
      */
     static QFuture<QString>
     iniciarAsync(IMotorDiarizacao* diarizacao,

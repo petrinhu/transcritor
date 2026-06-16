@@ -33,12 +33,12 @@ public:
         QVector<SegmentoTranscricao> segs;
         SegmentoTranscricao s1;
         s1.ts_ms = 1000;
-        s1.falante_id = "MEDICO";
+        s1.falante_id = "pessoa_0";
         s1.texto = "Olá";
         s1.confianca = 0.95f;
         SegmentoTranscricao s2;
         s2.ts_ms = 2000;
-        s2.falante_id = "PACIENTE 1";
+        s2.falante_id = "pessoa_1";
         s2.texto = "Bom dia";
         s2.confianca = 0.90f;
         segs << s1 << s2;
@@ -49,7 +49,7 @@ public:
 class FakeAliasCache : public IAliasMapCache {
 public:
     QMap<QString, QString> buscarMapa(int) override {
-        return {{"MEDICO", "Dr. Silva"}, {"PACIENTE 1", "João"}};
+        return {{"pessoa_0", "Dr. Silva"}, {"pessoa_1", "João"}};
     }
     void escreverAlias(int, const QString&, const QString&) override {}
     void invalidarSessao(int) override {}
@@ -78,7 +78,7 @@ public:
         return 1.0f;
     }
     void registrarMedico(const std::vector<float>&) override {}
-    QString identificarFalante(const std::vector<float>&) override { return "MEDICO"; }
+    QString identificarFalante(const std::vector<float>&) override { return "pessoa_0"; }
 };
 
 // ID-230: porta QObject — herda só de IAudioCaptura; amostrasProntas é herdado.
@@ -129,8 +129,8 @@ private slots:
         auto segs = args[0].value<QVector<SegmentoTranscricao>>();
         auto aliases = args[1].value<QMap<QString, QString>>();
         QCOMPARE(segs.size(), 2);
-        QCOMPARE(segs[0].falante_id, QString("MEDICO"));
-        QCOMPARE(aliases.value("MEDICO"), QString("Dr. Silva"));
+        QCOMPARE(segs[0].falante_id, QString("pessoa_0"));
+        QCOMPARE(aliases.value("pessoa_0"), QString("Dr. Silva"));
     }
 
     void tdd_carregarSessaoSemAliasCache() {
@@ -536,22 +536,19 @@ private slots:
         IMotorDiarizacao* diar = f.diarizacao();
         QVERIFY(diar != nullptr);
 
-        std::vector<float> embMedico(512, 0.0f);
-        embMedico[511] = 1.0f;
-        diar->registrarMedico(embMedico);
-
+        // R2-T1: clustering puro — sem registro de médico (seria ignorado de qualquer forma).
         std::vector<float> eA(512, 0.0f);
         eA[0] = 1.0f;
         std::vector<float> eB(512, 0.0f);
         eB[1] = 1.0f;
-        QCOMPARE(diar->identificarFalante(eA), QString("PACIENTE_1"));
-        QCOMPARE(diar->identificarFalante(eB), QString("PACIENTE_2"));
+        QCOMPARE(diar->identificarFalante(eA), QString("pessoa_0"));
+        QCOMPARE(diar->identificarFalante(eB), QString("pessoa_1"));
 
-        // Funde PACIENTE_2 → PACIENTE_1 pela API da Foundation (caminho da UI).
-        f.fundirFalantes("PACIENTE_2", "PACIENTE_1");
+        // Funde pessoa_1 → pessoa_0 pela API da Foundation (caminho da UI).
+        f.fundirFalantes("pessoa_1", "pessoa_0");
 
-        // eB agora casa em PACIENTE_1 (não ressuscita PACIENTE_2).
-        QCOMPARE(diar->identificarFalante(eB), QString("PACIENTE_1"));
+        // eB agora casa em pessoa_0 (não ressuscita pessoa_1).
+        QCOMPARE(diar->identificarFalante(eB), QString("pessoa_0"));
     }
 
     // Remove um slot pela Foundation: o slot deixa de ser reconhecido.
@@ -562,18 +559,16 @@ private slots:
         IMotorDiarizacao* diar = f.diarizacao();
         QVERIFY(diar != nullptr);
 
-        std::vector<float> embMedico(512, 0.0f);
-        embMedico[511] = 1.0f;
-        diar->registrarMedico(embMedico);
-
+        // R2-T1: clustering puro — sem registro de médico.
         std::vector<float> eA(512, 0.0f);
         eA[0] = 1.0f;
-        QCOMPARE(diar->identificarFalante(eA), QString("PACIENTE_1"));
+        QCOMPARE(diar->identificarFalante(eA), QString("pessoa_0"));
 
-        f.removerFalante("PACIENTE_1");
-        // eA não é mais reconhecido → novo slot (PACIENTE_2, pois size voltou a 0→1).
+        f.removerFalante("pessoa_0");
+        // eA não é mais reconhecido → novo slot (pessoa_0, pois size voltou a 0→1... mas
+        // a numeração é por size atual = 0 após remoção). Basta provar que vira pessoa_N.
         const QString novo = diar->identificarFalante(eA);
-        QVERIFY2(novo.startsWith("PACIENTE_"), "voz removida vira novo PACIENTE_N");
+        QVERIFY2(novo.startsWith("pessoa_"), "voz removida vira nova pessoa_N");
     }
 
     // ID-302: valor de QSettings inválido/legado ("ecapa") NÃO seleciona mais um motor
@@ -591,23 +586,21 @@ private slots:
         IMotorDiarizacao* diar = f.diarizacao();
         QVERIFY(diar != nullptr);
 
-        std::vector<float> embMedico(512, 0.0f);
-        embMedico[511] = 1.0f;
-        diar->registrarMedico(embMedico);
+        // R2-T1: clustering puro — sem registro de médico.
         std::vector<float> eA(512, 0.0f);
         eA[0] = 1.0f;
         std::vector<float> eB(512, 0.0f);
         eB[1] = 1.0f;
-        QCOMPARE(diar->identificarFalante(eA), QString("PACIENTE_1"));
-        QCOMPARE(diar->identificarFalante(eB), QString("PACIENTE_2"));
+        QCOMPARE(diar->identificarFalante(eA), QString("pessoa_0"));
+        QCOMPARE(diar->identificarFalante(eB), QString("pessoa_1"));
 
         // fundir delega ao pyannote real (o cast resolve): a voz fundida não ressuscita.
-        f.fundirFalantes("PACIENTE_2", "PACIENTE_1");
-        QCOMPARE(diar->identificarFalante(eB), QString("PACIENTE_1"));
+        f.fundirFalantes("pessoa_1", "pessoa_0");
+        QCOMPARE(diar->identificarFalante(eB), QString("pessoa_0"));
 
-        f.removerFalante("PACIENTE_1");
-        QVERIFY2(diar->identificarFalante(eA).startsWith("PACIENTE_"),
-                 "voz removida vira novo PACIENTE_N");
+        f.removerFalante("pessoa_0");
+        QVERIFY2(diar->identificarFalante(eA).startsWith("pessoa_"),
+                 "voz removida vira nova pessoa_N");
     }
 
     // ID-293a→293c: o aviso de teto do motor propaga pelo sinal da Foundation.

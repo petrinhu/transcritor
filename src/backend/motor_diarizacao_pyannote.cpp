@@ -19,11 +19,11 @@
  * @file motor_diarizacao_pyannote.cpp
  * @brief Orquestrador C++ puro (zero Python) de diarização: pyannote + ECAPA.
  *
- * Reúne os building blocks de W6 sob a porta IMotorDiarizacao. A lógica de
- * classificação (greedy com âncora no médico) é idêntica em forma à de
- * MotorDiarizacao (ID-10/ID-143), garantindo paridade de comportamento e a mesma
- * suíte de testes; a diferença é a FONTE do embedding (GerenciadorEmbeddings real,
- * ONNX) e a possibilidade futura de pré-segmentar via SegmentadorPyannote.
+ * Reúne os building blocks de W6 sob a porta IMotorDiarizacao. R2-T1: a lógica de
+ * classificação é CLUSTERING NÃO-SUPERVISIONADO PURO — match greedy de mesmo-falante
+ * (THRESHOLD_PACIENTE) que numera as vozes por ordem de aparição (pessoa_0, pessoa_1, ...).
+ * NÃO há âncora de voz do médico nem atalho "primeiro=MEDICO" (removidos): a identidade
+ * real de cada falante é associada pelo usuário, manualmente, DEPOIS da transcrição.
  */
 
 namespace {
@@ -92,7 +92,7 @@ struct MotorDiarizacaoPyannoteCpp::Impl {
     // ─── ID-293a: política de overflow clínico (AVISO, não corte) ──────────────
     // Invariante clínica (decisão do líder 2026-06-05, NÃO-negociável): num prontuário
     // NUNCA se absorve a fala no falante mais próximo ("chute") e NUNCA "Desconhecido".
-    // Toda voz não-reconhecida = um novo PACIENTE_N rastreável. O teto (limiteFalantes())
+    // Toda voz não-reconhecida = uma nova pessoa_N rastreável. O teto (limiteFalantes())
     // deixa de CORTAR e vira LIMIAR DE AVISO: quando criamos um falante além do teto,
     // marcamos `tetoExcedido` e notificamos via callback (sem QObject — ver nota abaixo).
     //
@@ -104,9 +104,10 @@ struct MotorDiarizacaoPyannoteCpp::Impl {
     bool tetoExcedido_ = false;                    ///< já criou ≥1 falante além do teto?
     std::function<void(int, int)> onTetoExcedido_; ///< callback(totalAtual, teto); opcional
 
-    // Thresholds — decisão clínica (ver ID-10): assimetria evita confundir paciente
-    // com o médico (falso-positivo do médico é pior que criar um slot de paciente).
-    static constexpr float THRESHOLD_MEDICO = 0.85f;
+    // Threshold de agrupamento de mesmo-falante no clustering: similaridade de cosseno
+    // > THRESHOLD_PACIENTE ⇒ mesma voz (mantém o rótulo pessoa_x existente). R2-T1: o
+    // antigo THRESHOLD_MEDICO (âncora de voz do médico) foi REMOVIDO — não há mais
+    // identificação de papel por voz; a diarização é clustering não-supervisionado puro.
     static constexpr float THRESHOLD_PACIENTE = 0.70f;
 
     /**
@@ -115,14 +116,15 @@ struct MotorDiarizacaoPyannoteCpp::Impl {
      * Substitui o antigo `static constexpr LIMITE_FALANTES = 9` hardcoded, que ignorava
      * a preferencia do usuario. Lido NO MOMENTO da chamada (nao cacheado); mesmo padrao
      * do nome do medico (ID-17), permitindo ajuste pre-gravacao sem reiniciar o app.
-     * Mapeamento 1:1 com o antigo 9: teto direto do vetor `falantes` (o medico e ancora a
-     * parte, fora desse vetor). Ausencia => default kDiarizacaoMaxFalantesDefault (2);
+     * Mapeamento 1:1 com o antigo 9: teto direto do vetor `falantes` (R2-T1: NAO ha mais
+     * ancora de medico; todas as vozes sao pessoa_x neste vetor). Ausencia => default
+     * kDiarizacaoMaxFalantesDefault (2);
      * valor fora da faixa e clampado a [kDiarizacaoMaxFalantesMin, kDiarizacaoMaxFalantesMax]
      * = [1, 9]. QSettings e reentrante e nao toca mutexFalantes_; sem deadlock sob o lock.
      *
      * NOTA (ID-293a): a SEMANTICA de overflow MUDOU. Ate o ID-285 o teto CORTAVA (ao lotar,
      * devolvia o slot mais proximo, absorvendo a fala). Pela invariante clinica do lider,
-     * o teto agora e LIMIAR DE AVISO: ultrapassa-lo NAO corta — cria-se um PACIENTE_N
+     * o teto agora e LIMIAR DE AVISO: ultrapassa-lo NAO corta — cria-se uma pessoa_N
      * rastreavel a mais e sinaliza-se tetoExcedido_. Esta funcao segue sendo a FONTE do
      * numero (QSettings, runtime), so o que se faz com ele mudou (ver identificarFalante).
      */
@@ -233,28 +235,27 @@ void MotorDiarizacaoPyannoteCpp::registrarMedico(const std::vector<float>& embed
 QString MotorDiarizacaoPyannoteCpp::identificarFalante(const std::vector<float>& embedding) {
     // CASO TÉCNICO (≠ overflow): embedding VAZIO é falha de INPUT (frame sem áudio /
     // extração falhou), NÃO uma voz real a classificar. Devolver "Desconhecido" aqui é
-    // legítimo — não há fala para virar um PACIENTE_N rastreável. A invariante clínica de
-    // "nunca Desconhecido" do ID-293a vale para VOZES REAIS no overflow do teto (bloco 4
+    // legítimo — não há fala para virar uma pessoa_N rastreável. A invariante clínica de
+    // "nunca Desconhecido" do ID-293a vale para VOZES REAIS no overflow do teto (bloco 3
     // adiante), não para este caso degenerado de ausência de sinal.
     if (embedding.empty())
         return "Desconhecido";
     std::lock_guard<std::mutex> lk(pimpl_->mutexFalantes_);
 
-    // 1) Sem médico registrado: o primeiro falante é assumido como o médico (âncora).
-    //    Retorna o ID opaco "MEDICO" (ID-174: nunca PII na coluna `falante` do SQLite).
-    if (pimpl_->embeddingMedico.empty()) {
-        return "MEDICO";
-    }
+    // R2-T1 (decisão do líder, NÃO-negociável): a diarização é CLUSTERING NÃO-SUPERVISIONADO
+    // PURO. NUNCA se assume médico pela ordem nem se identifica médico por voz. O atalho
+    // "primeiro=MEDICO" e a âncora de voz do médico (THRESHOLD_MEDICO) foram REMOVIDOS:
+    // embeddingMedico é IGNORADO por completo aqui. Os falantes são numerados por ORDEM DE
+    // APARIÇÃO (pessoa_0, pessoa_1, ...); o usuário associa nomes reais ("Dr. Fulano",
+    // "Paciente") MANUALMENTE na sidebar DEPOIS da transcrição. O membro embeddingMedico é
+    // preservado por ora apenas para não quebrar a porta IMotorDiarizacao/IFoundation (a
+    // remoção dos métodos de registro é tarefa posterior).
 
-    // 2) Âncora no médico: similaridade alta (> 0.85) ⇒ é o médico.
-    if (compararEmbeddings(embedding, pimpl_->embeddingMedico) > Impl::THRESHOLD_MEDICO) {
-        return "MEDICO";
-    }
-
-    // 3) Match greedy com pacientes conhecidos (> 0.70 ⇒ mesmo falante).
+    // 1) Match greedy com falantes conhecidos (> 0.70 ⇒ mesmo falante).
     //    ID-293c: cada falante é MULTI-EMBEDDING (fusão acumula templates). Casa se
     //    QUALQUER um dos templates do falante bater o THRESHOLD_PACIENTE — assim a fala
     //    de uma voz fundida (origem) reconhece o slot destino sem ressuscitar a origem.
+    //    Garante que a MESMA voz mantém o MESMO rótulo pessoa_x entre chamadas.
     for (const auto& f : pimpl_->falantes) {
         for (const auto& tmpl : f.embeddings) {
             if (compararEmbeddings(embedding, tmpl) > Impl::THRESHOLD_PACIENTE) {
@@ -263,13 +264,13 @@ QString MotorDiarizacaoPyannoteCpp::identificarFalante(const std::vector<float>&
         }
     }
 
-    // 4) Sem match: SEMPRE cria um novo PACIENTE_N rastreável (ID-293a).
+    // 2) Sem match: SEMPRE cria uma nova pessoa_N rastreável (ID-293a).
     //    Invariante clínica (líder, não-negociável): nunca absorver a fala no falante mais
     //    próximo e nunca "Desconhecido". Toda voz não-reconhecida vira um falante distinto e
-    //    rastreável — mesmo ALÉM do teto. O antigo bloco 5 (absorção quando o teto enchia)
-    //    foi REMOVIDO por violar essa invariante.
+    //    rastreável — mesmo ALÉM do teto. Rótulo = pessoa_<índice por ordem de aparição>
+    //    (0-indexed): o primeiro falante novo = pessoa_0, o próximo = pessoa_1, etc.
     const int teto = pimpl_->limiteFalantes();
-    QString novoNome = QString("PACIENTE_%1").arg(pimpl_->falantes.size() + 1);
+    QString novoNome = QString("pessoa_%1").arg(pimpl_->falantes.size());
     // ID-293c: novo falante começa com 1 template (multi-embedding de tamanho 1).
     pimpl_->falantes.push_back({novoNome, {embedding}});
 
@@ -305,13 +306,13 @@ void MotorDiarizacaoPyannoteCpp::reset() {
 
 bool MotorDiarizacaoPyannoteCpp::tetoFoiExcedido() const {
     // ID-293a: estado consultável (polling) do aviso de teto. Verdadeiro assim que ao menos
-    // um PACIENTE_N foi criado ALÉM do limiteFalantes() configurado na sessão atual.
+    // uma pessoa_N foi criada ALÉM do limiteFalantes() configurado na sessão atual.
     std::lock_guard<std::mutex> lk(pimpl_->mutexFalantes_);
     return pimpl_->tetoExcedido_;
 }
 
 int MotorDiarizacaoPyannoteCpp::totalFalantesCriados() const {
-    // ID-293a: nº de PACIENTE_N distintos criados na sessão (médico é âncora à parte).
+    // ID-293a: nº de pessoa_N distintas criadas na sessão (R2-T1: clustering puro, sem médico).
     std::lock_guard<std::mutex> lk(pimpl_->mutexFalantes_);
     return static_cast<int>(pimpl_->falantes.size());
 }

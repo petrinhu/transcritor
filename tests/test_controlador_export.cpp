@@ -50,11 +50,11 @@ private:
         QVector<SegmentoTranscricao> segs;
         // ts_ms fixos (não currentDateTime) → asserts de timestamp determinísticos.
         segs.push_back(SegmentoTranscricao{.ts_ms = 5000,
-                                           .falante_id = "MEDICO",
+                                           .falante_id = "pessoa_0",
                                            .texto = "Pressao 120 por 80.",
                                            .confianca = 0.9f});
         segs.push_back(SegmentoTranscricao{
-            .ts_ms = 8000, .falante_id = "PACIENTE_1", .texto = "Doi aqui.", .confianca = 0.8f});
+            .ts_ms = 8000, .falante_id = "pessoa_1", .texto = "Doi aqui.", .confianca = 0.8f});
         return segs;
     }
 
@@ -87,8 +87,8 @@ private slots:
         const QString destino = dir.filePath("saida.md");
 
         QMap<QString, QString> aliases;
-        aliases["MEDICO"] = "Dr. Silva";
-        aliases["PACIENTE_1"] = "Paciente";
+        aliases["pessoa_0"] = "Dr. Silva";
+        aliases["pessoa_1"] = "Paciente";
 
         auto r = ctrl.exportar(segmentosFixos(), aliases, /*idFormato=*/0,
                                /*textoFallback=*/"NAO_DEVE_APARECER", destino);
@@ -163,7 +163,7 @@ private slots:
         const QString cpf = "123.456.789-09";
         QVector<SegmentoTranscricao> segs;
         segs.push_back(SegmentoTranscricao{.ts_ms = 1000,
-                                           .falante_id = "PACIENTE_1",
+                                           .falante_id = "pessoa_1",
                                            .texto = "Meu CPF e " + cpf,
                                            .confianca = 1.0f});
 

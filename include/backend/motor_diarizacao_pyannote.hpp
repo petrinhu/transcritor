@@ -25,17 +25,17 @@
  *   - "ecapa" (default) / qualquer outro: modo legado (somente GerenciadorEmbeddings).
  *
  * Degradação graciosa: se qualquer modelo ONNX falhar ao carregar, inicializar() emite
- * qWarning e segue em MODO DEGRADADO — a lógica de identificação (greedy com âncora no
- * médico) opera sobre embeddings em RAM, exatamente como MotorDiarizacao (ID-10/ID-143),
- * independente de o modelo estar presente. inicializar() retorna true desde que o
- * extrator de embeddings esteja utilizável (mesmo em modo stub).
+ * qWarning e segue em MODO DEGRADADO — a lógica de identificação (R2-T1: clustering
+ * não-supervisionado puro, numeração pessoa_x por ordem de aparição) opera sobre
+ * embeddings em RAM, independente de o modelo estar presente. inicializar() retorna true
+ * desde que o extrator de embeddings esteja utilizável (mesmo em modo stub).
  *
  * Threading: identificarFalante/registrarMedico/reset são serializados por
  * std::mutex (mesmo invariante do ID-143: protege embeddingMedico_ + falantes_ de
  * push_back/clear concorrentes do worker QtConcurrent do pipeline).
  *
  * LGPD: embedding de voz é dado biométrico (art. 11). O destrutor zera (OPENSSL_cleanse)
- * o embedding do médico e o de cada falante antes de liberar o heap (ID-175).
+ * o embedding e o de cada falante antes de liberar o heap (ID-175).
  */
 class MotorDiarizacaoPyannoteCpp : public IMotorDiarizacao {
 public:
@@ -67,16 +67,17 @@ public:
     //
     // A invariante clínica (decisão do líder, não-negociável) proíbe absorver a fala no
     // falante mais próximo e proíbe "Desconhecido" para uma voz real: toda voz não
-    // reconhecida vira um novo PACIENTE_N rastreável, MESMO além do teto configurado
+    // reconhecida vira uma nova pessoa_N rastreável, MESMO além do teto configurado
     // (limiteFalantes() / kDiarizacaoMaxFalantes). O teto passa a ser apenas um LIMIAR DE
     // AVISO. Estes membros expõem o aviso SEM forçar QObject sobre a porta plain
     // IMotorDiarizacao (compartilhada com o motor legado, ISP ≤5). O wiring na UI é a fase
     // 293c — via polling (tetoFoiExcedido/totalFalantesCriados) ou push (callback).
 
-    /// True assim que ≥1 PACIENTE_N foi criado ALÉM do teto na sessão atual. Thread-safe.
+    /// True assim que ≥1 pessoa_N foi criada ALÉM do teto na sessão atual. Thread-safe.
     [[nodiscard]] bool tetoFoiExcedido() const;
 
-    /// Nº de PACIENTE_N distintos criados na sessão (médico é âncora à parte). Thread-safe.
+    /// Nº de pessoa_N distintas criadas na sessão (R2-T1: clustering puro, sem médico).
+    /// Thread-safe.
     [[nodiscard]] int totalFalantesCriados() const;
 
     /// Registra um observador push-style do aviso de teto: callback(totalAtual, teto),

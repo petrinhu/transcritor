@@ -80,12 +80,13 @@ public:
         return 0.0f;
     }
     void registrarMedico(const std::vector<float>&) override {}
-    QString identificarFalante(const std::vector<float>&) override { return "médico"; }
+    QString identificarFalante(const std::vector<float>&) override { return "pessoa_0"; }
 };
 
 // ── ID-167: mocks dedicados ao pipeline E2E (VAD→STT→diarização→emit) ──────────
 // Diferem dos mocks acima por declararem critérios EXATOS e verificáveis:
-// texto "teste E2E" e falante_id "MEDICO" (maiúsculo, igual ao contrato de produção).
+// texto "teste E2E" e falante_id "pessoa_0" (R2-T1: rótulo de clustering puro, igual
+// ao contrato de produção — o primeiro falante a aparecer é sempre pessoa_0).
 
 class FakeMotorTranscricaoE2E : public IMotorTranscricao {
 public:
@@ -108,8 +109,8 @@ public:
         return 1.0f;
     }
     void registrarMedico(const std::vector<float>&) override {}
-    // Critério: o falante identificado vira SegmentoTranscricao.falante_id == "MEDICO".
-    QString identificarFalante(const std::vector<float>&) override { return "MEDICO"; }
+    // Critério: o falante identificado vira SegmentoTranscricao.falante_id == "pessoa_0".
+    QString identificarFalante(const std::vector<float>&) override { return "pessoa_0"; }
 };
 
 // FakeVAD injetável via inicializar(...,vad,...). O comportamento (true/false) é
@@ -276,7 +277,7 @@ private slots:
         // Critérios de aceitação: o texto e o falante atravessam o pipeline intactos.
         auto seg = spy.takeFirst()[0].value<SegmentoTranscricao>();
         QCOMPARE(seg.texto, QString("teste E2E"));
-        QCOMPARE(seg.falante_id, QString("MEDICO"));
+        QCOMPARE(seg.falante_id, QString("pessoa_0"));
 
         f.pararSessao();
         QVERIFY(!f.estaAtiva());

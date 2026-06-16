@@ -24,7 +24,7 @@ class TestFormatadorPdf : public QObject {
     static SegmentoTranscricao segSimples() {
         SegmentoTranscricao seg;
         seg.ts_ms = 0;
-        seg.falante_id = "MEDICO";
+        seg.falante_id = "pessoa_0";
         seg.texto = "Pressao 120 por 80.";
         seg.confianca = 0.95f;
         return seg;
@@ -62,7 +62,7 @@ private slots:
         QVERIFY(!out.isEmpty());
         QVERIFY2(out.contains("Pressao 120 por 80."),
                  "O texto do segmento deve aparecer no corpo do documento");
-        QVERIFY2(out.contains("MEDICO"), "O falante deve aparecer no corpo do documento");
+        QVERIFY2(out.contains("pessoa_0"), "O falante deve aparecer no corpo do documento");
     }
 
     // ID-203 — Lista vazia não crasha e ainda retorna o esqueleto do documento.

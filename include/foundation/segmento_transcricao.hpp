@@ -20,7 +20,7 @@
  */
 struct SegmentoTranscricao {
     int64_t ts_ms = 0;      ///< Timestamp Unix em milissegundos
-    QString falante_id;     ///< ID do falante (ex: "MEDICO", "PACIENTE_1")
+    QString falante_id;     ///< ID do falante (ex: "pessoa_0", "pessoa_1")
     QString texto;          ///< Texto transcrito
     float confianca = 0.0f; ///< Confiança da transcrição [0.0, 1.0]
 

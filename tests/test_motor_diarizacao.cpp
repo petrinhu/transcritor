@@ -70,7 +70,7 @@ public:
     }
     void registrarMedico(const std::vector<float>&) override {}
     QString identificarFalante(const std::vector<float>&) override {
-        return QStringLiteral("PACIENTE_1");
+        return QStringLiteral("pessoa_0");
     }
 };
 
@@ -516,9 +516,11 @@ private slots:
     // O orquestrador combina SegmentadorPyannote + GerenciadorEmbeddings sob a porta
     // IMotorDiarizacao. Sem os modelos .onnx presentes (estado da suite), inicializar()
     // degrada graciosamente: o extrator fica em modo stub e a lógica de identificação
-    // (greedy com âncora no médico) opera sobre embeddings em RAM. Estes testes fixam
-    // o contrato observável: inicialização não-fatal, classificação por threshold e
-    // limite de 9 pacientes. Os IDs de paciente usam o formato "PACIENTE_N" (underscore).
+    // (clustering não-supervisionado puro — R2-T1) opera sobre embeddings em RAM. Estes
+    // testes fixam o contrato observável: inicialização não-fatal, agrupamento de
+    // mesmo-falante por threshold e numeração por ordem de aparição. Os IDs de falante
+    // usam o formato "pessoa_N" (0-indexed: o primeiro falante novo = pessoa_0). NÃO há
+    // mais médico nem "MEDICO" — o usuário associa nomes reais manualmente, depois.
 
     /**
      * @brief ID-142 — inicializar() é não-fatal mesmo sem nenhum .onnx presente.
@@ -533,54 +535,65 @@ private slots:
     }
 
     /**
-     * @brief ID-142 — Classificação com âncora no médico: similaridade alta → "MEDICO",
-     * baixa → novo "PACIENTE_1".
+     * @brief R2-T1 (FOCAL, contrato pessoa_x) — clustering não-supervisionado puro:
+     *   (a) o PRIMEIRO falante a aparecer → "pessoa_0" (NUNCA "MEDICO");
+     *   (b) uma segunda voz distinta → "pessoa_1";
+     *   (c) a MESMA voz retorna ao seu pessoa_x existente (agrupamento greedy).
+     *
+     * Prova explicitamente a regra NÃO-negociável do líder: nenhum falante é
+     * auto-rotulado como médico. embeddingMedico é IGNORADO por identificarFalante —
+     * aqui NÃO o registramos de propósito, e mesmo assim a primeira fala é pessoa_0
+     * (no contrato antigo, sem médico registrado, ela viraria "MEDICO").
      *
      * Usa embeddings 512-dim L2-normalizados manuais (não depende de modelo ONNX):
-     *   - e0 = {1,0,...} registrado como médico; sim(e0,e0)=1.0 > 0.85 → "MEDICO".
-     *   - v com cos ≈ 0.90 ao médico → ainda "MEDICO".
-     *   - w com cos ≈ 0.50 ao médico → abaixo de 0.70 → cria "PACIENTE_1".
+     *   - eA = e0 (base canônica) → primeira aparição → pessoa_0.
+     *   - eB = e1 (ortogonal a eA, cos = 0 < 0.70) → nova voz → pessoa_1.
+     *   - repetir eA (cos = 1.0 > 0.70 com pessoa_0) → reconhece → pessoa_0.
      */
-    void tdd_motorPyannoteCppIdentificaMediano() {
+    void tdd_motorPyannoteCppClusteringPuroPessoaX() {
+        QSettings s;
+        s.setValue(SK::kDiarizacaoMaxFalantes, 9); // teto folgado: foco no rótulo, não no aviso
+        s.sync();
+
         MotorDiarizacaoPyannoteCpp motor;
         QVERIFY(motor.inicializar());
 
-        // Médico = base canônica e0 (512-dim, unitário L2).
-        std::vector<float> embMedico(512, 0.0f);
-        embMedico[0] = 1.0f;
-        motor.registrarMedico(embMedico);
+        // NÃO registramos médico de propósito — prova que o atalho "primeiro=MEDICO" sumiu.
+        std::vector<float> eA(512, 0.0f);
+        eA[0] = 1.0f; // primeira voz a aparecer
+        std::vector<float> eB(512, 0.0f);
+        eB[1] = 1.0f; // ortogonal a eA → voz distinta
 
-        // sim ≈ 0.90 com o médico: vetor unitário [0.90, sqrt(1-0.81), 0, ...].
-        std::vector<float> embAlto(512, 0.0f);
-        embAlto[0] = 0.90f;
-        embAlto[1] = std::sqrt(1.0f - 0.90f * 0.90f); // norma L2 = 1
-        QCOMPARE(motor.identificarFalante(embAlto), QString("MEDICO"));
+        // (a) primeiro falante → pessoa_0 (jamais "MEDICO")
+        const QString r0 = motor.identificarFalante(eA);
+        QCOMPARE(r0, QString("pessoa_0"));
+        QVERIFY2(r0 != QString("MEDICO"), "REGRA NÃO-NEGOCIÁVEL: nunca auto-rotular como MEDICO");
 
-        // sim ≈ 0.50 com o médico: unitário [0.50, sqrt(1-0.25), 0, ...] → abaixo de 0.70.
-        std::vector<float> embBaixo(512, 0.0f);
-        embBaixo[0] = 0.50f;
-        embBaixo[1] = std::sqrt(1.0f - 0.50f * 0.50f);
-        QCOMPARE(motor.identificarFalante(embBaixo), QString("PACIENTE_1"));
+        // (b) segunda voz distinta → pessoa_1
+        QCOMPARE(motor.identificarFalante(eB), QString("pessoa_1"));
+
+        // (c) a mesma voz (eA) retorna ao seu pessoa_0 existente (não cria pessoa_2)
+        QCOMPARE(motor.identificarFalante(eA), QString("pessoa_0"));
+        QCOMPARE(motor.totalFalantesCriados(), 2);
     }
 
     // ─── ID-293a: política de overflow CLÍNICO (teto = AVISO, NÃO corte) ───────────
     //
     // INVARIANTE CLÍNICA (decisão do líder 2026-06-05, NÃO-negociável): num prontuário
     // NUNCA se absorve a fala no falante mais próximo ("chute") e NUNCA "Desconhecido"
-    // para uma voz real. Toda voz não-reconhecida vira um novo PACIENTE_N RASTREÁVEL,
+    // para uma voz real. Toda voz não-reconhecida vira uma nova pessoa_N RASTREÁVEL,
     // MESMO além do teto configurado. O teto (kDiarizacaoMaxFalantes) deixou de CORTAR e
-    // passou a ser apenas LIMIAR DE AVISO. Estes testes provam:
+    // passou a ser apenas LIMIAR DE AVISO. R2-T1: os rótulos são pessoa_N (0-indexed),
+    // clustering puro — sem médico. Estes testes provam:
     //   1. estourar o teto cria um falante NOVO rastreável (não absorve);
     //   2. o aviso de teto (estado consultável + callback) dispara nesse momento;
     //   3. dentro do teto, o comportamento (match greedy + criação sequencial) é o mesmo.
-    // Os testes anteriores (ID-142/ID-285) que afirmavam absorção foram REESCRITOS aqui:
-    // a absorção era a violação que o ID-293a corrige.
 
     /**
-     * @brief ID-293a — Estourar o teto cria um PACIENTE_N RASTREÁVEL (não absorve).
+     * @brief ID-293a — Estourar o teto cria uma pessoa_N RASTREÁVEL (não absorve).
      *
      * Com teto = 9 e 10 embeddings ortogonais distintos (e0..e9, baixa similaridade entre
-     * si), o 10º falante vira "PACIENTE_10" — não é absorvido em nenhum PACIENTE_1..9.
+     * si), o 10º falante vira "pessoa_9" — não é absorvido em nenhum pessoa_0..8.
      */
     void tdd_motorPyannoteCppOverflowCriaFalanteRastreavel() {
         QSettings s;
@@ -590,24 +603,19 @@ private slots:
         MotorDiarizacaoPyannoteCpp motor;
         QVERIFY(motor.inicializar());
 
-        // Médico ortogonal a todos os pacientes (e511) para isolar o caminho de criação.
-        std::vector<float> embMedico(512, 0.0f);
-        embMedico[511] = 1.0f;
-        motor.registrarMedico(embMedico);
-
-        // 9 pacientes ortogonais (e0..e8) → PACIENTE_1..PACIENTE_9 (dentro do teto).
+        // 9 falantes ortogonais (e0..e8) → pessoa_0..pessoa_8 (dentro do teto).
         for (int i = 0; i < 9; ++i) {
             std::vector<float> emb(512, 0.0f);
             emb[static_cast<size_t>(i)] = 1.0f;
-            QCOMPARE(motor.identificarFalante(emb), QString("PACIENTE_%1").arg(i + 1));
+            QCOMPARE(motor.identificarFalante(emb), QString("pessoa_%1").arg(i));
         }
         QVERIFY2(!motor.tetoFoiExcedido(), "dentro do teto não há aviso de overflow");
 
-        // 10º falante ortogonal (e9): ALÉM do teto → cria PACIENTE_10 rastreável,
+        // 10º falante ortogonal (e9): ALÉM do teto → cria pessoa_9 rastreável,
         // NUNCA é absorvido em um slot existente.
         std::vector<float> emb10(512, 0.0f);
         emb10[9] = 1.0f;
-        QCOMPARE(motor.identificarFalante(emb10), QString("PACIENTE_10"));
+        QCOMPARE(motor.identificarFalante(emb10), QString("pessoa_9"));
         QCOMPARE(motor.totalFalantesCriados(), 10);
     }
 
@@ -634,23 +642,19 @@ private slots:
             cbTeto = teto;
         });
 
-        std::vector<float> embMedico(512, 0.0f);
-        embMedico[511] = 1.0f;
-        motor.registrarMedico(embMedico);
-
-        // 2 falantes ortogonais (dentro do teto): nenhum aviso.
+        // 2 falantes ortogonais (dentro do teto): nenhum aviso. → pessoa_0, pessoa_1.
         for (int i = 0; i < 2; ++i) {
             std::vector<float> emb(512, 0.0f);
             emb[static_cast<size_t>(i)] = 1.0f;
-            QCOMPARE(motor.identificarFalante(emb), QString("PACIENTE_%1").arg(i + 1));
+            QCOMPARE(motor.identificarFalante(emb), QString("pessoa_%1").arg(i));
         }
         QVERIFY2(!motor.tetoFoiExcedido(), "sem aviso enquanto dentro do teto");
         QCOMPARE(cbVezes, 0);
 
-        // 3º falante ortogonal (1º além do teto = 2): cria PACIENTE_3 e ACENDE o aviso.
+        // 3º falante ortogonal (1º além do teto = 2): cria pessoa_2 e ACENDE o aviso.
         std::vector<float> emb3(512, 0.0f);
         emb3[2] = 1.0f;
-        QCOMPARE(motor.identificarFalante(emb3), QString("PACIENTE_3"));
+        QCOMPARE(motor.identificarFalante(emb3), QString("pessoa_2"));
         QVERIFY2(motor.tetoFoiExcedido(), "estado consultável deve sinalizar overflow");
         QCOMPARE(cbVezes, 1);
         QCOMPARE(cbTotal, 3); // total atual de falantes
@@ -659,7 +663,7 @@ private slots:
         // 4º falante: callback dispara de novo (atualiza a contagem na UI); estado segue true.
         std::vector<float> emb4(512, 0.0f);
         emb4[3] = 1.0f;
-        QCOMPARE(motor.identificarFalante(emb4), QString("PACIENTE_4"));
+        QCOMPARE(motor.identificarFalante(emb4), QString("pessoa_3"));
         QCOMPARE(cbVezes, 2);
         QCOMPARE(cbTotal, 4);
         QVERIFY(motor.tetoFoiExcedido());
@@ -682,20 +686,16 @@ private slots:
         MotorDiarizacaoPyannoteCpp motor;
         QVERIFY(motor.inicializar());
 
-        std::vector<float> embMedico(512, 0.0f);
-        embMedico[511] = 1.0f;
-        motor.registrarMedico(embMedico);
-
-        // e0 → PACIENTE_1; repetir e0 → match greedy devolve PACIENTE_1 (não cria novo).
+        // e0 → pessoa_0; repetir e0 → match greedy devolve pessoa_0 (não cria novo).
         std::vector<float> emb1(512, 0.0f);
         emb1[0] = 1.0f;
-        QCOMPARE(motor.identificarFalante(emb1), QString("PACIENTE_1"));
-        QCOMPARE(motor.identificarFalante(emb1), QString("PACIENTE_1"));
+        QCOMPARE(motor.identificarFalante(emb1), QString("pessoa_0"));
+        QCOMPARE(motor.identificarFalante(emb1), QString("pessoa_0"));
 
-        // e1 distinto → PACIENTE_2 (criação sequencial).
+        // e1 distinto → pessoa_1 (criação sequencial).
         std::vector<float> emb2(512, 0.0f);
         emb2[1] = 1.0f;
-        QCOMPARE(motor.identificarFalante(emb2), QString("PACIENTE_2"));
+        QCOMPARE(motor.identificarFalante(emb2), QString("pessoa_1"));
 
         QCOMPARE(motor.totalFalantesCriados(), 2);
         QVERIFY2(!motor.tetoFoiExcedido(), "2 falantes com teto 3: sem overflow");
@@ -703,7 +703,7 @@ private slots:
 
     /**
      * @brief ID-293a — Leitura em RUNTIME do teto: começa com teto 1; o 2º falante
-     * distinto JÁ vira PACIENTE_2 rastreável (não é mais absorvido) e acende o aviso.
+     * distinto JÁ vira pessoa_1 rastreável (não é mais absorvido) e acende o aviso.
      * Subir o teto depois apenas silencia avisos futuros — o falante já existe.
      */
     void tdd_motorPyannoteCppOverflowLeRuntime() {
@@ -714,21 +714,17 @@ private slots:
         MotorDiarizacaoPyannoteCpp motor;
         QVERIFY(motor.inicializar());
 
-        std::vector<float> embMedico(512, 0.0f);
-        embMedico[511] = 1.0f;
-        motor.registrarMedico(embMedico);
-
         std::vector<float> emb1(512, 0.0f);
         emb1[0] = 1.0f;
         std::vector<float> emb2(512, 0.0f);
         emb2[1] = 1.0f; // ortogonal
 
-        QCOMPARE(motor.identificarFalante(emb1), QString("PACIENTE_1"));
+        QCOMPARE(motor.identificarFalante(emb1), QString("pessoa_0"));
         QVERIFY(!motor.tetoFoiExcedido());
 
-        // Teto 1 já está cheio → o 2º falante distinto vira PACIENTE_2 rastreável
-        // (ID-293a: NÃO é mais absorvido em PACIENTE_1) e acende o aviso.
-        QCOMPARE(motor.identificarFalante(emb2), QString("PACIENTE_2"));
+        // Teto 1 já está cheio → o 2º falante distinto vira pessoa_1 rastreável
+        // (ID-293a: NÃO é mais absorvido em pessoa_0) e acende o aviso.
+        QCOMPARE(motor.identificarFalante(emb2), QString("pessoa_1"));
         QVERIFY2(motor.tetoFoiExcedido(), "2º falante com teto 1 = overflow rastreável");
     }
 
@@ -747,9 +743,9 @@ private slots:
     /**
      * @brief ID-293c — Após fundir B→A, um embedding que casava em B agora retorna A.
      *
-     * Cria PACIENTE_1 (eA) e PACIENTE_2 (eB) ortogonais. Funde PACIENTE_2 → PACIENTE_1.
-     * Na fala seguinte, eB deve casar em PACIENTE_1 (multi-embedding) — NÃO recriar um
-     * PACIENTE_N (não ressuscita). PACIENTE_2 some da lista.
+     * Cria pessoa_0 (eA) e pessoa_1 (eB) ortogonais. Funde pessoa_1 → pessoa_0.
+     * Na fala seguinte, eB deve casar em pessoa_0 (multi-embedding) — NÃO recriar uma
+     * pessoa_N (não ressuscita). pessoa_1 some da lista.
      */
     void tdd_motorPyannoteCppFundirFalantesNaoRessuscita() {
         QSettings s;
@@ -759,29 +755,25 @@ private slots:
         MotorDiarizacaoPyannoteCpp motor;
         QVERIFY(motor.inicializar());
 
-        std::vector<float> embMedico(512, 0.0f);
-        embMedico[511] = 1.0f;
-        motor.registrarMedico(embMedico);
-
         std::vector<float> eA(512, 0.0f);
-        eA[0] = 1.0f; // → PACIENTE_1
+        eA[0] = 1.0f; // → pessoa_0
         std::vector<float> eB(512, 0.0f);
-        eB[1] = 1.0f; // ortogonal → PACIENTE_2
-        QCOMPARE(motor.identificarFalante(eA), QString("PACIENTE_1"));
-        QCOMPARE(motor.identificarFalante(eB), QString("PACIENTE_2"));
+        eB[1] = 1.0f; // ortogonal → pessoa_1
+        QCOMPARE(motor.identificarFalante(eA), QString("pessoa_0"));
+        QCOMPARE(motor.identificarFalante(eB), QString("pessoa_1"));
         QCOMPARE(motor.totalFalantesCriados(), 2);
 
-        // Funde PACIENTE_2 (origem) → PACIENTE_1 (destino).
-        motor.fundirFalantes("PACIENTE_2", "PACIENTE_1");
+        // Funde pessoa_1 (origem) → pessoa_0 (destino).
+        motor.fundirFalantes("pessoa_1", "pessoa_0");
 
-        // PACIENTE_2 sumiu da lista; sobra 1 slot.
+        // pessoa_1 sumiu da lista; sobra 1 slot.
         QCOMPARE(motor.totalFalantesCriados(), 1);
 
-        // A fala que ANTES era PACIENTE_2 (eB) agora casa em PACIENTE_1 (multi-embedding):
-        // NÃO ressuscita um PACIENTE_2 nem cria um PACIENTE_3.
-        QCOMPARE(motor.identificarFalante(eB), QString("PACIENTE_1"));
-        // E a voz original do destino (eA) segue casando em PACIENTE_1.
-        QCOMPARE(motor.identificarFalante(eA), QString("PACIENTE_1"));
+        // A fala que ANTES era pessoa_1 (eB) agora casa em pessoa_0 (multi-embedding):
+        // NÃO ressuscita uma pessoa_1 nem cria uma pessoa_2.
+        QCOMPARE(motor.identificarFalante(eB), QString("pessoa_0"));
+        // E a voz original do destino (eA) segue casando em pessoa_0.
+        QCOMPARE(motor.identificarFalante(eA), QString("pessoa_0"));
         QCOMPARE(motor.totalFalantesCriados(), 1);
     }
 
@@ -797,29 +789,25 @@ private slots:
         MotorDiarizacaoPyannoteCpp motor;
         QVERIFY(motor.inicializar());
 
-        std::vector<float> embMedico(512, 0.0f);
-        embMedico[511] = 1.0f;
-        motor.registrarMedico(embMedico);
-
         std::vector<float> eA(512, 0.0f);
         eA[0] = 1.0f;
-        QCOMPARE(motor.identificarFalante(eA), QString("PACIENTE_1"));
+        QCOMPARE(motor.identificarFalante(eA), QString("pessoa_0"));
 
         // origem inexistente → no-op (não remove nada, não lança).
-        motor.fundirFalantes("PACIENTE_99", "PACIENTE_1");
+        motor.fundirFalantes("pessoa_99", "pessoa_0");
         QCOMPARE(motor.totalFalantesCriados(), 1);
         // destino inexistente → no-op (não remove a origem sem destino p/ acolher).
-        motor.fundirFalantes("PACIENTE_1", "PACIENTE_99");
+        motor.fundirFalantes("pessoa_0", "pessoa_99");
         QCOMPARE(motor.totalFalantesCriados(), 1);
         // origem == destino → no-op.
-        motor.fundirFalantes("PACIENTE_1", "PACIENTE_1");
+        motor.fundirFalantes("pessoa_0", "pessoa_0");
         QCOMPARE(motor.totalFalantesCriados(), 1);
-        QCOMPARE(motor.identificarFalante(eA), QString("PACIENTE_1"));
+        QCOMPARE(motor.identificarFalante(eA), QString("pessoa_0"));
     }
 
     /**
-     * @brief ID-293c — removerFalante tira o slot da lista; a voz removida vira um
-     * NOVO PACIENTE_N na fala seguinte (o slot não é mais reconhecido).
+     * @brief ID-293c — removerFalante tira o slot da lista; a voz removida vira uma
+     * NOVA pessoa_N na fala seguinte (o slot não é mais reconhecido).
      *
      * O zeroing biométrico (OPENSSL_cleanse) do embedding removido não é unit-testável
      * sem UB (memória liberada); é garantido pelo mesmo padrão de reset()/dtor (ID-175).
@@ -832,25 +820,21 @@ private slots:
         MotorDiarizacaoPyannoteCpp motor;
         QVERIFY(motor.inicializar());
 
-        std::vector<float> embMedico(512, 0.0f);
-        embMedico[511] = 1.0f;
-        motor.registrarMedico(embMedico);
-
         std::vector<float> eA(512, 0.0f);
         eA[0] = 1.0f;
         std::vector<float> eB(512, 0.0f);
         eB[1] = 1.0f;
-        QCOMPARE(motor.identificarFalante(eA), QString("PACIENTE_1"));
-        QCOMPARE(motor.identificarFalante(eB), QString("PACIENTE_2"));
+        QCOMPARE(motor.identificarFalante(eA), QString("pessoa_0"));
+        QCOMPARE(motor.identificarFalante(eB), QString("pessoa_1"));
         QCOMPARE(motor.totalFalantesCriados(), 2);
 
-        // Remove PACIENTE_1 (ex.: ruído). Some da lista.
-        motor.removerFalante("PACIENTE_1");
+        // Remove pessoa_0 (ex.: ruído). Some da lista (sobra 1 → pessoa_1).
+        motor.removerFalante("pessoa_0");
         QCOMPARE(motor.totalFalantesCriados(), 1);
 
-        // eA não é mais reconhecido → cria um novo PACIENTE_N (numerado pelo size+1).
+        // eA não é mais reconhecido → cria uma nova pessoa_N (numerada pelo size atual = 1).
         const QString novo = motor.identificarFalante(eA);
-        QVERIFY2(novo != QString("PACIENTE_1") || motor.totalFalantesCriados() == 2,
+        QVERIFY2(novo != QString("pessoa_0") || motor.totalFalantesCriados() == 2,
                  "voz removida deve virar um novo slot, não ressuscitar o antigo");
         QCOMPARE(motor.totalFalantesCriados(), 2);
     }
@@ -862,29 +846,31 @@ private slots:
         MotorDiarizacaoPyannoteCpp motor;
         QVERIFY(motor.inicializar());
         // Sem falantes: remover qualquer id é no-op (não lança, não muda contagem).
-        motor.removerFalante("PACIENTE_1");
+        motor.removerFalante("pessoa_0");
         QCOMPARE(motor.totalFalantesCriados(), 0);
     }
 
     // ─── ID-112: DiarizacaoAsync (wrapper async paralelo ao STT + fallback) ────────
 
     /**
-     * @brief ID-112 — Fallback: motor de diarização ausente (nullptr) ⇒ o QFuture
-     * resolve para "MEDICO" sem extrair embedding.
+     * @brief ID-112 / R2-T1 — Fallback: motor de diarização ausente (nullptr) ⇒ o QFuture
+     * resolve para "pessoa_0" sem extrair embedding (NUNCA "MEDICO").
      *
      * Garante a degradação graciosa: quando IMotorDiarizacao não está disponível, o
-     * pipeline não falha — atribui a fala ao médico. waitForFinished() bloqueia até a
-     * tarefa do thread pool concluir.
+     * pipeline não falha — atribui a fala a um único falante genérico (pessoa_0), que o
+     * usuário renomeia depois. waitForFinished() bloqueia até a tarefa do pool concluir.
      */
-    void tdd_diarizacaoAsyncSemMotorRetornaMedico() {
+    void tdd_diarizacaoAsyncSemMotorRetornaPessoa0() {
         QFuture<QString> f = DiarizacaoAsync::iniciarAsync(nullptr, IAudioFrame{});
         f.waitForFinished();
-        QCOMPARE(f.result(), QStringLiteral("MEDICO"));
+        QCOMPARE(f.result(), QStringLiteral("pessoa_0"));
+        QVERIFY2(f.result() != QStringLiteral("MEDICO"),
+                 "REGRA NÃO-NEGOCIÁVEL: o fallback nunca pode emitir MEDICO");
     }
 
     /**
      * @brief ID-112 — Com motor presente: extrai embedding + identifica em thread pool,
-     * devolvendo o falante do motor ("PACIENTE_1" no fake).
+     * devolvendo o falante do motor ("pessoa_0" no fake).
      *
      * Exercita o caminho completo (extract → identify → OPENSSL_cleanse do embedding)
      * em paralelo, provando que o wrapper repassa fielmente o resultado da porta.
@@ -894,7 +880,7 @@ private slots:
         IAudioFrame frame{{0.1f, 0.2f, 0.3f}, 16000, 1};
         auto f = DiarizacaoAsync::iniciarAsync(&fake, std::move(frame));
         f.waitForFinished();
-        QCOMPARE(f.result(), QStringLiteral("PACIENTE_1"));
+        QCOMPARE(f.result(), QStringLiteral("pessoa_0"));
     }
 };
 

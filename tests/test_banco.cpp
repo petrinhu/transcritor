@@ -269,7 +269,7 @@ private slots:
         GerenciadorBanco banco;
         QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
         QVERIFY(banco.salvarSessao("Teste").has_value());
-        QVERIFY(banco.salvarSegmento(banco.sessaoAtualId(), 1000, "MEDICO", "Paciente refere dor")
+        QVERIFY(banco.salvarSegmento(banco.sessaoAtualId(), 1000, "pessoa_0", "Paciente refere dor")
                     .has_value());
         QVERIFY(banco.carregarSessao(banco.sessaoAtualId()).has_value());
         auto segs = banco.carregarSegmentos(banco.sessaoAtualId());
@@ -285,7 +285,7 @@ private slots:
         QVERIFY(banco.salvarSessao("Para Deletar").has_value());
         int id = banco.sessaoAtualId();
         // Segmento garante que o CASCADE + secure_delete tem o que expurgar.
-        QVERIFY(banco.salvarSegmento(id, 0, "MEDICO", "texto a expurgar").has_value());
+        QVERIFY(banco.salvarSegmento(id, 0, "pessoa_0", "texto a expurgar").has_value());
         QVERIFY(banco.deletarSessao(id).has_value());
         auto lista = banco.listarSessoes();
         QVERIFY(lista.has_value());
@@ -318,7 +318,7 @@ private slots:
         for (int i = 0; i < 8; ++i) {
             QVERIFY(
                 banco
-                    .salvarSegmento(id, i * 1000, "MEDICO",
+                    .salvarSegmento(id, i * 1000, "pessoa_0",
                                     QString("Paciente refere dor cronica e ansiedade #%1").arg(i))
                     .has_value());
         }
@@ -372,8 +372,8 @@ private slots:
         // Sentinel único: facilita auditar o RAW dump e prova que NEM o plaintext
         // (não deve estar lá — é cifrado) NEM o ciphertext sobrevivem.
         const QByteArray sentinel = "SENTINEL_DE_TESTE_12345";
-        QVERIFY(
-            banco.salvarSegmento(sessaoId, 0, "MEDICO", QString::fromLatin1(sentinel)).has_value());
+        QVERIFY(banco.salvarSegmento(sessaoId, 0, "pessoa_0", QString::fromLatin1(sentinel))
+                    .has_value());
 
         // ── Captura o ciphertext REAL via conexão SQLite direta ao arquivo ──
         // (a conexão interna do GerenciadorBanco não é exposta; seguimos o padrão
@@ -448,7 +448,7 @@ private slots:
         // Vários segmentos forçam escrita real de páginas (PII cifrada) no -wal.
         for (int i = 0; i < 8; ++i) {
             QVERIFY(banco
-                        .salvarSegmento(sessaoId, i * 1000, "MEDICO",
+                        .salvarSegmento(sessaoId, i * 1000, "pessoa_0",
                                         QString("Paciente refere dor cronica #%1").arg(i))
                         .has_value());
         }
@@ -487,8 +487,9 @@ private slots:
             GerenciadorBanco banco;
             QVERIFY(banco.abrirBanco(dbPath, "senha").has_value());
             QVERIFY(banco.salvarSessao("Teste").has_value());
-            QVERIFY(banco.salvarSegmento(banco.sessaoAtualId(), 0, "MEDICO", "texto secreto unico")
-                        .has_value());
+            QVERIFY(
+                banco.salvarSegmento(banco.sessaoAtualId(), 0, "pessoa_0", "texto secreto unico")
+                    .has_value());
         }
         QFile f(dbPath);
         QVERIFY(f.open(QIODevice::ReadOnly));
@@ -622,7 +623,7 @@ private slots:
         QTemporaryDir dir;
         GerenciadorBanco banco;
         QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
-        auto r = banco.salvarSegmento(0, 1000, "MEDICO", "texto");
+        auto r = banco.salvarSegmento(0, 1000, "pessoa_0", "texto");
         QVERIFY2(!r.has_value(), "sessaoId <= 0 deve falhar");
         QCOMPARE(r.error(), ErroDb::SessaoInvalida);
     }
@@ -676,12 +677,12 @@ private slots:
         QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
 
         // Boundary: zero é o primeiro id inválido (ids válidos começam em 1).
-        auto rZero = banco.salvarSegmento(0, 1000, "MEDICO", "texto");
+        auto rZero = banco.salvarSegmento(0, 1000, "pessoa_0", "texto");
         QVERIFY2(!rZero.has_value(), "sessaoId == 0 deve falhar (precondição de contrato)");
         QCOMPARE(rZero.error(), ErroDb::SessaoInvalida);
 
         // Off-by-one no lado negativo: o predicado é `<= 0`, não `== 0`.
-        auto rNeg = banco.salvarSegmento(-5, 1000, "MEDICO", "texto");
+        auto rNeg = banco.salvarSegmento(-5, 1000, "pessoa_0", "texto");
         QVERIFY2(!rNeg.has_value(), "sessaoId negativo deve falhar (precondição de contrato)");
         QCOMPARE(rNeg.error(), ErroDb::SessaoInvalida);
     }
@@ -700,7 +701,7 @@ private slots:
         QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
         // Nenhuma sessão criada → id 99999 (> 0, mas órfão) viola a FK no INSERT.
 
-        auto r = banco.salvarSegmento(99999, 0, "MEDICO", "texto");
+        auto r = banco.salvarSegmento(99999, 0, "pessoa_0", "texto");
         QVERIFY2(!r.has_value(), "salvarSegmento em sessão inexistente deve falhar (FK violation)");
         QCOMPARE(r.error(), ErroDb::IoFalhou);
     }
@@ -790,8 +791,8 @@ private slots:
 
         QVERIFY(banco.salvarSessao("Consulta antiga").has_value());
         const int idAntiga = banco.sessaoAtualId();
-        QVERIFY(
-            banco.salvarSegmento(idAntiga, 0, "MEDICO", "PII a expurgar por retencao").has_value());
+        QVERIFY(banco.salvarSegmento(idAntiga, 0, "pessoa_0", "PII a expurgar por retencao")
+                    .has_value());
 
         QVERIFY(banco.salvarSessao("Consulta recente").has_value());
 

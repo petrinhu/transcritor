@@ -15,10 +15,10 @@ class QContextMenuEvent;
  * Camada: Frontend
  * Inline rename via double-click; emite falanteRenomeado(falanteId, novoNome).
  *
- * ID-30: ao atingir o teto de pacientes (LIMITE_PACIENTES, espelha
- * MotorDiarizacao::LIMITE_FALANTES) emite limiteFalantesAtingido() para a UI
- * exibir o aviso visual. O backend retorna "Desconhecido" quando estoura o teto
- * (ver motor_diarizacao.cpp) — isso também dispara o aviso aqui.
+ * ID-30 / R2-T1: ao atingir o teto de falantes (LIMITE_PACIENTES) emite
+ * limiteFalantesAtingido() para a UI exibir o aviso visual. Clustering puro: NÃO há
+ * médico — TODOS os falantes (pessoa_x) contam para o teto. O id "Desconhecido"
+ * (embedding vazio) também dispara o aviso aqui.
  * ID-67: setFalanteAtivo aplica um pulse (highlight de fundo por ~500ms).
  */
 class ListaFalantes : public QListWidget {
@@ -45,9 +45,9 @@ public:
 
     void setFalanteAtivo(const QString& falanteId);
     QColor corDoFalante(const QString& falanteId) const;
-    /// Quantidade de slots de paciente ocupados (exclui o médico).
+    /// Quantidade de falantes (pessoa_x) ocupados (R2-T1: clustering puro, sem médico).
     [[nodiscard]] int totalPacientes() const;
-    /// True quando o teto de pacientes foi atingido (ID-30).
+    /// True quando o teto de falantes foi atingido (ID-30).
     [[nodiscard]] bool limiteAtingido() const;
     /// ID-293c: realce visual forte e não-bloqueante de aviso de teto (spec #5).
     void aplicarRealceAvisoTeto();

@@ -3,10 +3,13 @@
 #include <QRegularExpression>
 
 bool GateRevisaoFalantes::ehRotuloGenerico(const QString& displayName) {
-    // Ancorado (^...$) e case-insensitive: PACIENTE_<n>, MANUAL_<n> ou Desconhecido.
-    // Rótulos clínicos reais ("Paciente", "Acompanhante", "Mãe do paciente") NÃO casam.
+    // Ancorado (^...$) e case-insensitive: pessoa_<n>, PACIENTE_<n>, MANUAL_<n> ou
+    // Desconhecido. R2-T1: pessoa_<n> é o rótulo genérico do clustering puro — ainda NÃO
+    // nomeado pelo usuário, logo pendente de revisão antes do export. PACIENTE_<n> é
+    // mantido por compatibilidade com sessões/bancos antigos. Rótulos clínicos reais
+    // ("Paciente", "Acompanhante", "Mãe do paciente") NÃO casam.
     static const QRegularExpression re(
-        QStringLiteral("^(?:PACIENTE_\\d+|MANUAL_\\d+|Desconhecido)$"),
+        QStringLiteral("^(?:pessoa_\\d+|PACIENTE_\\d+|MANUAL_\\d+|Desconhecido)$"),
         QRegularExpression::CaseInsensitiveOption);
     return re.match(displayName).hasMatch();
 }

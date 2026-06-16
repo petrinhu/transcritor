@@ -30,7 +30,7 @@ public:
      *
      * @param sessaoId ID da sessão (obtido via GerenciadorBanco::sessaoAtualId)
      * @param ts_ms Timestamp Unix em milissegundos
-     * @param falanteId Identificador do falante (ex: "MEDICO", "PACIENTE_1") — plaintext
+     * @param falanteId Identificador do falante (ex: "pessoa_0", "pessoa_1") — plaintext
      * @param texto Texto do segmento — criptografado com AES-256-GCM (DEK)
      * @param audioRefEnc Referência de áudio criptografada (opcional, padrão vazio para ID-26)
      *

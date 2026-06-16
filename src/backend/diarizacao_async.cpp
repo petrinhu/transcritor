@@ -6,9 +6,11 @@
 QFuture<QString> DiarizacaoAsync::iniciarAsync(IMotorDiarizacao* diarizacao, IAudioFrame frame) {
 
     if (!diarizacao) {
-        // Fallback (ID-112): motor de diarização ausente → atribui ao médico sem
-        // extrair embedding. QFuture já resolvido com "MEDICO" (degradação graciosa).
-        return QtConcurrent::run([]() -> QString { return QStringLiteral("MEDICO"); });
+        // Fallback (ID-112): motor de diarização ausente → atribui ao primeiro falante
+        // genérico sem extrair embedding. R2-T1: rótulo genérico de clustering puro
+        // (pessoa_0), NUNCA "MEDICO" (não há identificação de médico por voz). QFuture já
+        // resolvido (degradação graciosa); o usuário renomeia o falante na sidebar depois.
+        return QtConcurrent::run([]() -> QString { return QStringLiteral("pessoa_0"); });
     }
 
     // Captura o frame por MOVE para dentro do lambda: a cópia local (parâmetro por

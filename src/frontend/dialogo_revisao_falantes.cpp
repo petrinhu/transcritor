@@ -55,7 +55,7 @@ void DialogoRevisaoFalantes::construirUi() {
 
     auto* intro = new QLabel("Antes de exportar o prontuário, identifique cada falante.\n"
                              "Dê um nome ou rótulo clínico (ex.: \"Paciente\", \"Acompanhante\"), "
-                             "ou descarte como ruído. \"PACIENTE_N\" não conta como nomeado.",
+                             "ou descarte como ruído. \"pessoa_N\" não conta como nomeado.",
                              this);
     intro->setObjectName("labelIntro");
     intro->setWordWrap(true);

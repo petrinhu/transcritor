@@ -52,7 +52,7 @@ public:
         return 0.0f;
     }
     void registrarMedico(const std::vector<float>&) override {}
-    QString identificarFalante(const std::vector<float>&) override { return "MEDICO"; }
+    QString identificarFalante(const std::vector<float>&) override { return "pessoa_0"; }
 };
 
 class MockCriptografia : public ICriptografia {
@@ -90,12 +90,12 @@ private slots:
     void atdd_SegmentoTranscricaoExisteEmFoundation() {
         SegmentoTranscricao seg;
         seg.ts_ms = 1000LL;
-        seg.falante_id = "MEDICO";
+        seg.falante_id = "pessoa_0";
         seg.texto = "Pressão arterial 120x80.";
         seg.confianca = 0.9f;
 
         QCOMPARE(seg.ts_ms, 1000LL);
-        QCOMPARE(seg.falante_id, QString("MEDICO"));
+        QCOMPARE(seg.falante_id, QString("pessoa_0"));
         QCOMPARE(seg.texto, QString("Pressão arterial 120x80."));
         QVERIFY(seg.confianca > 0.0f);
     }
@@ -129,7 +129,7 @@ private slots:
         // Emite sinal com segmento simulado
         SegmentoTranscricao seg;
         seg.ts_ms = QDateTime::currentMSecsSinceEpoch();
-        seg.falante_id = "MEDICO";
+        seg.falante_id = "pessoa_0";
         seg.texto = "Texto da consulta.";
         seg.confianca = 0.8f;
         emit foundation.novaTranscricao(seg);
@@ -153,7 +153,7 @@ private slots:
     void testCamposIndependentes() {
         SegmentoTranscricao a, b;
         a.ts_ms = 500LL;
-        a.falante_id = "PACIENTE_1";
+        a.falante_id = "pessoa_1";
         a.texto = "Dói aqui.";
         a.confianca = 0.75f;
 
@@ -167,7 +167,7 @@ private slots:
     void testIgualdade() {
         SegmentoTranscricao a, b;
         a.ts_ms = 1000LL;
-        a.falante_id = "MEDICO";
+        a.falante_id = "pessoa_0";
         a.texto = "Ok.";
         a.confianca = 1.0f;
 
@@ -178,7 +178,7 @@ private slots:
     void testDesigualdadePorTexto() {
         SegmentoTranscricao a, b;
         a.ts_ms = b.ts_ms = 1000LL;
-        a.falante_id = b.falante_id = "MEDICO";
+        a.falante_id = b.falante_id = "pessoa_0";
         a.texto = "Ok.";
         b.texto = "Diferente.";
         a.confianca = b.confianca = 1.0f;
@@ -191,8 +191,8 @@ private slots:
         a.ts_ms = b.ts_ms = 1000LL;
         a.texto = b.texto = "texto";
         a.confianca = b.confianca = 0.5f;
-        a.falante_id = "MEDICO";
-        b.falante_id = "PACIENTE_1";
+        a.falante_id = "pessoa_0";
+        b.falante_id = "pessoa_1";
 
         QVERIFY(!(a == b));
     }
@@ -205,7 +205,7 @@ private slots:
     void testToDisplayStringContemNomeETexto() {
         SegmentoTranscricao seg;
         seg.ts_ms = QDateTime::currentMSecsSinceEpoch();
-        seg.falante_id = "MEDICO";
+        seg.falante_id = "pessoa_0";
         seg.texto = "Diagnóstico preliminar.";
         seg.confianca = 0.9f;
 

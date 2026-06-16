@@ -107,7 +107,7 @@ private slots:
                 return 0.5f;
             }
             void registrarMedico(const std::vector<float>&) override {}
-            QString identificarFalante(const std::vector<float>&) override { return "MÉDICO"; }
+            QString identificarFalante(const std::vector<float>&) override { return "pessoa_0"; }
         };
 
         MockMotorSpy mockMotor;
@@ -157,7 +157,7 @@ private slots:
                 registrarFoiChamado = true;
                 embeddingRegistrado = emb;
             }
-            QString identificarFalante(const std::vector<float>&) override { return "MÉDICO"; }
+            QString identificarFalante(const std::vector<float>&) override { return "pessoa_0"; }
         };
 
         auto mockDiar = std::make_unique<MockDiarizacaoSpy>();

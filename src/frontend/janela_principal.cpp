@@ -612,13 +612,12 @@ void JanelaPrincipal::setupConexoes() {
             QDateTime dt = QDateTime::fromMSecsSinceEpoch(seg.ts_ms);
             cursor.insertText(dt.toString("[HH:mm:ss] - "), fmtTs);
 
-            // W8 ID-54: o nome do MÉDICO recebe peso bold; o paciente, peso normal.
-            // A cor já distingue cada falante (paleta); o bold passa a ser o marcador
-            // semântico exclusivo do médico ("MEDICO" = id sintético do MotorDiarizacao).
-            const bool ehMedico = seg.falante_id.compare("MEDICO", Qt::CaseInsensitive) == 0;
+            // R2-T1: a diarização é clustering não-supervisionado puro — NÃO há médico
+            // (nem marcador bold para ele). Todos os falantes (pessoa_x) renderizam com
+            // peso normal; a COR da paleta é o único marcador que distingue cada falante.
             QTextCharFormat fmtNome;
             fmtNome.setForeground(cor);
-            fmtNome.setFontWeight(ehMedico ? QFont::Bold : QFont::Normal);
+            fmtNome.setFontWeight(QFont::Normal);
             cursor.insertText("[" + displayName + "]: ", fmtNome);
 
             // ID-304: o corpo do texto NÃO fixa cor — herda a cor do QTextEdit definida
@@ -1034,11 +1033,11 @@ void JanelaPrincipal::_renderizarEditor() {
         QDateTime dt = QDateTime::fromMSecsSinceEpoch(seg.ts_ms);
         cursor.insertText(dt.toString("[HH:mm:ss] - "), fmtTs);
 
-        // W8 ID-54: bold só para o médico (mesma regra do append incremental).
-        const bool ehMedico = fidEfetivo.compare("MEDICO", Qt::CaseInsensitive) == 0;
+        // R2-T1: clustering puro, sem médico — peso normal para todos (ver append
+        // incremental). A cor da paleta distingue cada falante (pessoa_x).
         QTextCharFormat fmtNome;
         fmtNome.setForeground(cor);
-        fmtNome.setFontWeight(ehMedico ? QFont::Bold : QFont::Normal);
+        fmtNome.setFontWeight(QFont::Normal);
         cursor.insertText("[" + displayName + "]: ", fmtNome);
 
         // ID-304: herda a cor de texto do QTextEdit (QSS de tema) — ver comentário no
@@ -1499,8 +1498,8 @@ void JanelaPrincipal::exportarTranscricao() {
 
     // ID-293b: gate de revisão nominal obrigatória NO EXPORT. Invariante clínica:
     // nenhum prontuário exportado pode conter falante de rótulo genérico
-    // (PACIENTE_N / MANUAL_N / Desconhecido). O gate age SOMENTE no export — o
-    // banco cifrado interno pode manter PACIENTE_N transitório. Falantes
+    // (pessoa_N / PACIENTE_N / MANUAL_N / Desconhecido). O gate age SOMENTE no export — o
+    // banco cifrado interno pode manter pessoa_N transitório. Falantes
     // descartados como ruído têm seus segmentos filtrados do conjunto exportado.
     // Roda antes do aviso LGPD: primeiro identifica-se quem fala, depois confirma-se
     // o dado clínico em claro.
