@@ -17,6 +17,23 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
+# Módulos CMake próprios (cmake/*.cmake — ex.: SherpaOnnx.cmake).
+list(PREPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
+
+# Cache de downloads do FetchContent FORA do build dir, p/ sobreviver a
+# `rm -rf build` (reprodutível: máquina limpa rebaixa por URL+hash; máquina com
+# cache reusa). Override com -DFETCHCONTENT_BASE_DIR=<dir>. NÃO usar /tmp
+# (efêmero) — a auditoria condenou deps em /tmp. Detalhe: docs/RUNTIME_GPU.md.
+if(NOT FETCHCONTENT_BASE_DIR)
+    if(DEFINED ENV{TRANSCRITOR_DEPS_CACHE})
+        set(FETCHCONTENT_BASE_DIR "$ENV{TRANSCRITOR_DEPS_CACHE}"
+            CACHE PATH "Cache de downloads do FetchContent" FORCE)
+    else()
+        set(FETCHCONTENT_BASE_DIR "$ENV{HOME}/.cache/transcritor-deps"
+            CACHE PATH "Cache de downloads do FetchContent" FORCE)
+    endif()
+endif()
+
 # Build type
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
@@ -229,6 +246,20 @@ elseif(WITH_FASTER_WHISPER)
     message(STATUS "MotorFasterWhisper: CTranslate2 v4.7.2 from-source habilitado (CPU-only INT8).")
 else()
     message(STATUS "MotorFasterWhisper: desativado (use -DWITH_FASTER_WHISPER=ON para habilitar).")
+endif()
+
+# ── sherpa-onnx (engine STT + diarização, reescrita-core-sherpa, R1.1) ────────
+# Engine zero-Python sobre onnxruntime COM CUDA. Integração reprodutível
+# (tarball + wheels NVIDIA por URL+SHA256, sem /tmp, sem ollama) isolada em
+# cmake/SherpaOnnx.cmake. ON: define HAS_SHERPA_ONNX + alvo sherpa_onnx::cxx.
+# OFF: nada é linkado (código futuro fica atrás de #ifdef HAS_SHERPA_ONNX).
+# O adapter de produção (R1.3) e o empacotamento distribuível (R3) vêm depois;
+# aqui só o BUILD + RUNTIME LOCAL precisam funcionar reprodutivelmente.
+option(WITH_SHERPA_ONNX "Integrar o engine sherpa-onnx (CUDA) ao build" ON)
+if(WITH_SHERPA_ONNX)
+    include(SherpaOnnx)
+else()
+    message(STATUS "sherpa-onnx: desativado (use -DWITH_SHERPA_ONNX=ON para habilitar).")
 endif()
 
 # ── QtKeychain (guarda da chave-mestra no keyring do SO, ID-169 / ADR-0002) ───
@@ -520,6 +551,16 @@ elseif(WITH_FASTER_WHISPER)
     target_include_directories(transcritor_core PRIVATE ${ctranslate2_SOURCE_DIR}/include)
 endif()
 
+# sherpa-onnx: propaga includes + HAS_SHERPA_ONNX + libs (cxx/c-api/onnxruntime)
+# ao core e a quem dele depende (executável + testes). Como o ALIAS é INTERFACE
+# com PUBLIC aqui, o adapter R1.3 (em src/backend/) já enxergará a CXX API. O
+# rpath dos .so de runtime (incl. providers CUDA carregados por dlopen) é embutido
+# nos CONSUMIDORES finais (executável + smoke + testes) — ver sherpa_onnx_apply_rpath.
+if(WITH_SHERPA_ONNX)
+    target_link_libraries(transcritor_core PUBLIC sherpa_onnx::cxx)
+    sherpa_onnx_apply_rpath(transcritor_core)
+endif()
+
 if(Vulkan_FOUND)
     target_link_libraries(transcritor_core PUBLIC Vulkan::Vulkan)
 endif()
@@ -527,6 +568,30 @@ endif()
 # ── Executable ────────────────────────────────────────────────────────────────
 add_executable(${PROJECT_NAME} src/main.cpp)
 target_link_libraries(${PROJECT_NAME} PRIVATE transcritor_core)
+# Embute o rpath dos .so do sherpa-onnx + CUDA no executável (runtime local).
+if(WITH_SHERPA_ONNX)
+    sherpa_onnx_apply_rpath(${PROJECT_NAME})
+endif()
+
+# ── Smoke do sherpa-onnx (R1.1): compila + LINKA + cria config provider=cuda ──
+# Prova reprodutível de que a integração da lib está completa (headers + link +
+# runtime). NÃO faz inferência pesada: só monta um OfflineRecognizerConfig
+# (provider="cuda"), tenta criar o recognizer (sem modelo → handle nulo é OK e
+# ESPERADO) e imprime OK. Vira um teste ctest (tests_sherpa_smoke) quando há
+# sherpa, exercitando a cadeia de .so (incl. dlopen dos providers CUDA).
+if(WITH_SHERPA_ONNX)
+    add_executable(sherpa_smoke tools/sherpa_smoke.cpp)
+    target_link_libraries(sherpa_smoke PRIVATE sherpa_onnx::cxx)
+    sherpa_onnx_apply_rpath(sherpa_smoke)
+    # Registra como ctest: prova link+load+config a cada `ctest`. As .so do dir
+    # consolidado já têm RUNPATH=$ORIGIN (autossuficientes) e o binário tem o dir
+    # no BUILD_RPATH — não precisa de LD_LIBRARY_PATH. Mantemos um prepend por
+    # robustez (cinto e suspensório), sem depender dele.
+    add_test(NAME tests_sherpa_smoke COMMAND sherpa_smoke)
+    set_tests_properties(tests_sherpa_smoke PROPERTIES
+        ENVIRONMENT "LD_LIBRARY_PATH=${SHERPA_ONNX_RUNTIME_LIB_DIR}:$ENV{LD_LIBRARY_PATH}")
+    message(STATUS "sherpa-onnx: smoke target 'sherpa_smoke' + ctest 'tests_sherpa_smoke' habilitados.")
+endif()
 
 # ── Install ───────────────────────────────────────────────────────────────────
 include(GNUInstallDirs)

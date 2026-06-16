@@ -50,6 +50,11 @@ cmake_install.cmake
 CTestTestfile.cmake
 Makefile
 *.cmake
+# Exceção: módulos CMake FONTE do projeto (versionados) — ex.: cmake/SherpaOnnx.cmake.
+# A regra *.cmake acima visa artefatos GERADOS (cmake_install/CTestTestfile/…);
+# os módulos em cmake/ são código-fonte e DEVEM ir pro repo (build reproduzível).
+!cmake/
+!cmake/*.cmake
 
 # ============================================================================
 # Models & Dependencies (baixados em runtime)
