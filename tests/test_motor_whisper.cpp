@@ -305,26 +305,39 @@ private slots:
         QVERIFY(!mq.transcrever(IAudioFrame{}).has_value()); // sem modelo/frame vazio → nullopt
     }
 
-    // ─── Margem de VRAM: avaliarModeloNaGpu (ID-305/ID-313) ────────────────────
-    // Lógica PURA consultável pela UI (ID-306) antes de gravar. ID-313: overhead
-    // PROPORCIONAL ao modelo via PerfilEngine::whisperPadrao (base=350, porMb=0.37).
+    // ─── Margem de VRAM: avaliarModeloNaGpu (ID-305/ID-313/ID-318) ─────────────
+    // Lógica PURA consultável pela UI (ID-306) antes de gravar. ID-318: overhead
+    // RECALIBRADO para flash_attn (PerfilEngine::whisperPadrao base=250, porMb=0.09).
+    // vram_mb aqui é a VRAM TOTAL da placa (o gate passa o total, não a livre — o
+    // modelo carrega no boot e OCUPA a VRAM; usar a livre dupla-contaria o modelo).
     // Exige perfil.vramNecessariaMb(modelo) <= vram_mb para GpuOk.
 
-    // Cenário do crash: large-v3 (~3094MB) em RTX 3050 (4096MB). need ≈ 3094+350+1144
-    // = 4588 > 4096 → PrecisaCpu (não estoura a VRAM).
-    void tdd_largeV3Em4GBPrecisaCpu() {
-        QVERIFY(MotorWhisper::avaliarModeloNaGpu(3094, 4096) ==
-                MotorWhisper::AjusteModelo::PrecisaCpu);
+    // ID-318 — o bug do líder: large-v3 (~3094MB) em RTX 3050 (4096MB TOTAL) CARREGA
+    // na GPU (flash_attn). need ≈ 3094+250+278 = 3622 <= 4096 → GpuOk (antes, com a
+    // calibração pré-flash_attn, dava 4588 > 4096 e reprovava um modelo que cabe).
+    void tdd_largeV3Em4GBTotalGpuOk() {
+        QVERIFY(MotorWhisper::avaliarModeloNaGpu(3094, 4096) == MotorWhisper::AjusteModelo::GpuOk);
     }
 
-    // Modelo pequeno (small ~500MB) em 4GB: need ≈ 500+350+185 = 1035 <= 4096 → GpuOk.
+    // Modelo pequeno (small ~500MB) em 4GB: need ≈ 500+250+45 = 795 <= 4096 → GpuOk.
     void tdd_smallEm4GBGpuOk() {
         QVERIFY(MotorWhisper::avaliarModeloNaGpu(500, 4096) == MotorWhisper::AjusteModelo::GpuOk);
+    }
+
+    // medium (1528) em 4GB: need ≈ 1528+250+137 = 1915 <= 4096 → GpuOk.
+    void tdd_mediumEm4GBGpuOk() {
+        QVERIFY(MotorWhisper::avaliarModeloNaGpu(1528, 4096) == MotorWhisper::AjusteModelo::GpuOk);
     }
 
     // large-v3 numa GPU minúscula (2GB): nem o modelo sozinho cabe → NaoCabe.
     void tdd_largeV3Em2GBNaoCabe() {
         QVERIFY(MotorWhisper::avaliarModeloNaGpu(3094, 2048) ==
+                MotorWhisper::AjusteModelo::NaoCabe);
+    }
+
+    // Modelo gigante (8000MB) numa GPU de 4GB: modelo sozinho > VRAM → NaoCabe.
+    void tdd_modeloGiganteEm4GBNaoCabe() {
+        QVERIFY(MotorWhisper::avaliarModeloNaGpu(8000, 4096) ==
                 MotorWhisper::AjusteModelo::NaoCabe);
     }
 
@@ -334,20 +347,20 @@ private slots:
         QVERIFY(MotorWhisper::avaliarModeloNaGpu(3094, -1) == MotorWhisper::AjusteModelo::NaoCabe);
     }
 
-    // large-v3 numa GPU grande (8GB): need ≈ 4588 <= 8192 → GpuOk.
+    // large-v3 numa GPU grande (8GB): need ≈ 3622 <= 8192 → GpuOk.
     void tdd_largeV3Em8GBGpuOk() {
         QVERIFY(MotorWhisper::avaliarModeloNaGpu(3094, 8192) == MotorWhisper::AjusteModelo::GpuOk);
     }
 
-    // ID-313 — overhead proporcional: tiny NÃO carrega a penalidade fixa de large.
-    // tiny (75): need ≈ 75+350+27 = 452 (não 75+1500=1575). Cabe folgado em 1GB.
+    // ID-318 — overhead proporcional recalibrado (flash_attn): tiny leve + borda.
+    // tiny (75): need ≈ 75+250+7 = 332. Cabe folgado em 1GB.
     void tdd_overheadProporcionalTinyLeve() {
         QVERIFY(MotorWhisper::avaliarModeloNaGpu(75, 1024) == MotorWhisper::AjusteModelo::GpuOk);
-        // Borda do overhead proporcional para large-v3: need ≈ 4588. Em 4587 → PrecisaCpu;
-        // em 4588 → GpuOk (<=, não <).
-        QVERIFY(MotorWhisper::avaliarModeloNaGpu(3094, 4587) ==
+        // Borda do overhead proporcional para large-v3: need ≈ 3622 (3094+250+278).
+        // Em 3621 → PrecisaCpu; em 3622 → GpuOk (<=, não <).
+        QVERIFY(MotorWhisper::avaliarModeloNaGpu(3094, 3621) ==
                 MotorWhisper::AjusteModelo::PrecisaCpu);
-        QVERIFY(MotorWhisper::avaliarModeloNaGpu(3094, 4588) == MotorWhisper::AjusteModelo::GpuOk);
+        QVERIFY(MotorWhisper::avaliarModeloNaGpu(3094, 3622) == MotorWhisper::AjusteModelo::GpuOk);
     }
 
     // ─── Qualidade da transcrição: beam search + idioma pt-BR (ID-311 follow-up) ──

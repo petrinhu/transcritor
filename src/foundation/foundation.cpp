@@ -723,6 +723,14 @@ int Foundation::modeloSelecionadoMb() const {
     return 0; // indeterminável → o gate trata 0 como "não dá para garantir GPU"
 }
 
+int Foundation::vramTotalMb() const {
+    // ID-318: capacidade física da placa (heap device-local total). O DetectorGPU já
+    // a mede (ID-312, getVramTotalMb). É o valor contra o qual o gate decide se o
+    // modelo cabe na GPU — não a livre (a livre já está baixa porque o próprio modelo
+    // residente a consome → reprovaria modelos que cabem; bug de dupla-contagem).
+    return static_cast<int>(pimpl_->detector.getVramTotalMb());
+}
+
 int Foundation::vramDisponivelMb() const {
     return static_cast<int>(pimpl_->detector.getVramDisponivel());
 }

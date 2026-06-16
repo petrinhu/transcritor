@@ -114,6 +114,7 @@ public:
 
     // ID-306: ajuste GPU pré-gravação (a UI consulta antes de iniciar a captura).
     int modeloSelecionadoMb() const override;
+    int vramTotalMb() const override;
     int vramDisponivelMb() const override;
     void forcarCpuNaProximaCarga(bool ativo) override;
 

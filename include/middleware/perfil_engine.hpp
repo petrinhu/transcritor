@@ -26,19 +26,29 @@
 struct PerfilEngine {
     QString id;                        // "whisper" | "faster-whisper" | ...
     double fatorVram = 1.0;            // multiplicador disco→VRAM dos pesos
-    int overheadBaseMb = 350;          // buffers fixos, independentes do modelo
-    double overheadPorMbModelo = 0.37; // parcela proporcional ao tamanho
+    int overheadBaseMb = 250;          // buffers fixos, independentes do modelo
+    double overheadPorMbModelo = 0.09; // parcela proporcional ao tamanho (kv-cache)
     int vramMinMb = 0;                 // piso absoluto do engine (engines.json)
 
     /**
      * @brief Perfil embarcado do whisper.cpp/Vulkan FP16 (fallback e default).
      *
-     * Calibração derivada do antigo `OVERHEAD_INFERENCIA_MB=1500`, que era para
-     * large-v3 (3094MB): 3094*0.37 ≈ 1145; +350 ≈ 1495 ≈ 1500. Agora o overhead
-     * acompanha o modelo: tiny (75MB) → 350 + 28 ≈ 378MB (não 1500).
+     * Calibração FLASH_ATTN (ID-318, recalibração de ID-313). Medição real no
+     * smoke-test (whisper.cpp v1.8.6, flash_attn=1 ON por default) para large-v3
+     * (3094 MB em disco): uso total ≈ 3600 MB =
+     *   modelo 3094 + kv self 84 + kv cross 252 + compute (conv 23 + encode 34 +
+     *   cross 29 + decode 98 ≈ 184) ≈ 3614.
+     * O overhead REAL é ~520 MB, NÃO os ~1495 da calibração antiga (que era pré-
+     * flash_attn: o flash_attn cortou ~6× o compute buffer do encoder, 212→34 MB).
+     * A antiga reprovava large-v3 em 4 GB (need ≈ 4588 > 4096) — modelo que CABE.
+     *
+     * Decomposição calibrada: base=250 (compute+alocador, quase fixo) + 0.09·sizeMb
+     * (kv-cache self+cross, escala com o modelo). Para large-v3:
+     *   3094 + 250 + 3094·0.09 ≈ 3622 ≈ 3600 medido → cabe em 4096 (GpuOk). ✓
+     * tiny (75) → 250 + 7 ≈ 332; small (466) → ~758; medium (1528) → ~1916.
      */
     [[nodiscard]] static PerfilEngine whisperPadrao() {
-        return PerfilEngine{QStringLiteral("whisper"), 1.0, 350, 0.37, 0};
+        return PerfilEngine{QStringLiteral("whisper"), 1.0, 250, 0.09, 0};
     }
 
     /**

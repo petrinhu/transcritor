@@ -77,22 +77,21 @@ private slots:
     // ─────────────────────────────────────────────────────────────────────────
 
     // O ponto que o líder quer: tiny não carrega a penalidade fixa de large.
-    // whisper padrão: base=350, porMb=0.37, fator=1.0.
+    // ID-318: whisper padrão RECALIBRADO p/ flash_attn — base=250, porMb=0.09, fator=1.0.
     void tdd_overheadProporcional_tinyMuitoMenorQueLarge() {
         const PerfilEngine w = PerfilEngine::whisperPadrao();
-        // tiny (75): 75 + 350 + 0.37*75 ≈ 452MB (NÃO 75+1500).
-        QCOMPARE(w.vramNecessariaMb(75), static_cast<qint64>(75 + 350 + 27)); // 452
-        // large-v3 (3094): 3094 + 350 + 0.37*3094 ≈ 4589MB (≈ o 1500 antigo p/ large).
-        QCOMPARE(w.vramNecessariaMb(3094), static_cast<qint64>(3094 + 350 + 1144)); // 4588
+        // tiny (75): 75 + 250 + 0.09*75 ≈ 331MB.
+        QCOMPARE(w.vramNecessariaMb(75), static_cast<qint64>(75 + 250 + 6)); // 331
+        // large-v3 (3094): 3094 + 250 + 0.09*3094 ≈ 3622MB (≈ os 3600 medidos reais).
+        QCOMPARE(w.vramNecessariaMb(3094), static_cast<qint64>(3094 + 250 + 278)); // 3622
         // A necessidade de tiny é uma fração da de large.
         QVERIFY(w.vramNecessariaMb(75) * 5 < w.vramNecessariaMb(3094));
     }
 
-    // avaliarModeloNaGpu (compat 305/306) usa a fórmula proporcional.
-    void tdd_avaliarModeloNaGpu_largeEm4gbPrecisaCpu() {
-        // 3094 → need ≈ 4588 > 4096 → PrecisaCpu (não estoura a VRAM).
-        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(3094, 4096),
-                 MotorWhisper::AjusteModelo::PrecisaCpu);
+    // ID-318 — correção do bug do líder: large-v3 CABE em 4GB TOTAL com flash_attn.
+    void tdd_avaliarModeloNaGpu_largeEm4gbTotalGpuOk() {
+        // 3094 → need ≈ 3622 <= 4096 → GpuOk (carrega na placa; antes reprovava).
+        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(3094, 4096), MotorWhisper::AjusteModelo::GpuOk);
     }
 
     void tdd_avaliarModeloNaGpu_tinyEbaseEm4gbGpuOk() {
@@ -106,20 +105,25 @@ private slots:
     void tdd_avaliarModeloNaGpu_naoCabeESemVram() {
         QCOMPARE(MotorWhisper::avaliarModeloNaGpu(3094, 2048),
                  MotorWhisper::AjusteModelo::NaoCabe); // modelo > vram
+        // Modelo gigante (8000MB) em 4GB: modelo sozinho > VRAM → NaoCabe.
+        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(8000, 4096), MotorWhisper::AjusteModelo::NaoCabe);
         QCOMPARE(MotorWhisper::avaliarModeloNaGpu(500, 0), MotorWhisper::AjusteModelo::NaoCabe);
         QCOMPARE(MotorWhisper::avaliarModeloNaGpu(500, -1), MotorWhisper::AjusteModelo::NaoCabe);
     }
 
     // Engine-aware: o MESMO modelo muda de veredito conforme o PerfilEngine.
-    // large-v3 não cabe em 4GB no whisper FP16, mas cabe no faster-whisper INT8.
+    // Numa GPU pequena (3.5GB), large-v3 precisa de CPU no whisper FP16 (need 3622),
+    // mas cabe no faster-whisper INT8 (need 2001).
     void tdd_avaliarModeloNaGpu_engineAware() {
+        const int vram = 3500; // 3.5GB total: entre os dois needs
         const PerfilEngine fw = PerfilEngine::fasterWhisperPadrao();
-        // INT8: 0.30*3094 + 300 + 0.25*3094 ≈ 928 + 300 + 773 ≈ 2001 <= 4096 → GpuOk.
-        QVERIFY(fw.vramNecessariaMb(3094) < 4096);
-        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(3094, 4096, fw),
+        // INT8: 0.30*3094 + 300 + 0.25*3094 ≈ 928 + 300 + 773 ≈ 2001 <= 3500 → GpuOk.
+        QVERIFY(fw.vramNecessariaMb(3094) < vram);
+        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(3094, vram, fw),
                  MotorWhisper::AjusteModelo::GpuOk);
-        // Contraste: mesmo modelo/VRAM no whisper FP16 → PrecisaCpu.
-        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(3094, 4096, PerfilEngine::whisperPadrao()),
+        // Contraste: mesmo modelo/VRAM no whisper FP16 (need 3622 > 3500) → PrecisaCpu.
+        QVERIFY(PerfilEngine::whisperPadrao().vramNecessariaMb(3094) > vram);
+        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(3094, vram, PerfilEngine::whisperPadrao()),
                  MotorWhisper::AjusteModelo::PrecisaCpu);
     }
 
@@ -137,7 +141,7 @@ private slots:
     // GpuSeLiberar: cabe no TOTAL mas NÃO na livre (VRAM ocupada por outros apps).
     void tdd_classificar_gpuSeLiberar_quandoLivreMenorQueTotal() {
         const PerfilEngine w = PerfilEngine::whisperPadrao();
-        // large-v3 need ≈ 4588. Total 8GB (cabe), livre só 2GB (não cabe agora).
+        // large-v3 need ≈ 3622 (ID-318). Total 8GB (cabe), livre só 2GB (não agora).
         SnapshotHardware hw{true, 8192, 2048, 16384};
         QCOMPARE(RecomendadorModelo::classificar(3094, w, hw), EstadoModelo::GpuSeLiberar);
     }
@@ -145,7 +149,7 @@ private slots:
     // SoCpu: não cabe na VRAM (nem total), mas a RAM aguenta.
     void tdd_classificar_soCpu_quandoNaoCabeNaGpuMasRamAguenta() {
         const PerfilEngine w = PerfilEngine::whisperPadrao();
-        // large-v3 need ≈ 4588 > 2GB total. RAM 16GB >= 3094*2=6188 → SoCpu.
+        // large-v3 need ≈ 3622 > 2GB total. RAM 16GB >= 3094*2=6188 → SoCpu.
         SnapshotHardware hw{true, 2048, 2048, 16384};
         QCOMPARE(RecomendadorModelo::classificar(3094, w, hw), EstadoModelo::SoCpu);
     }
@@ -170,29 +174,29 @@ private slots:
     // ID-314 — recomendar: GPU-first "maior que roda bem", por faixa de VRAM
     // ─────────────────────────────────────────────────────────────────────────
 
-    // GPU 2GB livre/total: só os pequenos cabem na GPU → recomenda o MAIOR GpuLivre.
+    // GPU 2GB livre/total: small e medium cabem na GPU → recomenda o MAIOR GpuLivre.
+    // ID-318: com a calibração flash_attn, medium (1915) agora cabe em 2GB (antes 2443).
     void tdd_recomendar_gpu2gb_recomendaMaiorGpuLivre() {
         const PerfilEngine w = PerfilEngine::whisperPadrao();
         SnapshotHardware hw{true, 2048, 2048, 16384};
         const Recomendacao r = RecomendadorModelo::recomendar(catalogoWhisper(), w, hw);
         QCOMPARE(r.estadoDoRecomendado, EstadoModelo::GpuLivre);
-        // small need ≈ 466+350+172=988<=2048 (GpuLivre); medium ≈ 2443>2048 (não).
-        QCOMPARE(r.modeloRecomendado, QStringLiteral("small"));
-        // medium need ≈ 2443 > 2048 total → não cabe na GPU; RAM aguenta → SoCpu.
-        QCOMPARE(achar(r, QStringLiteral("medium"))->estado, EstadoModelo::SoCpu);
+        // small need ≈ 757; medium ≈ 1915 — ambos <= 2048 (GpuLivre). Maior = medium.
+        QCOMPARE(r.modeloRecomendado, QStringLiteral("medium"));
+        // large-v3 need ≈ 3622 > 2048 total → não cabe na GPU; RAM aguenta → SoCpu.
+        QCOMPARE(achar(r, QStringLiteral("large-v3"))->estado, EstadoModelo::SoCpu);
         QVERIFY(!r.precisaBaixar);
     }
 
-    // GPU 4GB livre/total: medium é o maior GpuLivre; large fica GpuSeLiberar.
-    void tdd_recomendar_gpu4gb_recomendaMedium() {
+    // GPU 4GB livre/total: ID-318 — large-v3 (3622) agora é o maior GpuLivre (cabe
+    // em 4GB com flash_attn). Antes da recalibração, medium era o teto.
+    void tdd_recomendar_gpu4gb_recomendaLargeV3() {
         const PerfilEngine w = PerfilEngine::whisperPadrao();
         SnapshotHardware hw{true, 4096, 4096, 16384};
         const Recomendacao r = RecomendadorModelo::recomendar(catalogoWhisper(), w, hw);
         QCOMPARE(r.estadoDoRecomendado, EstadoModelo::GpuLivre);
-        QCOMPARE(r.modeloRecomendado, QStringLiteral("medium")); // 2443 <= 4096
-        // large-v3 need ≈ 4588 > 4096 mas == total → GpuSeLiberar (cabe no total? não:
-        // total também é 4096). 4588>4096 → SoCpu.
-        QCOMPARE(achar(r, QStringLiteral("large-v3"))->estado, EstadoModelo::SoCpu);
+        QCOMPARE(r.modeloRecomendado, QStringLiteral("large-v3")); // 3622 <= 4096
+        QCOMPARE(achar(r, QStringLiteral("large-v3"))->estado, EstadoModelo::GpuLivre);
     }
 
     // GPU 8GB livre/total: large-v3 cabe AGORA → recomenda o maior (large-v3).
@@ -230,12 +234,12 @@ private slots:
     // maior GpuSeLiberar (não há GpuLivre; a UI mostra o warning, não impõe).
     void tdd_recomendar_semGpuLivre_recomendaGpuSeLiberar() {
         const PerfilEngine w = PerfilEngine::whisperPadrao();
-        // 4GB total, 0 livre (toda VRAM ocupada). Nada GpuLivre; medium (2443) e
-        // small (988) cabem no total → GpuSeLiberar. Maior = medium.
+        // 4GB total, 0 livre (toda VRAM ocupada). Nada GpuLivre; ID-318: small (757),
+        // medium (1915) e large-v3 (3622) cabem no total → GpuSeLiberar. Maior = large-v3.
         SnapshotHardware hw{true, 4096, 0, 16384};
         const Recomendacao r = RecomendadorModelo::recomendar(catalogoWhisper(), w, hw);
         QCOMPARE(r.estadoDoRecomendado, EstadoModelo::GpuSeLiberar);
-        QCOMPARE(r.modeloRecomendado, QStringLiteral("medium"));
+        QCOMPARE(r.modeloRecomendado, QStringLiteral("large-v3"));
     }
 
     // SEM GPU (temGpu=false): recomenda o MELHOR modelo que a CPU aguenta, nunca
@@ -340,19 +344,19 @@ private slots:
     void tdd_perfil_engineDesconhecido_usaFallbackWhisper() {
         const PerfilEngine p = PerfilEngine::carregar(QStringLiteral("engine-inexistente-xyz"));
         QCOMPARE(p.fatorVram, 1.0);
-        QCOMPARE(p.overheadBaseMb, 350);
+        QCOMPARE(p.overheadBaseMb, 250); // ID-318: recalibração flash_attn
         // O id solicitado é preservado para diagnóstico.
         QCOMPARE(p.id, QStringLiteral("engine-inexistente-xyz"));
     }
 
-    // carregar("whisper") do engines.json: campos ausentes herdam o default
-    // embarcado (o engines.json atual não tem fatorVram/overhead* → usa defaults).
+    // carregar("whisper") do engines.json (ID-318: o JSON agora traz overheadBaseMb=250
+    // e overheadPorMbModelo=0.09 explícitos; o valor bate com whisperPadrao de qualquer
+    // forma — fonte de verdade no catálogo, fallback no embarcado).
     void tdd_perfil_whisper_carregaComDefaults() {
         const PerfilEngine p = PerfilEngine::carregar(QStringLiteral("whisper"));
         QCOMPARE(p.id, QStringLiteral("whisper"));
-        // Sem campos de overhead no JSON → herda whisperPadrao.
         QCOMPARE(p.fatorVram, 1.0);
-        QCOMPARE(p.overheadBaseMb, 350);
+        QCOMPARE(p.overheadBaseMb, 250); // ID-318: flash_attn
     }
 
     // faster-whisper: perfil embarcado INT8 (eficiente).
@@ -366,7 +370,7 @@ private slots:
     void tdd_perfil_respeitaVramMin() {
         PerfilEngine p = PerfilEngine::whisperPadrao();
         p.vramMinMb = 2048;
-        // tiny calcularia ~452, mas o piso eleva para 2048.
+        // tiny calcularia ~331 (ID-318), mas o piso eleva para 2048.
         QCOMPARE(p.vramNecessariaMb(75), static_cast<qint64>(2048));
     }
 };

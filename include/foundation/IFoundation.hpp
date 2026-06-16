@@ -53,7 +53,15 @@ public:
     /// Tamanho (MB) do modelo STT atualmente selecionado (arquivo em disco se
     /// presente; senão estimativa do catálogo). 0 se indeterminável.
     [[nodiscard]] virtual int modeloSelecionadoMb() const = 0;
-    /// VRAM disponível (MB) na GPU detectada. 0 se sem GPU.
+    /// VRAM TOTAL (MB) da GPU detectada — capacidade física da placa (ID-318). 0 se
+    /// sem GPU. É contra ESTE valor que se decide "o modelo cabe na GPU?": o modelo
+    /// carrega no boot e OCUPA a VRAM, logo a pergunta é se a PLACA comporta, não o
+    /// que sobra depois de já tê-lo residente. Usar a livre aqui dupla-conta o modelo.
+    [[nodiscard]] virtual int vramTotalMb() const = 0;
+    /// VRAM LIVRE (MB) na GPU detectada AGORA. 0 se sem GPU. NÃO decide se o modelo
+    /// cabe (ID-318) — serve só para o AVISO "outros apps consomem VRAM, feche-os"
+    /// (cabe-no-total mas a livre está baixa). Reprovar o modelo pela livre é o bug
+    /// de dupla-contagem que esta separação corrige.
     [[nodiscard]] virtual int vramDisponivelMb() const = 0;
     /// Força a próxima carga de modelo a usar CPU (UI "Usar na CPU", ID-306).
     /// Delega ao MotorWhisper::forcarCpu — só tem efeito antes de (re)carregar.

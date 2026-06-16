@@ -32,7 +32,7 @@ class DialogoModeloGpu : public QDialog {
 
 public:
     /// Escolha do médico (default Cancelar — fecho por Esc/título = não gravar).
-    enum class Escolha { Cancelar, UsarCpu, TrocarModelo };
+    enum class Escolha { Cancelar, UsarCpu, TrocarModelo, UsarGpuMesmoAssim };
 
     /**
      * @param nomeModelo  Nome do modelo selecionado (ex.: "large-v3").

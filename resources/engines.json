@@ -7,7 +7,10 @@
       "installed": true,
       "idiomas": ["pt", "pt-BR", "*"],
       "vramMinMB": 0,
-      "descricao": "OpenAI Whisper via whisper.cpp — engine padrão, suporte GPU/CPU",
+      "fatorVram": 1.0,
+      "overheadBaseMb": 250,
+      "overheadPorMbModelo": 0.09,
+      "descricao": "OpenAI Whisper via whisper.cpp — engine padrão, suporte GPU/CPU (overhead calibrado p/ flash_attn v1.8.6, ID-318: large-v3 ≈ 3600 MB reais)",
       "models": [
         {
           "id": "tiny",

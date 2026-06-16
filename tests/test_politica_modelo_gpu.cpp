@@ -35,15 +35,16 @@ private slots:
 
     // ── Recomendação (ID-135): regra canônica avaliarModeloNaGpu ──────────────
 
-    // O ponto-chave do requisito: large-v3 (~3094 MB) NÃO cabe numa GPU de 4 GB
-    // — o backend devolve PrecisaCpu, logo o Wizard não pode marcá-lo [GPU ✅] e o
-    // gate pré-gravação pergunta. small/medium cabem (GpuOk).
-    void tdd_large_v3_naoCabe_em_4gb() {
+    // ID-318 — correção do bug do líder: large-v3 (~3094 MB) CABE numa GPU de 4 GB
+    // TOTAL (flash_attn, need ≈ 3622). O backend devolve GpuOk → o Wizard marca
+    // [GPU ✅] e o gate pré-gravação grava direto. (Antes, a calibração pré-flash_attn
+    // reprovava com PrecisaCpu um modelo que de fato carrega na placa.)
+    void tdd_large_v3_cabe_em_4gb_total() {
         const int vram4gb = 4096;
-        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(3094, vram4gb), Ajuste::PrecisaCpu);
-        // E a política, a partir desse veredito, pergunta ao médico.
+        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(3094, vram4gb), Ajuste::GpuOk);
+        // E a política, a partir desse veredito, grava sem perguntar.
         QCOMPARE(PoliticaModeloGpu::decidir(MotorWhisper::avaliarModeloNaGpu(3094, vram4gb)),
-                 Acao::PerguntarAoUsuario);
+                 Acao::GravarDireto);
     }
 
     void tdd_small_e_medium_cabem_em_4gb() {

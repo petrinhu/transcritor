@@ -388,23 +388,30 @@ private slots:
         QVERIFY2(livre < 4096, "fallback nunca pode reportar a VRAM total cheia");
     }
 
-    // Integração da causa-raiz: VRAM livre medida (2048) + medium (1533) →
-    // avaliarModeloNaGpu = PrecisaCpu (1533 + 1500 = 3033 > 2048). Era o caminho
-    // que crashava quando getVramDisponivel() mentia 4096.
-    void tdd_vramLivreBaixaForcaCpuNoMedium() {
+    // calcularVramLivreMb continua medindo a LIVRE corretamente (budget − usage −
+    // headroom). ID-318: a LIVRE NÃO decide mais se o modelo cabe (isso é contra o
+    // TOTAL) — serve para o aviso "outros apps consomem VRAM". Aqui só provamos a
+    // medição da livre; a decisão GPU é coberta pelos casos contra o TOTAL abaixo.
+    void tdd_vramLivreMedidaCorretamente() {
         const qint64 vramLivre =
             DetectorGPU::calcularVramLivreMb(4096ULL * kMb, 1536ULL * kMb, 4096ULL * kMb);
-        QCOMPARE(vramLivre, static_cast<qint64>(2048));
-        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(1533, static_cast<int>(vramLivre)),
-                 MotorWhisper::AjusteModelo::PrecisaCpu);
+        QCOMPARE(vramLivre, static_cast<qint64>(2048)); // 4096 − 1536 − 512 headroom
     }
 
-    // Contraprova: GPU desktop ociosa (8 GB livres reais) + medium → GpuOk.
-    void tdd_vramLivreAltaPermiteGpu() {
-        const qint64 vramLivre =
-            DetectorGPU::calcularVramLivreMb(8192ULL * kMb, 0, 8192ULL * kMb); // 7680
-        QVERIFY(vramLivre >= 8000 - DetectorGPU::HEADROOM_VRAM_MB);
-        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(1533, static_cast<int>(vramLivre)),
+    // ID-318: a decisão "cabe na GPU?" usa a VRAM TOTAL da placa, não a livre. medium
+    // (1533) numa placa de 4 GB TOTAL: need ≈ 1533+250+138 = 1921 <= 4096 → GpuOk —
+    // mesmo que a livre AGORA esteja baixa (o modelo carrega no boot e ocupa a VRAM).
+    void tdd_decisaoGpuUsaVramTotal() {
+        const int vramTotal = 4096; // capacidade da placa
+        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(1533, vramTotal),
+                 MotorWhisper::AjusteModelo::GpuOk);
+    }
+
+    // Contraprova: GPU desktop grande (8 GB TOTAL) + medium → GpuOk.
+    void tdd_vramTotalAltaPermiteGpu() {
+        const qint64 vramTotal = DetectorGPU::calcularVramLivreMb(8192ULL * kMb, 0, 8192ULL * kMb);
+        QVERIFY(vramTotal >= 8000 - DetectorGPU::HEADROOM_VRAM_MB);
+        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(1533, static_cast<int>(vramTotal)),
                  MotorWhisper::AjusteModelo::GpuOk);
     }
 

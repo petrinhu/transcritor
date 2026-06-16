@@ -60,6 +60,15 @@ DialogoModeloGpu::DialogoModeloGpu(const QString& nomeModelo, int modeloMb, int 
     // Três escolhas. QDialogButtonBox dá Tab order e papel de AT corretos.
     auto* botoes = new QDialogButtonBox(this);
 
+    // ID-306 fix: "nunca beco sem saída". O usuário SEMPRE pode forçar a GPU — a
+    // estimativa de VRAM é conservadora (não conta o flash_attn da v1.8.6, que
+    // reduz ~6x o compute buffer) e dupla-conta o modelo já carregado. Esta é a
+    // 1ª opção e o default; se faltar memória de fato, o ggml avisa.
+    auto* btnGpu = botoes->addButton(tr("Usar a GPU assim mesmo"), QDialogButtonBox::AcceptRole);
+    btnGpu->setObjectName("botaoUsarGpu");
+    btnGpu->setToolTip(tr("Grava na placa de vídeo mesmo com o aviso de VRAM. Mais "
+                          "rápido; o modelo pode caber apesar do aviso."));
+
     auto* btnCpu = botoes->addButton(tr("Usar na CPU (mais lento)"), QDialogButtonBox::AcceptRole);
     btnCpu->setObjectName("botaoUsarCpu");
     btnCpu->setToolTip(tr("Transcreve usando o processador. Funciona em qualquer "
@@ -77,10 +86,14 @@ DialogoModeloGpu::DialogoModeloGpu(const QString& nomeModelo, int modeloMb, int 
 
     // Default = CPU: é o caminho seguro que de fato grava (o backend já cai pra CPU
     // sozinho se o médico não interagir; aqui só tornamos a escolha explícita).
-    btnCpu->setDefault(true);
+    btnGpu->setDefault(true);
 
     layout->addWidget(botoes);
 
+    connect(btnGpu, &QPushButton::clicked, this, [this]() {
+        escolha_ = Escolha::UsarGpuMesmoAssim;
+        accept();
+    });
     connect(btnCpu, &QPushButton::clicked, this, [this]() {
         escolha_ = Escolha::UsarCpu;
         accept();

@@ -836,19 +836,34 @@ bool JanelaPrincipal::verificarAjusteGpuAntesDeGravar() {
         return true;
 
     const int modeloMb = pimpl_->foundation->modeloSelecionadoMb();
-    const int vramMb = pimpl_->foundation->vramDisponivelMb();
+    // ID-318: a decisão "cabe na GPU?" é contra a VRAM TOTAL (capacidade da placa),
+    // NÃO contra a livre. O modelo carrega no boot e OCUPA VRAM → a livre já está
+    // baixa por causa do próprio modelo residente → usar a livre dupla-conta o modelo
+    // e reprova large-v3 que de fato cabe. A pergunta correta é se a PLACA comporta.
+    const int vramTotalMb = pimpl_->foundation->vramTotalMb();
+    const int vramLivreMb = pimpl_->foundation->vramDisponivelMb();
 
     // modelo_mb == 0 (indeterminável): não dá para garantir que cabe na GPU; o
     // backend trata como NaoCabe e o gate pergunta — fail-safe, nunca silencioso.
-    const auto ajuste = MotorWhisper::avaliarModeloNaGpu(modeloMb, vramMb);
+    const auto ajuste = MotorWhisper::avaliarModeloNaGpu(modeloMb, vramTotalMb);
 
     if (PoliticaModeloGpu::decidir(ajuste) == PoliticaModeloGpu::Acao::GravarDireto)
         return true;
 
-    DialogoModeloGpu dialogo(nomeModelo, modeloMb, vramMb, ajuste, this);
+    // O modelo cabe na placa mas o gate ainda perguntou: mostramos a VRAM LIVRE na
+    // microcopy para o cenário "outros apps consomem VRAM" (cabe-no-total mas a livre
+    // está baixa) — a livre INFORMA o médico, não REPROVA o modelo (ID-318).
+    DialogoModeloGpu dialogo(nomeModelo, modeloMb, vramLivreMb, ajuste, this);
     dialogo.exec();
 
     switch (dialogo.escolha()) {
+    case DialogoModeloGpu::Escolha::UsarGpuMesmoAssim:
+        // ID-306 fix "nunca beco sem saída": o usuário força a GPU. NÃO chamar
+        // forcarCpu — o modelo já carregado pode caber (a estimativa não conta o
+        // flash_attn e dupla-conta o modelo já residente). Se faltar VRAM de fato,
+        // o ggml/whisper reporta erro de inferência — falha explícita, não bloqueio.
+        pimpl_->escolhaGpuFeitaPara_ = nomeModelo; // não perguntar de novo nesta sessão
+        return true;
     case DialogoModeloGpu::Escolha::UsarCpu:
         pimpl_->foundation->forcarCpuNaProximaCarga(true);
         pimpl_->escolhaGpuFeitaPara_ = nomeModelo; // não perguntar de novo nesta sessão
