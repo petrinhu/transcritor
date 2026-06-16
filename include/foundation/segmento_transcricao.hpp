@@ -8,6 +8,18 @@
 #include <cstdint>
 
 /**
+ * @brief Rótulo PROVISÓRIO de falante atribuído AO VIVO (R2-T3a).
+ *
+ * No fluxo de diarização em LOTE (estilo whisperX, aprovado pelo líder), os
+ * rótulos `pessoa_x` só são conhecidos quando a gravação PARA — o clustering é
+ * global sobre todo o áudio. Ao vivo, cada SegmentoTranscricao é emitido com este
+ * rótulo neutro (string vazia): o STT/texto aparece em tempo real, mas o falante
+ * fica "pendente" até a diarização pós-stop reescrever os rótulos por sobreposição
+ * temporal. A UI trata "" como falante ainda não atribuído (sem cor/nome de pessoa).
+ */
+inline constexpr const char* kFalantePendente = "";
+
+/**
  * @struct SegmentoTranscricao
  * @brief Data model central: um trecho de fala transcrito e identificado.
  *

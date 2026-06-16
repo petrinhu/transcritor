@@ -19,7 +19,7 @@
  * Implementação: GerenciadorBanco
  * Context: Foundation → emite novaTranscricao → conecta a salvarSegmento
  *
- * ISP: 2 métodos (interface segregada, não viola limite ≤5).
+ * ISP: 3 métodos (interface segregada, não viola limite ≤5).
  */
 class IRepositorioSegmentos {
 public:
@@ -67,4 +67,30 @@ public:
      */
     [[nodiscard]] virtual std::expected<QVector<SegmentoTranscricao>, ErroDb>
     carregarSegmentos(int sessaoId) = 0;
+
+    /**
+     * @brief Atualiza o `falante` de um segmento já gravado (R2-T3a).
+     *
+     * Usado pela diarização em LOTE (pós-stop): ao vivo o segmento é gravado com
+     * rótulo PROVISÓRIO (kFalantePendente, ""); quando a gravação para, o clustering
+     * global atribui "pessoa_x" a cada turno e este método reescreve o falante no
+     * banco. Identificação por (sessaoId, ts_ms) — o ts_ms é o timestamp Unix em ms
+     * com que o segmento foi gravado (chave estável de cada SegmentoTranscricao).
+     *
+     * @param sessaoId  ID da sessão (sessaoId > 0).
+     * @param ts_ms     Timestamp Unix em ms do segmento a atualizar (chave do UPDATE).
+     * @param falanteId Novo rótulo de falante (plaintext: "pessoa_0", "pessoa_1", ...).
+     *
+     * @return std::expected<void, ErroDb>: sucesso vazio, ou erro tipado —
+     *         SessaoInvalida (sessaoId <= 0), IoFalhou (UPDATE falhou). O `falante` é
+     *         plaintext (não cifrado), então não há CifraFalhou aqui. Um UPDATE que não
+     *         casa nenhuma linha NÃO é erro (idempotente: sucesso vazio) — o segmento
+     *         pode ter sido descartado/não persistido (caminho de backpressure).
+     *
+     * Precondições:
+     * - abrirBanco(caminho, senha) foi bem-sucedido
+     * - sessaoId > 0
+     */
+    [[nodiscard]] virtual std::expected<void, ErroDb>
+    atualizarFalanteSegmento(int sessaoId, int64_t ts_ms, const QString& falanteId) = 0;
 };

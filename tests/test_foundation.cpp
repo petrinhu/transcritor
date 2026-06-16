@@ -44,6 +44,9 @@ public:
         segs << s1 << s2;
         return segs;
     }
+    std::expected<void, ErroDb> atualizarFalanteSegmento(int, int64_t, const QString&) override {
+        return {};
+    }
 };
 
 class FakeAliasCache : public IAliasMapCache {
@@ -156,6 +159,10 @@ private slots:
             }
             std::expected<QVector<SegmentoTranscricao>, ErroDb> carregarSegmentos(int) override {
                 return QVector<SegmentoTranscricao>{};
+            }
+            std::expected<void, ErroDb> atualizarFalanteSegmento(int, int64_t,
+                                                                 const QString&) override {
+                return {};
             }
         } fakeVazio;
 
@@ -924,6 +931,337 @@ private slots:
     }
 };
 
+// ── R2-T3a: diarização em LOTE pós-stop + casamento temporal ───────────────────
+//
+// Virada arquitetural (aprovada pelo líder): a diarização per-segmento ao vivo
+// over-segmentava. Agora os rótulos pessoa_x são atribuídos em LOTE quando a gravação
+// PARA (clustering global, estilo whisperX). Ao vivo o STT segue normal, mas cada
+// SegmentoTranscricao recebe um falante PROVISÓRIO (kFalantePendente = ""); ao parar,
+// MotorDiarizacaoSherpa::diarizar() produz os turnos e o casamento por SOBREPOSIÇÃO
+// TEMPORAL reescreve o falante de cada segmento.
+//
+// Duas frentes:
+//  (1) a função PURA Foundation::atribuirFalantesPorSobreposicao — casamento
+//      determinístico turno↔texto, sem pipeline/threads/modelos.
+//  (2) INTEGRAÇÃO em pararSessao() com um FakeDiarizadorLote injetado: prova que ao
+//      parar, os segmentos persistidos recebem os pessoa_x corretos e que o banco
+//      (UPDATE) e a UI (sessaoCarregada) refletem.
+#include "foundation/IDiarizadorLote.hpp"
+
+class TestFoundationDiarizacaoLote : public QObject {
+    Q_OBJECT
+
+    // FakeDiarizadorLote: devolve turnos FIXOS programados, ignorando o PCM. Registra
+    // se foi chamado e com quantas amostras (prova que pararSessao dispara a diarização
+    // sobre o PCM acumulado). const → o membro de registro é mutable.
+    class FakeDiarizadorLote : public IDiarizadorLote {
+    public:
+        std::vector<SegmentoFalante> turnos;
+        mutable int chamadas = 0;
+        mutable int ultimasAmostras = 0;
+        std::vector<SegmentoFalante> diarizar(const SecureVec<float>& pcm, int) const override {
+            ++chamadas;
+            ultimasAmostras = static_cast<int>(pcm.size());
+            return turnos;
+        }
+    };
+
+    // Repositório fake que registra os UPDATEs de falante (sessaoId, ts_ms, falanteId)
+    // e devolve segmentos com falante PROVISÓRIO em carregarSegmentos (simulando o que
+    // foi gravado ao vivo). Thread-safe não é necessário: pararSessao marshala o UPDATE
+    // para a thread do objeto (QueuedConnection), drenada por processEvents na main.
+    class FakeRepoUpdates : public IRepositorioSegmentos {
+    public:
+        QVector<SegmentoTranscricao> segmentosPersistidos;
+        struct Update {
+            int sessaoId = 0;
+            int64_t ts_ms = 0;
+            QString falanteId;
+        };
+        std::vector<Update> updates;
+
+        std::expected<void, ErroDb> salvarSegmento(int /*sessaoId*/, int64_t ts_ms,
+                                                   const QString& fal, const QString& texto,
+                                                   const QString&) override {
+            SegmentoTranscricao s;
+            s.ts_ms = ts_ms;
+            s.falante_id = fal;
+            s.texto = texto;
+            segmentosPersistidos.append(s);
+            return {};
+        }
+        std::expected<QVector<SegmentoTranscricao>, ErroDb> carregarSegmentos(int) override {
+            return segmentosPersistidos;
+        }
+        std::expected<void, ErroDb> atualizarFalanteSegmento(int sessaoId, int64_t ts_ms,
+                                                             const QString& fal) override {
+            updates.push_back({sessaoId, ts_ms, fal});
+            // Reflete no espelho persistido (carregarSegmentos posterior veria o novo rótulo).
+            for (auto& s : segmentosPersistidos)
+                if (s.ts_ms == ts_ms)
+                    s.falante_id = fal;
+            return {};
+        }
+    };
+
+private slots:
+    // ── (1) Casamento temporal puro ─────────────────────────────────────────────
+
+    // Caso base: 2 segmentos, 2 turnos disjuntos; cada segmento cai no turno que cobre
+    // seu ts_ms (relativo à âncora). inicioSessaoMs = 0 → ts_ms já é relativo.
+    void tdd_casamentoTemporalAtribuiFalante() {
+        QVector<SegmentoTranscricao> segs;
+        SegmentoTranscricao s1;
+        s1.ts_ms = 2000; // fim em t=2s; com dur 3s, intervalo [-1000, 2000] (clamp 0)
+        s1.texto = "primeira fala";
+        s1.falante_id = kFalantePendente;
+        SegmentoTranscricao s2;
+        s2.ts_ms = 9000; // fim em t=9s; intervalo [6000, 9000]
+        s2.texto = "segunda fala";
+        s2.falante_id = kFalantePendente;
+        segs << s1 << s2;
+
+        std::vector<SegmentoFalante> turnos = {
+            {0, 4000, "pessoa_0"},    // cobre s1
+            {5000, 10000, "pessoa_1"} // cobre s2
+        };
+
+        auto out = Foundation::atribuirFalantesPorSobreposicao(segs, turnos,
+                                                               /*inicioSessaoMs*/ 0,
+                                                               /*duracaoSegMs*/ 3000);
+        QCOMPARE(out.size(), 2);
+        QCOMPARE(out[0].falante_id, QString("pessoa_0"));
+        QCOMPARE(out[1].falante_id, QString("pessoa_1"));
+        // O texto é preservado intacto.
+        QCOMPARE(out[0].texto, QString("primeira fala"));
+        QCOMPARE(out[1].texto, QString("segunda fala"));
+    }
+
+    // Sobreposição PARCIAL com 2 turnos: escolhe o de MAIOR overlap. Segmento
+    // [4000,7000] sobrepõe pessoa_0 em [4000,5000]=1000ms e pessoa_1 em [5000,7000]=
+    // 2000ms → pessoa_1.
+    void tdd_casamentoTemporalMaiorOverlapVence() {
+        QVector<SegmentoTranscricao> segs;
+        SegmentoTranscricao s;
+        s.ts_ms = 7000; // fim 7s; dur 3s → [4000, 7000]
+        s.falante_id = kFalantePendente;
+        segs << s;
+
+        std::vector<SegmentoFalante> turnos = {
+            {0, 5000, "pessoa_0"},     // overlap [4000,5000] = 1000 ms
+            {5000, 12000, "pessoa_1"}, // overlap [5000,7000] = 2000 ms (maior)
+        };
+
+        auto out = Foundation::atribuirFalantesPorSobreposicao(segs, turnos, 0, 3000);
+        QCOMPARE(out.size(), 1);
+        QCOMPARE(out[0].falante_id, QString("pessoa_1"));
+    }
+
+    // Sem cobertura (segmento fora de qualquer turno): fallback = turno mais próximo
+    // pelo ponto médio. Segmento em ~t=20s, turnos em [0,4] e [5,10] → o mais próximo
+    // é pessoa_1 (médio 7500 vs 2000). NUNCA deixa pendente se há turnos.
+    void tdd_casamentoTemporalSemCoberturaCaiNoMaisProximo() {
+        QVector<SegmentoTranscricao> segs;
+        SegmentoTranscricao s;
+        s.ts_ms = 20000; // muito depois de todos os turnos
+        s.falante_id = kFalantePendente;
+        segs << s;
+
+        std::vector<SegmentoFalante> turnos = {
+            {0, 4000, "pessoa_0"},
+            {5000, 10000, "pessoa_1"},
+        };
+        auto out = Foundation::atribuirFalantesPorSobreposicao(segs, turnos, 0, 3000);
+        QCOMPARE(out.size(), 1);
+        QCOMPARE(out[0].falante_id, QString("pessoa_1")); // ponto médio mais próximo
+    }
+
+    // Diarização vazia (nenhum turno): mantém o falante provisório (kFalantePendente).
+    // NÃO inventa pessoa_0.
+    void tdd_casamentoTemporalSemTurnosMantemPendente() {
+        QVector<SegmentoTranscricao> segs;
+        SegmentoTranscricao s;
+        s.ts_ms = 3000;
+        s.falante_id = kFalantePendente;
+        s.texto = "fala sem diarização";
+        segs << s;
+
+        auto out = Foundation::atribuirFalantesPorSobreposicao(segs, {}, 0, 3000);
+        QCOMPARE(out.size(), 1);
+        QCOMPARE(out[0].falante_id, QString(kFalantePendente));
+        QCOMPARE(out[0].texto, QString("fala sem diarização"));
+    }
+
+    // Âncora temporal: ts_ms ABSOLUTO (wall-clock) é convertido por inicioSessaoMs.
+    // Segmento gravado em ts_ms = inicio + 8000; turno relativo [5000,10000] → casa.
+    void tdd_casamentoTemporalUsaAncoraDeSessao() {
+        const int64_t inicio = 1700000000000LL; // época Unix arbitrária
+        QVector<SegmentoTranscricao> segs;
+        SegmentoTranscricao s;
+        s.ts_ms = inicio + 8000; // 8s relativos ao início
+        s.falante_id = kFalantePendente;
+        segs << s;
+
+        std::vector<SegmentoFalante> turnos = {
+            {0, 3000, "pessoa_0"},
+            {5000, 10000, "pessoa_1"}, // [5000,8000] overlap com [5000,8000] do seg
+        };
+        auto out = Foundation::atribuirFalantesPorSobreposicao(segs, turnos, inicio, 3000);
+        QCOMPARE(out.size(), 1);
+        QCOMPARE(out[0].falante_id, QString("pessoa_1"));
+    }
+
+    // ── (2) Fluxo AO VIVO: falante provisório, sem diarização por-segmento ──────
+    //
+    // Ao vivo, o pipeline emite novaTranscricao com falante PROVISÓRIO (kFalantePendente)
+    // — NÃO chama identificarFalante por segmento nem emite falanteAtivoAlterado. O texto
+    // (STT) segue normal. Usa o FakeVadSegmentos da suite de chunking para forçar fim de
+    // fala e disparar o worker.
+    void tdd_aoVivoEmiteFalanteProvisorio() {
+        struct FakeVad : public IProcessadorVAD {
+            std::vector<SegmentoFala> seg = {{0, 1200}};
+            bool detectarVoz(const std::vector<float>&) override { return true; }
+            bool temVozNoBloco(const std::vector<float>&) override { return true; }
+            bool temEnergiaDeFala(const std::vector<float>&) override { return true; }
+            std::vector<SegmentoFala> segmentosFala(const std::vector<float>&) override {
+                return seg;
+            }
+        } fakeVad;
+
+        Foundation f(std::make_unique<FakeMotorTranscricao>(),
+                     std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
+                     std::make_unique<FakeCriptografia>());
+        QVERIFY(f.inicializar(nullptr, nullptr, nullptr, &fakeVad, nullptr));
+        QVERIFY(f.iniciarSessao());
+
+        QSignalSpy spyTrans(&f, &Foundation::novaTranscricao);
+        QSignalSpy spyFalante(&f, &Foundation::falanteAtivoAlterado);
+
+        std::vector<int16_t> pcm(24000); // 1,5 s → fim de fala (silêncio final ≥300 ms)
+        for (int i = 0; i < 24000; ++i) {
+            const double t = static_cast<double>(i) / 16000.0;
+            pcm[i] = static_cast<int16_t>(8000.0 * std::sin(2.0 * M_PI * 220.0 * t));
+        }
+        emit f.capturador()->amostrasProntas(pcm);
+
+        QVERIFY2(spyTrans.wait(3000), "deve emitir novaTranscricao ao vivo");
+        auto seg = spyTrans.takeFirst()[0].value<SegmentoTranscricao>();
+        // Falante PROVISÓRIO ao vivo (não "pessoa_0" da diarização per-segmento legada).
+        QCOMPARE(seg.falante_id, QString(kFalantePendente));
+        QVERIFY2(!seg.texto.isEmpty(), "o texto/STT continua aparecendo ao vivo");
+        // NÃO emite falanteAtivoAlterado por-segmento ao vivo.
+        QCOMPARE(spyFalante.count(), 0);
+
+        f.pararSessao();
+        QVERIFY(!f.estaAtiva());
+    }
+
+    // ── (2) Ao PARAR: diarização em lote casa os pessoa_x e reflete no banco/UI ──
+    void tdd_pararSessaoDiarizaEmLoteEAtualizaFalantes() {
+        FakeDiarizadorLote fakeDiar;
+        // 2 turnos: pessoa_0 no começo, pessoa_1 mais tarde.
+        fakeDiar.turnos = {{0, 4000, "pessoa_0"}, {5000, 12000, "pessoa_1"}};
+
+        FakeRepoUpdates fakeRepo;
+
+        struct FakeVad : public IProcessadorVAD {
+            std::vector<SegmentoFala> seg = {{0, 1200}};
+            bool detectarVoz(const std::vector<float>&) override { return true; }
+            bool temVozNoBloco(const std::vector<float>&) override { return true; }
+            bool temEnergiaDeFala(const std::vector<float>&) override { return true; }
+            std::vector<SegmentoFala> segmentosFala(const std::vector<float>&) override {
+                return seg;
+            }
+        } fakeVad;
+
+        Foundation f(std::make_unique<FakeMotorTranscricao>(),
+                     std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
+                     std::make_unique<FakeCriptografia>());
+        f.setDiarizadorLote(&fakeDiar);
+        QVERIFY(f.inicializar(nullptr, &fakeRepo, nullptr, &fakeVad, nullptr));
+        f.definirSessaoAtual(1); // sessão > 0 → persiste
+        QVERIFY(f.iniciarSessao());
+
+        // Despacha 2 janelas de fala ao vivo (cada uma vira 1 segmento provisório).
+        QSignalSpy spyTrans(&f, &Foundation::novaTranscricao);
+        auto bloco = []() {
+            std::vector<int16_t> pcm(24000);
+            for (int i = 0; i < 24000; ++i) {
+                const double t = static_cast<double>(i) / 16000.0;
+                pcm[i] = static_cast<int16_t>(8000.0 * std::sin(2.0 * M_PI * 220.0 * t));
+            }
+            return pcm;
+        };
+        emit f.capturador()->amostrasProntas(bloco());
+        QVERIFY(spyTrans.wait(3000));
+        emit f.capturador()->amostrasProntas(bloco());
+        QVERIFY(spyTrans.wait(3000) || spyTrans.count() >= 1);
+        // Drena os emits/persistência pendentes na main thread.
+        QCoreApplication::processEvents();
+        QVERIFY2(!fakeRepo.segmentosPersistidos.isEmpty(),
+                 "segmentos devem ter sido persistidos ao vivo (com falante provisório)");
+        // Ao vivo: todos os segmentos têm falante PROVISÓRIO.
+        for (const auto& s : fakeRepo.segmentosPersistidos)
+            QCOMPARE(s.falante_id, QString(kFalantePendente));
+
+        // Sinal de progresso + sessaoCarregada (UI re-render) no stop.
+        QSignalSpy spyProg(&f, &Foundation::diarizacaoEmProgresso);
+        QSignalSpy spyCarregada(&f, &Foundation::sessaoCarregada);
+
+        f.pararSessao();
+
+        // O worker de diarização roda em QtConcurrent; espera o sinal de conclusão
+        // (sessaoCarregada) chegar via QueuedConnection.
+        QVERIFY2(spyCarregada.wait(5000),
+                 "pararSessao deve emitir sessaoCarregada após a diarização em lote");
+
+        // O diarizador em lote foi chamado sobre o PCM acumulado (não vazio).
+        QVERIFY2(fakeDiar.chamadas >= 1,
+                 "MotorDiarizacaoSherpa::diarizar deve ser chamado no stop");
+        QVERIFY2(fakeDiar.ultimasAmostras > 0, "diarização deve receber o PCM acumulado da sessão");
+
+        // O banco recebeu UPDATEs de falante (um por segmento persistido).
+        QVERIFY2(!fakeRepo.updates.empty(),
+                 "o falante de cada segmento deve ser atualizado no banco");
+        // Os falantes provisórios viraram pessoa_x reais.
+        for (const auto& u : fakeRepo.updates)
+            QVERIFY2(u.falanteId.startsWith("pessoa_"),
+                     qPrintable("UPDATE de falante deve ser pessoa_x, veio: " + u.falanteId));
+
+        // sessaoCarregada carrega os segmentos já com os falantes atribuídos.
+        auto args = spyCarregada.takeFirst();
+        auto segs = args[0].value<QVector<SegmentoTranscricao>>();
+        QVERIFY2(!segs.isEmpty(), "sessaoCarregada deve trazer os segmentos para re-render");
+        for (const auto& s : segs)
+            QVERIFY2(s.falante_id.startsWith("pessoa_"),
+                     "os segmentos re-renderizados devem ter falante pessoa_x (não pendente)");
+
+        // diarizacaoEmProgresso emitido true→false (estado de UI).
+        QVERIFY2(spyProg.count() >= 1, "diarizacaoEmProgresso deve sinalizar o processamento");
+    }
+
+    // Stop SEM diarizador (produção sem sherpa/modelos): não crasha; emite progresso
+    // false e não trava (degradação graciosa — segmentos ficam com falante pendente).
+    void tdd_pararSessaoSemDiarizadorNaoCrasha() {
+        // FakeDiarizadorLote que retorna VAZIO (simula modelos ausentes/stub).
+        FakeDiarizadorLote fakeDiar; // turnos vazios
+        FakeRepoUpdates fakeRepo;
+
+        Foundation f(std::make_unique<FakeMotorTranscricao>(),
+                     std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
+                     std::make_unique<FakeCriptografia>());
+        f.setDiarizadorLote(&fakeDiar);
+        QVERIFY(f.inicializar(nullptr, &fakeRepo, nullptr));
+        f.definirSessaoAtual(1);
+        QVERIFY(f.iniciarSessao());
+
+        // Sem áudio capturado: PCM acumulado vazio. pararSessao não deve travar nem crashar.
+        f.pararSessao();
+        QCoreApplication::processEvents();
+        QVERIFY(!f.estaAtiva()); // contrato de sessão preservado
+    }
+};
+
 // Registra AMBAS as classes no mesmo binário de teste.
 // QTEST_GUILESS_MAIN não aceita múltiplas classes; usamos QTest::qExec manual.
 int main(int argc, char* argv[]) {
@@ -952,6 +1290,10 @@ int main(int argc, char* argv[]) {
     {
         TestFoundationChunkingVad t6;
         result |= QTest::qExec(&t6, argc, argv);
+    }
+    {
+        TestFoundationDiarizacaoLote t7;
+        result |= QTest::qExec(&t7, argc, argv);
     }
     return result;
 }

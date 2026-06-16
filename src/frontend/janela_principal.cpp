@@ -588,19 +588,35 @@ void JanelaPrincipal::setupConexoes() {
             // (realizarBackupEmergencia) só grava se este flag estiver true, evitando
             // I/O cifrado redundante quando nada mudou desde o último backup.
             pimpl_->sessaoSuja_ = true;
-            // Adicionar ao data model — verificar se falante já tem cor
-            if (pimpl_->listaFalantes->corDoFalante(seg.falante_id) == QColor(Qt::gray)) {
-                QColor cor = kPaletaFalantes[pimpl_->paletteIdx_ % kPaletaFalantes.size()];
-                ++pimpl_->paletteIdx_;
-                QString nome = pimpl_->aliasesAtuais_.value(seg.falante_id, seg.falante_id);
-                pimpl_->listaFalantes->adicionarFalante(seg.falante_id, nome, cor);
+
+            // R2-T3a: AO VIVO o falante é PROVISÓRIO (kFalantePendente = ""). A
+            // diarização (clustering global) só roda quando a gravação PARA — só então
+            // os rótulos pessoa_x são conhecidos e a UI é re-renderizada via
+            // sessaoCarregada. Ao vivo, NÃO criamos item de falante espúrio na lista
+            // (seria "" / cinza) nem marcamos falante ativo: apenas exibimos o texto com
+            // um rótulo neutro. O texto/STT aparece em tempo real (requisito do líder).
+            const bool falantePendente = seg.falante_id.isEmpty();
+
+            if (!falantePendente) {
+                // Caminho de re-render pós-diarização (segmento já tem pessoa_x): garante
+                // cor e item na lista. (Ao vivo não entra aqui.)
+                if (pimpl_->listaFalantes->corDoFalante(seg.falante_id) == QColor(Qt::gray)) {
+                    QColor cor = kPaletaFalantes[pimpl_->paletteIdx_ % kPaletaFalantes.size()];
+                    ++pimpl_->paletteIdx_;
+                    QString nome = pimpl_->aliasesAtuais_.value(seg.falante_id, seg.falante_id);
+                    pimpl_->listaFalantes->adicionarFalante(seg.falante_id, nome, cor);
+                }
+                pimpl_->listaFalantes->setFalanteAtivo(seg.falante_id);
             }
             pimpl_->segmentosExibidos_.append(seg);
-            pimpl_->listaFalantes->setFalanteAtivo(seg.falante_id);
 
-            // Append incremental com rich-text (evita re-render completo)
-            QString displayName = pimpl_->aliasesAtuais_.value(seg.falante_id, seg.falante_id);
-            QColor cor = pimpl_->listaFalantes->corDoFalante(seg.falante_id);
+            // Append incremental com rich-text (evita re-render completo). Falante
+            // pendente → rótulo neutro "(falante a definir)" e cor herdada do tema.
+            QString displayName =
+                falantePendente ? QStringLiteral("(falante a definir)")
+                                : pimpl_->aliasesAtuais_.value(seg.falante_id, seg.falante_id);
+            QColor cor = falantePendente ? QColor("#7f8c8d")
+                                         : pimpl_->listaFalantes->corDoFalante(seg.falante_id);
             QTextCursor cursor(pimpl_->editorTranscricao->document());
             cursor.movePosition(QTextCursor::End);
 
@@ -638,6 +654,17 @@ void JanelaPrincipal::setupConexoes() {
     // ID-27: sinal sessaoCarregada da Foundation
     connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::sessaoCarregada, this,
             &JanelaPrincipal::onSessaoCarregada);
+
+    // R2-T3a: estado "processando falantes…" da diarização em LOTE pós-stop. Não-
+    // bloqueante: a UI segue usável; ao concluir, sessaoCarregada re-renderiza os
+    // segmentos com os rótulos pessoa_x atribuídos pelo clustering global.
+    connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::diarizacaoEmProgresso, this,
+            [this](bool emProgresso) {
+                if (emProgresso)
+                    pimpl_->labelStatus->setText(
+                        QString::fromUtf8("\xf0\x9f\x91\xa5 Identificando falantes..."));
+                // Ao concluir, onSessaoCarregada/statusAlterado("Pronto") atualizam o status.
+            });
     // ID-28: renomear falante na lista
     connect(pimpl_->listaFalantes, &ListaFalantes::falanteRenomeado, this,
             &JanelaPrincipal::onFalanteRenomeado);

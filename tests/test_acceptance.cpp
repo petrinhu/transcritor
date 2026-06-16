@@ -274,10 +274,13 @@ private slots:
         QVERIFY2(spy.wait(2000), "Pipeline E2E não emitiu novaTranscricao em 2s");
         QVERIFY(spy.count() >= 1);
 
-        // Critérios de aceitação: o texto e o falante atravessam o pipeline intactos.
+        // Critérios de aceitação: o texto atravessa o pipeline intacto e o falante é
+        // PROVISÓRIO ao vivo. R2-T3a: a diarização per-segmento ao vivo foi removida do
+        // caminho (over-segmentava); os rótulos pessoa_x só são atribuídos em LOTE no
+        // pararSessao() (clustering global). Ao vivo, o falante é kFalantePendente ("").
         auto seg = spy.takeFirst()[0].value<SegmentoTranscricao>();
         QCOMPARE(seg.texto, QString("teste E2E"));
-        QCOMPARE(seg.falante_id, QString("pessoa_0"));
+        QCOMPARE(seg.falante_id, QString(kFalantePendente));
 
         f.pararSessao();
         QVERIFY(!f.estaAtiva());

@@ -85,6 +85,8 @@ public:
                                                const QString& falanteId, const QString& texto,
                                                const QString& audioRefEnc = {}) override;
     std::expected<QVector<SegmentoTranscricao>, ErroDb> carregarSegmentos(int sessaoId) override;
+    std::expected<void, ErroDb> atualizarFalanteSegmento(int sessaoId, int64_t ts_ms,
+                                                         const QString& falanteId) override;
 
     // ── API estendida (não falível por contrato — permanece como está) ─────────
     int sessaoAtualId() const;

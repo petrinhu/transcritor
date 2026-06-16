@@ -3,6 +3,7 @@
 #include "backend/diarizacao_async.hpp" // ID-112/ID-115: STT ∥ diarização
 #include "backend/gerenciador_modelos.hpp"
 #include "backend/motor_diarizacao_pyannote.hpp" // ID-302: único motor de diarização vivo
+#include "backend/motor_diarizacao_sherpa.hpp"   // R2-T3a: diarização em LOTE pós-stop
 #include "backend/motor_sherpa_whisper.hpp"      // R1.6: layout do modelo sherpa (fonte da verdade)
 #include "backend/motor_whisper.hpp"
 #include "foundation/IAliasMapCache.hpp"
@@ -30,7 +31,9 @@
 #include <QSettings>
 #include <QStandardPaths> // ID-323 F2: diretório de modelos para o VAD Silero
 #include <QVector>
-#include <algorithm> // std::remove_if
+#include <algorithm> // std::remove_if / std::min / std::max
+#include <cstdlib>   // std::llabs (R2-T3a: distância temporal no casamento)
+#include <limits>    // std::numeric_limits (R2-T3a: fallback do casamento)
 #include <mutex>
 #include <openssl/crypto.h>
 #include <openssl/rand.h>
@@ -165,6 +168,25 @@ struct Foundation::Impl {
     std::unique_ptr<ICriptografia> cripto;
     std::unique_ptr<IRepositorioSessao> repositorio; // nullptr até ID 07
 
+    // ── R2-T3a: diarização em LOTE pós-stop (estilo whisperX) ──────────────────
+    // Porta IDiarizadorLote (DIP). ownedDiarizadorLote criado em inicializar() no path
+    // de produção (MotorDiarizacaoSherpa); diarizadorLote_ aponta para o owned OU para
+    // um injetado (raw não-owning, via setDiarizadorLote — testes/composition root).
+    std::unique_ptr<IDiarizadorLote> ownedDiarizadorLote;
+    IDiarizadorLote* diarizadorLote_ = nullptr;
+    // PCM da SESSÃO INTEIRA (16 kHz mono), acumulado durante a captura. ~116 MB p/ 30 min
+    // (aceitável no alvo de 4 GB). SecureBuffer: zerado (OPENSSL_cleanse) ao
+    // final/reset/realloc (LGPD — dado biométrico de voz). Tocado SÓ na thread do objeto
+    // (processarAudio é slot) na captura; em pararSessao a captura já parou e o snapshot
+    // é movido para o worker — sem acesso concorrente.
+    SecureBuffer<float> pcmSessao;
+    // Âncora temporal: wall-clock (Unix ms) do início da gravação. Os turnos de
+    // diarização são relativos a 0=início; os ts_ms dos segmentos são absolutos. A
+    // diferença converte um no outro no casamento por sobreposição.
+    int64_t inicioSessaoMs_ = 0;
+    // Future do worker de diarização em lote (prevenir UAF no destrutor; só 1 por vez).
+    QFuture<void> diarizacaoLoteFuture_;
+
     // ID-229: estágios de pipeline como portas (DIP). vad/supressor são raw
     // não-owning (injetados ou apontando para os ownedXxx criados internamente).
     IProcessadorVAD* vad = nullptr;
@@ -257,6 +279,9 @@ Foundation::~Foundation() {
         for (auto& f : pimpl_->transcricoesEmProcesso)
             f.waitForFinished();
     }
+    // R2-T3a: aguarda o worker de diarização em lote (toca diarizadorLote_/repos/this).
+    if (pimpl_->diarizacaoLoteFuture_.isRunning())
+        pimpl_->diarizacaoLoteFuture_.waitForFinished();
 }
 
 // ── inicializar() ─────────────────────────────────────────────────────────────
@@ -352,6 +377,17 @@ bool Foundation::inicializar() {
             });
             pimpl_->diarizacao = std::move(motorPy);
             pimpl_->diarizacao->inicializar();
+        }
+
+        // R2-T3a: diarizador em LOTE (pós-stop). Path de produção = MotorDiarizacaoSherpa
+        // (sherpa OfflineSpeakerDiarization, clustering global). Só criado se NÃO houver
+        // um injetado via setDiarizadorLote (testes). DIP: a Foundation só conhece a porta
+        // IDiarizadorLote; o concreto é detalhe de composição. Espelha o padrão do motor
+        // per-segmento acima. Sem inicialização eager: o adapter (re)cria o pipeline a cada
+        // diarizar() — é stateless (não segura VRAM entre gravações).
+        if (!pimpl_->diarizadorLote_) {
+            pimpl_->ownedDiarizadorLote = std::make_unique<MotorDiarizacaoSherpa>();
+            pimpl_->diarizadorLote_ = pimpl_->ownedDiarizadorLote.get();
         }
 
         if (!pimpl_->cripto) {
@@ -545,19 +581,15 @@ void Foundation::processarBufferCompleto(IAudioFrame frame) {
     }
 
     if (vadPassou) {
-        // transcrever() consome o quadro por move (ADR-0004); a diarização precisa do
-        // frame depois. Transcrevemos a partir de um quadro movível derivado do pcm e
-        // mantemos `frame` para a diarização async (extrai embedding + identifica).
+        // R2-T3a: a diarização por-segmento AO VIVO foi REMOVIDA do caminho (over-
+        // segmentava: cada fala virava uma pessoa nova). O motor per-segmento
+        // (pimpl_->diarizacao) e DiarizacaoAsync continuam existindo (removidos só em
+        // T3b), mas NÃO são mais chamados aqui. Ao vivo: STT normal + falante PROVISÓRIO
+        // (kFalantePendente). Os rótulos pessoa_x são atribuídos em LOTE no pararSessao().
+        //
+        // transcrever() consome o quadro por move (ADR-0004).
         IAudioFrame frameSTT(std::vector<float>(frame.pcm.begin(), frame.pcm.end()),
                              frame.sampleRate, frame.canais);
-        // ID-115 (ID-112): dispara a diarização ANTES do STT, em paralelo no thread
-        // pool. iniciarAsync recebe uma cópia do frame (pcm em SecureVec auto-zerável,
-        // lifetime garantido na tarefa) — sem UAF do `frame` local deste worker.
-        IAudioFrame frameParaDiarizacao(std::vector<float>(frame.pcm.begin(), frame.pcm.end()),
-                                        frame.sampleRate, frame.canais);
-        QFuture<QString> futFalante =
-            DiarizacaoAsync::iniciarAsync(pimpl_->diarizacao.get(), std::move(frameParaDiarizacao));
-        // STT roda concorrentemente com a diarização (overlap real ID-112).
         // ID-311: prova que o whisper FOI chamado (logo antes de transcrever()). Se
         // este log aparece mas nenhum texto sai, o problema está no motor STT, não no
         // pipeline de captura/VAD.
@@ -574,26 +606,11 @@ void Foundation::processarBufferCompleto(IAudioFrame frame) {
         if (res.has_value() && !res->texto.isEmpty()) {
             SegmentoTranscricao seg;
             seg.ts_ms = QDateTime::currentMSecsSinceEpoch();
-            // Join no resultado da diarização só agora — o STT já consumiu o tempo,
-            // então em geral o futuro já está pronto (overlap real, não espera dupla).
-            seg.falante_id = futFalante.result();
+            // R2-T3a: falante PROVISÓRIO ao vivo (sem diarização per-segmento). NÃO
+            // emite falanteAtivoAlterado — não há falante "ativo" definido ao vivo.
+            seg.falante_id = QString::fromLatin1(kFalantePendente);
             seg.texto = res->texto;
             seg.confianca = res->confianca;
-
-            // ID-19/ID-143: Emitir falanteAtivoAlterado se o falante mudou (thread-safe)
-            bool falanteAlterado = false;
-            {
-                std::lock_guard<std::mutex> lk(pimpl_->mutexFalante_);
-                if (seg.falante_id != pimpl_->ultimoFalante) {
-                    pimpl_->ultimoFalante = seg.falante_id;
-                    falanteAlterado = true;
-                }
-            }
-            if (falanteAlterado) {
-                QMetaObject::invokeMethod(
-                    this, [this, nome = seg.falante_id]() { emit falanteAtivoAlterado(nome); },
-                    Qt::QueuedConnection);
-            }
 
             // ID-161: emit + salvarSegmento na main thread (QSqlDatabase não é thread-safe)
             QMetaObject::invokeMethod(
@@ -612,13 +629,6 @@ void Foundation::processarBufferCompleto(IAudioFrame frame) {
                     }
                 },
                 Qt::QueuedConnection);
-        } else {
-            // ID-115: STT sem texto útil — descartamos o segmento, mas a tarefa de
-            // diarização ainda está rodando no thread pool e toca pimpl_->diarizacao.
-            // Drenar o futuro aqui garante que a tarefa async terminou antes de o
-            // QFuture sair de escopo (corretude de lifetime: o ponteiro da diarização
-            // só pode ser destruído/realocado quando nenhuma tarefa o referencia).
-            futFalante.waitForFinished();
         }
     }
 }
@@ -638,6 +648,132 @@ bool Foundation::deveDespacharJanela(bool houveFala, int64_t silencioFinalMs,
     // silêncio puro abaixo do teto fica acumulando). O silêncio contíguo no FINAL do
     // buffer >= limiar clínico significa que a frase terminou — despacha a janela.
     return houveFala && silencioFinalMs >= silencioFimFalaMs;
+}
+
+// ── R2-T3a: casamento turno↔texto por SOBREPOSIÇÃO TEMPORAL (pura) ────────────────
+
+QVector<SegmentoTranscricao>
+Foundation::atribuirFalantesPorSobreposicao(const QVector<SegmentoTranscricao>& segmentos,
+                                            const std::vector<SegmentoFalante>& turnos,
+                                            int64_t inicioSessaoMs, int64_t duracaoSegMs) {
+    QVector<SegmentoTranscricao> resultado = segmentos; // cópia (texto/ts preservados)
+
+    // Sem turnos (diarização vazia / modelos ausentes): mantém o falante provisório.
+    // NÃO inventa "pessoa_0" — a UI mostra o texto sem rótulo de pessoa (decisão de
+    // design: não fabricar atribuição quando o clustering não rodou).
+    if (turnos.empty())
+        return resultado;
+
+    for (SegmentoTranscricao& seg : resultado) {
+        // ts_ms ABSOLUTO → offset RELATIVO ao início da gravação (âncora dos turnos).
+        const int64_t tsRel = seg.ts_ms - inicioSessaoMs;
+        // O ts_ms marca o FIM da janela transcrita; modelamos o intervalo do segmento
+        // como [inicio, fim] com inicio = fim - duracaoSegMs (clamp em 0). Aproximação
+        // robusta: o casamento usa MAIOR sobreposição, tolerante a ±duracaoSegMs.
+        const int64_t segFim = tsRel;
+        const int64_t segIni = std::max<int64_t>(0, tsRel - duracaoSegMs);
+
+        // Escolhe o turno de MAIOR sobreposição com [segIni, segFim]. Empate ou
+        // sobreposição nula: fallback ao turno cujo ponto médio é o mais próximo do
+        // segFim (determinístico — nunca deixa pendente havendo turnos).
+        const SegmentoFalante* melhor = nullptr;
+        // min(): qualquer overlap (mesmo negativo = sem sobreposição) supera o inicial,
+        // garantindo que o 1º turno seja sempre escolhido e o fallback por distância
+        // opere quando nenhum turno sobrepõe o segmento (caso "sem cobertura").
+        int64_t melhorOverlap = std::numeric_limits<int64_t>::min();
+        int64_t melhorDistancia = std::numeric_limits<int64_t>::max();
+        for (const SegmentoFalante& t : turnos) {
+            const int64_t tIni = static_cast<int64_t>(t.inicio_ms);
+            const int64_t tFim = static_cast<int64_t>(t.fim_ms);
+            const int64_t overlap = std::min(segFim, tFim) - std::max(segIni, tIni); // pode ser < 0
+            const int64_t meio = (tIni + tFim) / 2;
+            const int64_t distancia = std::llabs(meio - segFim);
+
+            if (overlap > melhorOverlap ||
+                (overlap == melhorOverlap && distancia < melhorDistancia)) {
+                melhorOverlap = overlap;
+                melhorDistancia = distancia;
+                melhor = &t;
+            }
+        }
+        if (melhor)
+            seg.falante_id = melhor->pessoa_id;
+    }
+    return resultado;
+}
+
+// ── R2-T3a: corpo do worker QtConcurrent de diarização em LOTE pós-stop ──────────
+
+void Foundation::diarizarLote(SecureVec<float> pcm, int sessaoId, int64_t inicioSessaoMs) {
+    // RAII: garante o sinal de conclusão (diarizacaoEmProgresso(false)) em QUALQUER
+    // caminho de saída (sucesso, retorno antecipado ou exceção). A UI nunca fica presa
+    // no estado "processando falantes…". Marshala via QueuedConnection (thread do objeto).
+    struct FimGuard {
+        Foundation* self;
+        ~FimGuard() {
+            QMetaObject::invokeMethod(
+                self, [self = self]() { emit self->diarizacaoEmProgresso(false); },
+                Qt::QueuedConnection);
+        }
+    } fimGuard{this};
+
+    // (1) Diariza o PCM da sessão inteira (16 kHz mono). const por contrato; o adapter
+    // (sherpa) zera sua cópia plaintext interna. Vetor vazio = sem fala/modelos ausentes.
+    std::vector<SegmentoFalante> turnos;
+    if (pimpl_->diarizadorLote_)
+        turnos = pimpl_->diarizadorLote_->diarizar(pcm, 16000);
+    // LGPD: zera o PCM local assim que a diarização o consumiu — não segura o áudio
+    // biométrico mais do que o necessário (o SecureVec também zeraria no dtor; explícito).
+    if (!pcm.empty())
+        OPENSSL_cleanse(pcm.data(), pcm.size() * sizeof(float));
+
+    qInfo() << "Foundation: diarização em lote concluída —" << turnos.size() << "turno(s) (sessao"
+            << sessaoId << ").";
+
+    // (2)+(3)+(4)+(5) na THREAD DO OBJETO: carregarSegmentos/atualizarFalanteSegmento
+    // tocam QSqlDatabase (não thread-safe — só a thread que criou a conexão), e o emit
+    // de sinais Qt cross-thread exige marshalling. invokeMethod(QueuedConnection) move
+    // todo o restante para a thread da Foundation. `turnos` é copiado (small) por valor.
+    QMetaObject::invokeMethod(
+        this,
+        [this, turnos, sessaoId, inicioSessaoMs]() {
+            if (!pimpl_->repositorioSegmentos_)
+                return;
+
+            // (2) Carrega os segmentos persistidos (transcritos ao vivo, falante pendente).
+            auto segsR = pimpl_->repositorioSegmentos_->carregarSegmentos(sessaoId);
+            if (!segsR) {
+                qWarning() << "Foundation::diarizarLote: falha ao carregar segmentos da sessao"
+                           << sessaoId << "(erro" << static_cast<int>(segsR.error()) << ")";
+                return;
+            }
+            QVector<SegmentoTranscricao> segs = std::move(*segsR);
+
+            // (3) Casa turnos↔texto por sobreposição temporal (função pura, testável).
+            QVector<SegmentoTranscricao> atribuidos =
+                atribuirFalantesPorSobreposicao(segs, turnos, inicioSessaoMs);
+
+            // (4) UPDATE do falante de cada segmento no banco (idempotente; sem cifra —
+            // falante é plaintext). Só atualiza os que mudaram (poupa I/O).
+            for (const SegmentoTranscricao& seg : atribuidos) {
+                auto r = pimpl_->repositorioSegmentos_->atualizarFalanteSegmento(
+                    sessaoId, seg.ts_ms, seg.falante_id);
+                if (!r)
+                    qWarning() << "Foundation::diarizarLote: falha ao atualizar falante (sessao"
+                               << sessaoId << ", erro" << static_cast<int>(r.error()) << ")";
+            }
+
+            // (5) Reflete na UI: reusa sessaoCarregada (a JanelaPrincipal já re-renderiza
+            // editor + lista de falantes a partir dela). Carrega os aliases atuais (vazio
+            // se sem cache) para não apagar nomes que o usuário tenha definido.
+            QMap<QString, QString> aliases;
+            if (pimpl_->aliasCache_)
+                aliases = pimpl_->aliasCache_->buscarMapa(sessaoId);
+
+            emit sessaoCarregada(atribuidos, aliases);
+            emit statusAlterado("Pronto");
+        },
+        Qt::QueuedConnection);
 }
 
 // ── ID-186: processarAudio (orquestrador) ─────────────────────────────────────────
@@ -663,6 +799,15 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     // SecureBuffer::anexar() roteia o crescimento por redimensionar(), que zera
     // (OPENSSL_cleanse) o bloco antigo antes do realloc.
     pimpl_->bufferAcumulado.anexar(samplesFloat.vector().begin(), samplesFloat.vector().end());
+
+    // R2-T3a: acumula o MESMO PCM (pós-supressor, 16 kHz mono) na janela da SESSÃO
+    // INTEIRA — usada pela diarização em LOTE quando a gravação para. Diferente do
+    // bufferAcumulado (esvaziado a cada despacho ao STT), o pcmSessao cresce até o
+    // pararSessao()/limpar(). anexar() mantém a invariante de zeroização (LGPD: o bloco
+    // antigo é zerado a cada realloc). ~116 MB p/ 30 min @16k — aceitável no alvo de 4 GB.
+    // Tocado só na thread do objeto (processarAudio é slot); em pararSessao a captura já
+    // parou e o snapshot é movido ao worker — sem race sobre este buffer.
+    pimpl_->pcmSessao.anexar(samplesFloat.vector().begin(), samplesFloat.vector().end());
 
     // ── ID-322 / R1.5: chunking VAD-driven (substitui o gate de 3 s por relógio) ──
     //
@@ -811,6 +956,14 @@ bool Foundation::iniciarSessao() {
     const QString dispositivo = QSettings().value(SK::kAudioDispositivoPadrao).toString();
     if (pimpl_->capturador->iniciar(dispositivo)) {
         pimpl_->ativa = true;
+        // R2-T3a: âncora temporal da diarização em lote — wall-clock do início da
+        // gravação. Os turnos de diarização são relativos a 0=este instante; os ts_ms
+        // dos segmentos (QDateTime::currentMSecsSinceEpoch) são absolutos. A diferença
+        // converte um no outro no casamento por sobreposição. pcmSessao começa do zero
+        // (limpar zera o bloco residual da sessão anterior — LGPD).
+        pimpl_->inicioSessaoMs_ = QDateTime::currentMSecsSinceEpoch();
+        pimpl_->pcmSessao.limpar();
+        pimpl_->pcmSessao.redimensionar(0);
         emit statusAlterado("Gravando...");
         return true;
     }
@@ -818,11 +971,44 @@ bool Foundation::iniciarSessao() {
 }
 
 void Foundation::pararSessao() {
+    // (1) Para a captura e desarma o pipeline ao vivo. ativa=false impede que blocos
+    // residuais (já enfileirados antes do parar) acumulem mais PCM/despachem novos
+    // workers — processarAudio retorna cedo.
     pimpl_->capturador->parar();
     pimpl_->ativa = false;
+
+    // (2) DRENA os workers de transcrição em voo ANTES de tocar o pcmSessao/sessaoId.
+    // Invariante de threading (R2-T3a): a diarização em lote lê o pcmSessao acumulado e
+    // os segmentos persistidos; isso só é seguro quando NENHUM worker de transcrição
+    // ainda escreve no pcmSessao (via processarAudio já não escreve — slot na main; mas
+    // um processarBufferCompleto em voo ainda persiste segmentos). waitForFinished
+    // garante que todos terminaram (sem race no pcmSessao nem persistência tardia).
+    {
+        std::lock_guard<std::mutex> lock(pimpl_->mutexFuturos);
+        for (auto& fut : pimpl_->transcricoesEmProcesso)
+            fut.waitForFinished();
+        pimpl_->transcricoesEmProcesso.clear();
+    }
+
+    // (3) SNAPSHOT do estado da sessão encerrada (congelado — sem mais escritas).
+    const int sessaoId = pimpl_->sessaoAtualId_;
+    const int64_t inicioSessaoMs = pimpl_->inicioSessaoMs_;
+    // Move o PCM acumulado para fora do membro (zero-cópia; o membro fica vazio). O
+    // SecureVec local é zerado pelo ZeroingAllocator quando o worker termina (LGPD).
+    SecureVec<float> pcmSnapshot;
+    {
+        // SecureBuffer::vector() é std::vector<float, ZeroingAllocator> — assign por
+        // iteradores para um SecureVec; em seguida limpar o membro (zera o bloco antigo).
+        const auto& origem = pimpl_->pcmSessao.vector();
+        pcmSnapshot.assign(origem.begin(), origem.end());
+        pimpl_->pcmSessao.limpar();
+        pimpl_->pcmSessao.redimensionar(0);
+    }
+
     pimpl_->sessaoAtualId_ = -1; // ID-150: impede persistência após sessão encerrada
 
-    // ID-05: apaga chave da sessão e zera buffer de áudio residual
+    // ID-05: apaga chave de áudio da sessão (pimpl_->cripto — INDEPENDENTE da DEK do
+    // banco, que continua ativa para decifrar os segmentos na diarização em lote).
     if (pimpl_->cripto) {
         // ID-231: chave neutra (IKM vazio) — substitui o material de sessão pela derivação
         // de SecureString vazio, descartando o segredo anterior do adapter.
@@ -832,6 +1018,30 @@ void Foundation::pararSessao() {
     pimpl_->houveFalaNoBuffer = false; // ID-322: reseta o estado do chunking VAD-driven
 
     emit statusAlterado("Pronto");
+
+    // (4) Diarização em LOTE pós-stop (estilo whisperX). Só dispara se há diarizador,
+    // PCM acumulado e uma sessão persistida (id > 0 e repo configurado): senão não há o
+    // que diarizar/atualizar — degrada graciosamente (segmentos ficam com falante
+    // pendente). Aguarda um worker anterior (de uma sessão prévia) para não sobrepor.
+    if (pimpl_->diarizacaoLoteFuture_.isRunning())
+        pimpl_->diarizacaoLoteFuture_.waitForFinished();
+
+    if (!pimpl_->diarizadorLote_ || pcmSnapshot.empty() || sessaoId <= 0 ||
+        !pimpl_->repositorioSegmentos_) {
+        // Nada a diarizar: zera o snapshot (LGPD) e sinaliza "sem processamento".
+        if (!pcmSnapshot.empty())
+            OPENSSL_cleanse(pcmSnapshot.data(), pcmSnapshot.size() * sizeof(float));
+        return;
+    }
+
+    emit diarizacaoEmProgresso(true);
+    emit statusAlterado("Processando falantes...");
+
+    // Move o snapshot ao worker (lifetime garantido na tarefa; SecureVec auto-zerável).
+    pimpl_->diarizacaoLoteFuture_ =
+        QtConcurrent::run([this, pcm = std::move(pcmSnapshot), sessaoId, inicioSessaoMs]() mutable {
+            diarizarLote(std::move(pcm), sessaoId, inicioSessaoMs);
+        });
 }
 
 bool Foundation::estaAtiva() const {
@@ -973,6 +1183,14 @@ void Foundation::setRepositorioSegmentos(IRepositorioSegmentos* repo) {
 
 void Foundation::setAliasCache(IAliasMapCache* cache) {
     pimpl_->aliasCache_ = cache;
+}
+
+void Foundation::setDiarizadorLote(IDiarizadorLote* diarizador) {
+    // R2-T3a: injeção da porta de diarização em lote (raw não-owning). nullptr não
+    // limpa o owned — apenas não injeta; chamar com um concreto ANTES de inicializar()
+    // suprime a criação do MotorDiarizacaoSherpa de produção.
+    if (diarizador)
+        pimpl_->diarizadorLote_ = diarizador;
 }
 
 void Foundation::definirSessaoAtual(int sessaoId) {

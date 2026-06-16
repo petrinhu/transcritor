@@ -3,6 +3,7 @@
 #include "foundation/IAliasMapCache.hpp"
 #include "foundation/IAudioCaptura.hpp"
 #include "foundation/ICriptografia.hpp"
+#include "foundation/IDiarizadorLote.hpp" // R2-T3a: diarização em LOTE pós-stop
 #include "foundation/IEngineFactory.hpp"
 #include "foundation/IFoundation.hpp"
 #include "foundation/IGerenciadorModelos.hpp"
@@ -103,6 +104,16 @@ public:
     [[deprecated("Use inicializar(factory, repo, alias) — ID-232")]]
     void setAliasCache(IAliasMapCache* cache);
 
+    /**
+     * R2-T3a: injeta o diarizador em LOTE (DIP). nullptr → inicializar() cria o
+     * MotorDiarizacaoSherpa concreto (path de produção). Injetado = raw não-owning
+     * (ownership no composition root/teste — permite um FakeDiarizadorLote nos testes).
+     *
+     * Chamar ANTES de inicializar() (o fallback de produção só é criado se não houver
+     * um injetado). Fora da IFoundation: é wiring de composição, não API de UI.
+     */
+    void setDiarizadorLote(IDiarizadorLote* diarizador);
+
     // Carregar sessão existente e emitir sessaoCarregada
     void carregarSessao(int sessaoId) override;
 
@@ -148,6 +159,42 @@ public:
                                                   int64_t duracaoBufferMs,
                                                   int64_t silencioFimFalaMs, int64_t tetoMs);
 
+    // ── R2-T3a: casamento turno↔texto por SOBREPOSIÇÃO TEMPORAL (pura, testável) ──
+    //
+    // Atribui o `pessoa_id` do clustering em LOTE (pós-stop) a cada SegmentoTranscricao
+    // já transcrito, por SOBREPOSIÇÃO TEMPORAL (whisperX, spec §4.3). Cada segmento de
+    // transcrição é gravado ao vivo com falante PROVISÓRIO (kFalantePendente); aqui ele
+    // recebe o falante do turno de diarização que melhor cobre o seu intervalo.
+    //
+    // Bases de tempo: `segmentos[i].ts_ms` é wall-clock ABSOLUTO (Unix ms) do momento
+    // em que a janela de fala foi emitida (fim do trecho transcrito); `turnos[j].
+    // inicio_ms/fim_ms` são RELATIVOS ao início da gravação (0 = começo do áudio). A
+    // função converte o ts_ms absoluto para offset relativo subtraindo `inicioSessaoMs`
+    // e mede a sobreposição contra cada turno.
+    //
+    // Regra de atribuição (em ordem):
+    //  1. Modela o segmento de transcrição como o intervalo [inicio, ts_rel], onde
+    //     ts_rel = ts_ms - inicioSessaoMs (fim) e inicio = ts_rel - duracaoSegMs (a
+    //     duração estimada da janela; o ts_ms marca o FIM da janela transcrita).
+    //  2. Escolhe o turno de MAIOR sobreposição com esse intervalo.
+    //  3. Empate / sem sobreposição: escolhe o turno cujo ponto médio é o mais próximo
+    //     do ts_rel (fallback determinístico — nunca deixa um segmento sem falante se
+    //     há ao menos um turno).
+    //  4. Sem turnos (diarização vazia): mantém o falante provísorio (kFalantePendente)
+    //     — não inventa "pessoa_0" (a UI mostra o texto sem rótulo de pessoa).
+    //
+    // Pura (sem estado/IO) e estática → unit-testável sem o pipeline, threads ou modelos.
+    //
+    // @param segmentos       Segmentos transcritos (ts_ms absoluto), ordem de chegada.
+    // @param turnos          Turnos do clustering em lote (inicio/fim relativos, ms).
+    // @param inicioSessaoMs  Wall-clock (Unix ms) do início da gravação (âncora 0 dos turnos).
+    // @param duracaoSegMs    Duração estimada de cada janela transcrita (p/ modelar o início).
+    // @return Cópia dos segmentos com `falante_id` reescrito pelo casamento temporal.
+    [[nodiscard]] static QVector<SegmentoTranscricao>
+    atribuirFalantesPorSobreposicao(const QVector<SegmentoTranscricao>& segmentos,
+                                    const std::vector<SegmentoFalante>& turnos,
+                                    int64_t inicioSessaoMs, int64_t duracaoSegMs = 3000);
+
 public slots:
     // ID-18+19: Registrar embedding do médico após DoctorLock calibração
     void registrarMedico(float threshold, const std::vector<float>& embedding) override;
@@ -184,11 +231,37 @@ private:
      */
     void processarBufferCompleto(IAudioFrame frame);
 
+    /**
+     * R2-T3a: corpo do worker QtConcurrent de diarização em LOTE pós-stop.
+     *
+     * Recebe o PCM da sessão inteira (16 kHz mono, por valor/move num SecureVec
+     * auto-zerável), o id da sessão e a âncora temporal — todos SNAPSHOT do estado
+     * congelado em pararSessao() (após a captura ter parado e os workers de transcrição
+     * terem drenado, sem acesso concorrente). Executa:
+     *   1. MotorDiarizacaoSherpa::diarizar(pcm, 16000) → turnos de falante;
+     *   2. carrega os segmentos persistidos da sessão (já transcritos ao vivo);
+     *   3. atribuirFalantesPorSobreposicao() → reescreve o falante de cada segmento;
+     *   4. UPDATE de cada falante no banco (na thread do objeto, QSqlDatabase-safe);
+     *   5. emite sessaoCarregada (UI re-renderiza com os pessoa_x) + diarizacaoEmProgresso(false).
+     *
+     * O emit/persistência são reenfileirados na thread do objeto (QueuedConnection):
+     * QSqlDatabase não é thread-safe e os sinais Qt cross-thread exigem marshalling.
+     */
+    void diarizarLote(SecureVec<float> pcm, int sessaoId, int64_t inicioSessaoMs);
+
 signals:
     // ID-158: novaTranscricao/falanteAtivoAlterado/ajudaSolicitada/sessaoCarregada
-    // herdados de IFoundation. Estes dois permanecem no concreto (sem consumidor hoje).
+    // herdados de IFoundation. Estes permanecem no concreto (sem consumidor na porta).
     void statusAlterado(const QString& status);
     void erroOcorrido(const QString& mensagem);
+
+    /**
+     * R2-T3a: a diarização em LOTE (pós-stop) começou/terminou. A UI usa para mostrar
+     * um estado "processando falantes…" não-bloqueante (true ao iniciar, false ao
+     * concluir). Emitido na thread do objeto (o worker QtConcurrent marshala via
+     * QueuedConnection). NÃO carrega resultado — os rótulos chegam por sessaoCarregada.
+     */
+    void diarizacaoEmProgresso(bool emProgresso);
 
 private:
     struct Impl;

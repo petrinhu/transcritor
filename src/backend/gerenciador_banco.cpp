@@ -714,6 +714,38 @@ GerenciadorBanco::carregarSegmentos(int sessaoId) {
     return lista; // Ok(lista) — vazio é sucesso (sessão sem segmentos)
 }
 
+// ── IRepositorioSegmentos: atualizarFalanteSegmento (R2-T3a) ──────────────────
+//
+// A diarização em LOTE (pós-stop) reescreve o falante PROVISÓRIO (kFalantePendente,
+// gravado ao vivo) pelo rótulo do clustering global ("pessoa_x"). O `falante` é
+// plaintext na tabela segmentos (não cifrado, contrato do salvarSegmento), então o
+// UPDATE não exige a DEK — é uma escrita de metadado. Chave: (sessao_id, timestamp_ms).
+std::expected<void, ErroDb> GerenciadorBanco::atualizarFalanteSegmento(int sessaoId, int64_t ts_ms,
+                                                                       const QString& falanteId) {
+    // ID-118: precondição de contrato (sessaoId > 0). Distingue id fora de contrato
+    // de I/O falhou — espelha salvarSegmento.
+    if (sessaoId <= 0)
+        return std::unexpected(ErroDb::SessaoInvalida);
+
+    QSqlDatabase db = QSqlDatabase::database(connectionName_);
+    if (!db.isOpen())
+        return std::unexpected(ErroDb::BancoNaoAberto);
+
+    QSqlQuery q(db);
+    // Parameterized query (zero string concat) — falanteId é plaintext seguro, mas o
+    // binding é a disciplina padrão do projeto contra SQLi.
+    q.prepare("UPDATE segmentos SET falante = ? WHERE sessao_id = ? AND timestamp_ms = ?");
+    q.addBindValue(falanteId);
+    q.addBindValue(sessaoId);
+    q.addBindValue(static_cast<qint64>(ts_ms));
+
+    if (!q.exec())
+        return std::unexpected(ErroDb::IoFalhou); // QSqlQuery::exec — not shell exec
+    // numRowsAffected() == 0 NÃO é erro: o segmento pode não ter sido persistido
+    // (backpressure) ou o ts_ms não casar exatamente — idempotente (sucesso vazio).
+    return {};
+}
+
 int GerenciadorBanco::sessaoAtualId() const {
     return currentSessaoId_;
 }
