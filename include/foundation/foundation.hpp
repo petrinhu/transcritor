@@ -208,6 +208,39 @@ public:
     // RMS de um bloco de PCM float: sqrt(média dos quadrados). 0 se vazio. Pura/estática.
     [[nodiscard]] static double calcularRmsBloco(const std::vector<float>& bloco);
 
+    // ── ID-347: política de decode INTERMEDIÁRIO (texto parcial ao vivo) (pura) ─────
+    //
+    // Decide se o re-decode INTERMEDIÁRIO (texto parcial provisório) deve disparar AGORA
+    // para a frase em curso. Independente da política de DESPACHO FINAL (deveDespacharJanela):
+    // o intermediário é best-effort, NÃO consome o bufferAcumulado e NÃO interfere no caminho
+    // final. Reusa o recognizer já carregado (cópia da CAUDA do buffer) para mostrar a
+    // "suavidade" do speechnote enquanto o usuário fala.
+    //
+    // Regra (todas obrigatórias):
+    //  1. houveFala               — só re-decoda uma frase que CONTÉM fala (silêncio puro não
+    //                               tem o que transcrever; evita decode de buffer vazio);
+    //  2. duracaoBufferMs >= minBufferMs — há áudio suficiente (~1 s) para um parcial útil
+    //                               (chunks curtíssimos geram lixo, como no fim-de-fala);
+    //  3. msDesdeUltimo >= intervaloMs   — passou o INTERVALO desde o último parcial (~1200 ms):
+    //                               evita inundar a UI e a CPU/GPU com decodes a cada bloco;
+    //  4. !emVoo                  — best-effort: PULA se um decode intermediário já está em
+    //                               voo (não enfileira; o próximo bloco reavalia). Garante ≤1
+    //                               intermediário concorrente — o FINAL nunca espera no mutex
+    //                               do motor por mais de 1 decode.
+    //
+    // Pura (sem estado/IO) e estática → unit-testável sem o pipeline nem threads.
+    //
+    // @param houveFala       Houve fala em ALGUM ponto do buffer acumulado (frase em curso)?
+    // @param duracaoBufferMs Duração total do PCM acumulado, em ms.
+    // @param msDesdeUltimo   ms decorridos desde o último intermediário disparado nesta frase.
+    // @param intervaloMs     Intervalo mínimo entre intermediários (~1200 ms).
+    // @param emVoo           Há um decode intermediário em voo agora? (skip best-effort)
+    // @param minBufferMs     Mínimo de buffer para valer um parcial (~1000 ms).
+    // @return true = disparar o re-decode intermediário agora; false = pular.
+    [[nodiscard]] static bool deveDispararIntermediario(bool houveFala, int64_t duracaoBufferMs,
+                                                        int64_t msDesdeUltimo, int64_t intervaloMs,
+                                                        bool emVoo, int64_t minBufferMs);
+
     // ── R2-T3a: casamento turno↔texto por SOBREPOSIÇÃO TEMPORAL (pura, testável) ──
     //
     // Atribui o `pessoa_id` do clustering em LOTE (pós-stop) a cada SegmentoTranscricao
@@ -290,6 +323,23 @@ private:
      * = no-op. LGPD: no caminho de descarte por backpressure, o PCM cru é zerado.
      */
     void despacharAoMotor(std::vector<float>&& audio);
+
+    /**
+     * ID-347: agenda o re-decode INTERMEDIÁRIO (texto parcial ao vivo) da frase em curso.
+     *
+     * Chamado por processarAudio NO CAMINHO DE ACÚMULO (quando a janela final ainda NÃO
+     * fechou). Best-effort: avalia deveDispararIntermediario e, se positivo, marca
+     * intermediarioEmVoo, copia a CAUDA (até ~30 s — o whisper sherpa descarta >30 s
+     * silenciosamente, ID-345) do `bufferAcumulado` e dispara um worker QtConcurrent que
+     * chama motor->transcrever() sobre a CÓPIA (não consome o buffer — o acúmulo segue para
+     * o despacho final). No retorno, marshala emit transcricaoIntermediaria via
+     * QueuedConnection na thread do objeto e zera intermediarioEmVoo. A cópia do PCM é
+     * zerada (LGPD) ao fim do worker (SecureVec auto-zerável + cleanse explícito).
+     *
+     * @param buffer Snapshot do bufferAcumulado atual (referência só-leitura; copiamos a cauda).
+     * @param duracaoBufferMs Duração do buffer (para a decisão e o ms-desde-último).
+     */
+    void agendarIntermediario(const std::vector<float>& buffer, int64_t duracaoBufferMs);
 
     /**
      * R2-T3a: corpo do worker QtConcurrent de diarização em LOTE pós-stop.

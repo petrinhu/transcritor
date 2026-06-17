@@ -9,6 +9,7 @@
 #include "frontend/dialogo_sessao.hpp"
 #include "frontend/doctor_lock.hpp"
 #include "frontend/gate_revisao_falantes.hpp" // ID-293b: lógica pura do gate de export
+#include "frontend/linha_provisoria.hpp"      // ID-347: estado da linha provisória ao vivo
 #include "frontend/lista_falantes.hpp"
 #include "frontend/painel_configuracoes.hpp" // ID-276/ID-270
 #include "frontend/setup_wizard.hpp"
@@ -1923,6 +1924,122 @@ private slots:
         QVERIFY(btnCancelar);
         btnCancelar->click();
         QCOMPARE(spyRej.count(), 1);
+    }
+
+    // ── ID-347: linha provisória ao vivo (texto parcial de decode intermediário) ──
+    //
+    // NOTA DE TESTABILIDADE: instanciar JanelaPrincipal headless é inviável (ver notas
+    // dos blocos ID-45/46/54). A lógica de fato sujeita a erro é o gerenciamento de
+    // BLOCO da provisória: "nunca mais de uma linha provisória" e "quem remover antes
+    // do append final". Essa lógica vive na máquina de estado pura LinhaProvisoria, que
+    // a JanelaPrincipal apenas executa via QTextCursor. Testamos a máquina de estado —
+    // o veredito de remoção é o único ponto de off-by-one de bloco.
+
+    /**
+     * @brief ID-347 — estado inicial: sem linha provisória, nada a remover.
+     */
+    void tdd_linhaProvisoriaIniciaInativa() {
+        LinhaProvisoria lp;
+        QVERIFY2(!lp.ativa(), "sem nenhum parcial recebido não há linha provisória ativa");
+    }
+
+    /**
+     * @brief ID-347 — primeiro parcial NÃO remove bloco anterior; passa a ativar.
+     */
+    void tdd_linhaProvisoriaPrimeiroParcialNaoRemove() {
+        LinhaProvisoria lp;
+        const bool removerAnterior = lp.aoReceberParcial();
+        QVERIFY2(!removerAnterior,
+                 "o primeiro parcial insere; não há provisória anterior a remover");
+        QVERIFY(lp.ativa());
+    }
+
+    /**
+     * @brief ID-347 — INVARIANTE: 2 parciais seguidos → só UMA linha provisória.
+     *
+     * O segundo parcial deve sinalizar a remoção do bloco do primeiro antes de inserir
+     * o novo (substitui no lugar — não acumula). Após qualquer sequência de parciais,
+     * o estado é "ativa" (exatamente uma provisória), nunca duas.
+     */
+    void tdd_linhaProvisoriaSegundoParcialRemoveAnterior() {
+        LinhaProvisoria lp;
+        (void) lp.aoReceberParcial();                       // 1º
+        const bool removerAnterior = lp.aoReceberParcial(); // 2º
+        QVERIFY2(removerAnterior, "o 2º parcial DEVE remover o bloco do 1º (NÃO acumula linhas)");
+        QVERIFY(lp.ativa());
+
+        // Mesmo após N parciais, segue uma única provisória ativa.
+        for (int i = 0; i < 5; ++i)
+            QVERIFY2(lp.aoReceberParcial(),
+                     "todo parcial subsequente remove o anterior — sempre 1 só linha");
+        QVERIFY(lp.ativa());
+    }
+
+    /**
+     * @brief ID-347 — parcial → FINAL: a provisória é removida e o estado zera.
+     *
+     * Quando novaTranscricao (FINAL) chega, aoFinalizar() pede a remoção do bloco
+     * provisório (para o definitivo não duplicar/encavalar) e o estado fica inativo.
+     */
+    void tdd_linhaProvisoriaFinalRemoveEZera() {
+        LinhaProvisoria lp;
+        (void) lp.aoReceberParcial();
+        const bool removerNoFinal = lp.aoFinalizar();
+        QVERIFY2(removerNoFinal, "ao finalizar com provisória ativa, o bloco deve ser removido");
+        QVERIFY2(!lp.ativa(), "após o final a provisória some — nenhum bloco órfão");
+    }
+
+    /**
+     * @brief ID-347 — FINAL sem provisória ativa é no-op (idempotente).
+     *
+     * Se chega um final sem nenhum parcial pendente (segmento que nunca teve preview),
+     * aoFinalizar() NÃO pede remoção — senão apagaria um bloco final legítimo.
+     */
+    void tdd_linhaProvisoriaFinalSemProvisoriaNaoRemove() {
+        LinhaProvisoria lp;
+        const bool removerNoFinal = lp.aoFinalizar();
+        QVERIFY2(!removerNoFinal,
+                 "final sem provisória pendente não pode remover bloco (apagaria o definitivo)");
+        QVERIFY(!lp.ativa());
+    }
+
+    /**
+     * @brief ID-347 — ciclo realista: parcial → final → parcial → final.
+     *
+     * Espelha o pipeline ao vivo: cada frase mostra preview(s) e depois o final troca o
+     * preview pelo definitivo, deixando o estado limpo para a próxima frase.
+     */
+    void tdd_linhaProvisoriaCicloParcialFinal() {
+        LinhaProvisoria lp;
+
+        (void) lp.aoReceberParcial();
+        (void) lp.aoReceberParcial(); // update no lugar
+        QVERIFY(lp.aoFinalizar());    // 1º final remove a provisória
+        QVERIFY(!lp.ativa());
+
+        (void) lp.aoReceberParcial(); // 2ª frase
+        QVERIFY(lp.aoFinalizar());    // 2º final remove a provisória
+        QVERIFY(!lp.ativa());
+    }
+
+    /**
+     * @brief ID-347 — resetar() (editor clear() em nova sessão / sessaoCarregada).
+     *
+     * Quando o editor é zerado por fora (iniciarGravacao/onSessaoCarregada fazem
+     * clear()), não há bloco a remover; resetar() só baixa o flag. O próximo parcial
+     * volta a ser "primeiro" (não tenta remover um bloco que não existe mais).
+     */
+    void tdd_linhaProvisoriaResetarZeraSemRemover() {
+        LinhaProvisoria lp;
+        (void) lp.aoReceberParcial();
+        QVERIFY(lp.ativa());
+
+        lp.resetar();
+        QVERIFY2(!lp.ativa(), "resetar baixa o flag (editor já foi limpo por fora)");
+
+        // Após reset, o próximo parcial é tratado como o primeiro (não remove nada).
+        QVERIFY2(!lp.aoReceberParcial(),
+                 "após resetar, o próximo parcial não tenta remover bloco inexistente");
     }
 };
 

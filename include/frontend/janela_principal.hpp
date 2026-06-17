@@ -70,6 +70,9 @@ private slots:
     void onFalanteRenomeado(const QString& falanteId, const QString& novoNome);
     void onHistoricoItemClicado(QListWidgetItem* item);
 
+    // ID-347: texto parcial ao vivo (decode intermediário) — linha provisória no editor.
+    void onTranscricaoIntermediaria(const QString& textoParcial);
+
     // ID-293c: gestão nominal em runtime + reconciliação reversível.
     void onFalanteAdicionadoManual(const QString& falanteId, const QString& displayName);
     void onFalanteRemovido(const QString& falanteId);
@@ -103,6 +106,15 @@ private:
      */
     bool verificarAjusteGpuAntesDeGravar();
     void _renderizarEditor(); // ID-27: re-render completo do editor com rich-text
+
+    /**
+     * ID-347: remove do editor o bloco da linha provisória (texto parcial ao vivo),
+     * se houver. Idempotente: no-op quando não há linha provisória ativa. Usado antes
+     * do append final (`novaTranscricao`) e nas limpezas (parar/recarregar sessão)
+     * para nunca deixar um bloco provisório órfão. Mantém o flag de estado coerente.
+     */
+    void _removerLinhaProvisoria();
+    void _rolarParaFim(); // ID-347: mantém o editor no fim (UX de ditado ao vivo)
 
     struct Impl;
     std::unique_ptr<Impl> pimpl_;

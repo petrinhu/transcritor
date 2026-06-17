@@ -91,6 +91,16 @@ public slots:
 
 signals:
     void novaTranscricao(const SegmentoTranscricao& segmento);
+
+    /// ID-347: TEXTO PARCIAL AO VIVO (decode intermediário). Provisório — re-decode
+    /// periódico do bufferAcumulado da frase EM CURSO (best-effort, reusa o recognizer),
+    /// emitido enquanto o usuário ainda fala. SUBSTITUI o parcial anterior (a UI mantém só
+    /// o último por frase). Quando a frase finaliza (fim-de-fala/teto/stop), o
+    /// `novaTranscricao` (FINAL) chega e troca este parcial pelo texto definitivo. Emitido
+    /// na thread do objeto (o worker QtConcurrent marshala via QueuedConnection). NÃO
+    /// persiste no banco (só o final é gravado) e NÃO carrega falante (provisório).
+    void transcricaoIntermediaria(const QString& textoParcial);
+
     void falanteAtivoAlterado(const QString& nome);
     void ajudaSolicitada();
     void sessaoCarregada(QVector<SegmentoTranscricao> segmentos, QMap<QString, QString> aliases);

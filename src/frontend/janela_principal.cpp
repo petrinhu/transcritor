@@ -27,6 +27,7 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QScrollBar> // ID-347: rolar o editor ao fim na atualização da linha provisória
 #include <QSettings>
 #include <QSplitter>
 #include <QStandardPaths>
@@ -46,6 +47,7 @@
 #include "frontend/dialogo_modelo_gpu.hpp"       // ID-306: diálogo pré-gravação de ajuste GPU
 #include "frontend/dialogo_revisao_falantes.hpp" // ID-293b: diálogo modal bloqueante
 #include "frontend/gate_revisao_falantes.hpp"    // ID-293b: gate de revisão NO export
+#include "frontend/linha_provisoria.hpp"         // ID-347: estado da linha provisória ao vivo
 #include "frontend/lista_falantes.hpp"
 #include "frontend/politica_modelo_gpu.hpp" // ID-306: política de decisão GPU/CPU pré-gravação
 // capturador_audio.hpp removido — JanelaPrincipal acessa IAudioCaptura via Foundation (DIP)
@@ -154,6 +156,11 @@ struct JanelaPrincipal::Impl {
 
     bool gravando = false;
     bool sessaoSuja_ = false; // ID-46: dirty flag — true = novos segmentos desde o último backup
+
+    // ID-347: estado da linha provisória ao vivo (texto parcial de decode intermediário).
+    // Espelha "o último bloco do editor é o provisório?"; a remoção/inserção do bloco no
+    // QTextEdit é dirigida por esta máquina de estado pura (headless-testável).
+    LinhaProvisoria linhaProvisoria_;
 
     // ID-306: nome do modelo para o qual o médico já decidiu o ajuste GPU nesta
     // sessão (escolheu CPU). Evita repetir o diálogo a cada gravação. Reavaliado
@@ -584,6 +591,11 @@ void JanelaPrincipal::setupConexoes() {
     connect(
         static_cast<Foundation*>(pimpl_->foundation), &Foundation::novaTranscricao, this,
         [this](const SegmentoTranscricao& seg) {
+            // ID-347: a frase finalizou — o texto provisório ao vivo vira o definitivo.
+            // Remover o bloco provisório ANTES do append final evita que o definitivo
+            // fique no meio do parcial ou que sobre uma linha provisória duplicada.
+            _removerLinhaProvisoria();
+
             // ID-46: novo segmento chegou → marca a sessão como suja. O timer de backup
             // (realizarBackupEmergencia) só grava se este flag estiver true, evitando
             // I/O cifrado redundante quando nada mudou desde o último backup.
@@ -648,8 +660,15 @@ void JanelaPrincipal::setupConexoes() {
 
             pimpl_->labelStatus->setText(QString("🎤 Capturando... (Confiança: %1%)")
                                              .arg(static_cast<int>(seg.confianca * 100)));
+            _rolarParaFim();
         },
         Qt::QueuedConnection);
+
+    // ID-347: TEXTO PARCIAL AO VIVO (decode intermediário). Linha provisória no fim do
+    // editor que cresce/atualiza no lugar enquanto a frase está em curso; some quando o
+    // FINAL (novaTranscricao) chega. NÃO persiste e NÃO carrega falante (provisório).
+    connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::transcricaoIntermediaria,
+            this, &JanelaPrincipal::onTranscricaoIntermediaria, Qt::QueuedConnection);
 
     // ID-27: sinal sessaoCarregada da Foundation
     connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::sessaoCarregada, this,
@@ -972,6 +991,7 @@ void JanelaPrincipal::iniciarGravacao() {
         pimpl_->paletteIdx_ = 0;
         pimpl_->listaFalantes->limpar();
         pimpl_->editorTranscricao->clear();
+        pimpl_->linhaProvisoria_.resetar(); // ID-347: editor zerado → sem bloco provisório
 
         // ID-45: auto-save cifrado — dados persistidos no banco cifrado (DEK/KEK),
         // não em arquivo temporário. O pipeline (Foundation::processarAudio) grava
@@ -995,6 +1015,10 @@ void JanelaPrincipal::pararGravacao() {
     pimpl_->foundation->pararSessao();
     pimpl_->timerBackup->stop();
     pimpl_->gravando = false;
+    // ID-347: a gravação parou — a linha provisória ao vivo não tem mais sentido (e a
+    // diarização pós-stop re-renderizará tudo via sessaoCarregada). Remove o bloco
+    // provisório agora para não deixar resíduo até o re-render.
+    _removerLinhaProvisoria();
     // ID-46: sessão salva com sucesso no banco cifrado → não há mais o que recuperar.
     // Desarmar o dirty flag antes de apagar os backups evita uma gravação tardia
     // que recriaria um arquivo de recuperação órfão.
@@ -1077,8 +1101,73 @@ void JanelaPrincipal::_renderizarEditor() {
     pimpl_->editorTranscricao->setUpdatesEnabled(true);
 }
 
+void JanelaPrincipal::_rolarParaFim() {
+    // UX de ditado ao vivo: manter o editor rolado ao fim sem mexer no cursor de
+    // edição do usuário (move só a barra de rolagem, não a seleção/caret).
+    if (auto* sb = pimpl_->editorTranscricao->verticalScrollBar())
+        sb->setValue(sb->maximum());
+}
+
+void JanelaPrincipal::_removerLinhaProvisoria() {
+    // ID-347: o veredito (remover ou não o bloco provisório) vem da máquina de estado
+    // pura — a janela só executa o QTextCursor conforme ela. Idempotente quando não há
+    // linha provisória ativa.
+    if (!pimpl_->linhaProvisoria_.aoFinalizar())
+        return;
+
+    // A provisória ocupa o ÚLTIMO bloco do editor (o bloco vazio que o append final
+    // deixa depois do "\n"). Seleciona do início desse bloco até o fim e remove só o
+    // texto — o bloco vazio volta a ser o destino do próximo append final, sem deixar
+    // separador de linha órfão (nem linha em branco).
+    QTextCursor cursor(pimpl_->editorTranscricao->document());
+    cursor.movePosition(QTextCursor::End);
+    cursor.movePosition(QTextCursor::StartOfBlock, QTextCursor::KeepAnchor);
+    cursor.removeSelectedText();
+}
+
+void JanelaPrincipal::onTranscricaoIntermediaria(const QString& textoParcial) {
+    // ID-347: texto provisório de decode intermediário. Só faz sentido durante a
+    // gravação; fora dela (parar/recarregar já limparam) é ruído residual — ignorar.
+    if (!pimpl_->gravando)
+        return;
+
+    // String vazia = nada a mostrar ainda; se já havia provisória, remove-a (frase
+    // reiniciou sem conteúdo) e sai sem reinserir bloco vazio.
+    const QString texto = textoParcial.trimmed();
+    if (texto.isEmpty()) {
+        _removerLinhaProvisoria();
+        return;
+    }
+
+    // Substitui NO LUGAR: a provisória vive no último bloco do editor (o bloco vazio
+    // deixado pelo append final, ou o bloco inicial vazio do editor recém-limpo). Se já
+    // havia uma provisória, esvazia esse bloco antes de reinserir — NÃO acumula linhas.
+    // O esvaziamento é incondicional (selecionar bloco vazio é no-op), então o veredito
+    // de "havia anterior" não muda o caminho aqui; só atualizamos o estado (flag ativa).
+    (void) pimpl_->linhaProvisoria_.aoReceberParcial();
+    QTextCursor cursor(pimpl_->editorTranscricao->document());
+    cursor.movePosition(QTextCursor::End);
+    cursor.movePosition(QTextCursor::StartOfBlock, QTextCursor::KeepAnchor);
+    cursor.removeSelectedText();
+
+    // Estilo provisório: itálico + cinza médio legível em tema claro E escuro (ID-304,
+    // mesmo #7f8c8d do timestamp). SEM [HH:mm:ss] e SEM [pessoa_x] — o falante só é
+    // conhecido na diarização pós-stop. Prefixo discreto "… " marca o caráter parcial.
+    QTextCharFormat fmtParcial;
+    fmtParcial.setForeground(QColor("#7f8c8d"));
+    fmtParcial.setFontItalic(true);
+    cursor.insertText(QString::fromUtf8("\xe2\x80\xa6 ") + texto, fmtParcial);
+
+    _rolarParaFim();
+}
+
 void JanelaPrincipal::onSessaoCarregada(QVector<SegmentoTranscricao> segs,
                                         QMap<QString, QString> aliases) {
+    // ID-347: o re-render (_renderizarEditor) faz clear() do editor — qualquer linha
+    // provisória ao vivo desaparece junto. Zerar o flag evita um falso "último bloco é
+    // provisório" no próximo parcial (sem isso, removeria um bloco final por engano).
+    pimpl_->linhaProvisoria_.resetar();
+
     // LGPD zeroing antes de substituir dados
     zeroarMapPII(pimpl_->aliasesAtuais_);
     for (auto& s : pimpl_->segmentosExibidos_) {

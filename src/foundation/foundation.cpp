@@ -248,6 +248,22 @@ struct Foundation::Impl {
     // ID-119: rastreamento de QFutures para prevenir UAF no destrutor
     QVector<QFuture<void>> transcricoesEmProcesso;
     std::mutex mutexFuturos;
+
+    // ── ID-347: decode INTERMEDIÁRIO (texto parcial ao vivo) ──────────────────────
+    // Flag best-effort: true enquanto um decode intermediário está em voo no thread pool.
+    // atomic porque é lida/escrita pela thread do objeto (agendar) E pelo worker
+    // QtConcurrent (zera ao fim) — evita UB de data race. Quando true, processarAudio
+    // PULA novos intermediários (≤1 concorrente; o FINAL nunca espera >1 decode no mutex
+    // do motor). Resetada em iniciar/pararSessao.
+    std::atomic<bool> intermediarioEmVoo{false};
+    // Wall-clock (Unix ms) do ÚLTIMO intermediário disparado nesta frase. 0 = nenhum ainda.
+    // Tocado só na thread do objeto (processarAudio é slot). Resetado a 0 ao despachar a
+    // janela final (nova frase) e em iniciar/pararSessao.
+    int64_t ultimoIntermediarioMs = 0;
+    // Futures dos workers de decode intermediário em voo — lista PRÓPRIA (separada dos
+    // finais) para drenar no pararSessao/dtor sem confundir com o caminho final. Protegida
+    // pelo mesmo mutexFuturos (toda manipulação de listas de futures passa por ele).
+    QVector<QFuture<void>> intermediariosEmProcesso;
 };
 
 // ── Construtor de produção ────────────────────────────────────────────────────
@@ -291,6 +307,9 @@ Foundation::~Foundation() {
     {
         std::lock_guard<std::mutex> lock(pimpl_->mutexFuturos);
         for (auto& f : pimpl_->transcricoesEmProcesso)
+            f.waitForFinished();
+        // ID-347: drena também os workers de decode intermediário (tocam motor/this).
+        for (auto& f : pimpl_->intermediariosEmProcesso)
             f.waitForFinished();
     }
     // R2-T3a: aguarda o worker de diarização em lote (toca diarizadorLote_/repos/this).
@@ -716,6 +735,21 @@ double Foundation::calcularRmsBloco(const std::vector<float>& bloco) {
     return std::sqrt(somaQuad / static_cast<double>(bloco.size()));
 }
 
+// ── ID-347: política de decode INTERMEDIÁRIO (texto parcial ao vivo) (pura) ─────────
+// Todas as condições são obrigatórias (AND). Ordem barata→cara; emVoo primeiro (skip mais
+// frequente). Ver foundation.hpp para o racional clínico de cada limiar.
+bool Foundation::deveDispararIntermediario(bool houveFala, int64_t duracaoBufferMs,
+                                           int64_t msDesdeUltimo, int64_t intervaloMs, bool emVoo,
+                                           int64_t minBufferMs) {
+    if (emVoo)
+        return false; // best-effort: já há um decode intermediário em voo — pula
+    if (!houveFala)
+        return false; // silêncio puro: nada a transcrever
+    if (duracaoBufferMs < minBufferMs)
+        return false;                    // áudio insuficiente para um parcial útil
+    return msDesdeUltimo >= intervaloMs; // respeita o intervalo entre parciais
+}
+
 // ── R2-T3a: casamento turno↔texto por SOBREPOSIÇÃO TEMPORAL (pura) ────────────────
 
 QVector<SegmentoTranscricao>
@@ -960,6 +994,12 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
 
     if (!deveDespacharJanela(pimpl_->houveFalaNoBuffer, silencioFinalMs, duracaoBufferMs,
                              kSilencioFimFalaMs, kTetoMs, kMinFalaMs)) {
+        // ID-347: a janela final ainda NÃO fechou (frase EM CURSO). Antes de retornar,
+        // agenda — best-effort — um re-decode INTERMEDIÁRIO da frase para exibir texto
+        // parcial ao vivo. NÃO consome o bufferAcumulado (passa uma CÓPIA da cauda ao
+        // worker); o acúmulo segue normal e o despacho final mais adiante usa o conteúdo
+        // completo. Se um intermediário já está em voo, agendarIntermediario pula.
+        agendarIntermediario(pimpl_->bufferAcumulado.vector(), duracaoBufferMs);
         return; // janela ainda não fechou (fala em curso / silêncio sob o teto): acumula
     }
 
@@ -967,6 +1007,10 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     // chunking para a próxima janela (o bufferAcumulado é esvaziado pelo move abaixo).
     pimpl_->houveFalaNoBuffer = false;
     pimpl_->silencioFinalMs = 0;
+    // ID-347: nova frase começa após o despacho — zera o relógio do intermediário para que
+    // o primeiro parcial da próxima frase respeite o intervalo a partir daqui (não herda o
+    // último timestamp da frase recém-finalizada).
+    pimpl_->ultimoIntermediarioMs = 0;
 
     // ID-176: move o PCM acumulado para fora do bufferAcumulado (zero cópia — o
     // std::move transfere o ponteiro de heap e esvazia o buffer, sem PCM residual).
@@ -1013,6 +1057,118 @@ void Foundation::despacharAoMotor(std::vector<float>&& audio) {
         QtConcurrent::run([this, frame = IAudioFrame(std::move(audioParaProcessar))]() mutable {
             processarBufferCompleto(std::move(frame));
         }));
+}
+
+// ── ID-347: agendamento do decode INTERMEDIÁRIO (texto parcial ao vivo) ────────────
+//
+// Best-effort: re-decoda periodicamente a frase EM CURSO reusando o recognizer já
+// carregado (NÃO recria — OfflineRecognizer::Create leva ~6 s; o MotorSherpaWhisper
+// guarda o recognizer e transcrever() o reusa sob seu mutex_ interno). Passa uma CÓPIA
+// da CAUDA do buffer — NÃO consome o bufferAcumulado (o acúmulo e o despacho FINAL seguem
+// inalterados). O mutex_ do motor serializa o intermediário com o final; o final tem
+// prioridade natural (se um intermediário estiver em voo quando o final dispara, o final
+// espera no mutex ≤ 1 decode — aceitável). PULA se já há um intermediário em voo (≤1
+// concorrente). Lifetime: `this` vive enquanto o pimpl_ (e o motor) existem; os workers
+// são drenados no pararSessao()/dtor antes de qualquer destruição (sem UAF, lição ID-161).
+void Foundation::agendarIntermediario(const std::vector<float>& buffer, int64_t duracaoBufferMs) {
+    constexpr int64_t kSampleRate = 16000;
+    constexpr int64_t kIntervaloIntermediarioMs = 1200; // espaçamento entre parciais
+    constexpr int64_t kMinBufferIntermediarioMs = 1000; // mínimo p/ um parcial útil
+    // ID-345: o whisper sherpa descarta áudio > 30 s SILENCIOSAMENTE. O parcial usa só a
+    // CAUDA de até 30 s — o início mais antigo da frase é coberto pelo decode FINAL (janela
+    // inteira até o teto de 60 s) e pela natureza incremental do parcial (o texto cresce).
+    constexpr int64_t kMaxCaudaMs = 30000;
+
+    if (!pimpl_->motor)
+        return; // sem motor (caminho degradado): nada a re-decodar
+
+    const int64_t agoraMs = QDateTime::currentMSecsSinceEpoch();
+    // msDesdeUltimo: se nunca disparou nesta frase (ultimoIntermediarioMs==0), trata como
+    // "intervalo já vencido" (dispara o 1º parcial assim que houver buffer suficiente).
+    const int64_t msDesdeUltimo = (pimpl_->ultimoIntermediarioMs == 0)
+                                      ? kIntervaloIntermediarioMs
+                                      : (agoraMs - pimpl_->ultimoIntermediarioMs);
+
+    if (!deveDispararIntermediario(pimpl_->houveFalaNoBuffer, duracaoBufferMs, msDesdeUltimo,
+                                   kIntervaloIntermediarioMs,
+                                   pimpl_->intermediarioEmVoo.load(std::memory_order_acquire),
+                                   kMinBufferIntermediarioMs)) {
+        return;
+    }
+
+    // Marca em voo ANTES de copiar/disparar (fecha a janela de corrida: o próximo bloco já
+    // verá emVoo=true e pulará). store release pareia com o acquire na leitura acima.
+    pimpl_->intermediarioEmVoo.store(true, std::memory_order_release);
+    pimpl_->ultimoIntermediarioMs = agoraMs;
+
+    // Scope guard: se algo entre marcar emVoo=true e enfileirar o worker LANÇAR (ex.:
+    // std::bad_alloc ao copiar a cauda ou ao agendar o QtConcurrent::run), o flag ficaria
+    // travado em true PARA SEMPRE (lição ID-166: lock_guard não reseta flags adjacentes no
+    // unwinding) — desabilitaria todos os parciais da sessão silenciosamente. O guard reseta
+    // o flag no unwinding e é DESARMADO (disarmed=true) só após o append bem-sucedido.
+    struct AgendarGuard {
+        std::atomic<bool>& f;
+        bool disarmed = false;
+        explicit AgendarGuard(std::atomic<bool>& flag) : f(flag) {}
+        ~AgendarGuard() {
+            if (!disarmed)
+                f.store(false, std::memory_order_release);
+        }
+    } agendarGuard{pimpl_->intermediarioEmVoo};
+
+    // Copia só a CAUDA de até 30 s para um SecureVec auto-zerável (LGPD). O buffer original
+    // segue intacto no membro (este é só-leitura): o caminho final não é afetado.
+    const int64_t maxAmostras = kMaxCaudaMs * kSampleRate / 1000;
+    const size_t total = buffer.size();
+    const size_t nCauda =
+        (static_cast<int64_t>(total) > maxAmostras) ? static_cast<size_t>(maxAmostras) : total;
+    const size_t inicio = total - nCauda;
+    SecureVec<float> caudaPcm(buffer.begin() + static_cast<std::ptrdiff_t>(inicio), buffer.end());
+
+    std::lock_guard<std::mutex> lock(pimpl_->mutexFuturos);
+    // Limpa futuros já concluídos (evita crescimento indefinido do vetor).
+    pimpl_->intermediariosEmProcesso.erase(
+        std::remove_if(pimpl_->intermediariosEmProcesso.begin(),
+                       pimpl_->intermediariosEmProcesso.end(),
+                       [](const QFuture<void>& f) { return f.isFinished(); }),
+        pimpl_->intermediariosEmProcesso.end());
+
+    // Worker: re-decoda a cauda reusando o recognizer (sob o mutex_ do motor) e marshala o
+    // texto parcial à thread do objeto. O SecureVec é movido ao IAudioFrame (ctor copia ao
+    // SecureVec interno, que se auto-zera no fim de transcrever()); zeramos a cópia local
+    // explicitamente também (cleanse) — dado biométrico de voz não persiste no heap.
+    pimpl_->intermediariosEmProcesso.append(
+        QtConcurrent::run([this, pcm = std::move(caudaPcm)]() mutable {
+            // RAII: zera intermediarioEmVoo no fim do worker (retorno normal E exceção).
+            struct EmVooGuard {
+                std::atomic<bool>& f;
+                explicit EmVooGuard(std::atomic<bool>& flag) : f(flag) {}
+                ~EmVooGuard() { f.store(false, std::memory_order_release); }
+            } guard{pimpl_->intermediarioEmVoo};
+
+            IAudioFrame frame(std::vector<float>(pcm.begin(), pcm.end()));
+            // LGPD: a cópia `pcm` já foi consumida para o frame (SecureVec interno, auto-
+            // zerável). O SecureVec local zera no dtor (ZeroingAllocator); cleanse explícito
+            // é redundante mas barato — não deixa janela aberta em caminho de exceção.
+            OPENSSL_cleanse(pcm.data(), pcm.size() * sizeof(float));
+
+            auto res = pimpl_->motor->transcrever(std::move(frame));
+            if (!res.has_value() || res->texto.isEmpty())
+                return; // nada a exibir (parcial vazio): mantém o último parcial na UI
+
+            const QString texto = res->texto;
+            // ID-161: emit na thread do objeto (sinais Qt cross-thread + QPointer guard
+            // implícito por `this` ser drenado antes da destruição). NÃO persiste (só o
+            // final grava) e NÃO toca QSqlDatabase — só emite o sinal.
+            QMetaObject::invokeMethod(
+                this, [this, texto]() { emit transcricaoIntermediaria(texto); },
+                Qt::QueuedConnection);
+        }));
+
+    // Worker enfileirado com sucesso: ele agora é dono de resetar intermediarioEmVoo (via
+    // EmVooGuard interno). Desarma o guard local para não resetar o flag aqui (senão o
+    // próximo bloco veria emVoo=false e dispararia um concorrente).
+    agendarGuard.disarmed = true;
 }
 
 // ── Controle de Sessão ────────────────────────────────────────────────────────
@@ -1065,6 +1221,9 @@ bool Foundation::iniciarSessao() {
         pimpl_->houveFalaNoBuffer = false;
         pimpl_->silencioFinalMs = 0;
         pimpl_->nivelFalaEma = 0.0;
+        // ID-347: estado do decode intermediário também parte limpo a cada sessão.
+        pimpl_->intermediarioEmVoo.store(false, std::memory_order_release);
+        pimpl_->ultimoIntermediarioMs = 0;
         emit statusAlterado("Gravando...");
         return true;
     }
@@ -1105,7 +1264,17 @@ void Foundation::pararSessao() {
         for (auto& fut : pimpl_->transcricoesEmProcesso)
             fut.waitForFinished();
         pimpl_->transcricoesEmProcesso.clear();
+        // ID-347: drena os workers de decode intermediário em voo ANTES da diarização em
+        // lote — eles tocam o motor/this e postam o emit do parcial. waitForFinished garante
+        // que nenhum re-decode intermediário ainda esteja usando o motor quando o snapshot
+        // da sessão for congelado. (O guard RAII de cada worker já zerou intermediarioEmVoo.)
+        for (auto& fut : pimpl_->intermediariosEmProcesso)
+            fut.waitForFinished();
+        pimpl_->intermediariosEmProcesso.clear();
     }
+    // ID-347: estado do intermediário resetado após drenar (próxima sessão parte limpa).
+    pimpl_->intermediarioEmVoo.store(false, std::memory_order_release);
+    pimpl_->ultimoIntermediarioMs = 0;
 
     // (2b) FIX da "última frase some ao parar": drena os emit/save que os workers
     // (incl. o flush da última frase em (1b)) postaram via invokeMethod

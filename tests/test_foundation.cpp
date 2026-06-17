@@ -17,8 +17,12 @@
 #include <QStandardPaths> // ID-293c: setTestModeEnabled para o motor pyannote real
 #include <QVector>
 #include <QtTest/QtTest>
+#include <algorithm> // ID-347: std::count (contagem de janelas finais vs parciais)
+#include <atomic>    // ID-347: contadores thread-safe nos fakes de motor
 #include <cmath>
+#include <condition_variable> // ID-347: latch do FakeMotorBloqueante (decode em voo)
 #include <cstdint>
+#include <mutex>  // ID-347: serialização dos contadores dos fakes
 #include <thread> // ID-278: leitura concorrente de estaAtiva() (atomic<bool>)
 #include <type_traits>
 #include <vector>
@@ -967,17 +971,25 @@ private slots:
             emit f.capturador()->amostrasProntas(blocoSilencioN(1600));
 
         // O worker QtConcurrent emite novaTranscricao via QueuedConnection ao terminar.
+        // novaTranscricao é emitido SÓ pelo despacho FINAL (o intermediário/ID-347 emite
+        // transcricaoIntermediaria, não novaTranscricao) → exatamente 1, independentemente
+        // de quantos parciais o ID-347 disparou durante a fala.
         QVERIFY2(spy.wait(3000), "deve emitir novaTranscricao da janela VAD-driven");
         QCOMPARE(spy.count(), 1);
 
+        // ID-347: o motor pode ter sido chamado também pelo decode INTERMEDIÁRIO (parciais
+        // da frase em curso). A invariante deste teste é que o despacho FINAL recebeu a
+        // janela COMPLETA = fala (24000) + 20 blocos de silêncio (2000 ms = limiar) = 56000.
+        // Conta-se a janela de 56000 (final) entre os tamanhos vistos, sem exigir que seja a
+        // única chamada (os parciais usam a cauda do buffer, tamanhos menores/variados).
         auto tams = motorPtr->tamanhos();
-        QCOMPARE(static_cast<int>(tams.size()), 1);
-        // Janela = fala (24000) + 20 blocos de silêncio (2000 ms = limiar) = 56000. O 21º
-        // bloco de silêncio cai num buffer NOVO (a janela já foi despachada no 20º).
-        QVERIFY2(tams[0] == 56000,
-                 qPrintable(QString("motor recebeu janela de %1 amostras (esperado 56000 = fala "
-                                    "1,5 s + 2000 ms de silêncio final — não 3 s fixos)")
-                                .arg(tams[0])));
+        const int finais = static_cast<int>(std::count(tams.begin(), tams.end(), 56000));
+        QVERIFY2(finais == 1,
+                 qPrintable(QString("o despacho FINAL deve enviar 1 janela de 56000 amostras "
+                                    "(fala 1,5 s + 2000 ms de silêncio final — não 3 s fixos); "
+                                    "ocorrências de 56000=%1, total de chamadas=%2")
+                                .arg(finais)
+                                .arg(tams.size())));
 
         f.pararSessao();
         QVERIFY(!f.estaAtiva());
@@ -998,12 +1010,15 @@ private slots:
         QSignalSpy spy(&f, &Foundation::novaTranscricao);
 
         // 1 s de FALA contínua (RMS alto), longe do teto e SEM silêncio no fim → o
-        // silêncio final fica 0 → fala em curso → acumula (não despacha).
+        // silêncio final fica 0 → fala em curso → acumula (não despacha o FINAL).
         emit f.capturador()->amostrasProntas(blocoFalaN(16000));
 
-        QVERIFY2(!spy.wait(400), "fala em curso (sem fim de fala) não deve despachar");
+        // A invariante é o caminho FINAL: novaTranscricao NÃO sai durante fala em curso.
+        // ID-347: o decode INTERMEDIÁRIO pode chamar o motor (parcial provisório), mas isso
+        // emite transcricaoIntermediaria, NÃO novaTranscricao — por isso não se assert mais
+        // tamanhos().empty() (o intermediário legitimamente chama transcrever).
+        QVERIFY2(!spy.wait(400), "fala em curso (sem fim de fala) não deve despachar o FINAL");
         QCOMPARE(spy.count(), 0);
-        QVERIFY2(motorPtr->tamanhos().empty(), "motor não deve ser chamado sem fim de fala/teto");
 
         f.pararSessao();
     }
@@ -1119,10 +1134,12 @@ private slots:
         QSignalSpy spy(&f, &Foundation::novaTranscricao);
 
         // 1,5 s de FALA contínua, SEM silêncio no fim → NÃO dispara fim-de-fala (fica
-        // acumulado no buffer residual). Nenhum despacho ao vivo.
+        // acumulado no buffer residual). Nenhum despacho FINAL ao vivo.
+        // ID-347: o decode INTERMEDIÁRIO pode chamar o motor (parcial provisório), mas isso
+        // emite transcricaoIntermediaria, NÃO novaTranscricao — a invariante deste teste é o
+        // caminho FINAL (novaTranscricao não sai durante fala em curso).
         emit f.capturador()->amostrasProntas(blocoFalaN(24000));
-        QVERIFY2(!spy.wait(300), "fala em curso não despacha ao vivo (residual acumulado)");
-        QVERIFY2(motorPtr->tamanhos().empty(), "motor não chamado ainda (sem fim-de-fala)");
+        QVERIFY2(!spy.wait(300), "fala em curso não despacha o FINAL ao vivo (residual acumulado)");
 
         // PARAR no meio da frase → o residual (24000 amostras) deve ser FLUSHADO ao STT.
         // O flush despacha um worker QtConcurrent que pararSessao AGUARDA (waitForFinished);
@@ -1134,11 +1151,15 @@ private slots:
         f.pararSessao();
         QVERIFY(!f.estaAtiva());
 
+        // ID-347: o flush FINAL envia o residual de 24000 amostras. Pode haver também
+        // chamadas do decode intermediário (cauda ≤ 30 s = 24000 aqui), então busca-se a
+        // PRESENÇA do despacho de 24000 em vez de assumir ordem (workers concorrentes).
         const auto tams = motorPtr->tamanhos();
         QVERIFY2(!tams.empty(), "motor DEVE receber o buffer residual no stop (não descartar)");
-        QVERIFY2(tams.back() == 24000,
-                 qPrintable(QString("flush deve enviar o residual de 24000 amostras, veio %1")
-                                .arg(tams.back())));
+        QVERIFY2(std::count(tams.begin(), tams.end(), 24000) >= 1,
+                 qPrintable(QString("flush deve enviar o residual de 24000 amostras; tamanhos "
+                                    "vistos=%1")
+                                .arg(tams.size())));
         // O emit do flush foi drenado DENTRO de pararSessao (FIX): já contabilizado.
         QVERIFY2(spy.count() >= 1,
                  "pararSessao deve ter emitido novaTranscricao da última frase (flush drenado)");
@@ -1576,6 +1597,321 @@ private slots:
     }
 };
 
+// ── ID-347: decode INTERMEDIÁRIO (texto parcial ao vivo) ───────────────────────
+//
+// Mostra TEXTO PROVISÓRIO ao vivo enquanto o usuário fala: re-decode periódico do
+// bufferAcumulado da frase EM CURSO (best-effort, reusa o recognizer), emitindo
+// transcricaoIntermediaria. NA finalização (fim-de-fala/teto/stop), novaTranscricao
+// (FINAL) substitui o parcial.
+//
+// Duas frentes:
+//  (1) a POLÍTICA pura (Foundation::deveDispararIntermediario) — decisão determinística.
+//  (2) INTEGRAÇÃO em processarAudio com FakeVAD + FakeMotor injetados: prova que durante
+//      fala contínua o intermediário dispara periodicamente ANTES do final, NÃO consome o
+//      bufferAcumulado (o final dispara com o conteúdo completo) e PULA quando já há um
+//      decode intermediário em voo (best-effort).
+class TestFoundationIntermediario : public QObject {
+    Q_OBJECT
+
+    // VAD por ENERGIA (igual ao caminho de produção: fim-de-fala incremental por RMS).
+    class FakeVadEnergia : public IProcessadorVAD {
+    public:
+        static float rms(const std::vector<float>& a) {
+            if (a.empty())
+                return 0.0f;
+            double s = 0.0;
+            for (float x : a)
+                s += static_cast<double>(x) * static_cast<double>(x);
+            return static_cast<float>(std::sqrt(s / static_cast<double>(a.size())));
+        }
+        bool detectarVoz(const std::vector<float>& a) override { return rms(a) > 0.01f; }
+        bool temVozNoBloco(const std::vector<float>& a) override { return rms(a) > 0.01f; }
+        bool temEnergiaDeFala(const std::vector<float>& a) override { return rms(a) > 0.01f; }
+        std::vector<SegmentoFala> segmentosFala(const std::vector<float>& a) override {
+            const int64_t durMs = static_cast<int64_t>(a.size()) * 1000 / 16000;
+            return rms(a) > 0.01f ? std::vector<SegmentoFala>{{0, durMs}}
+                                  : std::vector<SegmentoFala>{};
+        }
+    };
+
+    // FakeMotor que registra TODAS as chamadas a transcrever() com o tamanho do frame —
+    // thread-safe (intermediário e final rodam em workers QtConcurrent). O contador permite
+    // distinguir o tamanho da janela final (buffer completo) das janelas intermediárias.
+    class FakeMotorContaTudo : public IMotorTranscricao {
+    public:
+        bool carregarModelo(const QString&) override { return true; }
+        bool modeloCarregado() const override { return true; }
+        std::optional<ResultadoTranscricao> transcrever(IAudioFrame&& f,
+                                                        const QString& = "pt") override {
+            std::lock_guard<std::mutex> lk(m_);
+            tamanhos_.push_back(static_cast<int>(f.pcm.size()));
+            return ResultadoTranscricao{"parcial", 0.9f};
+        }
+        void definirPromptInicial(const QString&) override {}
+        QString backendAtivo() const override { return "Fake"; }
+
+        std::vector<int> tamanhos() {
+            std::lock_guard<std::mutex> lk(m_);
+            return tamanhos_;
+        }
+        int contagem() {
+            std::lock_guard<std::mutex> lk(m_);
+            return static_cast<int>(tamanhos_.size());
+        }
+
+    private:
+        std::mutex m_;
+        std::vector<int> tamanhos_;
+    };
+
+    // FakeMotor que BLOQUEIA dentro de transcrever() até soltar() — simula um decode longo
+    // EM VOO. Conta concorrência máxima observada: se o intermediário NÃO pulasse quando já
+    // há um em voo, maxConcorrentes passaria de 1 (best-effort violado). thread-safe.
+    class FakeMotorBloqueante : public IMotorTranscricao {
+    public:
+        bool carregarModelo(const QString&) override { return true; }
+        bool modeloCarregado() const override { return true; }
+        std::optional<ResultadoTranscricao> transcrever(IAudioFrame&&,
+                                                        const QString& = "pt") override {
+            const int n = ++concorrentesAtuais_;
+            {
+                std::lock_guard<std::mutex> lk(mMax_);
+                if (n > maxConcorrentes_)
+                    maxConcorrentes_ = n;
+            }
+            ++entradas_;
+            // Bloqueia até soltar() ser chamado.
+            {
+                std::unique_lock<std::mutex> lk(mLatch_);
+                cv_.wait(lk, [this] { return liberado_; });
+            }
+            --concorrentesAtuais_;
+            return ResultadoTranscricao{"parcial", 0.9f};
+        }
+        void definirPromptInicial(const QString&) override {}
+        QString backendAtivo() const override { return "Fake"; }
+
+        void soltar() {
+            {
+                std::lock_guard<std::mutex> lk(mLatch_);
+                liberado_ = true;
+            }
+            cv_.notify_all();
+        }
+        int maxConcorrentes() {
+            std::lock_guard<std::mutex> lk(mMax_);
+            return maxConcorrentes_;
+        }
+        int entradas() const { return entradas_.load(); }
+
+    private:
+        std::atomic<int> concorrentesAtuais_{0};
+        std::atomic<int> entradas_{0};
+        int maxConcorrentes_ = 0;
+        std::mutex mMax_;
+        std::mutex mLatch_;
+        std::condition_variable cv_;
+        bool liberado_ = false;
+    };
+
+    // Helpers de PCM.
+    static std::vector<int16_t> blocoFalaN(int n) {
+        std::vector<int16_t> pcm(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / 16000.0;
+            pcm[static_cast<std::size_t>(i)] =
+                static_cast<int16_t>(8000.0 * std::sin(2.0 * M_PI * 220.0 * t));
+        }
+        return pcm;
+    }
+    static std::vector<int16_t> blocoSilencioN(int n) {
+        return std::vector<int16_t>(static_cast<std::size_t>(n), 0);
+    }
+
+private slots:
+    // ── (1) Política pura de disparo do intermediário ───────────────────────────
+    // Assinatura: deveDispararIntermediario(houveFala, duracaoBufferMs, msDesdeUltimo,
+    //                                       intervaloMs, emVoo, minBufferMs).
+
+    // Caso feliz: fala, buffer ≥ mínimo, intervalo vencido, nada em voo → dispara.
+    void tdd_intermediarioDisparaQuandoCondicoesOk() {
+        QVERIFY2(Foundation::deveDispararIntermediario(/*houveFala*/ true, /*durBuf*/ 1500,
+                                                       /*msDesdeUltimo*/ 1200, /*intervalo*/ 1200,
+                                                       /*emVoo*/ false, /*minBuf*/ 1000),
+                 "fala + buffer 1500ms + intervalo vencido + nada em voo deve disparar");
+    }
+
+    // Best-effort: se já há um decode em voo, NÃO dispara (skip) — independe do resto.
+    void tdd_intermediarioPulaQuandoEmVoo() {
+        QVERIFY2(!Foundation::deveDispararIntermediario(true, 5000, 9999, 1200,
+                                                        /*emVoo*/ true, 1000),
+                 "com um intermediário em voo NÃO deve disparar outro (best-effort skip)");
+    }
+
+    // Sem fala (silêncio puro): nada a transcrever → não dispara.
+    void tdd_intermediarioNaoDisparaSemFala() {
+        QVERIFY2(!Foundation::deveDispararIntermediario(/*houveFala*/ false, 5000, 9999, 1200,
+                                                        false, 1000),
+                 "silêncio puro (sem fala) NÃO deve disparar intermediário");
+    }
+
+    // Buffer pequeno (< mínimo): parcial inútil → não dispara.
+    void tdd_intermediarioNaoDisparaBufferCurto() {
+        QVERIFY2(!Foundation::deveDispararIntermediario(true, /*durBuf*/ 500, 9999, 1200, false,
+                                                        /*minBuf*/ 1000),
+                 "buffer de 500ms (< 1000) NÃO deve disparar intermediário");
+    }
+
+    // Intervalo ainda não vencido: respeita o espaçamento → não dispara.
+    void tdd_intermediarioRespeitaIntervalo() {
+        QVERIFY2(!Foundation::deveDispararIntermediario(true, 2000, /*msDesdeUltimo*/ 300,
+                                                        /*intervalo*/ 1200, false, 1000),
+                 "300ms desde o último (< 1200) NÃO deve disparar (respeita o intervalo)");
+    }
+
+    // ── (2) Integração: intermediário ao vivo durante fala contínua ─────────────
+
+    // Fala contínua (sem pausa de fim-de-fala): a janela FINAL ainda não fecha, mas o
+    // intermediário DEVE disparar ao menos 1× emitindo transcricaoIntermediaria. O
+    // novaTranscricao (final) NÃO deve sair ainda (fala em curso).
+    void tdd_intermediarioEmiteDuranteFalaContinua() {
+        auto* motorPtr = new FakeMotorContaTudo();
+        FakeVadEnergia fakeVad;
+
+        Foundation f(std::unique_ptr<IMotorTranscricao>(motorPtr),
+                     std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
+                     std::make_unique<FakeCriptografia>());
+        QVERIFY(f.inicializar(nullptr, nullptr, nullptr, &fakeVad, nullptr));
+        QVERIFY(f.iniciarSessao());
+
+        QSignalSpy spyInter(&f, &Foundation::transcricaoIntermediaria);
+        QSignalSpy spyFinal(&f, &Foundation::novaTranscricao);
+
+        // 1,5 s de FALA contínua (24000 amostras ≥ 1000ms mínimo do parcial). NÃO há
+        // silêncio no fim → a janela final NÃO fecha (deveDespacharJanela=false) → o caminho
+        // de acúmulo chama agendarIntermediario, que dispara o 1º parcial
+        // (ultimoIntermediarioMs==0).
+        emit f.capturador()->amostrasProntas(blocoFalaN(24000));
+
+        // O worker QtConcurrent do intermediário emite transcricaoIntermediaria ao terminar.
+        QVERIFY2(spyInter.wait(3000), "deve emitir transcricaoIntermediaria durante fala contínua");
+        QVERIFY2(spyInter.count() >= 1, "ao menos 1 parcial deve ter sido emitido");
+        // O texto parcial não é vazio.
+        QVERIFY2(!spyInter.takeFirst().at(0).toString().isEmpty(), "parcial deve ter texto");
+
+        // O FINAL não saiu (fala em curso, sem fim-de-fala/teto).
+        QCOMPARE(spyFinal.count(), 0);
+
+        f.pararSessao();
+        QVERIFY(!f.estaAtiva());
+    }
+
+    // O intermediário NÃO consome o bufferAcumulado: após disparar parciais durante a fala,
+    // ao vir o silêncio de fim-de-fala, o despacho FINAL recebe a janela COMPLETA (fala +
+    // silêncio), não um buffer reduzido pelo intermediário.
+    void tdd_intermediarioNaoConsomeBuffer() {
+        auto* motorPtr = new FakeMotorContaTudo();
+        FakeVadEnergia fakeVad;
+
+        Foundation f(std::unique_ptr<IMotorTranscricao>(motorPtr),
+                     std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
+                     std::make_unique<FakeCriptografia>());
+        QVERIFY(f.inicializar(nullptr, nullptr, nullptr, &fakeVad, nullptr));
+        QVERIFY(f.iniciarSessao());
+
+        QSignalSpy spyInter(&f, &Foundation::transcricaoIntermediaria);
+        QSignalSpy spyFinal(&f, &Foundation::novaTranscricao);
+
+        // 1,5 s de fala → dispara o intermediário (consome só uma CÓPIA da cauda).
+        emit f.capturador()->amostrasProntas(blocoFalaN(24000));
+        QVERIFY2(spyInter.wait(3000), "intermediário deve disparar durante a fala");
+        // Aguarda o worker do intermediário concluir (emVoo zera) antes do silêncio para que
+        // o final não seja confundido com um intermediário no contador.
+        QTRY_VERIFY_WITH_TIMEOUT(spyInter.count() >= 1, 3000);
+
+        // 21 blocos de 100 ms de SILÊNCIO → fim-de-fala incremental aos 2000 ms → despacha o
+        // FINAL com a janela COMPLETA (24000 fala + 20×1600 silêncio = 56000).
+        for (int k = 0; k < 21; ++k)
+            emit f.capturador()->amostrasProntas(blocoSilencioN(1600));
+
+        QVERIFY2(spyFinal.wait(3000), "deve emitir novaTranscricao (final) no fim-de-fala");
+        QCOMPARE(spyFinal.count(), 1);
+
+        // PROVA de que o intermediário não consumiu o buffer: existe uma chamada ao motor
+        // com a janela COMPLETA (56000 amostras) — o despacho final.
+        const auto tams = motorPtr->tamanhos();
+        bool achou56000 = false;
+        for (int t : tams)
+            if (t == 56000)
+                achou56000 = true;
+        QVERIFY2(achou56000,
+                 qPrintable(QString("o despacho FINAL deve receber a janela completa de 56000 "
+                                    "amostras (intermediário não consome o buffer); tamanhos "
+                                    "vistos=%1")
+                                .arg(tams.size())));
+
+        f.pararSessao();
+        QVERIFY(!f.estaAtiva());
+    }
+
+    // Best-effort: enquanto um decode intermediário está EM VOO (motor bloqueado), os blocos
+    // subsequentes NÃO disparam intermediários concorrentes (maxConcorrentes == 1).
+    void tdd_intermediarioPulaConcorrente() {
+        auto* motorPtr = new FakeMotorBloqueante();
+        FakeVadEnergia fakeVad;
+
+        Foundation f(std::unique_ptr<IMotorTranscricao>(motorPtr),
+                     std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
+                     std::make_unique<FakeCriptografia>());
+        QVERIFY(f.inicializar(nullptr, nullptr, nullptr, &fakeVad, nullptr));
+        QVERIFY(f.iniciarSessao());
+
+        // 1,5 s de fala → dispara o 1º intermediário, que BLOQUEIA no motor (em voo).
+        emit f.capturador()->amostrasProntas(blocoFalaN(24000));
+        // Aguarda o worker do 1º intermediário ENTRAR no motor (transcrever bloqueado).
+        QTRY_VERIFY_WITH_TIMEOUT(motorPtr->entradas() >= 1, 3000);
+
+        // Mais blocos de fala chegam (a frase continua). Como há um intermediário EM VOO,
+        // agendarIntermediario deve PULAR — nenhum worker concorrente entra no motor.
+        for (int k = 0; k < 10; ++k)
+            emit f.capturador()->amostrasProntas(blocoFalaN(1600));
+        // Dá tempo de qualquer worker indevido tentar entrar (não deveria haver nenhum).
+        QTest::qWait(200);
+
+        QCOMPARE(motorPtr->maxConcorrentes(), 1);
+
+        // Libera o motor e encerra (pararSessao drena os workers — sem UAF).
+        motorPtr->soltar();
+        f.pararSessao();
+        QVERIFY(!f.estaAtiva());
+    }
+
+    // O intermediário NÃO persiste no banco nem emite no caminho FINAL durante a fala
+    // (separação de responsabilidades): só transcricaoIntermediaria, nunca novaTranscricao.
+    void tdd_intermediarioNaoEmiteNovaTranscricao() {
+        auto* motorPtr = new FakeMotorContaTudo();
+        FakeVadEnergia fakeVad;
+
+        Foundation f(std::unique_ptr<IMotorTranscricao>(motorPtr),
+                     std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
+                     std::make_unique<FakeCriptografia>());
+        QVERIFY(f.inicializar(nullptr, nullptr, nullptr, &fakeVad, nullptr));
+        QVERIFY(f.iniciarSessao());
+
+        QSignalSpy spyFinal(&f, &Foundation::novaTranscricao);
+        QSignalSpy spyInter(&f, &Foundation::transcricaoIntermediaria);
+
+        emit f.capturador()->amostrasProntas(blocoFalaN(24000));
+        QVERIFY2(spyInter.wait(3000), "intermediário deve disparar");
+        // Durante a fala contínua, NENHUM novaTranscricao deve sair.
+        QVERIFY2(!spyFinal.wait(300), "novaTranscricao (final) NÃO sai durante fala em curso");
+        QCOMPARE(spyFinal.count(), 0);
+
+        f.pararSessao();
+        QVERIFY(!f.estaAtiva());
+    }
+};
+
 // Registra AMBAS as classes no mesmo binário de teste.
 // QTEST_GUILESS_MAIN não aceita múltiplas classes; usamos QTest::qExec manual.
 int main(int argc, char* argv[]) {
@@ -1608,6 +1944,10 @@ int main(int argc, char* argv[]) {
     {
         TestFoundationDiarizacaoLote t7;
         result |= QTest::qExec(&t7, argc, argv);
+    }
+    {
+        TestFoundationIntermediario t8;
+        result |= QTest::qExec(&t8, argc, argv);
     }
     return result;
 }
