@@ -925,9 +925,14 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     //    Um chunk com menos que isso (micro-pausa entre 2 palavras) NÃO fecha a frase —
     //    acumula com a próxima fala. Com o silêncio-de-fim em 2 s, este piso só descarta
     //    rajadas de ruído curtíssimas; o teto continua despachando incondicional.
-    //  - kTetoMs              60 s — teto duro (igual ao speechnote/dsnote). Com a pausa
-    //    relativa funcionando, o fim-de-fala fecha as frases bem antes; o teto vira só
-    //    fail-safe contra fala ininterrupta (limita crescimento do buffer/VRAM/latência).
+    //  - kTetoMs              28 s — teto duro. DEVE ser ≤ 30 s: o whisper do sherpa-onnx
+    //    (OfflineRecognizer) processa só os PRIMEIROS 30 s e DESCARTA o resto
+    //    SILENCIOSAMENTE (offline-recognizer-whisper-impl.h). Fala contínua de 31–60 s
+    //    perderia tudo após 30 s. Difere do dsnote/faster-whisper (que usavam teto de 60 s
+    //    porque FATIAM internamente o áudio > 30 s) — o sherpa NÃO fatia, TRUNCA. 28 s dá
+    //    margem de segurança sob o limite de 30 s. Em ditado pausado o despacho é por pausa
+    //    (fim-de-fala) bem antes; o teto vira só fail-safe contra fala ininterrupta (limita
+    //    crescimento do buffer/VRAM/latência E evita a perda silenciosa do modelo). Ver ID-345.
     //
     // FIX DE PERFORMANCE: removido o kPisoVadMs e a chamada de segmentosFala (VAD NEURAL)
     // sobre o buffer inteiro — era O(n²) e entupia o slot. O fim-de-fala agora é medido
@@ -935,7 +940,7 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     constexpr int64_t kSampleRate = 16000;
     constexpr int64_t kSilencioFimFalaMs = 2000; // faster-whisper min_silence_duration_ms
     constexpr int64_t kMinFalaMs = 250;          // silero-vad min_speech_duration_ms
-    constexpr int64_t kTetoMs = 60000;
+    constexpr int64_t kTetoMs = 28000;           // ID-345: ≤ 30 s (whisper sherpa trunca > 30 s)
 
     const int64_t totalAmostras = static_cast<int64_t>(pimpl_->bufferAcumulado.tamanho());
     const int64_t duracaoBufferMs = totalAmostras * 1000 / kSampleRate;
@@ -1075,8 +1080,11 @@ void Foundation::agendarIntermediario(const std::vector<float>& buffer, int64_t 
     constexpr int64_t kIntervaloIntermediarioMs = 1200; // espaçamento entre parciais
     constexpr int64_t kMinBufferIntermediarioMs = 1000; // mínimo p/ um parcial útil
     // ID-345: o whisper sherpa descarta áudio > 30 s SILENCIOSAMENTE. O parcial usa só a
-    // CAUDA de até 30 s — o início mais antigo da frase é coberto pelo decode FINAL (janela
-    // inteira até o teto de 60 s) e pela natureza incremental do parcial (o texto cresce).
+    // CAUDA de até 30 s (= o limite do modelo, NÃO acima dele) — o início mais antigo da
+    // frase é coberto pelo decode FINAL (janela inteira até o teto de 28 s) e pela natureza
+    // incremental do parcial (o texto cresce). 30 s exatos NÃO disparam o guard do motor
+    // (clampAmostras30s corta só > 30 s); ainda assim, na prática o teto de 28 s fecha a
+    // frase antes — esta cauda quase nunca chega a 30 s.
     constexpr int64_t kMaxCaudaMs = 30000;
 
     if (!pimpl_->motor)

@@ -820,6 +820,28 @@ private slots:
                  "Acima do teto também despacha (independe do mínimo de fala)");
     }
 
+    // ID-345: o teto de PRODUÇÃO é 28 s (≤ 30 s do whisper sherpa, que TRUNCA o
+    // excedente SILENCIOSAMENTE). A política pura é genérica em tetoMs; aqui provamos a
+    // SEMÂNTICA com o valor de produção: fala CONTÍNUA (silêncio final 0) NÃO despacha em
+    // 27,9 s mas DESPACHA ao atingir 28 s — antes dos 30 s onde o modelo começaria a perder
+    // áudio. (≠ dsnote/faster-whisper, que fatia >30 s internamente e tolerava teto de 60 s.)
+    void tdd_politicaTetoProducao28sFailSafe() {
+        constexpr int64_t kTetoProd = 28000; // deve casar com o kTetoMs de processarAudio
+        constexpr int64_t kSilFimFala = 2000;
+        constexpr int64_t kMinFala = 250;
+        // Fala ininterrupta (silêncio final 0): logo abaixo de 28 s → AINDA acumula.
+        QVERIFY2(!Foundation::deveDespacharJanela(true, /*silFinal*/ 0, /*durMs*/ 27900,
+                                                  kSilFimFala, kTetoProd, kMinFala),
+                 "27,9 s de fala contínua (sem pausa) NÃO deve despachar (abaixo do teto 28 s)");
+        // Ao atingir 28 s → despacha INCONDICIONALMENTE (fail-safe antes dos 30 s do modelo).
+        QVERIFY2(Foundation::deveDespacharJanela(true, /*silFinal*/ 0, /*durMs*/ 28000, kSilFimFala,
+                                                 kTetoProd, kMinFala),
+                 "28 s de fala contínua deve despachar (teto fail-safe ≤ 30 s do whisper sherpa)");
+        // E o teto de produção é estritamente menor que o limite de 30 s do modelo.
+        QVERIFY2(kTetoProd < 30000,
+                 "o teto de produção DEVE ser < 30 s (limite do whisper sherpa)");
+    }
+
     // Só silêncio (houveFala=false) abaixo do teto → ACUMULA (nada a transcrever).
     void tdd_politicaAcumulaSilencioPuroAbaixoDoTeto() {
         QVERIFY2(!Foundation::deveDespacharJanela(/*houveFala*/ false, /*silFinal*/ 2000, 2000, 700,

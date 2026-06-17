@@ -129,6 +129,20 @@ QString MotorSherpaWhisper::resolverIdioma(const QString& idioma) {
     return t;
 }
 
+// ── ID-345: clampAmostras30s (pura) — guard contra a truncagem silenciosa ─────
+//
+// O whisper sherpa processa só os PRIMEIROS 30 s e descarta o resto SILENCIOSAMENTE
+// (offline-recognizer-whisper-impl.h). 30 s @ 16 kHz mono = 480000 amostras. Cortar > 30 s
+// aqui, com um qWarning no caller, torna a perda VISÍVEL (defense-in-depth).
+namespace {
+// 30 s a 16 kHz mono — o teto duro do whisper sherpa.
+constexpr size_t kMaxAmostras30s = static_cast<size_t>(30) * 16000; // 480000
+} // namespace
+
+size_t MotorSherpaWhisper::clampAmostras30s(size_t n) {
+    return (n > kMaxAmostras30s) ? kMaxAmostras30s : n;
+}
+
 // ── definirPreferenciaDispositivo ─────────────────────────────────────────────
 
 void MotorSherpaWhisper::definirPreferenciaDispositivo(bool forcarCpu) {
@@ -256,9 +270,23 @@ MotorSherpaWhisper::transcrever(IAudioFrame&& frame, const QString& idioma) {
     try {
         using namespace sherpa_onnx::cxx;
         OfflineStream stream = pimpl_->recognizer_->CreateStream();
+        // ID-345: o whisper sherpa TRUNCA áudio > 30 s SILENCIOSAMENTE. Guard
+        // defensivo (defense-in-depth): clampa para os primeiros 30 s e LOGA — perda
+        // VISÍVEL, nunca silenciosa. Na prática NÃO dispara: o teto de chunking da
+        // Foundation (kTetoMs ≤ 28 s) já despacha janelas abaixo de 30 s. Mantém o
+        // contrato (retorna ResultadoTranscricao); processa só os 30 s iniciais.
+        const size_t nProc = clampAmostras30s(amostras.size());
+        if (nProc < amostras.size()) {
+            qWarning().noquote()
+                << "MotorSherpaWhisper: janela de"
+                << QString::number(static_cast<double>(amostras.size()) / 16000.0, 'f', 1)
+                << "s > 30 s — o whisper sherpa trunca; processando só os primeiros 30 s "
+                   "(ver ID-345)";
+        }
         // sample_rate fixo 16 kHz mono (contrato do pipeline / IAudioFrame default).
-        // amostras.data() é const float* contíguo do SecureVec — passado direto.
-        stream.AcceptWaveform(16000, amostras.data(), static_cast<int32_t>(amostras.size()));
+        // amostras.data() é const float* contíguo do SecureVec — passado direto (só os
+        // primeiros nProc são consumidos pelo recognizer).
+        stream.AcceptWaveform(16000, amostras.data(), static_cast<int32_t>(nProc));
         pimpl_->recognizer_->Decode(&stream);
         const OfflineRecognizerResult r = pimpl_->recognizer_->GetResult(&stream);
         // O sherpa já entrega texto UTF-8 decodificado (não precisa do byte-level BPE

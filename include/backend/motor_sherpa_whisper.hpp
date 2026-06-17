@@ -2,6 +2,7 @@
 
 #include "foundation/IMotorTranscricao.hpp"
 #include <QString>
+#include <cstddef>
 #include <memory>
 #include <optional>
 
@@ -86,6 +87,21 @@ public:
      * idioma explícito (ex.: "en") respeitado. Espelha MotorWhisper::resolverIdioma.
      */
     [[nodiscard]] static QString resolverIdioma(const QString& idioma);
+
+    /**
+     * @brief ID-345: limita `n` amostras ao máximo que o whisper sherpa processa (30 s).
+     *
+     * O OfflineRecognizer whisper do sherpa-onnx DESCARTA SILENCIOSAMENTE qualquer áudio
+     * além de 30 s (offline-recognizer-whisper-impl.h clampa num_frames). Em uso médico a
+     * perda silenciosa é inaceitável. transcrever() aplica este clamp ANTES do
+     * AcceptWaveform e LOGA um qWarning quando dispara — trocando a perda silenciosa por
+     * uma VISÍVEL e logada (defense-in-depth: com o teto de chunking ≤ 28 s na Foundation,
+     * este guard não deve disparar na prática).
+     *
+     * Pura/estática (sem estado, sem I/O) → testável sem carregar o modelo (Create ~6 s).
+     * Retorna min(n, 30·16000). 30 s exatos passam intactos; só > 30 s é cortado.
+     */
+    [[nodiscard]] static size_t clampAmostras30s(size_t n);
 
     /**
      * @brief carregarModelo aceita um caminho de DIRETÓRIO ou de ARQUIVO.

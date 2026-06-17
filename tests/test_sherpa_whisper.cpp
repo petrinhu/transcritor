@@ -17,6 +17,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtConcurrent>
@@ -247,6 +248,29 @@ private slots:
         QVERIFY(!motor.transcrever(IAudioFrame(std::move(amostras)), "en").has_value());
     }
 
+    // ─── ID-345: guard de 30 s (clampAmostras30s — pura/estática) ──────────────
+    // O OfflineRecognizer whisper do sherpa-onnx descarta SILENCIOSAMENTE qualquer
+    // áudio > 30 s (offline-recognizer-whisper-impl.h: clampa num_frames). A perda
+    // silenciosa é inaceitável em uso médico. A LÓGICA do clamp é extraída para um
+    // helper PURO testável sem o modelo (Create ~6 s); transcrever() o aplica antes
+    // do AcceptWaveform e LOGA um qWarning quando dispara (perda visível, não silente).
+
+    void tdd_ClampAmostras30sNaoCortaAbaixoDoLimite() {
+        // Abaixo de 30 s (480000 amostras @16k) → passa intacto.
+        QCOMPARE(MotorSherpaWhisper::clampAmostras30s(0u), size_t{0});
+        QCOMPARE(MotorSherpaWhisper::clampAmostras30s(16000u), size_t{16000});   // 1 s
+        QCOMPARE(MotorSherpaWhisper::clampAmostras30s(448000u), size_t{448000}); // 28 s (teto)
+        // Exatamente 30 s = 480000 amostras → NÃO corta (o clamp é em > 30 s, estrito).
+        QCOMPARE(MotorSherpaWhisper::clampAmostras30s(480000u), size_t{480000});
+    }
+
+    void tdd_ClampAmostras30sCortaAcimaDoLimite() {
+        // Acima de 30 s → clampa em exatamente 480000 (primeiros 30 s).
+        QCOMPARE(MotorSherpaWhisper::clampAmostras30s(480001u), size_t{480000});
+        QCOMPARE(MotorSherpaWhisper::clampAmostras30s(960000u), size_t{480000}); // 60 s → 30 s
+        QCOMPARE(MotorSherpaWhisper::clampAmostras30s(1234567u), size_t{480000});
+    }
+
     // ─── resolverIdioma (pura) ────────────────────────────────────────────────
 
     void tdd_ResolverIdioma() {
@@ -305,6 +329,17 @@ private slots:
         auto r2 = motor.transcrever(IAudioFrame(std::move(tom)));
         QVERIFY2(r2.has_value(), "transcrever de tom deve retornar resultado sem crashar");
         qInfo() << "atdd_DecodeRealNaGpu: texto(tom) =" << r2->texto;
+
+        // ID-345: janela > 30 s (35 s de silêncio = 560000 amostras). O guard deve
+        // clampar para os primeiros 30 s (perda VISÍVEL via qWarning), NUNCA crashar,
+        // e ainda devolver um ResultadoTranscricao (contrato preservado). Esperamos um
+        // qWarning do guard (não falha o teste por causa dele — só registra que rodou).
+        QTest::ignoreMessage(QtWarningMsg,
+                             QRegularExpression(QStringLiteral("MotorSherpaWhisper.*30")));
+        std::vector<float> longo(35u * 16000u, 0.0f); // 35 s > 30 s → dispara o guard
+        auto r3 = motor.transcrever(IAudioFrame(std::move(longo)));
+        QVERIFY2(r3.has_value(),
+                 "janela > 30 s deve ser clampada e ainda retornar resultado (sem crash)");
 #endif
     }
 };
