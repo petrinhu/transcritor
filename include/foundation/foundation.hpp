@@ -152,12 +152,18 @@ public:
     // @param houveFala         Houve fala em ALGUM ponto do buffer acumulado?
     // @param silencioFinalMs   Silêncio contíguo no FIM do buffer, em ms.
     // @param duracaoBufferMs   Duração total do PCM acumulado, em ms.
-    // @param silencioFimFalaMs Silêncio sustentado que conta como fim de fala (~250-300).
-    // @param tetoMs            Teto duro de acúmulo, em ms (~30000).
+    // @param silencioFimFalaMs Silêncio sustentado que conta como fim de fala (~700).
+    // @param tetoMs            Teto duro de acúmulo, em ms (~60000).
+    // @param minFalaMs         Mínimo de fala REAL no buffer (duracaoBuffer − silêncio
+    //                          final) para despachar por pausa. Abaixo disso o chunk é
+    //                          fragmento (micro-pausa entre palavras) e acumula com a
+    //                          próxima fala — não despacha por fim-de-fala. O teto ignora
+    //                          este mínimo (fail-safe incondicional).
     // @return true = despachar a janela agora; false = continuar acumulando.
     [[nodiscard]] static bool deveDespacharJanela(bool houveFala, int64_t silencioFinalMs,
                                                   int64_t duracaoBufferMs,
-                                                  int64_t silencioFimFalaMs, int64_t tetoMs);
+                                                  int64_t silencioFimFalaMs, int64_t tetoMs,
+                                                  int64_t minFalaMs);
 
     // ── Detecção de fim-de-fala INCREMENTAL e BARATA O(bloco) (fix de performance) ──
     //
@@ -169,7 +175,7 @@ public:
     // a cada bloco novo (~70–100 ms), se o bloco tem fala (RMS), zera o acumulado; se é
     // silêncio, soma a duração do bloco. Custo O(bloco) — independe do tamanho do buffer.
     //
-    // A semântica que alimenta deveDespacharJanela é a MESMA (≥300 ms de silêncio fecha a
+    // A semântica que alimenta deveDespacharJanela é a MESMA (≥700 ms de silêncio fecha a
     // frase), mas obtida sem inferência neural sobre o buffer todo.
     //
     // Pura (sem estado/IO) e estática → unit-testável sem o pipeline nem threads.

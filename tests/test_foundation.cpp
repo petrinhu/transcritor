@@ -772,39 +772,57 @@ class TestFoundationChunkingVad : public QObject {
 private slots:
     // ── (1) Política pura de despacho ──────────────────────────────────────────
     // Assinatura: deveDespacharJanela(houveFala, silencioFinalMs, duracaoBufferMs,
-    //                                 silencioFimFalaMs, tetoMs).
+    //                                 silencioFimFalaMs, tetoMs, minFalaMs).
 
-    // Fim de fala: houve fala e o silêncio FINAL ≥ limiar → despacha.
+    // Fim de fala: houve fala, silêncio FINAL ≥ limiar E fala real ≥ mínimo → despacha.
     void tdd_politicaDespachaNoFimDeFala() {
-        // Buffer de 1500 ms; 300 ms de silêncio contíguo no fim ≥ 250 ms → fim de fala.
-        QVERIFY2(Foundation::deveDespacharJanela(/*houveFala*/ true, /*silFinal*/ 300,
-                                                 /*durMs*/ 1500, /*silFimFala*/ 250,
-                                                 /*tetoMs*/ 30000),
-                 "300 ms de silêncio no fim (>=250) deve disparar o despacho");
+        // Buffer de 2700 ms; 700 ms de silêncio no fim ≥ 700 → falaMs=2000 ≥ 800 → fim de fala.
+        QVERIFY2(Foundation::deveDespacharJanela(/*houveFala*/ true, /*silFinal*/ 700,
+                                                 /*durMs*/ 2700, /*silFimFala*/ 700,
+                                                 /*tetoMs*/ 60000, /*minFala*/ 800),
+                 "700 ms de silêncio no fim (>=700) com 2000 ms de fala (>=800) deve despachar");
     }
 
     // Fala ainda em curso: silêncio final < limiar e abaixo do teto → ACUMULA.
     void tdd_politicaAcumulaQuandoFalaEmCurso() {
-        QVERIFY2(!Foundation::deveDespacharJanela(true, /*silFinal*/ 50, 1500, 250, 30000),
-                 "50 ms de silêncio no fim (<250) NÃO deve despachar (fala em curso)");
+        QVERIFY2(!Foundation::deveDespacharJanela(true, /*silFinal*/ 50, 1500, 700, 60000, 800),
+                 "50 ms de silêncio no fim (<700) NÃO deve despachar (fala em curso)");
     }
 
-    // Teto: mesmo sem fim de fala (fala ininterrupta, silêncio final 0), ao atingir
-    // ~30 s despacha.
+    // FRAGMENTO curto: pausa < limiar E fala < mínimo → NÃO despacha (acumula).
+    void tdd_politicaNaoDespachaFragmentoCurto() {
+        // duracaoBuffer=400, silencioFinal=350 (<700) e falaMs=50 (<800) → fragmento.
+        QVERIFY2(!Foundation::deveDespacharJanela(/*houveFala*/ true, /*silFinal*/ 350,
+                                                  /*durMs*/ 400, /*silFimFala*/ 700,
+                                                  /*tetoMs*/ 60000, /*minFala*/ 800),
+                 "fragmento de 400 ms (50 ms de fala) NÃO deve despachar");
+    }
+
+    // O caso que mata o "E aí": pausa LONGA mas fala CURTA → NÃO despacha.
+    void tdd_politicaNaoDespachaPausaLongaComFalaCurta() {
+        // duracaoBuffer=1000, silencioFinal=800 (≥700) MAS falaMs=200 (<800) → fragmento.
+        QVERIFY2(!Foundation::deveDespacharJanela(/*houveFala*/ true, /*silFinal*/ 800,
+                                                  /*durMs*/ 1000, /*silFimFala*/ 700,
+                                                  /*tetoMs*/ 60000, /*minFala*/ 800),
+                 "pausa de 800 ms com só 200 ms de fala (<800) NÃO deve despachar (mata o 'E aí')");
+    }
+
+    // Teto: mesmo sem fim de fala (fala ininterrupta, silêncio final 0) e mesmo com fala
+    // abaixo do mínimo, ao atingir o teto despacha INCONDICIONALMENTE.
     void tdd_politicaDespachaNoTeto() {
-        QVERIFY2(Foundation::deveDespacharJanela(true, /*silFinal*/ 0, 30000, 250, 30000),
-                 "Ao atingir o teto de 30 s deve despachar mesmo sem fim de fala");
-        QVERIFY2(Foundation::deveDespacharJanela(true, 0, 30100, 250, 30000),
-                 "Acima do teto também despacha");
+        QVERIFY2(Foundation::deveDespacharJanela(true, /*silFinal*/ 0, 60000, 700, 60000, 800),
+                 "Ao atingir o teto deve despachar mesmo sem fim de fala");
+        QVERIFY2(Foundation::deveDespacharJanela(true, 60100, 60100, 700, 60000, 800),
+                 "Acima do teto também despacha (independe do mínimo de fala)");
     }
 
     // Só silêncio (houveFala=false) abaixo do teto → ACUMULA (nada a transcrever).
     void tdd_politicaAcumulaSilencioPuroAbaixoDoTeto() {
-        QVERIFY2(!Foundation::deveDespacharJanela(/*houveFala*/ false, /*silFinal*/ 2000, 2000, 250,
-                                                  30000),
+        QVERIFY2(!Foundation::deveDespacharJanela(/*houveFala*/ false, /*silFinal*/ 2000, 2000, 700,
+                                                  60000, 800),
                  "Silêncio puro abaixo do teto não deve despachar (nada a transcrever)");
         // Silêncio puro que estoura o teto despacha (limita o crescimento do buffer).
-        QVERIFY2(Foundation::deveDespacharJanela(false, 30000, 30000, 250, 30000),
+        QVERIFY2(Foundation::deveDespacharJanela(false, 60000, 60000, 700, 60000, 800),
                  "Silêncio puro no teto despacha para não crescer indefinidamente");
     }
 
@@ -883,25 +901,26 @@ private slots:
         QCOMPARE(Foundation::calcularRmsBloco(std::vector<float>{}), 0.0);
     }
 
-    // 300 ms de silêncio contíguo (3–4 blocos de ~100 ms) fecha a frase via
+    // 700 ms de silêncio contíguo (7 blocos de ~100 ms) fecha a frase via
     // deveDespacharJanela — SEM tocar no VAD neural. Esta é a granularidade real da
     // captura (~70–100 ms por bloco): a contagem por bloco basta para o limiar clínico.
-    void tdd_silencioIncrementalDisparaDespachoEm300ms() {
-        // Fala acumulada (houveFala=true), buffer de 1,5 s, blocos de 100 ms.
-        constexpr int64_t kSilFimFala = 300;
-        constexpr int64_t kTeto = 30000;
+    void tdd_silencioIncrementalDisparaDespachoEm700ms() {
+        // Fala acumulada (houveFala=true), buffer com fala suficiente, blocos de 100 ms.
+        constexpr int64_t kSilFimFala = 700;
+        constexpr int64_t kTeto = 60000;
+        constexpr int64_t kMinFala = 800;
         constexpr int64_t kBloco = 100;
         int64_t sil = 0;
-        // 2 blocos de silêncio (200 ms) — ainda NÃO fecha a frase.
-        sil = Foundation::atualizarSilencioFinal(sil, /*temFala*/ false, kBloco);
+        // 6 blocos de silêncio (600 ms) — ainda NÃO fecha a frase (<700).
+        for (int k = 0; k < 6; ++k)
+            sil = Foundation::atualizarSilencioFinal(sil, /*temFala*/ false, kBloco);
+        QVERIFY2(!Foundation::deveDespacharJanela(true, sil, 2000, kSilFimFala, kTeto, kMinFala),
+                 "600 ms de silêncio (<700) NÃO deve despachar (fala em curso)");
+        // 7º bloco de silêncio (700 ms) — fim de fala atingido; buffer 2700 ms → falaMs 2000.
         sil = Foundation::atualizarSilencioFinal(sil, false, kBloco);
-        QVERIFY2(!Foundation::deveDespacharJanela(true, sil, 1700, kSilFimFala, kTeto),
-                 "200 ms de silêncio (<300) NÃO deve despachar (fala em curso)");
-        // 3º bloco de silêncio (300 ms) — fim de fala atingido.
-        sil = Foundation::atualizarSilencioFinal(sil, false, kBloco);
-        QCOMPARE(sil, static_cast<int64_t>(300));
-        QVERIFY2(Foundation::deveDespacharJanela(true, sil, 1800, kSilFimFala, kTeto),
-                 "300 ms de silêncio contíguo deve fechar a frase (despacha)");
+        QCOMPARE(sil, static_cast<int64_t>(700));
+        QVERIFY2(Foundation::deveDespacharJanela(true, sil, 2700, kSilFimFala, kTeto, kMinFala),
+                 "700 ms de silêncio contíguo com 2000 ms de fala deve fechar a frase (despacha)");
     }
 
     // ── (2) Integração: processarAudio despacha a JANELA DE FALA (não 3 s fixos) ──
@@ -920,10 +939,10 @@ private slots:
         return std::vector<int16_t>(static_cast<std::size_t>(n), 0);
     }
 
-    // Com fala acumulada (< 3 s) seguida de SILÊNCIO contíguo ≥ 300 ms, a política
+    // Com fala acumulada (< 3 s) seguida de SILÊNCIO contíguo ≥ 2000 ms, a política
     // VAD-driven DEVE despachar a janela ao motor (o antigo gate de 3 s não o faria).
     // O fim-de-fala é detectado de forma INCREMENTAL (RMS por bloco), não pelo VAD
-    // neural sobre o buffer inteiro.
+    // neural sobre o buffer inteiro. Limiar = 2000 ms (faster-whisper VadOptions).
     void tdd_processarAudioDespachaJanelaNoFimDeFala() {
         auto* motorPtr = new FakeMotorContador(); // ownership move p/ Foundation
         FakeVadEnergia fakeVad;
@@ -938,13 +957,13 @@ private slots:
 
         QSignalSpy spy(&f, &Foundation::novaTranscricao);
 
-        // 1,5 s de fala em UM bloco (24000 amostras < 48000 = 3 s do gate antigo) → o
+        // 1,5 s de fala em UM bloco (24000 amostras = 1500 ms de fala ≥ 250 ms mínimo) → o
         // buffer marca houveFala; silêncio final ainda 0 (não despacha).
         emit f.capturador()->amostrasProntas(blocoFalaN(24000));
-        // 4 blocos de 100 ms de SILÊNCIO → fim-de-fala incremental dispara ao atingir
-        // 300 ms (no 3º bloco): silêncio acumula 100→200→300 ms. No 3º bloco o buffer já
-        // tem 24000 + 3×1600 = 28800 amostras quando deveDespacharJanela vira true.
-        for (int k = 0; k < 4; ++k)
+        // 21 blocos de 100 ms de SILÊNCIO → fim-de-fala incremental dispara ao atingir
+        // 2000 ms (no 20º bloco): silêncio acumula 100→…→2000 ms. No 20º bloco o buffer já
+        // tem 24000 + 20×1600 = 56000 amostras quando deveDespacharJanela vira true.
+        for (int k = 0; k < 21; ++k)
             emit f.capturador()->amostrasProntas(blocoSilencioN(1600));
 
         // O worker QtConcurrent emite novaTranscricao via QueuedConnection ao terminar.
@@ -953,11 +972,11 @@ private slots:
 
         auto tams = motorPtr->tamanhos();
         QCOMPARE(static_cast<int>(tams.size()), 1);
-        // Janela = fala (24000) + 3 blocos de silêncio (300 ms = limiar) = 28800. O 4º
-        // bloco de silêncio cai num buffer NOVO (a janela já foi despachada no 3º).
-        QVERIFY2(tams[0] == 28800,
-                 qPrintable(QString("motor recebeu janela de %1 amostras (esperado 28800 = fala "
-                                    "1,5 s + 300 ms de silêncio final — não 3 s fixos)")
+        // Janela = fala (24000) + 20 blocos de silêncio (2000 ms = limiar) = 56000. O 21º
+        // bloco de silêncio cai num buffer NOVO (a janela já foi despachada no 20º).
+        QVERIFY2(tams[0] == 56000,
+                 qPrintable(QString("motor recebeu janela de %1 amostras (esperado 56000 = fala "
+                                    "1,5 s + 2000 ms de silêncio final — não 3 s fixos)")
                                 .arg(tams[0])));
 
         f.pararSessao();
@@ -1005,10 +1024,11 @@ private slots:
         QVERIFY(f.iniciarSessao());
 
         QSignalSpy spy(&f, &Foundation::novaTranscricao);
-        // 20 blocos de fala (~2 s) + 4 de silêncio (fim-de-fala) → 1 despacho.
+        // 20 blocos de fala (~2 s ≥ 250 ms mínimo) + 20 de silêncio (2000 ms fim-de-fala) → 1
+        // despacho.
         for (int k = 0; k < 20; ++k)
             emit f.capturador()->amostrasProntas(blocoFalaN(1600));
-        for (int k = 0; k < 4; ++k)
+        for (int k = 0; k < 20; ++k)
             emit f.capturador()->amostrasProntas(blocoSilencioN(1600));
 
         QVERIFY2(spy.wait(3000), "deve despachar a janela ao motor (fim-de-fala incremental)");
@@ -1051,14 +1071,14 @@ private slots:
         // Bloco de ~100 ms de SILÊNCIO (zeros → RMS 0 < 0.01).
         const std::vector<int16_t> blocoSilencio(1600, 0);
 
-        // 15 blocos de fala (~1,5 s) — passa o piso de 1 s do VAD e enche o buffer com
-        // fala. Cada bloco isolado é ~100 ms: o gate NEURAL por-bloco daria 0 (o bug);
-        // o gate por ENERGIA acende houveFala já no 1º bloco.
+        // 15 blocos de fala (~1,5 s ≥ 250 ms mínimo) — passa o piso de 1 s do VAD e enche
+        // o buffer com fala. Cada bloco isolado é ~100 ms: o gate NEURAL por-bloco daria 0
+        // (o bug); o gate por ENERGIA acende houveFala já no 1º bloco.
         for (int k = 0; k < 15; ++k)
             emit f.capturador()->amostrasProntas(blocoFala());
-        // 4 blocos de silêncio (~400 ms ≥ 300 ms) no fim → fim-de-fala detectado pelo
-        // whisper_vad sobre o buffer ACUMULADO (≥ 1 s) → despacha a janela.
-        for (int k = 0; k < 4; ++k)
+        // 20 blocos de silêncio (~2000 ms ≥ 2000 ms) no fim → fim-de-fala detectado pela
+        // contagem incremental por bloco → despacha a janela.
+        for (int k = 0; k < 20; ++k)
             emit f.capturador()->amostrasProntas(blocoSilencio);
 
         QVERIFY2(spy.wait(3000),
@@ -1105,16 +1125,23 @@ private slots:
         QVERIFY2(motorPtr->tamanhos().empty(), "motor não chamado ainda (sem fim-de-fala)");
 
         // PARAR no meio da frase → o residual (24000 amostras) deve ser FLUSHADO ao STT.
+        // O flush despacha um worker QtConcurrent que pararSessao AGUARDA (waitForFinished);
+        // o FIX "última frase some" drena (sendPostedEvents) o emit/save postado pelo worker
+        // AINDA DENTRO de pararSessao (antes do reset sessaoAtualId_=-1). Por isso, ao
+        // retornar, o motor JÁ recebeu o residual E o novaTranscricao JÁ foi emitido — não
+        // há novo sinal a esperar (spy.wait abaixo daria timeout: o emit não fica mais
+        // pendente pós-stop).
         f.pararSessao();
         QVERIFY(!f.estaAtiva());
 
-        // O flush despacha um worker QtConcurrent; aguarda o emit via QueuedConnection.
-        QVERIFY2(spy.wait(3000), "pararSessao deve flushar o residual ao STT (última frase)");
         const auto tams = motorPtr->tamanhos();
         QVERIFY2(!tams.empty(), "motor DEVE receber o buffer residual no stop (não descartar)");
         QVERIFY2(tams.back() == 24000,
                  qPrintable(QString("flush deve enviar o residual de 24000 amostras, veio %1")
                                 .arg(tams.back())));
+        // O emit do flush foi drenado DENTRO de pararSessao (FIX): já contabilizado.
+        QVERIFY2(spy.count() >= 1,
+                 "pararSessao deve ter emitido novaTranscricao da última frase (flush drenado)");
     }
 };
 
@@ -1332,7 +1359,7 @@ private slots:
         QSignalSpy spyTrans(&f, &Foundation::novaTranscricao);
         QSignalSpy spyFalante(&f, &Foundation::falanteAtivoAlterado);
 
-        // 1,5 s de fala (passa o piso) + 400 ms de silêncio (≥300 ms) → fim-de-fala.
+        // 1,5 s de fala (≥250 ms mínimo) + 2000 ms de silêncio (≥2000 ms) → fim-de-fala.
         std::vector<int16_t> fala(24000);
         for (int i = 0; i < 24000; ++i) {
             const double t = static_cast<double>(i) / 16000.0;
@@ -1340,7 +1367,7 @@ private slots:
         }
         emit f.capturador()->amostrasProntas(fala);
         const std::vector<int16_t> silencio(1600, 0);
-        for (int k = 0; k < 4; ++k)
+        for (int k = 0; k < 20; ++k)
             emit f.capturador()->amostrasProntas(silencio);
 
         QVERIFY2(spyTrans.wait(3000), "deve emitir novaTranscricao ao vivo");
@@ -1389,7 +1416,7 @@ private slots:
         f.definirSessaoAtual(1); // sessão > 0 → persiste
         QVERIFY(f.iniciarSessao());
 
-        // Despacha 2 janelas de fala ao vivo (cada uma = 1,5 s de fala + 400 ms de
+        // Despacha 2 janelas de fala ao vivo (cada uma = 1,5 s de fala + 2000 ms de
         // silêncio que fecha a frase via fim-de-fala incremental → 1 segmento provisório).
         QSignalSpy spyTrans(&f, &Foundation::novaTranscricao);
         auto fala = []() {
@@ -1403,7 +1430,7 @@ private slots:
         const std::vector<int16_t> silencio(1600, 0);
         auto despacharJanela = [&]() {
             emit f.capturador()->amostrasProntas(fala());
-            for (int k = 0; k < 4; ++k)
+            for (int k = 0; k < 20; ++k)
                 emit f.capturador()->amostrasProntas(silencio);
         };
         despacharJanela();
@@ -1473,6 +1500,79 @@ private slots:
         f.pararSessao();
         QCoreApplication::processEvents();
         QVERIFY(!f.estaAtiva()); // contrato de sessão preservado
+    }
+
+    // ── FIX "última frase some ao parar": o segmento do FLUSH DEVE ser persistido ───
+    //
+    // CAUSA-RAIZ (threading): o flush da última frase em pararSessao (1b) despacha um
+    // worker QtConcurrent; o waitForFinished (2) BLOQUEIA a thread do objeto, então o
+    // salvarSegmento que o worker posta via invokeMethod (Qt::QueuedConnection) fica NA
+    // FILA, não roda durante o bloqueio. Sem o fix, pararSessao então faz
+    // sessaoAtualId_ = -1 (3) ANTES de o save rodar → quando o event loop volta, o guard
+    // 'sessaoAtualId_ > 0' do save bloqueia → a última frase é EMITIDA ao vivo mas NUNCA
+    // persiste → a diarização em lote carrega os segmentos do banco SEM ela → some no
+    // re-render. O FIX drena os metacalls postados (sendPostedEvents MetaCall) com
+    // sessaoAtualId_ AINDA > 0, antes do reset.
+    //
+    // Este teste alimenta fala que NÃO fecha por pausa (residual no buffer), chama
+    // pararSessao e exige que o FakeRepo tenha registrado o salvarSegmento da última
+    // frase. Antes do fix, segmentosPersistidos ficava VAZIO (o save sumia).
+    void tdd_pararSessaoPersisteSegmentoDoFlush() {
+        // Sem diarizador: isola a PERSISTÊNCIA do flush (não testa o casamento de turnos).
+        FakeRepoUpdates fakeRepo;
+
+        // VAD por ENERGIA (como produção): fala acende houveFala; silêncio não fecha por
+        // pausa antes de 2000 ms — aqui não enviamos silêncio, a frase fica RESIDUAL.
+        struct FakeVad : public IProcessadorVAD {
+            static float rms(const std::vector<float>& a) {
+                if (a.empty())
+                    return 0.0f;
+                double s = 0.0;
+                for (float x : a)
+                    s += static_cast<double>(x) * static_cast<double>(x);
+                return static_cast<float>(std::sqrt(s / static_cast<double>(a.size())));
+            }
+            bool detectarVoz(const std::vector<float>& a) override { return rms(a) > 0.01f; }
+            bool temVozNoBloco(const std::vector<float>& a) override { return rms(a) > 0.01f; }
+            bool temEnergiaDeFala(const std::vector<float>& a) override { return rms(a) > 0.01f; }
+            std::vector<SegmentoFala> segmentosFala(const std::vector<float>&) override {
+                return {};
+            }
+        } fakeVad;
+
+        Foundation f(std::make_unique<FakeMotorTranscricao>(), // sempre devolve texto
+                     std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
+                     std::make_unique<FakeCriptografia>());
+        QVERIFY(f.inicializar(nullptr, &fakeRepo, nullptr, &fakeVad, nullptr));
+        f.definirSessaoAtual(1); // sessão > 0 → persiste
+        QVERIFY(f.iniciarSessao());
+
+        QSignalSpy spyTrans(&f, &Foundation::novaTranscricao);
+
+        // 1,5 s de FALA contínua, SEM silêncio no fim → NÃO fecha por fim-de-fala (2000 ms)
+        // → fica como RESIDUAL no bufferAcumulado (nenhum despacho ao vivo).
+        std::vector<int16_t> fala(24000);
+        for (int i = 0; i < 24000; ++i) {
+            const double t = static_cast<double>(i) / 16000.0;
+            fala[i] = static_cast<int16_t>(8000.0 * std::sin(2.0 * M_PI * 220.0 * t));
+        }
+        emit f.capturador()->amostrasProntas(fala);
+        QVERIFY2(!spyTrans.wait(300), "fala em curso não despacha ao vivo (residual acumulado)");
+        QVERIFY2(fakeRepo.segmentosPersistidos.isEmpty(),
+                 "nada persistido antes do stop (a frase ainda é residual)");
+
+        // PARAR no meio da frase: o flush despacha a última frase ao STT; o FIX drena o
+        // save postado COM sessaoAtualId_ ainda > 0. Após pararSessao retornar, o
+        // salvarSegmento do flush JÁ rodou (sem precisar de processEvents adicional).
+        f.pararSessao();
+        QVERIFY(!f.estaAtiva());
+
+        // PROVA DO FIX: a última frase do flush foi PERSISTIDA (antes do fix, sumia).
+        QVERIFY2(!fakeRepo.segmentosPersistidos.isEmpty(),
+                 "o segmento do flush da última frase DEVE ser persistido no stop "
+                 "(sem o fix, o save é bloqueado pelo guard sessaoAtualId_>0 já em -1)");
+        QVERIFY2(!fakeRepo.segmentosPersistidos.last().texto.isEmpty(),
+                 "o segmento persistido do flush deve carregar o texto da última frase");
     }
 };
 

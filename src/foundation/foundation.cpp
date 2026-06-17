@@ -21,8 +21,10 @@
 #include "middleware/vad_silero_whisper.hpp" // ID-323 F2: gate VAD Silero nativo + seleção
 #include "utils/criptografia.hpp"
 #include "utils/settings_keys.hpp"
+#include <QCoreApplication> // FIX: drena metacalls postados pelos workers em pararSessao
 #include <QDateTime>
 #include <QDebug>
+#include <QEvent> // FIX: QEvent::MetaCall (drenagem do save/emit do flush em pararSessao)
 #include <QFile>
 #include <QFileInfo> // ID-306: tamanho real do modelo em disco
 #include <QFuture>
@@ -649,8 +651,8 @@ void Foundation::processarBufferCompleto(IAudioFrame frame) {
 
 bool Foundation::deveDespacharJanela(bool houveFala, int64_t silencioFinalMs,
                                      int64_t duracaoBufferMs, int64_t silencioFimFalaMs,
-                                     int64_t tetoMs) {
-    // (1) Teto duro: a janela já tem o tamanho máximo que o STT tolera (~30 s).
+                                     int64_t tetoMs, int64_t minFalaMs) {
+    // (1) Teto duro: a janela já tem o tamanho máximo que o STT tolera (~60 s).
     // Despacha mesmo sem fim de fala (fala ininterrupta) E mesmo em silêncio puro
     // (limita o crescimento do bufferAcumulado — fail-safe de memória/LGPD).
     if (duracaoBufferMs >= tetoMs)
@@ -658,8 +660,15 @@ bool Foundation::deveDespacharJanela(bool houveFala, int64_t silencioFinalMs,
 
     // (2) Fim de fala: precisa ter havido fala (senão não há o que transcrever —
     // silêncio puro abaixo do teto fica acumulando). O silêncio contíguo no FINAL do
-    // buffer >= limiar clínico significa que a frase terminou — despacha a janela.
-    return houveFala && silencioFinalMs >= silencioFimFalaMs;
+    // buffer >= limiar clínico significa que a frase terminou.
+    //
+    // TAMBÉM exige um MÍNIMO de fala real no buffer (falaMs = buffer − silêncio final):
+    // um chunk com < minFalaMs de fala real NÃO despacha por pausa — acumula com a
+    // próxima fala. Isso mata os FRAGMENTOS (micro-pausa/hesitação entre palavras gera
+    // chunks de 0,3–0,4 s que o Whisper transcreve como lixo: "E", "E aí"). O teto
+    // continua despachando incondicionalmente (fail-safe acima).
+    const int64_t falaMs = duracaoBufferMs - silencioFinalMs; // fala antes do silêncio final
+    return houveFala && silencioFinalMs >= silencioFimFalaMs && falaMs >= minFalaMs;
 }
 
 // ── Fix de performance: detecção de fim-de-fala INCREMENTAL O(bloco) ──────────────
@@ -674,7 +683,7 @@ bool Foundation::deveDespacharJanela(bool houveFala, int64_t silencioFinalMs,
 // bloco novo, decide-se fala/silêncio por ENERGIA (RMS, O(bloco)) e:
 //   - bloco COM fala  → zera (a frase ainda está em curso);
 //   - bloco SILÊNCIO  → soma a duração do bloco (silêncio acumulando no fim).
-// O resultado alimenta deveDespacharJanela com a MESMA semântica (≥300 ms fecha a frase),
+// O resultado alimenta deveDespacharJanela com a MESMA semântica (≥700 ms fecha a frase),
 // sem nenhuma inferência neural sobre o buffer. Pura/estática → unit-testável.
 int64_t Foundation::atualizarSilencioFinal(int64_t silencioFinalMsAtual, bool blocoTemFala,
                                            int64_t duracaoBlocoMs) {
@@ -870,9 +879,18 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     //
     // Parâmetros da política (constantes locais; calibração clínica):
     //  - kSampleRate          16 kHz mono (taxa do pipeline).
-    //  - kSilencioFimFalaMs   300 ms de silêncio contíguo no fim = frase terminou.
-    //    Fala médica é pausada (ditado, reflexão); 300 ms tolera a vírgula falada sem
-    //    cortar no meio, mas fecha a frase rápido o bastante para baixa latência.
+    //  - kSilencioFimFalaMs   2000 ms de silêncio contíguo no fim = frase terminou.
+    //    Valor COMPROVADO: faster-whisper VadOptions.min_silence_duration_ms = 2000
+    //    (tunado para o Whisper). Fala médica é pausada (ditado, reflexão) e tem
+    //    MICRO-PAUSAS/HESITAÇÕES entre palavras (~300 ms) e VÍRGULAS faladas (até ~1 s);
+    //    só uma pausa REAL de fim-de-frase (≥2 s) finaliza. 700 ms fragmentava ("E"/"E aí"):
+    //    o limiar de 2 s deixa frases longas/contínuas inteiras (até o teto 60 s) e só
+    //    despacha por pausa quando o locutor de fato encerrou a frase.
+    //  - kMinFalaMs           250 ms de fala REAL no buffer é o mínimo para despachar por
+    //    pausa. Valor COMPROVADO: silero-vad min_speech_duration_ms = 250 (default da lib).
+    //    Um chunk com menos que isso (micro-pausa entre 2 palavras) NÃO fecha a frase —
+    //    acumula com a próxima fala. Com o silêncio-de-fim em 2 s, este piso só descarta
+    //    rajadas de ruído curtíssimas; o teto continua despachando incondicional.
     //  - kTetoMs              60 s — teto duro (igual ao speechnote/dsnote). Com a pausa
     //    relativa funcionando, o fim-de-fala fecha as frases bem antes; o teto vira só
     //    fail-safe contra fala ininterrupta (limita crescimento do buffer/VRAM/latência).
@@ -881,7 +899,8 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     // sobre o buffer inteiro — era O(n²) e entupia o slot. O fim-de-fala agora é medido
     // INCREMENTALMENTE por bloco (RMS), sem piso nem reprocessamento do buffer.
     constexpr int64_t kSampleRate = 16000;
-    constexpr int64_t kSilencioFimFalaMs = 300;
+    constexpr int64_t kSilencioFimFalaMs = 2000; // faster-whisper min_silence_duration_ms
+    constexpr int64_t kMinFalaMs = 250;          // silero-vad min_speech_duration_ms
     constexpr int64_t kTetoMs = 60000;
 
     const int64_t totalAmostras = static_cast<int64_t>(pimpl_->bufferAcumulado.tamanho());
@@ -940,7 +959,7 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     }
 
     if (!deveDespacharJanela(pimpl_->houveFalaNoBuffer, silencioFinalMs, duracaoBufferMs,
-                             kSilencioFimFalaMs, kTetoMs)) {
+                             kSilencioFimFalaMs, kTetoMs, kMinFalaMs)) {
         return; // janela ainda não fechou (fala em curso / silêncio sob o teto): acumula
     }
 
@@ -1087,6 +1106,17 @@ void Foundation::pararSessao() {
             fut.waitForFinished();
         pimpl_->transcricoesEmProcesso.clear();
     }
+
+    // (2b) FIX da "última frase some ao parar": drena os emit/save que os workers
+    // (incl. o flush da última frase em (1b)) postaram via invokeMethod
+    // (Qt::QueuedConnection) DURANTE o waitForFinished acima — o event loop desta
+    // thread estava BLOQUEADO e não os processou. Roda-os AGORA, com sessaoAtualId_
+    // AINDA > 0, senão o guard 'sessaoAtualId_ > 0' do save (processarBufferCompleto)
+    // bloqueia o segmento da última frase → ela é emitida ao vivo mas NUNCA persiste →
+    // a diarização em lote (4) carrega os segmentos do banco SEM ela → o re-render
+    // (onSessaoCarregada) reconstrói o editor sem a última frase → ela some.
+    // OBRIGATÓRIO preceder o reset 'sessaoAtualId_ = -1' do passo (3).
+    QCoreApplication::sendPostedEvents(this, QEvent::MetaCall);
 
     // (3) SNAPSHOT do estado da sessão encerrada (congelado — sem mais escritas).
     const int sessaoId = pimpl_->sessaoAtualId_;

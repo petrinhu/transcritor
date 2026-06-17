@@ -249,11 +249,10 @@ private slots:
     //     in-place (não muda o tamanho do buffer, ver foundation.cpp l.367) e por
     //     isso NÃO altera o disparo do limiar — só a amplitude. O VAD (fake) decide.
     //
-    // ID-322 / R1.5: o despacho é VAD-driven (fim de fala = silêncio sustentado, ou
-    // teto ~30 s) — NÃO mais por relógio de 3 s. Injetamos 48000 amostras (3 s) de
-    // uma vez e o FakeVADE2E(true) simula fim de fala (segmentosFala termina deixando
-    // ~10% de silêncio final ≥ 300 ms), fechando a janela e disparando o worker num
-    // único bloco. Sem o fim de fala simulado, a política acumularia até o teto.
+    // ID-322 / R1.5: o despacho é VAD-driven (fim de fala = silêncio sustentado ≥ 2000 ms
+    // com ≥ 250 ms de fala real, ou teto ~60 s) — NÃO mais por relógio de 3 s. Injetamos
+    // 48000 amostras (3 s) de fala + um bloco de silêncio ≥ 2000 ms; o fim de fala fecha a
+    // janela e dispara o worker. Sem o silêncio de fim de fala, a política acumularia até o teto.
 
     void tdd_pipelineE2E_AmostrasProntasEmiteNovaTranscricao() {
         FakeVADE2E fakeVAD(/*detecta=*/true); // detecta voz + simula fim de fala → transcreve
@@ -271,16 +270,17 @@ private slots:
         // Fix de chunking: o despacho ao vivo agora é por SILÊNCIO FINAL (RMS incremental
         // por bloco via temEnergiaDeFala), não mais por segmentosFala neural sobre o buffer
         // inteiro (era O(n²)). Alimentamos um bloco de FALA (senóide 220 Hz, rms > limiar)
-        // seguido de um bloco de SILÊNCIO (zeros) ≥ 300 ms: o silencioFinalMs acumula até
+        // seguido de um bloco de SILÊNCIO (zeros) ≥ 2000 ms: o silencioFinalMs acumula até
         // fechar a janela e disparar o worker. Espelha o streaming real (blocos pequenos).
+        // A fala (3 s) supera o mínimo de fala real (250 ms) — não é fragmento.
         std::vector<int16_t> pcm(48000);
         for (int i = 0; i < 48000; ++i) {
             double t = static_cast<double>(i) / 16000.0;
             pcm[i] = static_cast<int16_t>(8000.0 * std::sin(2.0 * M_PI * 220.0 * t));
         }
         emit f.capturador()->amostrasProntas(pcm);
-        // Bloco de silêncio (8000 amostras = 500 ms ≥ 300 ms de fim-de-fala) → despacha.
-        std::vector<int16_t> silencio(8000, 0);
+        // Bloco de silêncio (33000 amostras = 2062 ms ≥ 2000 ms de fim-de-fala) → despacha.
+        std::vector<int16_t> silencio(33000, 0);
         emit f.capturador()->amostrasProntas(silencio);
 
         // O worker roda em thread QtConcurrent; o emit volta à thread do objeto via
