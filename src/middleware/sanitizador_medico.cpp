@@ -124,6 +124,17 @@ QString SanitizadorMedico::processar(const QString& texto) {
     return resultado;
 }
 
+QString SanitizadorMedico::processarPontuacao(const QString& texto) {
+    // Wrapper público não-destrutivo (ID-325): aplica SÓ a correção de pontuação/
+    // capitalização, SEM a expansão de siglas de processar(). Usado no pipeline de
+    // transcrição — a expansão automática de siglas é destrutiva para siglas curtas
+    // que colidem com palavras pt-BR (ex.: "na" → "Narcóticos Anônimos"). A carga do
+    // dicionário de siglas permanece intacta (futuro opt-in de expansão controlada).
+    if (texto.isEmpty())
+        return texto;
+    return corrigirPontuacao(texto);
+}
+
 QString SanitizadorMedico::corrigirPontuacao(QString texto) {
     // Garante espaço após pontos e vírgulas (comum em transcrição rápida)
     texto.replace(QRegularExpression(",([^\\s])"), ", \\1");

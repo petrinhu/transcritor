@@ -19,11 +19,27 @@ public:
     ~SanitizadorMedico() = default;
 
     /**
-     * @brief Aplica regras de sanitização ao texto
+     * @brief Aplica regras de sanitização ao texto (pontuação + expansão de siglas)
      * @param texto Texto bruto da transcrição
      * @return Texto processado e corrigido
+     *
+     * @warning Inclui expansão de siglas, que é DESTRUTIVA para siglas curtas (≤2
+     * letras) que colidem com palavras pt-BR comuns (DA/NA/EM/PE/...). NÃO é usada
+     * no pipeline de transcrição (ID-325) — preservada para um futuro opt-in
+     * controlado de expansão. Para o pipeline, use processarPontuacao().
      */
     QString processar(const QString& texto);
+
+    /**
+     * @brief Aplica APENAS a correção de pontuação/capitalização (sem expandir siglas)
+     * @param texto Texto bruto da transcrição
+     * @return Texto com pontuação normalizada e 1ª letra de cada frase capitalizada
+     *
+     * Versão não-destrutiva usada no pipeline (ID-325): normaliza ", "/". " após
+     * pontuação, colapsa espaços duplos e capitaliza início de frase, SEM tocar nas
+     * siglas (evita "dor na perna" → "dor Narcóticos Anônimos perna").
+     */
+    QString processarPontuacao(const QString& texto);
 
     /**
      * @brief Carrega termos customizados que o médico adicionou via Wizard.

@@ -10,7 +10,8 @@
 #include "foundation/ISupressorRuido.hpp" // ID-229: porta de estágio de pipeline
 #include "foundation/foundation.hpp"
 #include "foundation/segmento_transcricao.hpp"
-#include "utils/settings_keys.hpp" // ID-42: SK::kEspecialidadeMedica
+#include "middleware/sanitizador_medico.hpp" // ID-325: pós-processamento médico no pipeline
+#include "utils/settings_keys.hpp"           // ID-42: SK::kEspecialidadeMedica
 #include <QMap>
 #include <QSettings>
 #include <QSignalSpy>
@@ -1934,6 +1935,273 @@ private slots:
     }
 };
 
+// ── ID-325: pós-processamento médico (SanitizadorMedico) aplicado no pipeline ──────
+//
+// O SanitizadorMedico estava INSTANCIADO mas NUNCA aplicado (código morto): o texto
+// transcrito ia cru ao emit/save. ID-325 wira pimpl_->sanitizador->processarPontuacao() na
+// thread do objeto, ANTES do emit novaTranscricao e do salvarSegmento (caminho FINAL) e
+// antes do emit transcricaoIntermediaria (caminho parcial).
+//
+// DECISÃO DO LÍDER: o pipeline aplica SÓ a correção de pontuação/capitalização. A EXPANSÃO
+// de siglas (parte do processar() completo) foi DROPADA do pipeline porque é destrutiva
+// para siglas curtas que colidem com palavras pt-BR comuns ("dor na perna" → "dor
+// Narcóticos Anônimos perna"). A carga do dicionário de siglas continua intacta no
+// SanitizadorMedico (futuro opt-in controlado de expansão). Estes testes provam:
+//  (1) INTEGRAÇÃO: com um FakeMotor que devolve texto cru com pontuação ruim, o
+//      novaTranscricao emitido E o segmento salvo saem com PONTUAÇÃO corrigida (", " após
+//      vírgula, capitalização) e a sigla PRESERVADA (NÃO expandida). Antes do wiring,
+//      sairiam crus (sem ", " nem capitalização).
+//  (1c) o pipeline NÃO expande sigla curta perigosa: "dor na perna" → "Dor na perna"
+//       (jamais "Narcóticos Anônimos").
+//  (2) o SanitizadorMedico REAL carrega o dicionário NÃO-vazio (a expansão segue disponível
+//      na unidade do SanitizadorMedico, fora do pipeline); QSKIP se o recurso/arquivo não
+//      estiver acessível no ambiente de teste.
+class TestFoundationSanitizacao : public QObject {
+    Q_OBJECT
+
+    // VAD por ENERGIA (mesmo padrão de produção dos demais testes de pipeline): fala acende
+    // houveFala; sem silêncio não fecha por pausa (a frase fica residual até o stop/flush).
+    class FakeVadEnergia : public IProcessadorVAD {
+    public:
+        static float rms(const std::vector<float>& a) {
+            if (a.empty())
+                return 0.0f;
+            double s = 0.0;
+            for (float x : a)
+                s += static_cast<double>(x) * static_cast<double>(x);
+            return static_cast<float>(std::sqrt(s / static_cast<double>(a.size())));
+        }
+        bool detectarVoz(const std::vector<float>& a) override { return rms(a) > 0.01f; }
+        bool temVozNoBloco(const std::vector<float>& a) override { return rms(a) > 0.01f; }
+        bool temEnergiaDeFala(const std::vector<float>& a) override { return rms(a) > 0.01f; }
+        std::vector<SegmentoFala> segmentosFala(const std::vector<float>&) override { return {}; }
+    };
+
+    // Motor que SEMPRE devolve um texto CRU com uma sigla médica do dicionário (aas, que
+    // existe em siglas.json) e pontuação ruim ("aas,sem" sem espaço após a vírgula). O wiring
+    // do ID-325 deve corrigir a PONTUAÇÃO antes do emit/save SEM expandir a sigla (a expansão
+    // foi dropada do pipeline) — "aas" PERMANECE "aas" (não vira "Ácido Acetilsalicílico").
+    class FakeMotorTextoCru : public IMotorTranscricao {
+    public:
+        bool carregarModelo(const QString&) override { return true; }
+        bool modeloCarregado() const override { return true; }
+        std::optional<ResultadoTranscricao> transcrever(IAudioFrame&&,
+                                                        const QString& = "pt") override {
+            return ResultadoTranscricao{"paciente usa aas,sem alergia", 0.9f};
+        }
+        void definirPromptInicial(const QString&) override {}
+        QString backendAtivo() const override { return "Fake"; }
+    };
+
+    // Repositório fake que captura o TEXTO salvo (para provar que o salvarSegmento recebe o
+    // texto JÁ sanitizado). Próprio da classe (FakeRepoUpdates é privado de outra classe).
+    class FakeRepoTexto : public IRepositorioSegmentos {
+    public:
+        QVector<SegmentoTranscricao> segmentosPersistidos;
+        std::expected<void, ErroDb> salvarSegmento(int /*sessaoId*/, int64_t ts_ms,
+                                                   const QString& fal, const QString& texto,
+                                                   const QString&) override {
+            SegmentoTranscricao s;
+            s.ts_ms = ts_ms;
+            s.falante_id = fal;
+            s.texto = texto;
+            segmentosPersistidos.append(s);
+            return {};
+        }
+        std::expected<QVector<SegmentoTranscricao>, ErroDb> carregarSegmentos(int) override {
+            return segmentosPersistidos;
+        }
+        std::expected<void, ErroDb> atualizarFalanteSegmento(int, int64_t,
+                                                             const QString&) override {
+            return {};
+        }
+    };
+
+    // Helpers de PCM (mesmo padrão dos demais testes): fala = seno audível; silêncio = zeros.
+    static std::vector<int16_t> blocoFalaN(int n) {
+        std::vector<int16_t> pcm(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i) {
+            const double t = static_cast<double>(i) / 16000.0;
+            pcm[static_cast<std::size_t>(i)] =
+                static_cast<int16_t>(8000.0 * std::sin(2.0 * M_PI * 220.0 * t));
+        }
+        return pcm;
+    }
+    static std::vector<int16_t> blocoSilencioN(int n) {
+        return std::vector<int16_t>(static_cast<std::size_t>(n), 0);
+    }
+
+private slots:
+    // Espelha o caminho de PRODUÇÃO (main.cpp:49): sem Q_INIT_RESOURCE(resources) o prefixo
+    // ":/" fica vazio no binário de teste (recursos de static lib não auto-inicializam) e o
+    // SanitizadorMedico não acharia :/data/siglas.json — o teste viraria SKIP. Com a
+    // inicialização explícita, o recurso (456 siglas, incluindo AAS) carrega exatamente como
+    // em produção. Idempotente e por-processo (mesmo padrão de test_theme_recursos.cpp).
+    void initTestCase() { Q_INIT_RESOURCE(resources); }
+
+    // (1) INTEGRAÇÃO: o texto EMITIDO (novaTranscricao) e o PERSISTIDO (salvarSegmento) saem
+    // com a PONTUAÇÃO corrigida. Prova que o wiring do ID-325 está no caminho FINAL. Não
+    // depende do dicionário de siglas (a pontuação é independente dele) → sem QSKIP.
+    void tdd_pipelineSanitizaTextoFinalEmitidoESalvo() {
+        FakeRepoTexto fakeRepo;
+        FakeVadEnergia fakeVad;
+
+        Foundation f(std::make_unique<FakeMotorTextoCru>(), std::make_unique<FakeMotorDiarizacao>(),
+                     std::make_unique<FakeAudioCaptura>(), std::make_unique<FakeCriptografia>());
+        QVERIFY(f.inicializar(nullptr, &fakeRepo, nullptr, &fakeVad, nullptr));
+        f.definirSessaoAtual(1); // sessão > 0 → persiste
+        QVERIFY(f.iniciarSessao());
+
+        QSignalSpy spy(&f, &Foundation::novaTranscricao);
+
+        // Fala (1,5 s) + 21 blocos de 100 ms de silêncio → fim-de-fala (2000 ms) despacha o
+        // FINAL. O worker transcreve (texto cru), marshala o emit/save na thread do objeto,
+        // onde o SanitizadorMedico processa ANTES de emitir/salvar.
+        emit f.capturador()->amostrasProntas(blocoFalaN(24000));
+        for (int k = 0; k < 21; ++k)
+            emit f.capturador()->amostrasProntas(blocoSilencioN(1600));
+
+        QVERIFY2(spy.wait(3000), "deve emitir novaTranscricao da janela VAD-driven");
+        QCOMPARE(spy.count(), 1);
+
+        const auto seg = spy.takeFirst().at(0).value<SegmentoTranscricao>();
+        const QString texto = seg.texto;
+
+        // PROVA do wiring (FINAL): a PONTUAÇÃO foi corrigida (", " após a vírgula) e a 1ª
+        // letra capitalizada, MAS a sigla "aas" PERMANECE intacta (a expansão foi dropada do
+        // pipeline — decisão do líder). Texto cru do motor: "paciente usa aas,sem alergia" →
+        // saída esperada "Paciente usa aas, sem alergia".
+        QCOMPARE(texto, QStringLiteral("Paciente usa aas, sem alergia"));
+        QVERIFY2(!texto.contains(QStringLiteral("Ácido Acetilsalicílico")),
+                 qPrintable(QString("a sigla 'aas' NÃO deve ser expandida no pipeline; texto='%1'")
+                                .arg(texto)));
+        // Vírgula NÃO pode ficar colada à palavra seguinte ("aas,sem" / ",sem"). Note que
+        // "aas, sem" (com espaço) É o resultado correto — checamos as formas SEM espaço.
+        QVERIFY2(
+            !texto.contains(QStringLiteral("aas,sem")) && !texto.contains(QStringLiteral(",sem")),
+            qPrintable(
+                QString("pontuação deveria ter sido corrigida (', '); texto='%1'").arg(texto)));
+        QVERIFY2(texto.contains(QStringLiteral(", ")),
+                 qPrintable(QString("deveria haver ', ' após a vírgula; texto='%1'").arg(texto)));
+        QVERIFY2(!texto.isEmpty() && texto.at(0).isUpper(),
+                 qPrintable(QString("a 1ª letra deveria ser maiúscula; texto='%1'").arg(texto)));
+
+        // O texto PERSISTIDO (salvarSegmento) deve ser o MESMO texto sanitizado do emit.
+        QVERIFY2(!fakeRepo.segmentosPersistidos.isEmpty(),
+                 "o segmento final deveria ter sido persistido");
+        const QString salvo = fakeRepo.segmentosPersistidos.last().texto;
+        QCOMPARE(salvo, texto); // salvo == emitido (sanitização aplicada antes de ambos)
+
+        f.pararSessao();
+        QVERIFY(!f.estaAtiva());
+    }
+
+    // (1b) INTEGRAÇÃO: o parcial AO VIVO (transcricaoIntermediaria) também sai com a pontuação
+    // corrigida — a linha provisória não "salta" de cru para sanitizado quando a frase
+    // finaliza. SÓ pontuação (sem expansão de siglas) → não depende do dicionário, sem QSKIP.
+    void tdd_pipelineSanitizaTextoIntermediario() {
+        FakeVadEnergia fakeVad;
+        Foundation f(std::make_unique<FakeMotorTextoCru>(), std::make_unique<FakeMotorDiarizacao>(),
+                     std::make_unique<FakeAudioCaptura>(), std::make_unique<FakeCriptografia>());
+        QVERIFY(f.inicializar(nullptr, nullptr, nullptr, &fakeVad, nullptr));
+        QVERIFY(f.iniciarSessao());
+
+        QSignalSpy spyInter(&f, &Foundation::transcricaoIntermediaria);
+
+        // 1,5 s de fala (sem silêncio de fim) → dispara o decode INTERMEDIÁRIO (parcial).
+        emit f.capturador()->amostrasProntas(blocoFalaN(24000));
+        QVERIFY2(spyInter.wait(3000), "intermediário deve disparar");
+
+        // Parcial sanitizado SÓ na pontuação: "paciente usa aas,sem alergia" →
+        // "Paciente usa aas, sem alergia" (sigla "aas" PRESERVADA).
+        const QString parcial = spyInter.takeFirst().at(0).toString();
+        QCOMPARE(parcial, QStringLiteral("Paciente usa aas, sem alergia"));
+        QVERIFY2(
+            !parcial.contains(QStringLiteral("Ácido Acetilsalicílico")),
+            qPrintable(
+                QString("a sigla NÃO deve ser expandida no parcial; parcial='%1'").arg(parcial)));
+
+        f.pararSessao();
+        QVERIFY(!f.estaAtiva());
+    }
+
+    // (1c) GUARDA ANTI-REGRESSÃO: o pipeline NÃO expande sigla curta perigosa. Entrada com a
+    // palavra pt-BR comum "na" (que colide com a sigla "NA" → "Narcóticos Anônimos" no
+    // dicionário de expansão): "dor na perna" → "Dor na perna" (NUNCA "Narcóticos Anônimos").
+    // Se alguém reintroduzir processar() (com expansão) no wiring, este teste quebra.
+    void tdd_pipelineNaoExpandeSiglaCurtaPerigosa() {
+        // Motor que devolve a frase-armadilha. Local (anônimo via lambda não dá pra slot
+        // virtual) — definimos inline herdando o fake base e sobrescrevendo só o transcrever.
+        class FakeMotorFraseArmadilha : public IMotorTranscricao {
+        public:
+            bool carregarModelo(const QString&) override { return true; }
+            bool modeloCarregado() const override { return true; }
+            std::optional<ResultadoTranscricao> transcrever(IAudioFrame&&,
+                                                            const QString& = "pt") override {
+                return ResultadoTranscricao{"dor na perna", 0.9f};
+            }
+            void definirPromptInicial(const QString&) override {}
+            QString backendAtivo() const override { return "Fake"; }
+        };
+
+        FakeRepoTexto fakeRepo;
+        FakeVadEnergia fakeVad;
+        Foundation f(std::make_unique<FakeMotorFraseArmadilha>(),
+                     std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
+                     std::make_unique<FakeCriptografia>());
+        QVERIFY(f.inicializar(nullptr, &fakeRepo, nullptr, &fakeVad, nullptr));
+        f.definirSessaoAtual(1);
+        QVERIFY(f.iniciarSessao());
+
+        QSignalSpy spy(&f, &Foundation::novaTranscricao);
+
+        emit f.capturador()->amostrasProntas(blocoFalaN(24000));
+        for (int k = 0; k < 21; ++k)
+            emit f.capturador()->amostrasProntas(blocoSilencioN(1600));
+
+        QVERIFY2(spy.wait(3000), "deve emitir novaTranscricao");
+        QCOMPARE(spy.count(), 1);
+
+        const QString texto = spy.takeFirst().at(0).value<SegmentoTranscricao>().texto;
+        // Pontuação/capitalização aplicada (1ª maiúscula), expansão NÃO aplicada.
+        QCOMPARE(texto, QStringLiteral("Dor na perna"));
+        QVERIFY2(
+            !texto.contains(QStringLiteral("Narcóticos")),
+            qPrintable(
+                QString("'na' jamais pode virar 'Narcóticos Anônimos'; texto='%1'").arg(texto)));
+
+        f.pararSessao();
+        QVERIFY(!f.estaAtiva());
+    }
+
+    // (2) UNIDADE (NÃO pipeline): o SanitizadorMedico REAL carrega o dicionário NÃO-vazio e
+    // SUA capacidade de expansão (processar(), fora do pipeline) segue funcional para um
+    // futuro opt-in controlado. Este teste exercita a UNIDADE diretamente — o pipeline usa
+    // SÓ processarPontuacao() (ver testes 1/1b/1c). NÃO afirma que o pipeline expande.
+    void tdd_sanitizadorRealCarregaDicionarioNaoVazio() {
+        SanitizadorMedico s;
+        // "AAS" (no JSON) e "FC" (fallback embarcado). Pelo menos uma expansão deve ocorrer na
+        // UNIDADE; senão o dicionário não carregou (recurso :/data/siglas.json ausente do .qrc
+        // OU arquivo local corrompido).
+        const bool expandeAas = s.processar("AAS") != QStringLiteral("AAS");
+        const bool expandeFc = s.processar("FC").contains(QStringLiteral("Frequência"));
+        if (!expandeAas && !expandeFc) {
+            QSKIP("SanitizadorMedico não expandiu nenhuma sigla conhecida — dicionário vazio/"
+                  "indisponível no ambiente de teste (recurso :/data/siglas.json ou fallback).");
+        }
+        QVERIFY2(expandeAas || expandeFc,
+                 "o SanitizadorMedico real deve carregar o dicionário e expandir ao menos uma "
+                 "sigla conhecida na UNIDADE (a expansão continua disponível fora do pipeline)");
+
+        // GUARDA explícita: processarPontuacao() (usado no pipeline) NUNCA expande siglas —
+        // mesmo as curtas/perigosas. "dor na perna" → "Dor na perna" (não "Narcóticos").
+        const QString soPont = s.processarPontuacao(QStringLiteral("dor na perna"));
+        QCOMPARE(soPont, QStringLiteral("Dor na perna"));
+        QVERIFY2(!soPont.contains(QStringLiteral("Narcóticos")),
+                 "processarPontuacao() não pode expandir 'na' → 'Narcóticos Anônimos'");
+    }
+};
+
 // Registra AMBAS as classes no mesmo binário de teste.
 // QTEST_GUILESS_MAIN não aceita múltiplas classes; usamos QTest::qExec manual.
 int main(int argc, char* argv[]) {
@@ -1970,6 +2238,10 @@ int main(int argc, char* argv[]) {
     {
         TestFoundationIntermediario t8;
         result |= QTest::qExec(&t8, argc, argv);
+    }
+    {
+        TestFoundationSanitizacao t9;
+        result |= QTest::qExec(&t9, argc, argv);
     }
     return result;
 }

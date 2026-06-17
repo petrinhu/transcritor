@@ -288,12 +288,19 @@ private slots:
         QVERIFY2(spy.wait(2000), "Pipeline E2E não emitiu novaTranscricao em 2s");
         QVERIFY(spy.count() >= 1);
 
-        // Critérios de aceitação: o texto atravessa o pipeline intacto e o falante é
-        // PROVISÓRIO ao vivo. R2-T3a: a diarização per-segmento ao vivo foi removida do
-        // caminho (over-segmentava); os rótulos pessoa_x só são atribuídos em LOTE no
-        // pararSessao() (clustering global). Ao vivo, o falante é kFalantePendente ("").
+        // Critérios de aceitação: o texto atravessa o pipeline e o falante é PROVISÓRIO ao
+        // vivo. R2-T3a: a diarização per-segmento ao vivo foi removida do caminho
+        // (over-segmentava); os rótulos pessoa_x só são atribuídos em LOTE no pararSessao()
+        // (clustering global). Ao vivo, o falante é kFalantePendente ("").
+        //
+        // ID-325: o texto NÃO atravessa mais "intacto" — passa pelo SanitizadorMedico
+        // (SÓ correção de pontuação/capitalização, via processarPontuacao(); a expansão de
+        // siglas foi dropada do pipeline por ser destrutiva para siglas curtas) na thread do
+        // objeto antes do emit/save. Para o texto cru do fake ("teste E2E"), a sanitização
+        // capitaliza a 1ª letra → "Teste E2E". Isto comprova, E2E, que o pós-processamento de
+        // pontuação está no caminho de emissão.
         auto seg = spy.takeFirst()[0].value<SegmentoTranscricao>();
-        QCOMPARE(seg.texto, QString("teste E2E"));
+        QCOMPARE(seg.texto, QString("Teste E2E"));
         QCOMPARE(seg.falante_id, QString(kFalantePendente));
 
         f.pararSessao();

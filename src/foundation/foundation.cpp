@@ -648,7 +648,17 @@ void Foundation::processarBufferCompleto(IAudioFrame frame) {
             // ID-161: emit + salvarSegmento na main thread (QSqlDatabase não é thread-safe)
             QMetaObject::invokeMethod(
                 this,
-                [this, seg]() {
+                [this, seg]() mutable {
+                    // ID-325: pós-processamento médico (SÓ pontuação/capitalização) APLICADO
+                    // na thread do objeto, ANTES do emit/save — assim o texto EXIBIDO e
+                    // PERSISTIDO (e o que a diarização em lote recarrega no pararSessao) já vem
+                    // sanitizado. A EXPANSÃO de siglas foi DROPADA do pipeline (decisão do
+                    // líder): é destrutiva para siglas curtas que colidem com palavras pt-BR
+                    // comuns (ex.: "dor na perna" → "dor Narcóticos Anônimos perna"). A carga do
+                    // dicionário fica intacta no SanitizadorMedico (futuro opt-in controlado).
+                    // processarPontuacao() é read-only/idempotente → seguro aqui. Sem PII no log.
+                    if (pimpl_->sanitizador)
+                        seg.texto = pimpl_->sanitizador->processarPontuacao(seg.texto);
                     emit novaTranscricao(seg);
                     if (pimpl_->repositorioSegmentos_ && pimpl_->sessaoAtualId_ > 0) {
                         // ID-118: expected<void, ErroDb> — só precisamos de
@@ -1168,8 +1178,21 @@ void Foundation::agendarIntermediario(const std::vector<float>& buffer, int64_t 
             // ID-161: emit na thread do objeto (sinais Qt cross-thread + QPointer guard
             // implícito por `this` ser drenado antes da destruição). NÃO persiste (só o
             // final grava) e NÃO toca QSqlDatabase — só emite o sinal.
+            // ID-325: sanitiza o parcial na thread do objeto ANTES do emit (mesma instância e
+            // mesma transformação do caminho FINAL — SÓ pontuação/capitalização, sem expansão
+            // de siglas) — assim a linha provisória ao vivo não "salta" de texto cru para
+            // sanitizado quando a frase finaliza (consistência visual). processarPontuacao() é
+            // read-only/idempotente; aplicar na thread do objeto evita qualquer dúvida de
+            // concorrência com o caminho final (ambos rodam na thread da Foundation,
+            // serializados pelo event loop).
             QMetaObject::invokeMethod(
-                this, [this, texto]() { emit transcricaoIntermediaria(texto); },
+                this,
+                [this, texto]() {
+                    const QString exibir = pimpl_->sanitizador
+                                               ? pimpl_->sanitizador->processarPontuacao(texto)
+                                               : texto;
+                    emit transcricaoIntermediaria(exibir);
+                },
                 Qt::QueuedConnection);
         }));
 
