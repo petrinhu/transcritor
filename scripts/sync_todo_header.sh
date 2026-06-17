@@ -64,15 +64,19 @@ andam=$(count_status "🔄" "")          # "🔄 Em andamento"
 dec=$(count_status "💡" "Decis")
 design=$(count_status "🎨" "Design")
 verif=$(count_status "🔍" "Verific")
+canc=$(count_status "🚫" "Cancel")     # cancelado/N-A/superseded — decisão fechada, fora de escopo
 
-nao=$(( total - done ))
+# Cancelados (🚫) NÃO são "não-concluídos" nem entram no denominador do %: são
+# decisões fechadas sem ação pendente (ex.: faster-whisper superseded por sherpa).
+ativos=$(( total - canc ))
+nao=$(( total - done - canc ))
 
 # Percentual: 100 exato quando tudo concluído; senão 1 casa decimal (sem arredondar
 # 99.x pra 100, que mascararia pendência).
-if [[ "$done" -eq "$total" ]]; then
+if [[ "$done" -eq "$ativos" ]]; then
   pct="100"
 else
-  pct=$(awk -v d="$done" -v t="$total" 'BEGIN{ printf "%.1f", d*100/t }')
+  pct=$(awk -v d="$done" -v t="$ativos" 'BEGIN{ printf "%.1f", (t>0)? d*100/t : 100 }')
 fi
 
 stamp=$(date +%F)
@@ -89,10 +93,13 @@ build_breakdown() {
   local IFS=" + "; echo "${parts[*]}"
 }
 
+canc_str=""
+[[ "$canc" -gt 0 ]] && canc_str=", ${canc} 🚫 cancelados"
+
 if [[ "$nao" -eq 0 ]]; then
-  new_line="**Total:** ${total} IDs — **${done} ✅ concluídos (100%)**, 0 não-concluídos. Sincronizado automaticamente em ${stamp} por \`scripts/sync_todo_header.sh\`."
+  new_line="**Total:** ${total} IDs — **${done} ✅ concluídos (100%)**, 0 não-concluídos${canc_str}. Sincronizado automaticamente em ${stamp} por \`scripts/sync_todo_header.sh\`."
 else
-  new_line="**Total:** ${total} IDs — ${nao} não-concluídos ($(build_breakdown)), ${done} ✅ concluídos (${pct}%). Sincronizado automaticamente em ${stamp} por \`scripts/sync_todo_header.sh\`."
+  new_line="**Total:** ${total} IDs — ${nao} não-concluídos ($(build_breakdown)), ${done} ✅ concluídos (${pct}%)${canc_str}. Sincronizado automaticamente em ${stamp} por \`scripts/sync_todo_header.sh\`."
 fi
 
 # Linha atual do cabeçalho (primeira que começa com "**Total:**").
