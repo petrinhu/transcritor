@@ -181,6 +181,27 @@ public:
     [[nodiscard]] static int64_t atualizarSilencioFinal(int64_t silencioFinalMsAtual,
                                                         bool blocoTemFala, int64_t duracaoBlocoMs);
 
+    // ── Detecção de PAUSA RELATIVA ao nível de fala recente (pura, testável) ───────
+    //
+    // O gate de ONSET (temEnergiaDeFala) usa um limiar ABSOLUTO (~0.008). Ambientes
+    // ruidosos (mic do líder: RMS de ambiente ~0.035, ACIMA do limiar absoluto) faziam
+    // TODA pausa entre palavras ser classificada como "fala" → silencioFinalMs nunca
+    // subia → a janela só despachava no teto/stop (fala contínua nunca disparava).
+    //
+    // Aqui o fim-de-fala é RELATIVO ao nível de fala recente (EMA): um bloco é PAUSA se
+    // sua energia caiu bem abaixo da fala recente (pausa ~0.035 vs fala ~0.2 = ~6x menor).
+    // Relativo → calibra automaticamente a qualquer microfone/ambiente.
+    //
+    // Pura (sem estado/IO) e estática → unit-testável sem o pipeline nem threads.
+    //
+    // @param rmsBloco      Energia (RMS) do bloco recém-chegado.
+    // @param nivelFalaEma  Nível de fala recente (EMA). <=0 = sem referência ainda.
+    // @return true = o bloco é PAUSA (energia << fala recente); false = fala / sem ref.
+    [[nodiscard]] static bool ehPausa(double rmsBloco, double nivelFalaEma);
+
+    // RMS de um bloco de PCM float: sqrt(média dos quadrados). 0 se vazio. Pura/estática.
+    [[nodiscard]] static double calcularRmsBloco(const std::vector<float>& bloco);
+
     // ── R2-T3a: casamento turno↔texto por SOBREPOSIÇÃO TEMPORAL (pura, testável) ──
     //
     // Atribui o `pessoa_id` do clustering em LOTE (pós-stop) a cada SegmentoTranscricao

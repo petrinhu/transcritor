@@ -833,6 +833,56 @@ private slots:
                  static_cast<int64_t>(300));
     }
 
+    // ── (1c) Detecção de PAUSA RELATIVA ao nível de fala recente (pura) ─────────────
+    //
+    // O limiar ABSOLUTO de temEnergiaDeFala (~0.008) classificava o ambiente ruidoso
+    // entre palavras (RMS ~0.035, ACIMA do limiar) como "fala" → silencioFinalMs nunca
+    // subia → só despachava no teto/stop. ehPausa é RELATIVO ao nível de fala recente:
+    // um bloco é PAUSA quando sua energia caiu bem abaixo da fala recente (fração 0.35).
+
+    // Pausa real: ambiente (0.035) é ~6x menor que a fala recente (0.2) → < 0.07 → PAUSA.
+    void tdd_ehPausaAmbienteAbaixoDaFracaoEhPausa() {
+        QVERIFY2(Foundation::ehPausa(0.035, 0.2),
+                 "0.035 < 0.2*0.35=0.07 → é PAUSA (calibra a qualquer mic)");
+    }
+
+    // Fala plena (RMS == nível de fala): NÃO é pausa.
+    void tdd_ehPausaFalaPlenaNaoEhPausa() {
+        QVERIFY2(!Foundation::ehPausa(0.2, 0.2), "0.2 não é < 0.07 → é FALA, não pausa");
+    }
+
+    // Sem referência ainda (EMA <= 0): NÃO é pausa (fail-safe — não fecha a frase antes
+    // de ter visto fala).
+    void tdd_ehPausaSemReferenciaNaoEhPausa() {
+        QVERIFY2(!Foundation::ehPausa(0.035, 0.0), "sem nível de fala (EMA=0) nunca é pausa");
+    }
+
+    // Bloco logo abaixo da fala, mas ACIMA da fração: ainda é FALA (não pausa).
+    void tdd_ehPausaAcimaDaFracaoNaoEhPausa() {
+        QVERIFY2(!Foundation::ehPausa(0.1, 0.2), "0.1 > 0.2*0.35=0.07 → não é pausa");
+    }
+
+    // calcularRmsBloco: senóide de amplitude A tem RMS ≈ A/√2.
+    void tdd_calcularRmsBlocoSenoide() {
+        constexpr double kAmp = 0.5;
+        std::vector<float> bloco(16000);
+        for (std::size_t i = 0; i < bloco.size(); ++i) {
+            const double t = static_cast<double>(i) / 16000.0;
+            bloco[i] = static_cast<float>(kAmp * std::sin(2.0 * M_PI * 220.0 * t));
+        }
+        const double esperado = kAmp / std::sqrt(2.0); // ≈ 0.3536
+        QVERIFY2(std::abs(Foundation::calcularRmsBloco(bloco) - esperado) < 1e-3,
+                 qPrintable(QString("RMS de senóide amp=%1 deve ser ~%2 (A/√2), obtido %3")
+                                .arg(kAmp)
+                                .arg(esperado)
+                                .arg(Foundation::calcularRmsBloco(bloco))));
+    }
+
+    // calcularRmsBloco: bloco vazio → RMS 0 (sem divisão por zero).
+    void tdd_calcularRmsBlocoVazioEhZero() {
+        QCOMPARE(Foundation::calcularRmsBloco(std::vector<float>{}), 0.0);
+    }
+
     // 300 ms de silêncio contíguo (3–4 blocos de ~100 ms) fecha a frase via
     // deveDespacharJanela — SEM tocar no VAD neural. Esta é a granularidade real da
     // captura (~70–100 ms por bloco): a contagem por bloco basta para o limiar clínico.

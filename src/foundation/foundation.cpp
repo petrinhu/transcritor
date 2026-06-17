@@ -32,6 +32,7 @@
 #include <QStandardPaths> // ID-323 F2: diretório de modelos para o VAD Silero
 #include <QVector>
 #include <algorithm> // std::remove_if / std::min / std::max
+#include <cmath>     // std::sqrt (RMS do bloco para a detecção de pausa relativa)
 #include <cstdlib>   // std::llabs (R2-T3a: distância temporal no casamento)
 #include <limits>    // std::numeric_limits (R2-T3a: fallback do casamento)
 #include <mutex>
@@ -233,6 +234,12 @@ struct Foundation::Impl {
     // sobre o buffer inteiro. Resetado ao despachar a janela e em pararSessao(). Acessado
     // só na thread do objeto (slot) — sem mutex, como houveFalaNoBuffer.
     int64_t silencioFinalMs = 0;
+    // Nível de fala recente (EMA do RMS dos blocos de fala REAL). Referência para a
+    // detecção de PAUSA RELATIVA (Foundation::ehPausa): calibra o fim-de-fala ao
+    // mic/ambiente em vez de um limiar absoluto. Atualizado só em blocos de fala (não
+    // pausa) — senão a EMA cairia. Resetado para 0 onde silencioFinalMs é resetado
+    // (iniciar/parar sessão). Acessado só na thread do objeto (slot) — sem mutex.
+    double nivelFalaEma = 0.0;
     QString ultimoFalante;
     std::mutex mutexFalante_; // ID-143: protege ultimoFalante contra data race em workers paralelos
 
@@ -676,6 +683,30 @@ int64_t Foundation::atualizarSilencioFinal(int64_t silencioFinalMsAtual, bool bl
     return silencioFinalMsAtual + duracaoBlocoMs; // silêncio contíguo cresce no fim
 }
 
+// ── Detecção de PAUSA RELATIVA ao nível de fala recente (pura) ────────────────────
+//
+// Um bloco é PAUSA se sua energia caiu bem abaixo do nível de fala recente. RELATIVO
+// (não limiar absoluto) → calibra a qualquer mic: pausa ~0.035 vs fala ~0.2 = ~6x
+// menor cai sob a fração; ambiente ruidoso (RMS ~0.035 > limiar absoluto 0.008) já não
+// é confundido com fala. Sem referência ainda (EMA <= 0) → NÃO é pausa (fail-safe: não
+// fecha a frase sem ter visto fala).
+bool Foundation::ehPausa(double rmsBloco, double nivelFalaEma) {
+    constexpr double kFracaoPausa = 0.35;
+    if (nivelFalaEma <= 0.0)
+        return false;
+    return rmsBloco < nivelFalaEma * kFracaoPausa;
+}
+
+// RMS de um bloco de PCM float: sqrt(média dos quadrados). 0 se vazio (pura).
+double Foundation::calcularRmsBloco(const std::vector<float>& bloco) {
+    if (bloco.empty())
+        return 0.0;
+    double somaQuad = 0.0;
+    for (float x : bloco)
+        somaQuad += static_cast<double>(x) * static_cast<double>(x);
+    return std::sqrt(somaQuad / static_cast<double>(bloco.size()));
+}
+
 // ── R2-T3a: casamento turno↔texto por SOBREPOSIÇÃO TEMPORAL (pura) ────────────────
 
 QVector<SegmentoTranscricao>
@@ -842,15 +873,16 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     //  - kSilencioFimFalaMs   300 ms de silêncio contíguo no fim = frase terminou.
     //    Fala médica é pausada (ditado, reflexão); 300 ms tolera a vírgula falada sem
     //    cortar no meio, mas fecha a frase rápido o bastante para baixa latência.
-    //  - kTetoMs              30 s — teto duro: o Whisper foi treinado em janelas de
-    //    até 30 s; acima disso não há ganho de contexto e a latência/VRAM explodem.
+    //  - kTetoMs              60 s — teto duro (igual ao speechnote/dsnote). Com a pausa
+    //    relativa funcionando, o fim-de-fala fecha as frases bem antes; o teto vira só
+    //    fail-safe contra fala ininterrupta (limita crescimento do buffer/VRAM/latência).
     //
     // FIX DE PERFORMANCE: removido o kPisoVadMs e a chamada de segmentosFala (VAD NEURAL)
     // sobre o buffer inteiro — era O(n²) e entupia o slot. O fim-de-fala agora é medido
     // INCREMENTALMENTE por bloco (RMS), sem piso nem reprocessamento do buffer.
     constexpr int64_t kSampleRate = 16000;
     constexpr int64_t kSilencioFimFalaMs = 300;
-    constexpr int64_t kTetoMs = 30000;
+    constexpr int64_t kTetoMs = 60000;
 
     const int64_t totalAmostras = static_cast<int64_t>(pimpl_->bufferAcumulado.tamanho());
     const int64_t duracaoBufferMs = totalAmostras * 1000 / kSampleRate;
@@ -868,24 +900,41 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     // cada callback, ~3,3 s para 5 s de áudio), entupia o slot e impedia o despacho ao
     // STT. O fim-de-fala agora é INCREMENTAL: silencioFinalMs acumula a duração dos blocos
     // de silêncio contíguos no fim e zera quando volta a fala (Foundation::atualizarSilencioFinal).
-    const bool blocoTemFala = pimpl_->vad->temEnergiaDeFala(samplesFloat.vector());
+    const bool blocoTemFala =
+        pimpl_->vad->temEnergiaDeFala(samplesFloat.vector()); // ONSET (sensível)
 
     // "houveFala" da política: só faz sentido cortar por fim-de-fala uma janela que
-    // CONTÉM fala. Setado uma vez e mantido até o despacho esvaziar o buffer.
+    // CONTÉM fala. Setado uma vez e mantido até o despacho esvaziar o buffer. O gate de
+    // ONSET (temEnergiaDeFala/houveFalaNoBuffer) NÃO muda — só o fim-de-fala vira relativo.
     if (blocoTemFala)
         pimpl_->houveFalaNoBuffer = true;
 
-    // Silêncio contíguo no FIM do buffer — rastreado INCREMENTALMENTE (O(bloco)).
+    // FIM-DE-FALA RELATIVO: o limiar ABSOLUTO de temEnergiaDeFala (~0.008) classificava
+    // o ambiente entre palavras (RMS ~0.035) como "fala" → silencioFinalMs nunca subia →
+    // só despachava no teto/stop. Aqui a PAUSA é relativa ao nível de fala recente (EMA):
+    // o bloco é pausa quando sua energia caiu bem abaixo da fala recente (~6x menor).
+    const double rmsBloco = calcularRmsBloco(samplesFloat.vector());
+    const bool blocoEhPausa = ehPausa(rmsBloco, pimpl_->nivelFalaEma);
+    // Atualiza o nível de fala recente SÓ em blocos de fala REAL (não pausa), senão a EMA
+    // cairia ao incorporar as pausas e a referência relativa colapsaria.
+    if (blocoTemFala && !blocoEhPausa)
+        pimpl_->nivelFalaEma = (pimpl_->nivelFalaEma <= 0.0)
+                                   ? rmsBloco
+                                   : (pimpl_->nivelFalaEma * 0.8 + rmsBloco * 0.2);
+
+    // Silêncio contíguo no FIM do buffer — rastreado INCREMENTALMENTE (O(bloco)). Acumula
+    // quando o bloco é PAUSA (energia caiu vs fala recente), zera quando NÃO é pausa.
     pimpl_->silencioFinalMs =
-        atualizarSilencioFinal(pimpl_->silencioFinalMs, blocoTemFala, duracaoBlocoMs);
+        atualizarSilencioFinal(pimpl_->silencioFinalMs, !blocoEhPausa, duracaoBlocoMs);
     const int64_t silencioFinalMs = pimpl_->silencioFinalMs;
 
     if (debugAudioAtivo()) {
         qInfo().noquote() << "[DEBUG_AUDIO] Foundation::processarAudio: recebidas="
                           << amostras.size() << "| bufferAcumulado=" << totalAmostras
-                          << "amostras (" << duracaoBufferMs
-                          << "ms) | houveFala=" << pimpl_->houveFalaNoBuffer
-                          << "| blocoTemFala=" << blocoTemFala
+                          << "amostras (" << duracaoBufferMs << "ms) | rmsBloco=" << rmsBloco
+                          << "| nivelFalaEma=" << pimpl_->nivelFalaEma
+                          << "| houveFala=" << pimpl_->houveFalaNoBuffer
+                          << "| blocoTemFala=" << blocoTemFala << "| blocoEhPausa=" << blocoEhPausa
                           << "| silencioFinalMs=" << silencioFinalMs << "| teto=" << kTetoMs
                           << "ms";
     }
@@ -992,6 +1041,11 @@ bool Foundation::iniciarSessao() {
         pimpl_->inicioSessaoMs_ = QDateTime::currentMSecsSinceEpoch();
         pimpl_->pcmSessao.limpar();
         pimpl_->pcmSessao.redimensionar(0);
+        // Estado do chunking começa limpo (a referência relativa de fala não sobrevive
+        // de uma sessão para outra): fim-de-fala parte de zero a cada gravação.
+        pimpl_->houveFalaNoBuffer = false;
+        pimpl_->silencioFinalMs = 0;
+        pimpl_->nivelFalaEma = 0.0;
         emit statusAlterado("Gravando...");
         return true;
     }
@@ -1019,6 +1073,7 @@ void Foundation::pararSessao() {
     }
     pimpl_->houveFalaNoBuffer = false;
     pimpl_->silencioFinalMs = 0;
+    pimpl_->nivelFalaEma = 0.0; // referência relativa de fala não sobrevive à sessão
 
     // (2) DRENA os workers de transcrição em voo ANTES de tocar o pcmSessao/sessaoId.
     // Invariante de threading (R2-T3a): a diarização em lote lê o pcmSessao acumulado e
@@ -1062,6 +1117,7 @@ void Foundation::pararSessao() {
     pimpl_->bufferAcumulado.limpar();
     pimpl_->houveFalaNoBuffer = false; // ID-322: reseta o estado do chunking VAD-driven
     pimpl_->silencioFinalMs = 0;
+    pimpl_->nivelFalaEma = 0.0; // referência relativa de fala não sobrevive à sessão
 
     emit statusAlterado("Pronto");
 
