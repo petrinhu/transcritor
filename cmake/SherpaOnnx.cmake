@@ -147,28 +147,34 @@ endforeach()
 
 # 2d. RUNPATH=$ORIGIN nas .so que fazem dlopen aninhado (onnxruntime + providers
 #     + a cadeia sherpa). Assim cada lib acha suas irmãs no mesmo dir SEM
-#     LD_LIBRARY_PATH. Idempotente: re-set do mesmo rpath é no-op. Marcamos um
-#     stamp p/ não repatchelfar a cada reconfig (acelera).
-set(_patch_stamp "${CMAKE_BINARY_DIR}/sherpa-runtime/.patchelf.stamp")
-if(NOT EXISTS "${_patch_stamp}")
-    foreach(_so libonnxruntime.so
-                libonnxruntime_providers_cuda.so
-                libonnxruntime_providers_shared.so
-                libonnxruntime_providers_tensorrt.so
-                libsherpa-onnx-c-api.so
-                libsherpa-onnx-cxx-api.so)
-        if(EXISTS "${SHERPA_ONNX_RUNTIME_LIB_DIR}/${_so}")
-            execute_process(
-                COMMAND "${PATCHELF_EXECUTABLE}" --set-rpath "$ORIGIN"
-                        "${SHERPA_ONNX_RUNTIME_LIB_DIR}/${_so}"
-                RESULT_VARIABLE _pe_rc OUTPUT_QUIET ERROR_VARIABLE _pe_err)
-            if(NOT _pe_rc EQUAL 0)
-                message(FATAL_ERROR "sherpa-onnx: patchelf falhou em '${_so}': ${_pe_err}")
-            endif()
+#     LD_LIBRARY_PATH.
+#
+#     RODA SEMPRE (a cada configure), SEM gate de stamp. Motivo: o file(COPY) de
+#     2a compara mtime e RE-COPIA as .so do cache pristino numa reconfiguração —
+#     porque o patchelf anterior ALTEROU o mtime do destino, então o copy vê
+#     diferença e clobbera a versão patchelf'd pela versão SEM $ORIGIN do cache.
+#     Um stamp ("patchelfar só 1×") fazia o re-patchelf ser PULADO após esse
+#     clobber → libonnxruntime_providers_cuda.so ficava sem $ORIGIN → não achava
+#     libcublasLt.so.12 irmã → o STT caía SILENCIOSAMENTE para CPU (ID-348).
+#     Como copy (2a/2b) e patchelf (2d) ocorrem no MESMO passo de configure, o
+#     patchelf incondicional SEMPRE segue o copy e restaura $ORIGIN. O custo é
+#     desprezível: ~6 libs e --set-rpath do MESMO valor é idempotente (no-op).
+foreach(_so libonnxruntime.so
+            libonnxruntime_providers_cuda.so
+            libonnxruntime_providers_shared.so
+            libonnxruntime_providers_tensorrt.so
+            libsherpa-onnx-c-api.so
+            libsherpa-onnx-cxx-api.so)
+    if(EXISTS "${SHERPA_ONNX_RUNTIME_LIB_DIR}/${_so}")
+        execute_process(
+            COMMAND "${PATCHELF_EXECUTABLE}" --set-rpath "$ORIGIN"
+                    "${SHERPA_ONNX_RUNTIME_LIB_DIR}/${_so}"
+            RESULT_VARIABLE _pe_rc OUTPUT_QUIET ERROR_VARIABLE _pe_err)
+        if(NOT _pe_rc EQUAL 0)
+            message(FATAL_ERROR "sherpa-onnx: patchelf falhou em '${_so}': ${_pe_err}")
         endif()
-    endforeach()
-    file(WRITE "${_patch_stamp}" "patched ${SHERPA_ONNX_VERSION}\n")
-endif()
+    endif()
+endforeach()
 
 # ── 3. Alvo INTERFACE consumível pelo resto do build ──────────────────────────
 # Linka contra as .so do DIR CONSOLIDADO (já com $ORIGIN), não contra o cache.
