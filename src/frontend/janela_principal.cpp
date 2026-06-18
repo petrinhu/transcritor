@@ -907,7 +907,7 @@ void JanelaPrincipal::verificarModelosDisponibilidade() {
 
     if (whisperFaltando || ecapaFaltando) {
         qDebug() << "JanelaPrincipal: Modelos faltando — abrindo Wizard"
-                 << "(whisper:" << whisperFaltando << ", ecapa:" << ecapaFaltando << ")";
+                 << "(whisper:" << whisperFaltando << ", diarizacao:" << ecapaFaltando << ")";
 
         // Use QTimer para garantir que a janela principal já esteja visível
         // antes de abrir o wizard
@@ -1628,7 +1628,7 @@ void JanelaPrincipal::sobre() {
         "<p><b>Autor:</b> Dr. Petrus Silva Costa<br>"
         "<b>Início do Projeto:</b> 29/03/2026<br>"
         "<b>Licença:</b> GNU Affero General Public License v3.0 (AGPL-3.0)<br>"
-        "<b>Tecnologias:</b> C++20 / Qt6 / whisper.cpp / ONNX Runtime</p>"
+        "<b>Tecnologias:</b> C++23 / Qt6 / sherpa-onnx / ONNX Runtime</p>"
         "<hr>"
         "<p>Transcritor local de alta performance com diarização e supressão de ruído neural.<br>"
         "Focado em privacidade médica (LGPD) e produtividade clínica.</p>"

@@ -17,7 +17,7 @@
 
 /**
  * @file motor_diarizacao_pyannote.cpp
- * @brief Orquestrador C++ puro (zero Python) de diarização: pyannote + ECAPA.
+ * @brief Orquestrador C++ puro (zero Python) de diarização: pyannote + CAM++.
  *
  * Reúne os building blocks de W6 sob a porta IMotorDiarizacao. R2-T1: a lógica de
  * classificação é CLUSTERING NÃO-SUPERVISIONADO PURO — match greedy de mesmo-falante
@@ -66,13 +66,13 @@ QString diretorioModelos() {
 
 struct MotorDiarizacaoPyannoteCpp::Impl {
     // ─── Building blocks (C++ puro, ONNX Runtime) ──────────────────────────────
-    // GerenciadorEmbeddings é o único bloco SEMPRE presente: extrai o embedding ECAPA
+    // GerenciadorEmbeddings é o único bloco SEMPRE presente: extrai o embedding CAM++
     // (ou 512 zeros em modo stub). O segmentador é opcional (modo "pyannote").
     GerenciadorEmbeddings embeddings;
     std::unique_ptr<SegmentadorPyannote> segmentador; // só no modo "pyannote"
 
     bool usaPyannote = false;   ///< modo selecionado em inicializar()
-    bool onnxEmbedding = false; ///< ECAPA ONNX carregado de verdade (não-stub)
+    bool onnxEmbedding = false; ///< CAM++ ONNX carregado de verdade (não-stub)
     bool segmentadorOk = false; ///< pyannote ONNX carregado de verdade
 
     // ─── Estado de identificação (protegido por mutexFalantes_) ────────────────
@@ -193,10 +193,10 @@ bool MotorDiarizacaoPyannoteCpp::inicializar() {
                           "ausente/inválido em"
                        << caminhoSeg << "— segmentação degradada (1 turno cobrindo o áudio).";
         } else {
-            qDebug() << "MotorDiarizacaoPyannoteCpp: modo pyannote (segmentação + ECAPA) ativo.";
+            qDebug() << "MotorDiarizacaoPyannoteCpp: modo pyannote (segmentação + CAM++) ativo.";
         }
     } else {
-        qDebug() << "MotorDiarizacaoPyannoteCpp: modo ecapa (legado, somente embeddings) ativo.";
+        qDebug() << "MotorDiarizacaoPyannoteCpp: modo legado (somente embeddings CAM++) ativo.";
     }
 
     // Retorna true desde que o extrator de embeddings seja utilizável. Em modo stub o
@@ -207,8 +207,8 @@ bool MotorDiarizacaoPyannoteCpp::inicializar() {
 }
 
 std::vector<float> MotorDiarizacaoPyannoteCpp::extrairEmbedding(const IAudioFrame& frame) {
-    // Delega ao bloco ECAPA (lê frame.pcm direto do SecureVec; ADR-0004). Em modo stub
-    // devolve 512 zeros; em modo ONNX, embedding L2-normalizado.
+    // Delega ao GerenciadorEmbeddings (lê frame.pcm direto do SecureVec; ADR-0004). Em modo
+    // stub devolve 512 zeros; em modo ONNX (CAM++), embedding L2-normalizado 192-dim.
     return pimpl_->embeddings.extrairEmbedding(frame);
 }
 

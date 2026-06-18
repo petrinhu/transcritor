@@ -182,7 +182,7 @@ private:
 /**
  * @class ModelDownloadPage
  * @brief Página base de download de modelo — concentra a estrutura comum às páginas
- *        do wizard que baixam um modelo (Whisper, ECAPA-TDNN).
+ *        do wizard que baixam um modelo (Whisper, CAM++ de diarização).
  *
  * ID-155: elimina a duplicação entre ModelPage e EcapaPage e inverte a dependência —
  * consome a porta IDownloadModelos (injetada, NÃO-owning) em vez de instanciar o

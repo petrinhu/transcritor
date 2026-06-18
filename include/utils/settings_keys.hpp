@@ -11,8 +11,9 @@ namespace SK {
 inline constexpr const char* kDoctorNomeMedico = "doctor/nome_medico";
 
 // Diarização — seleção de motor em runtime (ID-142).
-//   "pyannote" = orquestrador pyannote+ECAPA (SegmentadorPyannote + GerenciadorEmbeddings);
-//   "ecapa" (default) / qualquer outro = modo legado (somente ECAPA via GerenciadorEmbeddings).
+//   "pyannote" = orquestrador pyannote+CAM++ (SegmentadorPyannote + GerenciadorEmbeddings);
+//   "ecapa" (valor legado, migrado para "pyannote" no boot) / qualquer outro = modo legado
+//            (somente GerenciadorEmbeddings, sem segmentador).
 inline constexpr const char* kDiarizacaoMotor = "diarizacao/motor";
 
 // Diarização: número máximo de falantes simultâneos (BUG 3 / ajuste rápido pré-gravação).
@@ -52,7 +53,8 @@ inline constexpr const char* kAudioDispositivoPadrao = "audio/dispositivo_padrao
 // AI / Modelos  (canônico: "ai/modelo_padrao" — painel_configuracoes usava "ai/modelo"
 // incorretamente)
 inline constexpr const char* kAiModeloPadrao = "ai/modelo_padrao";
-inline constexpr const char* kAiModeloEcapa = "ai/modelo_ecapa";
+// kAiModeloEcapa ("ai/modelo_ecapa") removida — chave morta (só era gravada, nunca lida).
+// O artefato de diarização é rastreado pelo GerenciadorModelos via id "diarizacao".
 inline constexpr const char* kAiEngine = "ai/engine"; // default: "whisper"
 
 // AI / Especialidade médica (ID-42): seleciona o initial prompt contextual do
@@ -111,7 +113,7 @@ inline constexpr const char* kDoctorNomeMedicoEnc = "doctor/nome_medico_enc";
 
 // LGPD — dado biométrico (voice fingerprint do médico): retenção + revogação (ID-226).
 //
-// O embedding ECAPA-TDNN do médico é dado biométrico (LGPD art. 5º, II — categoria
+// O embedding de voz do médico (CAM++ 192-dim) é dado biométrico (LGPD art. 5º, II — categoria
 // sensível, art. 11). Exige base legal, MINIMIZAÇÃO e prazo de retenção DECLARADO
 // (art. 5º, II; art. 16, I), além de exclusão acionável pelo titular (art. 18, VI).
 //

@@ -225,15 +225,15 @@ struct GerenciadorEmbeddings::Impl {
     std::unique_ptr<Ort::Session> session;
     Ort::MemoryInfo memoryInfo = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
 
-    // Nomes reais dos tensores do grafo (descobertos em inicializarONNX) — o export
-    // ECAPA do speechbrain costuma usar "feats"/"embedding", mas variantes diferem.
+    // Nomes reais dos tensores do grafo (descobertos em inicializarONNX) — nomes variam
+    // por modelo (CAM++ usa "feats"/"embedding"; variantes ECAPA antigas usavam "input"/"output").
     std::string inputName;
     std::string outputName;
 
     // true se o input do modelo é fbank [1, T, 80] (F3/ID-288, time-major); false se é
     // waveform crua [1, T]. Auto-detectado pela rank/dim do input tensor em inicializarONNX.
     bool inputEhMel = true;
-    int embeddingDim = 512; // detectado da shape do output (192 ECAPA / 512 variantes)
+    int embeddingDim = 512; // detectado da shape do output (192 CAM++ de produção / 512 variantes)
 
     std::vector<float> melFilters_; // kNMels × kNFreqs
     std::vector<float> janela_;     // kFrameLen (Povey)
@@ -374,8 +374,8 @@ GerenciadorEmbeddings::~GerenciadorEmbeddings() {
 bool GerenciadorEmbeddings::inicializarONNX(const QString& caminhoModelo) {
     // Não-fatal: ausência de modelo mantém o modo stub (contrato de ID-164).
     if (caminhoModelo.isEmpty() || !QFile::exists(caminhoModelo)) {
-        qWarning() << "GerenciadorEmbeddings: modelo ECAPA não encontrado em" << caminhoModelo
-                   << "— mantendo modo stub.";
+        qWarning() << "GerenciadorEmbeddings: modelo de embedding não encontrado em"
+                   << caminhoModelo << "— mantendo modo stub.";
         return false;
     }
     try {
@@ -387,7 +387,8 @@ bool GerenciadorEmbeddings::inicializarONNX(const QString& caminhoModelo) {
 
         Ort::AllocatorWithDefaultOptions alloc;
 
-        // Nomes reais dos tensores (export ECAPA varia: "feats"/"input"/"wav" etc.).
+        // Nomes reais dos tensores (variam por modelo: CAM++ usa "feats"/"embedding"; variantes
+        // antigas "input"/"wav").
         auto inName = pimpl_->session->GetInputNameAllocated(0, alloc);
         auto outName = pimpl_->session->GetOutputNameAllocated(0, alloc);
         pimpl_->inputName = inName.get();
@@ -400,8 +401,8 @@ bool GerenciadorEmbeddings::inicializarONNX(const QString& caminhoModelo) {
         pimpl_->inputEhMel = (inShape.size() >= 3);
 
         // Auto-detecção da dimensão do embedding pela última dim do output
-        // (ECAPA padrão = 192; variantes resnet/xvector = 512). Dim dinâmica (-1)
-        // → fallback 192 (padrão speechbrain VoxCeleb).
+        // (CAM++ de produção = 192; variantes resnet/xvector = 512). Dim dinâmica (-1)
+        // → fallback 192 (padrão do modelo de produção).
         auto outInfo = pimpl_->session->GetOutputTypeInfo(0);
         auto outShape = outInfo.GetTensorTypeAndShapeInfo().GetShape();
         int dimDet = -1;
@@ -414,14 +415,14 @@ bool GerenciadorEmbeddings::inicializarONNX(const QString& caminhoModelo) {
         }
         pimpl_->embeddingDim = (dimDet > 0) ? dimDet : 192;
 
-        qDebug() << "GerenciadorEmbeddings: ECAPA-TDNN carregado. input="
+        qDebug() << "GerenciadorEmbeddings: modelo de embedding carregado. input="
                  << QString::fromStdString(pimpl_->inputName)
                  << (pimpl_->inputEhMel ? "(mel)" : "(waveform)")
                  << "output=" << QString::fromStdString(pimpl_->outputName)
                  << "dim=" << pimpl_->embeddingDim;
         return true;
     } catch (const std::exception& e) {
-        qCritical() << "GerenciadorEmbeddings: erro ao carregar ECAPA ONNX:" << e.what();
+        qCritical() << "GerenciadorEmbeddings: erro ao carregar modelo ONNX:" << e.what();
         pimpl_->session.reset();
         return false;
     }
@@ -504,7 +505,7 @@ std::vector<float> GerenciadorEmbeddings::extrairEmbedding(const std::vector<flo
         }
         return embedding;
     } catch (const std::exception& e) {
-        qCritical() << "GerenciadorEmbeddings: erro na inferência ECAPA:" << e.what();
+        qCritical() << "GerenciadorEmbeddings: erro na inferência ONNX:" << e.what();
         return {};
     }
 }

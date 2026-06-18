@@ -1039,7 +1039,7 @@ void ModelPage::aoConcluir(const QString& nome) {
 EcapaPage::EcapaPage(IDownloadModelos* download, QWidget* parent)
     : ModelDownloadPage(download, parent) {
     setTitle("Identificação de Falantes (Diarização)");
-    setSubTitle("Modelo ECAPA-TDNN para distinguir quem está falando em cada momento.");
+    setSubTitle("Modelo CAM++ (sherpa-onnx) para distinguir quem está falando em cada momento.");
 
     auto* layout = new QVBoxLayout(this);
     montarConteudoEspecifico(layout);
@@ -1099,10 +1099,8 @@ void EcapaPage::aoFalharDownload() {
 void EcapaPage::aoConcluir(const QString& /*nome*/) {
     labelStatus_->setText("Modelo pronto! ✅");
 
-    QSettings settings;
-    // ID-288/F5: grava o id do catálogo renomeado ("diarizacao"). A CHAVE
-    // (kAiModeloEcapa = "ai/modelo_ecapa") permanece para compatibilidade.
-    settings.setValue(SK::kAiModeloEcapa, "diarizacao");
+    // ID-288/F5: kAiModeloEcapa ("ai/modelo_ecapa") foi removida (chave morta — ninguém
+    // a lia). O artefato de diarização é rastreado pelo GerenciadorModelos via id "diarizacao".
 }
 
 void EcapaPage::pular() {

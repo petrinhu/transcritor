@@ -9,12 +9,12 @@
 
 /**
  * @file motor_diarizacao_pyannote.hpp
- * @brief Adapter: orquestrador de diarização C++ puro (pyannote + ECAPA + Silero).
+ * @brief Adapter: orquestrador de diarização C++ puro (pyannote + CAM++ + Silero).
  *
  * Camada: Backend (ID-142, W6). Implementa IMotorDiarizacao combinando os building
  * blocks já entregues nos batches anteriores:
  *   - SegmentadorPyannote (ID-138): segmentação temporal por turno de fala.
- *   - GerenciadorEmbeddings (ID-139): extração de embedding ECAPA-TDNN (VoxCeleb).
+ *   - GerenciadorEmbeddings (ID-139): extração de embedding CAM++ 192-dim (sherpa-onnx).
  *   - VadSileroWhisper (ID-323): VAD Silero nativo do whisper.cpp (substituiu VadSilero).
  *
  * MANDATO (W6): ZERO Python em runtime. Toda a inferência é ONNX Runtime + C++ nativo.
@@ -22,7 +22,8 @@
  *
  * Seleção em runtime via QSettings["diarizacao/motor"]:
  *   - "pyannote": carrega SegmentadorPyannote + GerenciadorEmbeddings (ONNX).
- *   - "ecapa" (default) / qualquer outro: modo legado (somente GerenciadorEmbeddings).
+ *   - "ecapa" (valor legado, migrado para "pyannote" no boot) / qualquer outro: modo legado
+ *     (somente GerenciadorEmbeddings).
  *
  * Degradação graciosa: se qualquer modelo ONNX falhar ao carregar, inicializar() emite
  * qWarning e segue em MODO DEGRADADO — a lógica de identificação (R2-T1: clustering
@@ -60,7 +61,7 @@ public:
     /// overflow do teto (ID-293a).
     void reset();
 
-    /// Lê QSettings["diarizacao/motor"]; default "ecapa". Estático (testável sem instância).
+    /// Lê QSettings["diarizacao/motor"]; default "pyannote". Estático (testável sem instância).
     static QString motorSelecionado();
 
     // ─── ID-293a: política de overflow clínico (teto = AVISO, não corte) ──────────

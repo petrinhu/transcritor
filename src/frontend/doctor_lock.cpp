@@ -164,7 +164,7 @@ void DoctorLock::finalizar() {
     // Sugestão de threshold para o VAD (metade do RMS médio do médico)
     float suggestedThreshold = avgRMS * 0.5f;
 
-    // ID-18: Extrair embedding ECAPA-TDNN do buffer de áudio do médico
+    // ID-18: Extrair embedding de voz (CAM++) do buffer de áudio do médico
     std::vector<float> embedding;
     if (motorDiarizacao_) {
         // ID-13 (ADR-0004): empacota o buffer do médico num IAudioFrame (16 kHz mono).

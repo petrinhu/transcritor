@@ -10,7 +10,7 @@ QString FormatadorJSON::formatar(const QVector<SegmentoTranscricao>& segs,
     QJsonObject root;
     root["titulo"] = titulo.isEmpty() ? "Transcrição Médica" : titulo;
     root["data"] = QDateTime::currentDateTime().toString(Qt::ISODate);
-    root["versao_motor"] = "whisper.cpp v1.7.2";
+    root["versao_motor"] = "sherpa-onnx whisper-large-v3";
 
     QJsonArray array;
     for (const auto& seg : segs) {

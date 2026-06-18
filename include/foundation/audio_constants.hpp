@@ -11,7 +11,7 @@
 namespace audio {
 
 /// Taxa de amostragem do pipeline de transcricao medica (16 kHz mono).
-/// Requerida por Whisper, sherpa-onnx, ECAPA-TDNN e todos os adaptadores de audio.
+/// Requerida por Whisper, sherpa-onnx, CAM++ e todos os adaptadores de audio.
 inline constexpr int kSampleRate = 16000;
 
 } // namespace audio

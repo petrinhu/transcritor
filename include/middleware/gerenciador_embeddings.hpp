@@ -22,14 +22,14 @@ public:
     // ID-139: também precisa estar no .cpp por causa do unique_ptr<Impl> (tipo incompleto).
     ~GerenciadorEmbeddings();
 
-    // ─── ID-139: extração real de embedding via ECAPA-TDNN ONNX ───────────────
+    // ─── ID-139: extração real de embedding via CAM++ ONNX ────────────────────
 
     /**
-     * @brief Carrega o modelo ECAPA-TDNN (VoxCeleb, ONNX) para extração real.
+     * @brief Carrega o modelo de embedding de voz (CAM++ 192-dim, ONNX) para extração real.
      *
      * Inspeciona os nomes de tensor reais do grafo (GetInputNameAllocated /
      * GetOutputNameAllocated) e a shape do output para auto-detectar a dimensão
-     * do embedding (192 do ECAPA padrão, ou 512 de variantes). Idempotente.
+     * do embedding (192 para CAM++ de produção, 512 para variantes). Idempotente.
      *
      * Não-fatal: se o arquivo não existir ou o carregamento falhar, o objeto
      * permanece em MODO STUB (extrairEmbedding devolve 512 zeros), preservando
@@ -48,9 +48,9 @@ public:
      * @brief Extrai o embedding de voz do áudio bruto (16 kHz mono PCM).
      *
      * MODO STUB (sem modelo): devolve std::vector<float>(512, 0.0f) — contrato
-     *   herdado de ID-164. MODO ONNX: log-mel (pocketfft, 80 bins, hop 160, frame 400)
-     *   → inferência ECAPA → embedding L2-normalizado (192 ou 512-dim conforme o
-     *   modelo). Os buffers temporários de mel/áudio são zerados (OPENSSL_cleanse)
+     *   herdado de ID-164. MODO ONNX: log-mel fbank Kaldi (pocketfft, 80 bins, hop 160,
+     *   frame 400) → inferência CAM++ → embedding L2-normalizado (192-dim para o modelo
+     *   de produção). Os buffers temporários de mel/áudio são zerados (OPENSSL_cleanse)
      *   por serem dado biométrico (LGPD art. 11).
      */
     [[nodiscard]] std::vector<float> extrairEmbedding(const std::vector<float>& audio) const;
