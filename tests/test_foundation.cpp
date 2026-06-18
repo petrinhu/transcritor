@@ -988,8 +988,8 @@ private slots:
         // buffer marca houveFala; silêncio final ainda 0 (não despacha).
         emit f.capturador()->amostrasProntas(blocoFalaN(24000));
         // 21 blocos de 100 ms de SILÊNCIO → fim-de-fala incremental dispara ao atingir
-        // 2000 ms (no 20º bloco): silêncio acumula 100→…→2000 ms. No 20º bloco o buffer já
-        // tem 24000 + 20×1600 = 56000 amostras quando deveDespacharJanela vira true.
+        // 800 ms (no 8º bloco): silêncio acumula 100→…→800 ms. No 8º bloco o buffer já
+        // tem 24000 + 8×1600 = 36800 amostras quando deveDespacharJanela vira true.
         for (int k = 0; k < 21; ++k)
             emit f.capturador()->amostrasProntas(blocoSilencioN(1600));
 
@@ -1002,15 +1002,15 @@ private slots:
 
         // ID-347: o motor pode ter sido chamado também pelo decode INTERMEDIÁRIO (parciais
         // da frase em curso). A invariante deste teste é que o despacho FINAL recebeu a
-        // janela COMPLETA = fala (24000) + 20 blocos de silêncio (2000 ms = limiar) = 56000.
-        // Conta-se a janela de 56000 (final) entre os tamanhos vistos, sem exigir que seja a
+        // janela COMPLETA = fala (24000) + 8 blocos de silêncio (800 ms = limiar) = 36800.
+        // Conta-se a janela de 36800 (final) entre os tamanhos vistos, sem exigir que seja a
         // única chamada (os parciais usam a cauda do buffer, tamanhos menores/variados).
         auto tams = motorPtr->tamanhos();
-        const int finais = static_cast<int>(std::count(tams.begin(), tams.end(), 56000));
+        const int finais = static_cast<int>(std::count(tams.begin(), tams.end(), 36800));
         QVERIFY2(finais == 1,
-                 qPrintable(QString("o despacho FINAL deve enviar 1 janela de 56000 amostras "
-                                    "(fala 1,5 s + 2000 ms de silêncio final — não 3 s fixos); "
-                                    "ocorrências de 56000=%1, total de chamadas=%2")
+                 qPrintable(QString("o despacho FINAL deve enviar 1 janela de 36800 amostras "
+                                    "(fala 1,5 s + 800 ms de silêncio final — não 3 s fixos); "
+                                    "ocorrências de 36800=%1, total de chamadas=%2")
                                 .arg(finais)
                                 .arg(tams.size())));
 
@@ -1852,8 +1852,8 @@ private slots:
         // o final não seja confundido com um intermediário no contador.
         QTRY_VERIFY_WITH_TIMEOUT(spyInter.count() >= 1, 3000);
 
-        // 21 blocos de 100 ms de SILÊNCIO → fim-de-fala incremental aos 2000 ms → despacha o
-        // FINAL com a janela COMPLETA (24000 fala + 20×1600 silêncio = 56000).
+        // 21 blocos de 100 ms de SILÊNCIO → fim-de-fala incremental aos 800 ms → despacha o
+        // FINAL com a janela COMPLETA (24000 fala + 8×1600 silêncio = 36800).
         for (int k = 0; k < 21; ++k)
             emit f.capturador()->amostrasProntas(blocoSilencioN(1600));
 
@@ -1861,14 +1861,14 @@ private slots:
         QCOMPARE(spyFinal.count(), 1);
 
         // PROVA de que o intermediário não consumiu o buffer: existe uma chamada ao motor
-        // com a janela COMPLETA (56000 amostras) — o despacho final.
+        // com a janela COMPLETA (36800 amostras) — o despacho final.
         const auto tams = motorPtr->tamanhos();
-        bool achou56000 = false;
+        bool achou36800 = false;
         for (int t : tams)
-            if (t == 56000)
-                achou56000 = true;
-        QVERIFY2(achou56000,
-                 qPrintable(QString("o despacho FINAL deve receber a janela completa de 56000 "
+            if (t == 36800)
+                achou36800 = true;
+        QVERIFY2(achou36800,
+                 qPrintable(QString("o despacho FINAL deve receber a janela completa de 36800 "
                                     "amostras (intermediário não consome o buffer); tamanhos "
                                     "vistos=%1")
                                 .arg(tams.size())));

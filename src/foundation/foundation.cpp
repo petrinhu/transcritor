@@ -728,8 +728,14 @@ int64_t Foundation::atualizarSilencioFinal(int64_t silencioFinalMsAtual, bool bl
 // menor cai sob a fração; ambiente ruidoso (RMS ~0.035 > limiar absoluto 0.008) já não
 // é confundido com fala. Sem referência ainda (EMA <= 0) → NÃO é pausa (fail-safe: não
 // fecha a frase sem ter visto fala).
+//
+// ID-350 — fração RECALIBRADA: 0.35 → 0.5, medido no mic REAL do líder. Esse mic tem SNR
+// baixo: fala ~0.066 vs pausa ~0.031 (razão ~0.47). Com 0.35 o limiar exigia ~3x menos
+// energia que a fala (rmsBloco < 0.35·EMA) e NUNCA cruzava nas pausas reais → fim-de-fala
+// nunca disparava em ditado contínuo. 0.5 detecta as pausas naturais desse mic; validado:
+// 0 fragmentos no áudio real. Continua RELATIVO ao EMA, então segue robusto a outros mics.
 bool Foundation::ehPausa(double rmsBloco, double nivelFalaEma) {
-    constexpr double kFracaoPausa = 0.35;
+    constexpr double kFracaoPausa = 0.5;
     if (nivelFalaEma <= 0.0)
         return false;
     return rmsBloco < nivelFalaEma * kFracaoPausa;
@@ -923,34 +929,41 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     //
     // Parâmetros da política (constantes locais; calibração clínica):
     //  - kSampleRate          16 kHz mono (taxa do pipeline).
-    //  - kSilencioFimFalaMs   2000 ms de silêncio contíguo no fim = frase terminou.
-    //    Valor COMPROVADO: faster-whisper VadOptions.min_silence_duration_ms = 2000
-    //    (tunado para o Whisper). Fala médica é pausada (ditado, reflexão) e tem
-    //    MICRO-PAUSAS/HESITAÇÕES entre palavras (~300 ms) e VÍRGULAS faladas (até ~1 s);
-    //    só uma pausa REAL de fim-de-frase (≥2 s) finaliza. 700 ms fragmentava ("E"/"E aí"):
-    //    o limiar de 2 s deixa frases longas/contínuas inteiras (até o teto 60 s) e só
-    //    despacha por pausa quando o locutor de fato encerrou a frase.
+    //  - kSilencioFimFalaMs   800 ms de silêncio contíguo no fim = frase terminou.
+    //    ID-350 — RECALIBRADO sobre o áudio REAL do líder (2 min, ditado contínuo). O valor
+    //    antigo de 2000 ms (faster-whisper VadOptions.min_silence_duration_ms) pressupunha
+    //    ditado PAUSADO; em ditado CONTÍNUO real ele NUNCA disparava: a maior pausa contígua
+    //    medida foi ~600 ms (locutor fala corrido, ~0 % de silêncio real), então a finalização
+    //    caía sempre no teto, gerando cadência longa ("frases aparecem e somem, poucas palavras
+    //    no fim") e linha provisória churnando. 800 ms finaliza em pausas NATURAIS (respiração,
+    //    fim de frase) sem cortar micro-pausas/hesitações entre palavras. A fragmentação é
+    //    contida por kMinFalaMs=250 (piso de fala real) + o teto de 10 s. Ver
+    //    [[whisper-qualidade-whispercpp]].
     //  - kMinFalaMs           250 ms de fala REAL no buffer é o mínimo para despachar por
     //    pausa. Valor COMPROVADO: silero-vad min_speech_duration_ms = 250 (default da lib).
     //    Um chunk com menos que isso (micro-pausa entre 2 palavras) NÃO fecha a frase —
-    //    acumula com a próxima fala. Com o silêncio-de-fim em 2 s, este piso só descarta
-    //    rajadas de ruído curtíssimas; o teto continua despachando incondicional.
-    //  - kTetoMs              28 s — teto duro. DEVE ser ≤ 30 s: o whisper do sherpa-onnx
-    //    (OfflineRecognizer) processa só os PRIMEIROS 30 s e DESCARTA o resto
-    //    SILENCIOSAMENTE (offline-recognizer-whisper-impl.h). Fala contínua de 31–60 s
-    //    perderia tudo após 30 s. Difere do dsnote/faster-whisper (que usavam teto de 60 s
-    //    porque FATIAM internamente o áudio > 30 s) — o sherpa NÃO fatia, TRUNCA. 28 s dá
-    //    margem de segurança sob o limite de 30 s. Em ditado pausado o despacho é por pausa
-    //    (fim-de-fala) bem antes; o teto vira só fail-safe contra fala ininterrupta (limita
-    //    crescimento do buffer/VRAM/latência E evita a perda silenciosa do modelo). Ver ID-345.
+    //    acumula com a próxima fala. Com o silêncio-de-fim em 800 ms, este piso descarta
+    //    rajadas de ruído curtíssimas e evita fechar a frase numa única hesitação curta.
+    //  - kTetoMs              10 s — ID-350: CADÊNCIA de finalização (não só fail-safe).
+    //    Alinhado ao dsnote (m_timeout = 10 s), app de referência. Em ditado contínuo (médico
+    //    fala corrido, sem pausas ≥800 ms) este é o gatilho DOMINANTE da finalização. Medição
+    //    no áudio real: teto de 10 s + pausa 800 ms/fração 0.5 deu 101 % de fidelidade ao texto
+    //    falado, 0 fragmentos, latência ~9 s — vs 117 % do teto antigo de 28 s, que ALUCINA em
+    //    janelas longas (o Whisper inventa em buffers extensos). Continua ≤ 30 s, então mantém
+    //    o guard do ID-345: o whisper do sherpa-onnx (OfflineRecognizer) processa só os
+    //    PRIMEIROS 30 s e DESCARTA o resto SILENCIOSAMENTE (offline-recognizer-whisper-impl.h);
+    //    o sherpa NÃO fatia áudio > 30 s, TRUNCA. 10 s fica com larga margem sob esse limite e
+    //    ainda corta a latência E a alucinação de janela longa. NÃO mexer no clamp de 30 s do
+    //    motor. Ver ID-345 e ID-350.
     //
     // FIX DE PERFORMANCE: removido o kPisoVadMs e a chamada de segmentosFala (VAD NEURAL)
     // sobre o buffer inteiro — era O(n²) e entupia o slot. O fim-de-fala agora é medido
     // INCREMENTALMENTE por bloco (RMS), sem piso nem reprocessamento do buffer.
     constexpr int64_t kSampleRate = 16000;
-    constexpr int64_t kSilencioFimFalaMs = 2000; // faster-whisper min_silence_duration_ms
-    constexpr int64_t kMinFalaMs = 250;          // silero-vad min_speech_duration_ms
-    constexpr int64_t kTetoMs = 28000;           // ID-345: ≤ 30 s (whisper sherpa trunca > 30 s)
+    constexpr int64_t kSilencioFimFalaMs =
+        800;                            // ID-350: finaliza em pausa natural (ditado contínuo)
+    constexpr int64_t kMinFalaMs = 250; // silero-vad min_speech_duration_ms
+    constexpr int64_t kTetoMs = 10000;  // ID-350: cadência de finalização (dsnote m_timeout=10s)
 
     const int64_t totalAmostras = static_cast<int64_t>(pimpl_->bufferAcumulado.tamanho());
     const int64_t duracaoBufferMs = totalAmostras * 1000 / kSampleRate;
