@@ -3,6 +3,7 @@
 #include <QDebug>
 #include <QDir>
 #include <QFile>
+#include <QSettings>
 #include <QStandardPaths>
 #include <algorithm>
 #include <mutex>
@@ -120,10 +121,14 @@ std::vector<SegmentoFalante> MotorDiarizacaoSherpa::diarizar(const SecureVec<flo
     config.embedding.provider = "cpu"; // sempre CPU: 2x mais rapido + libera VRAM
     config.embedding.debug = false;
 
-    // num_clusters=0 ⇒ número de falantes DESCONHECIDO: usa o threshold (clustering
-    // não-supervisionado puro — exatamente a invariante do líder; não fixamos quantas
-    // pessoas há, descobrimos pelo áudio).
-    config.clustering.num_clusters = 0;
+    // Le n_falantes do QSettings em runtime (padrao do projeto, cf. ID-17): config = infra,
+    // nao polui a porta IDiarizadorLote. Faixa valida: [2,4] (medico + paciente +
+    // acompanhantes). Fora do intervalo => 0 (auto, fallback nao-supervisionado).
+    // num_clusters > 0 => nº de falantes FIXO (deterministico). Evita o over-cluster de
+    // 87 falantes que o modo auto (0) produziu na sala real com 2 pessoas.
+    const int nFalantes =
+        QSettings().value(QStringLiteral("diarizacao/n_falantes"), kFalantesDefault).toInt();
+    config.clustering.num_clusters = (nFalantes >= 2 && nFalantes <= 4) ? nFalantes : 0;
     config.clustering.threshold = kThresholdClustering;
     config.min_duration_on = kMinDuracaoOn;
     config.min_duration_off = kMinDuracaoOff;

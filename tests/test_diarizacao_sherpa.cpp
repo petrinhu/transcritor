@@ -116,6 +116,7 @@ private slots:
                  QStringLiteral("pyannote-segmentation-3.0.onnx"));
         QVERIFY(MotorDiarizacaoSherpa::kThresholdClustering > 0.0f);
         QCOMPARE(MotorDiarizacaoSherpa::kMaxThreadsDiarizacao, 8);
+        QCOMPARE(MotorDiarizacaoSherpa::kFalantesDefault, 2);
     }
 
     void tdd_DiretorioModelosNaoVazio() {
@@ -214,6 +215,39 @@ private slots:
         QVERIFY2(ordemDeAparicao.size() >= 2, "esperado ao menos 2 falantes distintos");
         QCOMPARE(ordemDeAparicao.at(0), QStringLiteral("pessoa_0"));
         QCOMPARE(ordemDeAparicao.at(1), QStringLiteral("pessoa_1"));
+#endif
+    }
+    void atdd_respeitaNFalantesConfigurado() {
+#ifndef HAS_SHERPA_ONNX
+        QSKIP("Compilado sem HAS_SHERPA_ONNX — diarizacao real nao aplicavel.");
+#else
+        if (!MotorDiarizacaoSherpa::modelosPresentes())
+            QSKIP("Modelos de diarizacao ausentes em disco (diarizacao.onnx + "
+                  "pyannote-segmentation-3.0.onnx) — nao baixar. SKIP gracioso.");
+        const SecureVec<float> pcm = carregarWavMono16k(caminhoFixtureWav());
+        if (pcm.empty())
+            QSKIP("Fixture diar_2vozes_16k.wav ausente/ilegivel — "
+                  "gere com tests/fixtures/gen_diar_fixture.sh. SKIP gracioso.");
+
+        // Configura exatamente 2 falantes via QSettings antes de diarizar.
+        QSettings().setValue("diarizacao/n_falantes", 2);
+
+        MotorDiarizacaoSherpa motor;
+        motor.definirCpu(true);
+        const std::vector<SegmentoFalante> segs = motor.diarizar(pcm, 16000);
+
+        // Limpa a chave independentemente do resultado (cleanup apos o teste).
+        QSettings().remove("diarizacao/n_falantes");
+
+        QVERIFY2(!segs.empty(), "Diarizacao com n_falantes=2 deveria produzir segmentos");
+
+        // Com num_clusters=2 fixo o sherpa DEVE retornar exatamente 2 pessoa_id distintos.
+        QSet<QString> distintos;
+        for (const auto& s : segs)
+            distintos.insert(s.pessoa_id);
+        qInfo() << "atdd_respeitaNFalantesConfigurado: segmentos =" << segs.size()
+                << "falantes distintos =" << distintos.values();
+        QCOMPARE(distintos.size(), 2);
 #endif
     }
 };

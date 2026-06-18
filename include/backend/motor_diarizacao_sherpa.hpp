@@ -67,6 +67,11 @@ public:
     /// Threshold do FastClustering (validado pelo spike: separa 2 vozes em 0/1).
     static constexpr float kThresholdClustering = 0.5f;
 
+    // Nr de falantes default da consulta (medico + paciente). Configuravel em
+    // QSettings["diarizacao/n_falantes"] (2 a 4: + acompanhantes). num_clusters fixo
+    // torna a diarizacao DETERMINISTICA (anti over-cluster: auto deu 87 p/ 2 pessoas).
+    static constexpr int kFalantesDefault = 2;
+
     // Diarizacao em lote roda em CPU multi-thread: MEDIDO ~2x mais rapido que CUDA
     // para estes modelos pequenos (pyannote 6MB + CAM++ 28MB) E libera a VRAM (4GB)
     // para o whisper (sem contencao). Teto de 8 threads.
