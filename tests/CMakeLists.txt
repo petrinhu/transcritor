@@ -54,9 +54,6 @@ add_test_exec(tests_middleware test_middleware.cpp)
 # Middleware: InjetorTexto — FakeInput/clipboard (ID-40)
 add_test_exec(tests_injetor_texto test_injetor_texto.cpp)
 
-# Middleware: HotSwapModel — troca de engine STT em runtime (ID-166)
-add_test_exec(tests_hot_swap_model test_hot_swap_model.cpp)
-
 # Utils: Logger — anonimização LGPD + bug setFileName (ID-151)
 add_test_exec(tests_logger test_logger.cpp)
 
@@ -74,12 +71,10 @@ add_test_exec(tests_frontend test_frontend.cpp)
 
 # ProcessadorVAD — detecção de voz (matemática pura, sem hardware)
 add_test_exec(tests_vad test_processador_vad.cpp)
-# Middleware: VadSilero — VAD neural ONNX com fallback RMS (W6 ID-141)
-add_test_exec(tests_vad_silero test_vad_silero.cpp)
 # Middleware: VadSileroWhisper — VAD Silero NATIVO do whisper.cpp + seleção/fallback (ID-323 F2)
 add_test_exec(tests_vad_silero_whisper test_vad_silero_whisper.cpp)
 
-# Diarização viva — MotorDiarizacaoPyannoteCpp (overflow/gestão nominal) + GerenciadorEmbeddings + DiarizacaoAsync
+# Diarização viva — MotorDiarizacaoPyannoteCpp (overflow/gestão nominal) + GerenciadorEmbeddings
 add_test_exec(tests_diarizacao test_motor_diarizacao.cpp)
 
 # MotorWhisper — contrato de estado sem modelo carregado

@@ -4,8 +4,7 @@
  *
  * Cobertura: MotorDiarizacaoPyannoteCpp (orquestrador pyannote+CAM++ — overflow
  *            clínico ID-293a, gestão nominal ID-293c), GerenciadorEmbeddings
- *            (retenção/revogação LGPD ID-226/ID-271, contrato ONNX ID-139/ID-164)
- *            e DiarizacaoAsync (wrapper async + fallback ID-112).
+ *            (retenção/revogação LGPD ID-226/ID-271, contrato ONNX ID-139/ID-164).
  *
  * Nota: extrairEmbedding() requer modelo ONNX (não testado aqui).
  *       Todos os testes de lógica pura funcionam sem modelo carregado.
@@ -13,13 +12,13 @@
  * ID-302: o MotorDiarizacao LEGADO (caminho "ecapa", [[deprecated]]) foi REMOVIDO
  *         do projeto — era dead code inalcançável em produção. Os testes unitários
  *         daquela classe saíram junto; o único motor vivo é o pyannote (testado aqui).
+ * ID-363: DiarizacaoAsync removido (dead code — per-segmento ao vivo desativado em R2-T3a).
  */
 
-#include "backend/diarizacao_async.hpp"          // ID-112: wrapper async + fallback
 #include "backend/motor_diarizacao_pyannote.hpp" // ID-142: orquestrador pyannote+CAM++
 #include "foundation/IAudioFrame.hpp"            // ID-139: extrairEmbedding(const IAudioFrame&)
 #include "foundation/ICriptografia.hpp"
-#include "foundation/IMotorDiarizacao.hpp" // ID-112: FakeMotorDiarizacao
+#include "foundation/IMotorDiarizacao.hpp" // porta usada transitivamente por motor_diarizacao_pyannote
 #include "middleware/gerenciador_embeddings.hpp"
 #include "utils/settings_keys.hpp"
 #include <QDateTime>
@@ -51,26 +50,6 @@ public:
     }
     std::expected<QByteArray, ErroCripto> descriptografarArquivo(const QString&) override {
         return QByteArray{};
-    }
-};
-
-// ─── ID-112: fake mínimo de IMotorDiarizacao para o wrapper async ──────────────────
-//
-// extrairEmbedding devolve um vetor não-vazio (exercita o caminho de OPENSSL_cleanse
-// dentro de DiarizacaoAsync); identificarFalante devolve um ID fixo conhecido para
-// asserção. Não toca disco/ONNX — lógica pura, segura sob QtConcurrent.
-class FakeMotorDiarizacao : public IMotorDiarizacao {
-public:
-    bool inicializar() override { return true; }
-    std::vector<float> extrairEmbedding(const IAudioFrame&) override {
-        return {0.1f, 0.2f, 0.3f}; // não-vazio → exercita o cleanse no wrapper
-    }
-    float compararEmbeddings(const std::vector<float>&, const std::vector<float>&) override {
-        return 0.0f;
-    }
-    void registrarMedico(const std::vector<float>&) override {}
-    QString identificarFalante(const std::vector<float>&) override {
-        return QStringLiteral("pessoa_0");
     }
 };
 
@@ -848,39 +827,6 @@ private slots:
         // Sem falantes: remover qualquer id é no-op (não lança, não muda contagem).
         motor.removerFalante("pessoa_0");
         QCOMPARE(motor.totalFalantesCriados(), 0);
-    }
-
-    // ─── ID-112: DiarizacaoAsync (wrapper async paralelo ao STT + fallback) ────────
-
-    /**
-     * @brief ID-112 / R2-T1 — Fallback: motor de diarização ausente (nullptr) ⇒ o QFuture
-     * resolve para "pessoa_0" sem extrair embedding (NUNCA "MEDICO").
-     *
-     * Garante a degradação graciosa: quando IMotorDiarizacao não está disponível, o
-     * pipeline não falha — atribui a fala a um único falante genérico (pessoa_0), que o
-     * usuário renomeia depois. waitForFinished() bloqueia até a tarefa do pool concluir.
-     */
-    void tdd_diarizacaoAsyncSemMotorRetornaPessoa0() {
-        QFuture<QString> f = DiarizacaoAsync::iniciarAsync(nullptr, IAudioFrame{});
-        f.waitForFinished();
-        QCOMPARE(f.result(), QStringLiteral("pessoa_0"));
-        QVERIFY2(f.result() != QStringLiteral("MEDICO"),
-                 "REGRA NÃO-NEGOCIÁVEL: o fallback nunca pode emitir MEDICO");
-    }
-
-    /**
-     * @brief ID-112 — Com motor presente: extrai embedding + identifica em thread pool,
-     * devolvendo o falante do motor ("pessoa_0" no fake).
-     *
-     * Exercita o caminho completo (extract → identify → OPENSSL_cleanse do embedding)
-     * em paralelo, provando que o wrapper repassa fielmente o resultado da porta.
-     */
-    void tdd_diarizacaoAsyncComFakeMotorRetornaFalante() {
-        FakeMotorDiarizacao fake;
-        IAudioFrame frame{{0.1f, 0.2f, 0.3f}, 16000, 1};
-        auto f = DiarizacaoAsync::iniciarAsync(&fake, std::move(frame));
-        f.waitForFinished();
-        QCOMPARE(f.result(), QStringLiteral("pessoa_0"));
     }
 };
 

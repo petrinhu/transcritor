@@ -1,6 +1,5 @@
 #include "foundation/foundation.hpp"
 #include "backend/capturador_audio.hpp"
-#include "backend/diarizacao_async.hpp" // ID-112/ID-115: STT ∥ diarização
 #include "backend/gerenciador_modelos.hpp"
 #include "backend/motor_diarizacao_pyannote.hpp" // ID-302: único motor de diarização vivo
 #include "backend/motor_diarizacao_sherpa.hpp"   // R2-T3a: diarização em LOTE pós-stop
@@ -588,10 +587,9 @@ void Foundation::processarBufferCompleto(IAudioFrame frame) {
 
     if (vadPassou) {
         // R2-T3a: a diarização por-segmento AO VIVO foi REMOVIDA do caminho (over-
-        // segmentava: cada fala virava uma pessoa nova). O motor per-segmento
-        // (pimpl_->diarizacao) e DiarizacaoAsync continuam existindo (removidos só em
-        // T3b), mas NÃO são mais chamados aqui. Ao vivo: STT normal + falante PROVISÓRIO
-        // (kFalantePendente). Os rótulos pessoa_x são atribuídos em LOTE no pararSessao().
+        // segmentava: cada fala virava uma pessoa nova). DiarizacaoAsync foi removido
+        // (dead code). Ao vivo: STT normal + falante PROVISÓRIO (kFalantePendente).
+        // Os rótulos pessoa_x são atribuídos em LOTE no pararSessao().
         //
         // transcrever() consome o quadro por move (ADR-0004).
         IAudioFrame frameSTT(std::vector<float>(frame.pcm.begin(), frame.pcm.end()),

@@ -128,7 +128,7 @@ public:
      * Implementação default (16 kHz, fatiamento de 30 ms reusando detectarVoz):
      * abre um segmento quando uma janela tem voz e o fecha quando volta o silêncio,
      * exatamente como ProcessadorVAD::extrairSegmentosVoz. Mantém a porta mínima
-     * (ISP) e serve a TODOS os implementadores legados (VadSilero, fakes de teste)
+     * (ISP) e serve a TODOS os implementadores (fakes de teste incluídos)
      * sem obrigá-los a implementar. Concretos com informação melhor sobrescrevem:
      *  - ProcessadorVAD usa o sampleRate REAL configurado;
      *  - VadSileroWhisper devolve os segmentos NATIVOS do LSTM Silero (t0/t1 do

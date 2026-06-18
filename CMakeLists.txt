@@ -267,10 +267,8 @@ set(SOURCES
     src/backend/motor_sherpa_whisper.cpp
     src/backend/motor_diarizacao_pyannote.cpp
     src/backend/motor_diarizacao_sherpa.cpp
-    src/backend/diarizacao_async.cpp
     src/backend/segmentador_pyannote.cpp
     src/backend/gerenciador_modelos.cpp
-    src/backend/gerenciador_download.cpp
     src/backend/resolvedor_chave_mestra.cpp
     src/backend/armazenamento_seguro_keychain.cpp
     src/backend/model_checksum.cpp
@@ -284,7 +282,6 @@ set(SOURCES
     src/middleware/processador_vad.cpp
     src/middleware/vad_silero_whisper.cpp
     src/middleware/gerenciador_embeddings.cpp
-    src/middleware/hot_swap_model.cpp
     src/middleware/detector_gpu.cpp
     src/middleware/perfil_engine.cpp
     src/middleware/recomendador_modelo.cpp
@@ -294,7 +291,6 @@ set(SOURCES
     src/middleware/anonimizador_lgpd.cpp
     src/middleware/gerenciador_prompts.cpp
     src/middleware/supressor_ruido.cpp
-    src/middleware/vad_silero.cpp
     src/middleware/gerenciador_dicionario.cpp
     src/middleware/alias_map_lru_cache.cpp
     src/middleware/processador_comandos.cpp
@@ -357,10 +353,8 @@ set(HEADERS
 
     include/backend/motor_diarizacao_pyannote.hpp
     include/backend/motor_diarizacao_sherpa.hpp
-    include/backend/diarizacao_async.hpp
     include/backend/segmentador_pyannote.hpp
     include/backend/gerenciador_modelos.hpp
-    include/backend/gerenciador_download.hpp
     include/backend/model_checksum.hpp
     include/backend/audio_raii.hpp
     include/backend/leitor_escritor_arquivos.hpp
@@ -371,7 +365,6 @@ set(HEADERS
     include/middleware/vad_silero_whisper.hpp
     include/middleware/gerenciador_embeddings.hpp
     include/middleware/secure_buffer.hpp
-    include/middleware/hot_swap_model.hpp
     include/middleware/detector_gpu.hpp
     include/middleware/perfil_engine.hpp
     include/middleware/recomendador_modelo.hpp
@@ -381,7 +374,6 @@ set(HEADERS
     include/middleware/anonimizador_lgpd.hpp
     include/middleware/gerenciador_prompts.hpp
     include/middleware/supressor_ruido.hpp
-    include/middleware/vad_silero.hpp
     include/middleware/gerenciador_dicionario.hpp
     include/middleware/processador_comandos.hpp
 

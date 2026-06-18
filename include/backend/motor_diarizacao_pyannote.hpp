@@ -15,7 +15,7 @@
  * blocks já entregues nos batches anteriores:
  *   - SegmentadorPyannote (ID-138): segmentação temporal por turno de fala.
  *   - GerenciadorEmbeddings (ID-139): extração de embedding ECAPA-TDNN (VoxCeleb).
- *   - VadSilero (ID-141): VAD neural (consumido a montante; reservado para o pipeline).
+ *   - VadSileroWhisper (ID-323): VAD Silero nativo do whisper.cpp (substituiu VadSilero).
  *
  * MANDATO (W6): ZERO Python em runtime. Toda a inferência é ONNX Runtime + C++ nativo.
  * `ldd build/transcritor | grep python` deve retornar vazio.
