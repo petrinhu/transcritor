@@ -119,9 +119,10 @@ private slots:
         QVERIFY2(r.has_value(), "exportar() em SRT deveria suceder");
 
         const QString conteudo = lerArquivo(destino);
-        QVERIFY(conteudo.contains("1\n"));               // índice do 1º bloco
-        QVERIFY(conteudo.contains("00:00:05,000 --> ")); // timecode SRT do ts_ms=5000
-        QVERIFY(conteudo.contains("Doi aqui."));         // texto do 2º segmento
+        QVERIFY(conteudo.contains("1\n")); // índice do 1º bloco
+        QVERIFY(conteudo.contains(
+            "00:00:00,000 --> 00:00:03,000"));   // relativo: 1o seg (ts=5000)=0, 2o (ts=8000)=3000
+        QVERIFY(conteudo.contains("Doi aqui.")); // texto do 2º segmento
     }
 
     /**

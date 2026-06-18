@@ -244,8 +244,8 @@ private slots:
 
     void tdd_SRTTimestampMilissegundos() {
         FormatadorSRT fmt;
-        // 1500ms → 00:00:01,500
-        QString result = fmt.formatar({makeSeg(1500, "M", "texto")}, {}, "T");
+        // Ancora no 1o segmento (0ms); 2o em 1500ms -> 2o cue comeca em 00:00:01,500.
+        QString result = fmt.formatar({makeSeg(0, "M", "a"), makeSeg(1500, "M", "b")}, {}, "T");
         QVERIFY(result.contains("00:00:01,500"));
     }
 
