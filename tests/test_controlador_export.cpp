@@ -129,7 +129,8 @@ private slots:
      * @brief Sem segmentos, o controlador grava o textoFallback (texto livre do editor).
      *
      * Critério: quando segmentos está vazio, NÃO há formatação por IFormatador;
-     * o conteúdo gravado é o textoFallback (após mascaramento de PII).
+     * o conteúdo gravado é o textoFallback CRU (sem mascaramento de PII --
+     * ID-369, decisão do líder 2026-06-18).
      */
     void tdd_exportTextoFallback() {
         auto fmts = montarFormatadores();
@@ -148,18 +149,20 @@ private slots:
     }
 
     /**
-     * @brief PII estruturada (CPF/telefone) é mascarada antes de gravar (ID-145).
+     * @brief PII estruturada (CPF) aparece em claro no arquivo exportado (ID-369).
      *
-     * Critério: o CPF presente no texto do segmento NÃO aparece em claro no
-     * arquivo exportado — o MascaradorPII roda DENTRO do controlador.
+     * Critério: o CPF presente no texto do segmento DEVE ser preservado no arquivo
+     * exportado -- ID-369 (decisão do líder 2026-06-18): export NÃO mascara PII;
+     * destino é LLM externa que precisa do contexto; disco LUKS + sessão travada =
+     * risco-mínimo aceito. MascaradorPII continua ativo apenas no Logger (ID-151).
      */
-    void tdd_anonimizacaoAplicada() {
+    void tdd_piiPreservadaNoExport() {
         auto fmts = montarFormatadores();
         ControladorExport ctrl(&fmts);
 
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
-        const QString destino = dir.filePath("anon.txt");
+        const QString destino = dir.filePath("pii_preservada.txt");
 
         const QString cpf = "123.456.789-09";
         QVector<SegmentoTranscricao> segs;
@@ -173,8 +176,8 @@ private slots:
         QVERIFY2(r.has_value(), "exportar() deveria suceder");
 
         const QString conteudo = lerArquivo(destino);
-        QVERIFY2(!conteudo.contains(cpf),
-                 "CPF em claro vazou no arquivo — MascaradorPII não foi aplicado");
+        QVERIFY2(conteudo.contains(cpf),
+                 "CPF foi mascarado no export -- ID-369 exige texto cru (sem mascara)");
     }
 
     /**

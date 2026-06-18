@@ -1,6 +1,5 @@
 #include "app/controlador_export.hpp"
 
-#include "middleware/anonimizador_lgpd.hpp"
 #include "utils/iformatador.hpp"
 #include "utils/logger.hpp"
 
@@ -36,21 +35,20 @@ ControladorExport::exportar(const QVector<SegmentoTranscricao>& segmentos,
         conteudo = textoFallback;
     }
 
-    // ID-145: mascarar PII estruturada (CPF, telefone, datas) antes de gravar em disco.
-    // Vale para AMBOS os caminhos (formatado ou fallback). Não é desidentificação
-    // legal — a janela exige confirmação explícita do usuário (ID-171).
-    MascaradorPII anon;
-    const QString conteudoExport = anon.anonimizar(conteudo);
+    // ID-369 (decisão do líder 2026-06-18): export NÃO mascara PII. Destino = LLM
+    // externa que precisa do contexto (nome/datas) p/ o prontuário; disco LUKS +
+    // sessão travada = risco-mínimo aceito. Os LOGS seguem anonimizados
+    // (Logger/ID-151) -- concern separado, NÃO mexer.
 
     QFile file(pathDestino);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
         return std::unexpected(ErroExport::FalhaEscrita);
 
     QTextStream out(&file);
-    out << conteudoExport;
+    out << conteudo;
     file.close();
 
-    // ID-145: audit log LGPD — sem PII, apenas metadados da operação.
+    // Audit log: sem PII, apenas metadados da operação (ID-151 -- Logger anonimiza).
     LOG_INFO(QString("LGPD_AUDIT export: idFormato=%1 segmentos=%2 arquivo=%3")
                  .arg(idFormato)
                  .arg(segmentos.size())
