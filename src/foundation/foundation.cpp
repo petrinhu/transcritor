@@ -1509,15 +1509,13 @@ int Foundation::vramDisponivelMb() const {
 }
 
 void Foundation::forcarCpuNaProximaCarga(bool ativo) {
-    // Delega ao MotorWhisper (só ele tem o flag de pool CPU). dynamic_cast como
-    // guarda defensiva: outros engines (Vosk/faster-whisper) ainda não expõem o
-    // toggle — no-op silencioso preserva o contrato sem quebrar o caminho atual.
-    if (auto* mw = dynamic_cast<MotorWhisper*>(pimpl_->motor.get())) {
-        mw->forcarCpu(ativo);
-    } else {
-        qWarning() << "Foundation::forcarCpuNaProximaCarga: motor atual nao suporta "
-                      "forcar CPU (ID-306) — no-op";
-    }
+    // ID-361: chamada polimórfica via porta IMotorTranscricao::definirPreferenciaDispositivo.
+    // Antes usava dynamic_cast<MotorWhisper*> que falhava silenciosamente com
+    // MotorSherpaWhisper (engine de producao), tornando o botao "Usar CPU" inerte.
+    // Todos os engines (MotorSherpaWhisper, MotorWhisper) implementam o metodo;
+    // engines que nao distinguem dispositivo herdam o no-op padrao da interface.
+    if (pimpl_->motor)
+        pimpl_->motor->definirPreferenciaDispositivo(ativo);
 }
 
 // ── Setters de ports opcionais (ID-29) ───────────────────────────────────────

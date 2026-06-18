@@ -108,10 +108,15 @@ MotorWhisper::AjusteModelo MotorWhisper::avaliarModeloNaGpu(int modelo_mb, int v
     return avaliarModeloNaGpu(modelo_mb, vram_mb, PerfilEngine::whisperPadrao());
 }
 
-// ── forcarCpu ─────────────────────────────────────────────────────────────────
+// ── forcarCpu / definirPreferenciaDispositivo ─────────────────────────────────
 
 void MotorWhisper::forcarCpu(bool ativo) {
     pimpl_->forcarCpu_ = ativo;
+}
+
+// ID-361: override da porta polimórfica — Foundation chama via IMotorTranscricao.
+void MotorWhisper::definirPreferenciaDispositivo(bool ativo) {
+    forcarCpu(ativo);
 }
 
 // ── carregarModelo ────────────────────────────────────────────────────────────

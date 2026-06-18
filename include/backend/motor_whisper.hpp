@@ -108,6 +108,11 @@ public:
      */
     void forcarCpu(bool ativo);
 
+    // IMotorTranscricao — override de definirPreferenciaDispositivo (ID-361):
+    // delega a forcarCpu para manter o comportamento existente quando Foundation
+    // chama a porta polimórfica em vez do cast direto.
+    void definirPreferenciaDispositivo(bool forcarCpu) override;
+
     // IMotorTranscricao
     bool carregarModelo(const QString& caminho) override;
     bool modeloCarregado() const override;

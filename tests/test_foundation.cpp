@@ -76,6 +76,14 @@ public:
     }
     void definirPromptInicial(const QString&) override {}
     QString backendAtivo() const override { return "Fake"; }
+
+    // ID-361: rastreia chamadas a definirPreferenciaDispositivo para asserção de teste.
+    bool ultimoForcarCpu = false;
+    int chamadasDefinirPreferencia = 0;
+    void definirPreferenciaDispositivo(bool forcarCpu) override {
+        ultimoForcarCpu = forcarCpu;
+        ++chamadasDefinirPreferencia;
+    }
 };
 
 class FakeMotorDiarizacao : public IMotorDiarizacao {
@@ -402,6 +410,27 @@ private slots:
         f.carregarSessao(99); // id inexistente → sinal não emitido mas sem crash
         Q_UNUSED(spy);
         QVERIFY(true); // não crashou = contrato satisfeito
+    }
+
+    // ID-361: forcarCpuNaProximaCarga delega via porta polimorfica
+    // IMotorTranscricao::definirPreferenciaDispositivo.
+    // Invariante: qualquer engine injetado recebe a chamada — sem dynamic_cast.
+    void tdd_forcarCpuNaProximaCargaChamaPortaPolimorficaDoMotor() {
+        auto* fakeMotorPtr = new FakeMotorTranscricao();
+        auto fakeMotor = std::unique_ptr<FakeMotorTranscricao>(fakeMotorPtr);
+
+        Foundation f(std::move(fakeMotor), std::make_unique<FakeMotorDiarizacao>(),
+                     std::make_unique<FakeAudioCaptura>());
+
+        QCOMPARE(fakeMotorPtr->chamadasDefinirPreferencia, 0);
+
+        f.forcarCpuNaProximaCarga(true);
+        QCOMPARE(fakeMotorPtr->chamadasDefinirPreferencia, 1);
+        QVERIFY(fakeMotorPtr->ultimoForcarCpu == true);
+
+        f.forcarCpuNaProximaCarga(false);
+        QCOMPARE(fakeMotorPtr->chamadasDefinirPreferencia, 2);
+        QVERIFY(fakeMotorPtr->ultimoForcarCpu == false);
     }
 };
 
