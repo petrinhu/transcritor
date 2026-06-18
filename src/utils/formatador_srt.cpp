@@ -1,5 +1,6 @@
 #include "utils/formatador_srt.hpp"
 #include <QTextStream>
+#include <algorithm>
 
 namespace {
 QString formatarTempoSRT(int64_t ms) {
@@ -21,12 +22,17 @@ QString FormatadorSRT::formatar(const QVector<SegmentoTranscricao>& segs,
     QString out;
     QTextStream ts(&out);
 
+    // Ancora no 1º segmento para gerar timecodes relativos (0-based).
+    // ts_ms absoluto (epoch) seria inutil como timecode SRT.
+    const int64_t ancora = segs.isEmpty() ? 0 : segs.front().ts_ms;
+
     int contador = 1;
     for (qsizetype i = 0; i < segs.size(); ++i) {
         const auto& seg = segs[i];
-        int64_t t_inicio = seg.ts_ms;
+        int64_t t_inicio = std::max<int64_t>(0, seg.ts_ms - ancora);
         // Se houver próximo segmento, o fim é o início do próximo. Senão, +2 segundos.
-        int64_t t_fim = (i + 1 < segs.size()) ? segs[i + 1].ts_ms : t_inicio + 2000;
+        int64_t t_fim = (i + 1 < segs.size()) ? std::max<int64_t>(0, segs[i + 1].ts_ms - ancora)
+                                              : t_inicio + 2000;
 
         QString nome = aliases.value(seg.falante_id, seg.falante_id);
         // ID-240: neutralizar tags HTML em nome/texto (players com markup libass/VLC).

@@ -45,6 +45,27 @@ private slots:
 
     // ─── Segurança / injection (ID-240) ───────────────────────────────────────
 
+    // ─── Timecode relativo ao primeiro segmento ──────────────────────────────
+
+    // Garante que ts_ms absoluto (epoch ~1.75e12) é ancorando no 1º segmento,
+    // produzindo timecodes SRT relativos em vez de gigantes.
+    void tdd_timecodeRelativoAoPrimeiroSegmento() {
+        const int64_t base = 1750000000000LL; // ts_ms absoluto (epoch) qualquer
+        QVector<SegmentoTranscricao> segs;
+        segs.push_back({base, "pessoa_0", "primeira fala", 0.9f});
+        segs.push_back({base + 2000, "pessoa_1", "segunda fala", 0.9f});
+        segs.push_back({base + 5500, "pessoa_0", "terceira fala", 0.9f});
+        FormatadorSRT f;
+        const QString out = f.formatar(segs, {}, {});
+        QVERIFY2(out.contains("00:00:00,000 --> 00:00:02,000"),
+                 qPrintable("cue 1 relativo ausente; saida=\n" + out));
+        QVERIFY2(out.contains("00:00:02,000 --> 00:00:05,500"),
+                 qPrintable("cue 2 relativo ausente; saida=\n" + out));
+        QVERIFY(out.contains("pessoa_0: primeira fala"));
+    }
+
+    // ─── Segurança / injection (ID-240) ───────────────────────────────────────
+
     // Nome do falante com tag HTML/markup aberta e não fechada.
     // "</div><script>" não deve crashar a geração nem deixar uma tag aberta
     // que um player capaz de markup interpretaria.
