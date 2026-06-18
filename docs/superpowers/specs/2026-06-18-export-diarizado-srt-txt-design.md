@@ -37,24 +37,17 @@
 
 **Problema medido:** `FormatadorSRT::formatar` usa `seg.ts_ms` direto no timecode. `ts_ms` é tempo Unix absoluto (`QDateTime::currentMSecsSinceEpoch()`, ~1.7e12 ms) → o SRT sai com timecode tipo `473829:12:05` em vez de `00:00:10` relativo. O TXT usa `seg.toDisplayString()` que produz um formato diferente do pedido.
 
-**Mudança 1 — Interface `IFormatador` recebe o âncora de início (`include/utils/iformatador.hpp`):**
-Adicionar parâmetro opcional `int64_t inicioSessaoMs = 0` ao método `formatar`:
+**Mudança 1 (SIMPLIFICAÇÃO no planejamento) — `FormatadorSRT` auto-ancorado no 1º segmento (`src/utils/formatador_srt.cpp`):**
+Decisão de planejamento: em vez de mudar a interface `IFormatador` e fazer o `ControladorExport` repassar `inicioSessaoMs` (acoplamento e ripple em 5 formatadores + getter na Foundation + persistência pós-stop), o SRT **deriva o âncora dos próprios segmentos**: o 1º segmento (mais cedo, pois vêm ordenados por ts_ms) é o tempo 0. Self-contained, zero mudança de interface.
 ```cpp
-virtual QString formatar(const QVector<SegmentoTranscricao>& segs,
-                         const QMap<QString, QString>& aliases,
-                         const QString& titulo = {},
-                         int64_t inicioSessaoMs = 0) const = 0;
-```
-Backward-compatible (default 0). Só o SRT usa; os outros 4 formatadores adicionam o parâmetro na assinatura e o ignoram.
-
-**Mudança 2 — `FormatadorSRT` usa timecode relativo (`src/utils/formatador_srt.cpp`):**
-```cpp
-int64_t t_inicio = std::max<int64_t>(0, seg.ts_ms - inicioSessaoMs);
+const int64_t ancora = segs.isEmpty() ? 0 : segs.front().ts_ms; // 1º (mais cedo) = 00:00:00
+// ...por segmento:
+int64_t t_inicio = std::max<int64_t>(0, seg.ts_ms - ancora);
 int64_t t_fim = (i + 1 < segs.size())
-                    ? std::max<int64_t>(0, segs[i + 1].ts_ms - inicioSessaoMs)
+                    ? std::max<int64_t>(0, segs[i + 1].ts_ms - ancora)
                     : t_inicio + 2000;
 ```
-Mantém `formatarTempoSRT` (já produz `HH:MM:SS,mmm`), agora alimentado com o valor relativo. Resultado: SRT padrão válido (`00:00:10,500 --> 00:00:13,200`), com falante (`pessoa_x: texto` ou alias).
+Mantém `formatarTempoSRT` (já produz `HH:MM:SS,mmm`), agora alimentado com o valor relativo. Resultado: SRT padrão válido (`00:00:00,000 --> 00:00:02,500 ...`), com falante (`pessoa_x: texto` ou alias). **`IFormatador` e `ControladorExport` NÃO mudam** (Mudanças 1 e 4 originais ELIMINADAS).
 
 **Mudança 3 — `FormatadorTXT` usa o formato do líder (`src/utils/formatador_txt.cpp`):**
 Substituir `seg.toDisplayString(nome)` por uma linha no formato exato:
@@ -62,9 +55,9 @@ Substituir `seg.toDisplayString(nome)` por uma linha no formato exato:
 const QString carimbo =
     QDateTime::fromMSecsSinceEpoch(seg.ts_ms, QTimeZone::systemTimeZone())
         .toString("dd/MM/yyyy - HH:mm:ss.zzz");   // 24h, ms com 3 casas
-ts << carimbo << " " << nome << ": " << seg.texto << "\n";
+ts << carimbo << " | [" << nome << "]: " << seg.texto << "\n";
 ```
-`dd/MM/yyyy - HH:mm:ss.zzz` = exatamente `dd/mm/yyyy - HH:mm:ss.xxx` (24h). Absoluto (com data) — correto para o TXT (a LLM sabe o dia/hora de cada fala). NÃO altera `SegmentoTranscricao::toDisplayString` (evita efeito colateral em outros usos).
+Saída por linha: `18/06/2026 - 00:30:12.345 | [Médico]: texto` (falante entre colchetes, separador `|`). `dd/MM/yyyy - HH:mm:ss.zzz` = exatamente `dd/mm/yyyy - HH:mm:ss.xxx` (24h). Absoluto (com data) — correto para o TXT (a LLM sabe o dia/hora de cada fala). NÃO altera `SegmentoTranscricao::toDisplayString` (evita efeito colateral em outros usos).
 
 **Mudança 4 — `ControladorExport` repassa `inicioSessaoMs` (`include/app/controlador_export.hpp` + `.cpp`):**
 Adicionar `int64_t inicioSessaoMs = 0` ao `exportar(...)` e repassar ao `->formatar(...)`. A `JanelaPrincipal` obtém o início da sessão da Foundation (já existe `inicioSessaoMs_`; expor um getter `int64_t inicioSessaoMs() const` se ainda não houver) e passa ao chamar `exportar`.
