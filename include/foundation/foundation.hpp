@@ -208,31 +208,6 @@ public:
     // RMS de um bloco de PCM float: sqrt(média dos quadrados). 0 se vazio. Pura/estática.
     [[nodiscard]] static double calcularRmsBloco(const std::vector<float>& bloco);
 
-    // ── ID-358: AGC suave (makeup gain) em captura (pura, testavel) ───────────────
-    //
-    // Aplica ganho automatico suave para levantar voz fraca/distante (paciente longe do
-    // mic) sem amplificar silencio nem gerar pumping. Cadeia aplicada in-place:
-    //   1. HPF 1-pole ~80 Hz   — remove rumble e DC offset (y[n]=a*(y[n-1]+x[n]-x[n-1])).
-    //   2. Makeup gain calculado sobre o RMS do bloco:
-    //        ganhoDesejado = clamp(alvo / max(rms, pisoRuido), 1.0, ganhoMax)
-    //        - se rms < pisoRuido (~0.005) ganhoDesejado = 1.0 (nao amplifica silencio).
-    //        - ganhoMax = 6.0 (maxima amplificacao: ~15,6 dB; conservador).
-    //   3. Slew via EMA no ganho entre blocos para evitar pumping:
-    //        ganhoEstado = ganhoEstado*0.9 + ganhoDesejado*0.1
-    //        O ganhoEstado persiste entre chamadas (passado por referencia e atualizado).
-    //   4. Soft-limiter: cada amostra e clampada em [-1, 1] apos o ganho.
-    //
-    // Bloco vazio: no-op (retorna imediatamente; ganhoEstado nao muda).
-    //
-    // Pura (sem estado/IO global) e estatica: testavel sem o pipeline.
-    //
-    // @param bloco       PCM float em [-1, 1); modificado in-place.
-    // @param ganhoEstado Estado do ganho entre blocos (EMA); comeca em 1.0f no reset.
-    // @param hpfEstX     Estado do HPF: amostra de entrada anterior; comeca em 0.0f.
-    // @param hpfEstY     Estado do HPF: amostra de saida anterior; comeca em 0.0f.
-    static void aplicarAgcCaptura(std::vector<float>& bloco, float& ganhoEstado, float& hpfEstX,
-                                  float& hpfEstY);
-
     // ── ID-347: política de decode INTERMEDIÁRIO (texto parcial ao vivo) (pura) ─────
     //
     // Decide se o re-decode INTERMEDIÁRIO (texto parcial provisório) deve disparar AGORA

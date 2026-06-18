@@ -199,21 +199,11 @@ struct Foundation::Impl {
         false}; // ID-190: lido de worker QtConcurrent + escrito de pararSessao → UB sem atomic
     IEngineFactory* engineFactory_ = nullptr; // raw non-owning; ownership em JanelaPrincipal
     SecureBuffer<float> bufferAcumulado;
-    // ID-358: estado do AGC suave (makeup gain) entre blocos de captura.
-    // ganhoEstadoAgc_: EMA do ganho aplicado; 1.0 = unidade (sem amplificacao).
-    //   Inicia em 1.0 e converge suavemente ao ganho desejado (alfa=0.1 por bloco).
-    // hpfEstX_ / hpfEstY_: estado do filtro HPF 1-pole ~80 Hz (y[n] = a*(y[n-1]+x[n]-x[n-1])).
-    //   Ambos 0.0 ao inicio/reset — sem DC offset acumulado entre sessoes.
-    // Acessados so na thread do objeto (processarAudio e slot) — sem mutex.
-    float ganhoEstadoAgc_ = 1.0f;
-    float hpfEstX_ = 0.0f;
-    float hpfEstY_ = 0.0f;
-
-    // ID-322 / R1.5: estado do chunking VAD-driven. `houveFalaNoBuffer` e setado
-    // quando o VAD acusa voz no bloco recebido; e o "houveFala" da politica de
-    // despacho (fim de fala so corta uma janela que CONTEM fala). Resetado ao
-    // despachar a janela e em pararSessao() junto com o bufferAcumulado. Acessado so
-    // na thread do objeto (processarAudio e slot de amostrasProntas) -- sem mutex.
+    // ID-322 / R1.5: estado do chunking VAD-driven. `houveFalaNoBuffer` é setado
+    // quando o VAD acusa voz no bloco recebido; é o "houveFala" da política de
+    // despacho (fim de fala só corta uma janela que CONTÉM fala). Resetado ao
+    // despachar a janela e em pararSessao() junto com o bufferAcumulado. Acessado só
+    // na thread do objeto (processarAudio é slot de amostrasProntas) — sem mutex.
     bool houveFalaNoBuffer = false;
     // Fix de performance: silêncio contíguo no FIM do buffer, acumulado de forma
     // INCREMENTAL (O(bloco)) a cada callback — substitui o segmentosFala neural O(n²)
@@ -733,71 +723,6 @@ double Foundation::calcularRmsBloco(const std::vector<float>& bloco) {
     return std::sqrt(somaQuad / static_cast<double>(bloco.size()));
 }
 
-// ── ID-358: AGC suave (makeup gain) em captura (pura, estatica) ────────────────────────
-//
-// Objetivo: levantar voz fraca/distante (paciente longe do mic) sem amplificar silencio nem
-// gerar pumping audivel entre blocos. Chamada DEPOIS do supressor (RNNoise) e ANTES de
-// acumular no bufferAcumulado/pcmSessao — assim VAD, STT e diarizacao recebem o sinal
-// nivelado. Conservador por design: ganhoMax=6.0 (~15.6 dB), EMA alfa=0.1.
-//
-// Cadeia (in-place):
-//   1. HPF 1-pole ~80 Hz  — remove rumble e DC offset, coef a≈0.99 para 16 kHz.
-//   2. RMS do bloco HPF-filtrado → ganhoDesejado (clamped [1, ganhoMax]).
-//   3. Slew EMA: ganhoEstado = 0.9*ganhoEstado + 0.1*ganhoDesejado.
-//   4. Aplica ganhoEstado a cada amostra.
-//   5. Soft-limiter: clamp em [-1, 1].
-//
-// Estados persistentes entre blocos (passados por referencia): ganhoEstado (EMA do ganho)
-// + hpfEstX/hpfEstY (coefs do filtro). Todos resetados a 1.0/0.0/0.0 em iniciar/pararSessao.
-void Foundation::aplicarAgcCaptura(std::vector<float>& bloco, float& ganhoEstado, float& hpfEstX,
-                                   float& hpfEstY) {
-    if (bloco.empty())
-        return;
-
-    // Constantes do AGC (calibradas para 16 kHz mono, contexto medico 2-falantes).
-    //   kAlvo      : RMS alvo apos makeup gain (~10 % de FS -- confortavel sem saturar).
-    //   kPisoRuido : abaixo deste RMS o ganho volta a 1.0 (nao amplifica silencio/ruido).
-    //   kGanhoMax  : teto de amplificacao = 6x (~15.6 dB).
-    //   kHpfA      : coeficiente do HPF 1-pole p/ ~80 Hz @ 16 kHz  (a = 2pi*f/Fs corr.).
-    //   kEmaAlfa   : peso do ganho desejado no slew (0.1 = ~10 blocos p/ convergir).
-    constexpr float kAlvo = 0.10f;
-    constexpr float kPisoRuido = 0.005f;
-    constexpr float kGanhoMax = 6.0f;
-    // a = RC/(RC + dt) ≈ 1 - 2*pi*f*dt = 1 - 2*pi*80/16000 ≈ 0.99 (1-pole HPF IIR).
-    constexpr float kHpfA = 0.9969f;
-    constexpr float kEmaAlfa = 0.1f;
-
-    // -- (1) HPF 1-pole: y[n] = a*(y[n-1] + x[n] - x[n-1]) --
-    // Remove DC e energia abaixo de ~80 Hz (rumble, ruido de ar condicionado).
-    // Opera in-place; estado hpfEstX/hpfEstY persiste entre chamadas (streaming).
-    for (float& s : bloco) {
-        const float xn = s;
-        const float yn = kHpfA * (hpfEstY + xn - hpfEstX);
-        hpfEstX = xn;
-        hpfEstY = yn;
-        s = yn;
-    }
-
-    // -- (2) RMS do bloco (pos-HPF) --
-    double somaQ = 0.0;
-    for (float s : bloco)
-        somaQ += static_cast<double>(s) * static_cast<double>(s);
-    const float rms = static_cast<float>(std::sqrt(somaQ / static_cast<double>(bloco.size())));
-
-    // -- (3) Ganho desejado: clamped [1, ganhoMax]; 1.0 se silencio (rms < piso) --
-    float ganhoDesejado = 1.0f;
-    if (rms >= kPisoRuido)
-        ganhoDesejado = std::clamp(kAlvo / rms, 1.0f, kGanhoMax);
-
-    // -- (4) Slew via EMA: suaviza a transicao entre blocos (anti-pumping) --
-    ganhoEstado = ganhoEstado * (1.0f - kEmaAlfa) + ganhoDesejado * kEmaAlfa;
-
-    // -- (5) Aplica ganho + soft-limiter --
-    for (float& s : bloco) {
-        s = std::clamp(s * ganhoEstado, -1.0f, 1.0f);
-    }
-}
-
 // ── ID-347: política de decode INTERMEDIÁRIO (texto parcial ao vivo) (pura) ─────────
 // Todas as condições são obrigatórias (AND). Ordem barata→cara; emVoo primeiro (skip mais
 // frequente). Ver foundation.hpp para o racional clínico de cada limiar.
@@ -956,15 +881,6 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     // (sem realloc), então as amostras "cortadas" continuam no bloco e são zeradas
     // pelo cleanse do SecureBuffer no fim do escopo (LGPD).
     pimpl_->supressor->processar(samplesFloat.vector());
-
-    // ID-358: AGC suave (makeup gain) — levanta voz fraca/distante sem amplificar
-    // silencio nem causar pumping. Chamada APOS o supressor (RNNoise, se ativo) e
-    // ANTES de acumular: VAD + STT + diarizacao recebem o sinal nivelado.
-    // SEMPRE ligado (decisao do lider ratificada pelo board). Estado persiste entre
-    // blocos (ganhoEstadoAgc_/hpfEstX_/hpfEstY_ resetados em iniciar/pararSessao).
-    aplicarAgcCaptura(samplesFloat.vector(), pimpl_->ganhoEstadoAgc_, pimpl_->hpfEstX_,
-                      pimpl_->hpfEstY_);
-
     // ID-275: o acúmulo cresce o bufferAcumulado, então NÃO pode ser feito via
     // bufferAcumulado.vector().insert(...) — isso realocaria o std::vector interno
     // por fora do SecureBuffer e liberaria o bloco antigo (PCM/LGPD) SEM cleanse.
@@ -1323,11 +1239,6 @@ bool Foundation::iniciarSessao() {
         pimpl_->houveFalaNoBuffer = false;
         pimpl_->silencioFinalMs = 0;
         pimpl_->nivelFalaEma = 0.0;
-        // ID-358: estado do AGC parte limpo a cada sessao (sem DC nem ganho residual
-        // de sessao anterior que poderia distorcer a calibracao relativa de nivelFalaEma).
-        pimpl_->ganhoEstadoAgc_ = 1.0f;
-        pimpl_->hpfEstX_ = 0.0f;
-        pimpl_->hpfEstY_ = 0.0f;
         // ID-347: estado do decode intermediário também parte limpo a cada sessão.
         pimpl_->intermediarioEmVoo.store(false, std::memory_order_release);
         pimpl_->ultimoIntermediarioMs = 0;
@@ -1359,10 +1270,6 @@ void Foundation::pararSessao() {
     pimpl_->houveFalaNoBuffer = false;
     pimpl_->silencioFinalMs = 0;
     pimpl_->nivelFalaEma = 0.0; // referência relativa de fala não sobrevive à sessão
-    // ID-358: zera estado do AGC (gain residual nao deve sobreviver entre sessoes).
-    pimpl_->ganhoEstadoAgc_ = 1.0f;
-    pimpl_->hpfEstX_ = 0.0f;
-    pimpl_->hpfEstY_ = 0.0f;
 
     // (2) DRENA os workers de transcrição em voo ANTES de tocar o pcmSessao/sessaoId.
     // Invariante de threading (R2-T3a): a diarização em lote lê o pcmSessao acumulado e
@@ -1428,10 +1335,6 @@ void Foundation::pararSessao() {
     pimpl_->houveFalaNoBuffer = false; // ID-322: reseta o estado do chunking VAD-driven
     pimpl_->silencioFinalMs = 0;
     pimpl_->nivelFalaEma = 0.0; // referência relativa de fala não sobrevive à sessão
-    // ID-358: zera estado do AGC (gain residual nao deve sobreviver entre sessoes).
-    pimpl_->ganhoEstadoAgc_ = 1.0f;
-    pimpl_->hpfEstX_ = 0.0f;
-    pimpl_->hpfEstY_ = 0.0f;
 
     emit statusAlterado("Pronto");
 
