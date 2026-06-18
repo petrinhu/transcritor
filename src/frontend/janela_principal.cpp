@@ -132,6 +132,7 @@ struct JanelaPrincipal::Impl {
     QAction* actParar = nullptr;
     QAction* actCopiar = nullptr;
     QAction* actSalvar = nullptr;
+    QAction* actExportDiarizado = nullptr; // ID-SDD-TASK3: exportar SRT + TXT em par
     QAction* actTema = nullptr;
     QAction* actMini = nullptr;
     QAction* actPrivacidade = nullptr;
@@ -324,6 +325,18 @@ void JanelaPrincipal::setupActions() {
     pimpl_->actSalvar->setToolTip("Exportar transcrição");
     pimpl_->actSalvar->setStatusTip("Salva a transcrição em um arquivo");
     connect(pimpl_->actSalvar, &QAction::triggered, this, &JanelaPrincipal::exportarTranscricao);
+
+    // ID-SDD-TASK3: exporta dois arquivos de uma vez (SRT diarizado + TXT com data-hora).
+    // O gate de revisao de falantes e o aviso LGPD rodam uma unica vez, antes dos dois
+    // exportar, reutilizando o mesmo fluxo de exportarTranscricao.
+    pimpl_->actExportDiarizado = new QAction("📄 Exportar diarizado (SRT + TXT)", this);
+    pimpl_->actExportDiarizado->setShortcut(QKeySequence("Ctrl+Shift+S"));
+    pimpl_->actExportDiarizado->setToolTip(
+        "Exportar legenda diarizada (.srt) e transcript (.txt) simultaneamente");
+    pimpl_->actExportDiarizado->setStatusTip(
+        "Gera <base>.srt e <base>.txt com o mesmo conteudo revisado");
+    connect(pimpl_->actExportDiarizado, &QAction::triggered, this,
+            &JanelaPrincipal::exportarDiarizadoSrtTxt);
 
     pimpl_->actTema = new QAction(pimpl_->themeMgr->themeIconName(), this);
     pimpl_->actTema->setToolTip("Alternar tema");
@@ -526,6 +539,7 @@ void JanelaPrincipal::setupMenu() {
     auto* menuArquivo = menuBar()->addMenu("&Arquivo");
     menuArquivo->addAction(pimpl_->actAbrir);
     menuArquivo->addAction(pimpl_->actSalvar);
+    menuArquivo->addAction(pimpl_->actExportDiarizado); // ID-SDD-TASK3
     menuArquivo->addSeparator();
     menuArquivo->addAction("Sair", QKeySequence::Quit, qApp, &QApplication::quit);
 
@@ -1730,6 +1744,138 @@ void JanelaPrincipal::exportarTranscricao() {
         break;
     }
     QMessageBox::critical(this, "Erro", erro);
+}
+
+// ID-SDD-TASK3: exporta em par atomico SRT (legenda diarizada) + TXT (transcript com
+// data-hora) a partir do mesmo conjunto de segmentos/aliases revisados. O gate de
+// revisao de falantes e o aviso LGPD rodam uma unica vez — identico ao fluxo de
+// exportarTranscricao — antes de qualquer escrita em disco.
+void JanelaPrincipal::exportarDiarizadoSrtTxt() {
+    if (pimpl_->segmentosExibidos_.isEmpty() &&
+        pimpl_->editorTranscricao->toPlainText().isEmpty()) {
+        QMessageBox::warning(this, "Aviso", "Nao ha texto para exportar.");
+        return;
+    }
+
+    QSettings settings;
+
+    // Gate de revisao nominal — identico ao exportarTranscricao. Roda uma vez para
+    // os dois arquivos; falantes descartados sao filtrados do conjunto exportado.
+    QStringList descartadosExport;
+    {
+        const QStringList pendentes =
+            GateRevisaoFalantes::pendentes(pimpl_->segmentosExibidos_, pimpl_->aliasesAtuais_);
+        if (!pendentes.isEmpty()) {
+            DialogoRevisaoFalantes dialogo(pendentes, pimpl_->aliasesAtuais_, this);
+            connect(&dialogo, &DialogoRevisaoFalantes::falanteNomeado, this,
+                    &JanelaPrincipal::onFalanteRenomeado);
+            if (dialogo.exec() != QDialog::Accepted)
+                return;
+            descartadosExport = dialogo.descartados();
+        }
+    }
+
+    // Aviso LGPD — identico ao exportarTranscricao. Roda uma vez para o par.
+    const bool avisoSuprimido =
+        settings.value(SK::kExportAvisoLgpd).toString() == QStringLiteral("nao_mostrar");
+    if (!avisoSuprimido) {
+        QDialog aviso(this);
+        aviso.setWindowTitle("Atencao -- Dados clinicos");
+        auto* layout = new QVBoxLayout(&aviso);
+
+        auto* texto = new QLabel("Este arquivo contera dados clinicos em texto claro.\n"
+                                 "Mascaramento por regex nao substitui desidentificacao. "
+                                 "Proteja os arquivos exportados.",
+                                 &aviso);
+        texto->setWordWrap(true);
+        layout->addWidget(texto);
+
+        auto* naoMostrar = new QCheckBox("Nao mostrar novamente", &aviso);
+        layout->addWidget(naoMostrar);
+
+        auto* botoes = new QHBoxLayout();
+        auto* botaoCancelar = new QPushButton("Cancelar", &aviso);
+        auto* botaoOk = new QPushButton("OK", &aviso);
+        botaoOk->setDefault(true);
+        botoes->addStretch();
+        botoes->addWidget(botaoCancelar);
+        botoes->addWidget(botaoOk);
+        layout->addLayout(botoes);
+
+        connect(botaoOk, &QPushButton::clicked, &aviso, &QDialog::accept);
+        connect(botaoCancelar, &QPushButton::clicked, &aviso, &QDialog::reject);
+
+        if (aviso.exec() != QDialog::Accepted)
+            return;
+        if (naoMostrar->isChecked())
+            settings.setValue(SK::kExportAvisoLgpd, QStringLiteral("nao_mostrar"));
+    }
+
+    // Resolve pasta de destino — identica a exportarTranscricao.
+    QString tipo = settings.value(SK::kUiTipoPastaSaida, "padrao").toString();
+    QString pasta;
+    if (tipo == "desktop") {
+        pasta = QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
+    } else if (tipo == "custom") {
+        pasta = settings.value(SK::kUiPastaSaida, QDir::homePath()).toString();
+    } else {
+        pasta = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    }
+
+    // Pede ao usuario o caminho base via QFileDialog. A extensao sugerida e .srt;
+    // o nome base e reutilizado para derivar ambos os arquivos.
+    const QString timestamp = QDateTime::currentDateTime().toString("yyyy-MM-dd_HH-mm-ss");
+    const QString sugestao = QDir(pasta).filePath(QString("Transcricao_%1.srt").arg(timestamp));
+    const QString caminhoEscolhido = QFileDialog::getSaveFileName(
+        this, "Exportar diarizado (SRT + TXT) -- escolha o arquivo SRT", sugestao,
+        "Legenda SRT (*.srt)");
+    if (caminhoEscolhido.isEmpty())
+        return; // usuario cancelou
+
+    // Deriva a base (sem extensao) para os dois caminhos de saida.
+    const QFileInfo fi(caminhoEscolhido);
+    const QString base = fi.path() + "/" + fi.completeBaseName();
+
+    // Conjunto de segmentos revisados (falantes descartados filtrados) — unico para
+    // os dois exports. A mascara de PII roda dentro do ControladorExport.
+    const QVector<SegmentoTranscricao> segmentosExport =
+        GateRevisaoFalantes::filtrarDescartados(pimpl_->segmentosExibidos_, descartadosExport);
+    const QString textoFallback = pimpl_->editorTranscricao->toPlainText();
+
+    // Exporta SRT (idFormato=1) e TXT (idFormato=2) com o mesmo conteudo.
+    const auto rSrt = pimpl_->controladorExport_->exportar(segmentosExport, pimpl_->aliasesAtuais_,
+                                                           /*SRT*/ 1, textoFallback, base + ".srt");
+    const auto rTxt = pimpl_->controladorExport_->exportar(segmentosExport, pimpl_->aliasesAtuais_,
+                                                           /*TXT*/ 2, textoFallback, base + ".txt");
+
+    // Trata erros com o mesmo padrao de mensagens de exportarTranscricao.
+    const auto descricaoErro = [](ErroExport e, const QString& path) -> QString {
+        switch (e) {
+        case ErroExport::PathVazio:
+            return "Destino do arquivo nao definido.";
+        case ErroExport::SemConteudo:
+            return "Nao ha texto para exportar.";
+        case ErroExport::FalhaEscrita:
+            return "Falha ao criar o arquivo em:\n" + path;
+        }
+        return "Erro desconhecido.";
+    };
+
+    QStringList erros;
+    if (!rSrt)
+        erros << descricaoErro(rSrt.error(), base + ".srt");
+    if (!rTxt)
+        erros << descricaoErro(rTxt.error(), base + ".txt");
+
+    if (!erros.isEmpty()) {
+        QMessageBox::critical(this, "Erro ao exportar", erros.join("\n\n"));
+        return;
+    }
+
+    // Sucesso: ambos os arquivos foram gerados.
+    pimpl_->labelStatus->setText(QString("Exportado: %1.srt + %1.txt").arg(fi.completeBaseName()));
+    QMessageBox::information(this, "Exportacao concluida",
+                             QString("Arquivos exportados com sucesso:\n%1.srt\n%1.txt").arg(base));
 }
 
 void JanelaPrincipal::abrirAjuda() {

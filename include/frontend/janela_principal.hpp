@@ -56,6 +56,7 @@ private slots:
     void alternarTema();
     void copiarParaClipboard();
     void exportarTranscricao();
+    void exportarDiarizadoSrtTxt(); // ID-SDD-TASK3: exporta SRT + TXT em par atomico
     void alternarModoMini();
     void alternarPrivacidade();
     void adicionarTermoDicionario();
