@@ -1,4 +1,5 @@
 #include "middleware/processador_vad.hpp"
+#include "foundation/audio_constants.hpp"
 #include <QDebug>
 #include <algorithm>
 #include <cmath>
@@ -21,7 +22,7 @@ bool debugAudioAtivo() {
  */
 
 struct ProcessadorVAD::Impl {
-    int sampleRate = 16000;
+    int sampleRate = audio::kSampleRate;
     // ID-311: limiar HÍBRIDO robusto para hardware distribuível. O critério é
     //   rms > max(piso, ruido_fundo * FATOR)
     // - `piso` (absoluto) capta fala de mic fraco (medido ~0.02–0.04 no Alder Lake)

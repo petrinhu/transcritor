@@ -1,4 +1,5 @@
 #include "backend/leitor_escritor_arquivos.hpp"
+#include "foundation/audio_constants.hpp"
 #include <QDataStream>
 #include <QDebug>
 #include <QFile>
@@ -87,7 +88,7 @@ std::vector<float> LeitorEscritorArquivos::carregarAudio(const QString& caminho)
     AVChannelLayout out_ch_layout;
     av_channel_layout_default(&out_ch_layout, 1);
     av_opt_set_chlayout(swr_ctx, "out_chlayout", &out_ch_layout, 0);
-    av_opt_set_int(swr_ctx, "out_sample_rate", 16000, 0);
+    av_opt_set_int(swr_ctx, "out_sample_rate", audio::kSampleRate, 0);
     av_opt_set_sample_fmt(swr_ctx, "out_sample_fmt", AV_SAMPLE_FMT_FLT, 0);
     // ID-191: swr_init pode falhar; contextos não liberados em falha → leak.
     // ID-279: branch de falha inalcançável por teste funcional (in/out derivam de
@@ -110,8 +111,8 @@ std::vector<float> LeitorEscritorArquivos::carregarAudio(const QString& caminho)
                 while (avcodec_receive_frame(codec_ctx, frame) >= 0) {
                     uint8_t* out_data[1];
                     int out_samples = static_cast<int>(av_rescale_rnd(
-                        swr_get_delay(swr_ctx, codec_ctx->sample_rate) + frame->nb_samples, 16000,
-                        codec_ctx->sample_rate, AV_ROUND_UP));
+                        swr_get_delay(swr_ctx, codec_ctx->sample_rate) + frame->nb_samples,
+                        audio::kSampleRate, codec_ctx->sample_rate, AV_ROUND_UP));
 
                     std::vector<float> temp_buf(out_samples);
                     out_data[0] = reinterpret_cast<uint8_t*>(temp_buf.data());

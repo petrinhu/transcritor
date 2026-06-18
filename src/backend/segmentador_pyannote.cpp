@@ -1,4 +1,5 @@
 #include "backend/segmentador_pyannote.hpp"
+#include "foundation/audio_constants.hpp"
 
 #include <QDebug>
 #include <QFile>
@@ -33,7 +34,8 @@
 namespace {
 
 // ── Parâmetros do front-end acústico (pyannote/segmentation-3.0) ───────────────
-constexpr int kSampleRate = 16000;
+// kSampleRate: fonte unica da verdade em audio_constants.hpp (audio::kSampleRate).
+constexpr int kSampleRate = audio::kSampleRate;
 constexpr int kJanelaSeg = 5;                         // segundos por janela
 constexpr int kJanelaSamp = kSampleRate * kJanelaSeg; // 80 000 samples
 constexpr int kHopLen = 160;                          // 10 ms @ 16 kHz

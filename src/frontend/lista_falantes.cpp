@@ -1,5 +1,6 @@
 // src/frontend/lista_falantes.cpp
 #include "frontend/lista_falantes.hpp"
+#include "utils/settings_keys.hpp"
 #include <QAction>
 #include <QApplication>
 #include <QContextMenuEvent>
@@ -45,7 +46,8 @@ void ListaFalantes::adicionarFalante(const QString& falanteId, const QString& di
     // genéricas para contagem/cor. "Desconhecido" é o id usado quando o embedding é
     // vazio (frame sem áudio) — tratá-lo como gatilho garante o aviso mesmo que a UI
     // não tenha visto os slots intermediários.
-    const bool ehEstourado = falanteId.compare("Desconhecido", Qt::CaseInsensitive) == 0;
+    const bool ehEstourado =
+        falanteId.compare(QLatin1String(SK::kFalanteDesconhecido), Qt::CaseInsensitive) == 0;
     if (!ehEstourado)
         ++pacientes_;
 
@@ -99,7 +101,8 @@ void ListaFalantes::removerFalante(const QString& falanteId) {
         if (item(i)->data(Qt::UserRole).toString() == falanteId) {
             // R2-T1: clustering puro — todo falante (pessoa_x) conta; só "Desconhecido"
             // (embedding vazio) fica fora da contagem de teto.
-            const bool ehEstourado = falanteId.compare("Desconhecido", Qt::CaseInsensitive) == 0;
+            const bool ehEstourado = falanteId.compare(QLatin1String(SK::kFalanteDesconhecido),
+                                                       Qt::CaseInsensitive) == 0;
             if (!ehEstourado && pacientes_ > 0)
                 --pacientes_;
 
@@ -126,7 +129,8 @@ void ListaFalantes::fundirFalantes(const QString& idOrigem, const QString& idDes
         if (item(i)->data(Qt::UserRole).toString() == idOrigem) {
             // R2-T1: clustering puro — todo falante (pessoa_x) conta; só "Desconhecido"
             // (embedding vazio) fica fora da contagem de teto.
-            const bool ehEstourado = idOrigem.compare("Desconhecido", Qt::CaseInsensitive) == 0;
+            const bool ehEstourado =
+                idOrigem.compare(QLatin1String(SK::kFalanteDesconhecido), Qt::CaseInsensitive) == 0;
             if (!ehEstourado && pacientes_ > 0)
                 --pacientes_;
 

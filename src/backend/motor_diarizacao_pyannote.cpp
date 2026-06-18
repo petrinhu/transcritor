@@ -1,7 +1,7 @@
 #include "backend/motor_diarizacao_pyannote.hpp"
 #include "backend/segmentador_pyannote.hpp"
 #include "middleware/gerenciador_embeddings.hpp"
-#include "utils/settings_keys.hpp"
+#include "utils/settings_keys.hpp" // SK::kFalanteDesconhecido e demais constantes
 
 #include <QDebug>
 #include <QDir>
@@ -239,7 +239,7 @@ QString MotorDiarizacaoPyannoteCpp::identificarFalante(const std::vector<float>&
     // "nunca Desconhecido" do ID-293a vale para VOZES REAIS no overflow do teto (bloco 3
     // adiante), não para este caso degenerado de ausência de sinal.
     if (embedding.empty())
-        return "Desconhecido";
+        return QLatin1String(SK::kFalanteDesconhecido);
     std::lock_guard<std::mutex> lk(pimpl_->mutexFalantes_);
 
     // R2-T1 (decisão do líder, NÃO-negociável): a diarização é CLUSTERING NÃO-SUPERVISIONADO

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "foundation/audio_constants.hpp"
 #include "foundation/secure_memory.hpp"
 #include <vector>
 
@@ -18,9 +19,9 @@
  * método. Fail-secure por construção.
  */
 struct IAudioFrame {
-    SecureVec<float> pcm;   ///< Amostras PCM; zeroadas no dtor/realloc.
-    int sampleRate = 16000; ///< Taxa de amostragem em Hz (default 16 kHz).
-    int canais = 1;         ///< Número de canais (default mono).
+    SecureVec<float> pcm;                ///< Amostras PCM; zeroadas no dtor/realloc.
+    int sampleRate = audio::kSampleRate; ///< Taxa de amostragem em Hz (default 16 kHz).
+    int canais = 1;                      ///< Número de canais (default mono).
 
     IAudioFrame() = default;
 
@@ -31,6 +32,6 @@ struct IAudioFrame {
      * pipeline (ex.: converterParaFloat → IAudioFrame). Movimentos internos posteriores
      * do IAudioFrame não copiam.
      */
-    explicit IAudioFrame(std::vector<float> data, int sr = 16000, int ch = 1)
+    explicit IAudioFrame(std::vector<float> data, int sr = audio::kSampleRate, int ch = 1)
         : pcm(data.begin(), data.end()), sampleRate(sr), canais(ch) {}
 };

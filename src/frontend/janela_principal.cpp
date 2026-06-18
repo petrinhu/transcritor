@@ -66,6 +66,7 @@
 #include "frontend/dialogo_sessao.hpp"
 #include "frontend/doctor_lock.hpp"
 #include "middleware/anonimizador_lgpd.hpp"
+#include "middleware/seletor_engine.hpp"
 #include "utils/logger.hpp"
 
 #include "backend/gerenciador_banco.hpp"
@@ -1951,7 +1952,9 @@ void JanelaPrincipal::atualizarStatusHardware() {
                 // ler aqui não viola clean arch (mesmo padrão de ID-17/ID-10) nem incha a
                 // porta IFoundation com um getter de nome de engine (ISP).
                 const QString engine =
-                    QSettings{}.value(SK::kAiEngine, QStringLiteral("whisper")).toString();
+                    QSettings{}
+                        .value(SK::kAiEngine, QLatin1String(SeletorEngine::kEngineWhisper))
+                        .toString();
                 guard->pimpl_->labelHardwareStatus->setText(
                     QString("🧠 %1 | 💻 CPU: %2% | 🚀 GPU: %3  ")
                         .arg(engine)

@@ -1,4 +1,5 @@
 #include "backend/motor_diarizacao_sherpa.hpp"
+#include "utils/settings_keys.hpp"
 
 #include <QDebug>
 #include <QDir>
@@ -127,7 +128,7 @@ std::vector<SegmentoFalante> MotorDiarizacaoSherpa::diarizar(const SecureVec<flo
     // num_clusters > 0 => nº de falantes FIXO (deterministico). Evita o over-cluster de
     // 87 falantes que o modo auto (0) produziu na sala real com 2 pessoas.
     const int nFalantes =
-        QSettings().value(QStringLiteral("diarizacao/n_falantes"), kFalantesDefault).toInt();
+        QSettings().value(SK::kDiarizacaoNFalantes, SK::kDiarizacaoNFalantesDefault).toInt();
     config.clustering.num_clusters = (nFalantes >= 2 && nFalantes <= 4) ? nFalantes : 0;
     config.clustering.threshold = kThresholdClustering;
     config.min_duration_on = kMinDuracaoOn;

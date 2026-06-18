@@ -1,4 +1,5 @@
 #include "middleware/gerenciador_embeddings.hpp"
+#include "foundation/audio_constants.hpp"
 #include "utils/fft_real.hpp" // A1/ADR-0006: FFT r2c via pocketfft (BSD-3), ex-FFTW3F
 #include "utils/settings_keys.hpp"
 #include <QDataStream>
@@ -83,7 +84,8 @@ void cleanseByteArray(QByteArray& b) {
 //   janela POVEY, escala mel HTK/Kaldi, use_power true, log fbank true.
 //   high_freq = -400 (=> Nyquist-400 = 7600 Hz), low_freq = 20 (default Kaldi).
 //   CMN GLOBAL mean-only aplicado sobre [T,80] ao final.
-constexpr int kSampleRate = 16000;
+// kSampleRate: fonte unica da verdade em audio_constants.hpp (audio::kSampleRate).
+constexpr int kSampleRate = audio::kSampleRate;
 constexpr int kHopLen = 160;           // frame_shift 10 ms @ 16 kHz
 constexpr int kFrameLen = 400;         // frame_length 25 ms @ 16 kHz
 constexpr int kNFft = 512;             // round_to_power_of_two(400)

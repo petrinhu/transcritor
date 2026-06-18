@@ -1,6 +1,7 @@
 #pragma once
 
 #include "foundation/IDiarizadorLote.hpp"
+#include "utils/settings_keys.hpp"
 #include <QString>
 #include <memory>
 #include <vector>
@@ -68,9 +69,10 @@ public:
     static constexpr float kThresholdClustering = 0.5f;
 
     // Nr de falantes default da consulta (medico + paciente). Configuravel em
-    // QSettings["diarizacao/n_falantes"] (2 a 4: + acompanhantes). num_clusters fixo
+    // QSettings[SK::kDiarizacaoNFalantes] (2 a 4: + acompanhantes). num_clusters fixo
     // torna a diarizacao DETERMINISTICA (anti over-cluster: auto deu 87 p/ 2 pessoas).
-    static constexpr int kFalantesDefault = 2;
+    // Alias para SK::kDiarizacaoNFalantesDefault -- fonte unica da verdade.
+    static constexpr int kFalantesDefault = SK::kDiarizacaoNFalantesDefault;
 
     // Diarizacao em lote roda em CPU multi-thread: MEDIDO ~2x mais rapido que CUDA
     // para estes modelos pequenos (pyannote 6MB + CAM++ 28MB) E libera a VRAM (4GB)

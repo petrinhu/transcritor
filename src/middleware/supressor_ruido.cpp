@@ -1,11 +1,12 @@
 #include "middleware/supressor_ruido.hpp"
+#include "foundation/audio_constants.hpp"
 #include <QDebug>
 #include <openssl/crypto.h>
 #include <rnnoise.h>
 
 struct SupressorRuido::Impl {
     DenoiseState* st = nullptr;
-    int taxa = 16000;
+    int taxa = audio::kSampleRate;
     // ID-311: estágio RNNoise DESLIGADO por default (bypass). Ver definirHabilitado
     // no header — o caminho zero-pad 160→480 destrói a voz; só religar após o
     // conserto com resample real 48k. Em produção, foundation.cpp mantém desligado.

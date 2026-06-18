@@ -8,6 +8,7 @@
 #include "foundation/IAliasMapCache.hpp"
 #include "foundation/IProcessadorComandos.hpp" // ID-183: tipo de retorno de comandos()
 #include "foundation/IRepositorioSegmentos.hpp"
+#include "foundation/audio_constants.hpp"
 #include "foundation/segmento_transcricao.hpp"
 #include "middleware/anonimizador_lgpd.hpp"
 #include "middleware/detector_gpu.hpp"
@@ -72,7 +73,7 @@ bool debugAudioAtivo() {
 // engine selecionado.
 QString resolverCaminhoModelo(const QString& engine, const QString& nomeModelo,
                               GerenciadorModelos* gerenciador) {
-    if (engine == QStringLiteral("whisper-sherpa")) {
+    if (engine == QLatin1String(SeletorEngine::kEngineSherpa)) {
         const QString dirModelos =
             QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) +
             QStringLiteral("/models");
@@ -88,7 +89,7 @@ QString resolverCaminhoModelo(const QString& engine, const QString& nomeModelo,
 bool modeloExisteNoDisco(const QString& engine, const QString& caminho) {
     if (caminho.isEmpty())
         return false;
-    if (engine == QStringLiteral("whisper-sherpa"))
+    if (engine == QLatin1String(SeletorEngine::kEngineSherpa))
         return MotorSherpaWhisper::modeloPresenteEm(caminho);
     return QFile::exists(caminho);
 }
@@ -303,11 +304,11 @@ bool Foundation::inicializar() {
         }
 
         // R1.4: engine STT selecionado por VENDOR de GPU (default/recomendação),
-        // respeitando override EXPLÍCITO do usuário. NVIDIA → "whisper-sherpa"
+        // respeitando override EXPLÍCITO do usuário. NVIDIA → kEngineSherpa
         // (sherpa-onnx/CUDA, se compilado/registrado — C4); AMD/Intel/CPU →
-        // "whisper" (whisper.cpp/Vulkan). Reusado abaixo para resolver o caminho do
-        // modelo (ciente do engine). Default fora do path de produção: "whisper".
-        QString engineEfetivo = QStringLiteral("whisper");
+        // kEngineWhisper (whisper.cpp/Vulkan). Reusado abaixo para resolver o caminho do
+        // modelo (ciente do engine). Default fora do path de produção: kEngineWhisper.
+        QString engineEfetivo = QString::fromLatin1(SeletorEngine::kEngineWhisper);
         if (!pimpl_->motor) {
             if (pimpl_->engineFactory_) {
                 // Override consciente persistido (vazio = "automático" → recomenda).
@@ -359,7 +360,7 @@ bool Foundation::inicializar() {
             }
             if (!pimpl_->motor) {
                 pimpl_->motor = std::make_unique<MotorWhisper>();
-                engineEfetivo = QStringLiteral("whisper");
+                engineEfetivo = QString::fromLatin1(SeletorEngine::kEngineWhisper);
             }
         }
 
@@ -420,7 +421,7 @@ bool Foundation::inicializar() {
 
         if (!pimpl_->supressor) {
             pimpl_->ownedSupressor = std::make_unique<SupressorRuido>();
-            pimpl_->ownedSupressor->inicializar(16000);
+            pimpl_->ownedSupressor->inicializar(audio::kSampleRate);
             // ID-311: supressor RNNoise entra DESLIGADO em produção (bypass). O
             // caminho zero-pad 160→480 atenuava a voz ~400× (RMS pós-supressor
             // ~0.0001), fechando o gate do VAD e impedindo o whisper de disparar.
@@ -808,7 +809,7 @@ void Foundation::diarizarLote(SecureVec<float> pcm, int sessaoId, int64_t inicio
     // (sherpa) zera sua cópia plaintext interna. Vetor vazio = sem fala/modelos ausentes.
     std::vector<SegmentoFalante> turnos;
     if (pimpl_->diarizadorLote_)
-        turnos = pimpl_->diarizadorLote_->diarizar(pcm, 16000);
+        turnos = pimpl_->diarizadorLote_->diarizar(pcm, audio::kSampleRate);
     // LGPD: zera o PCM local assim que a diarização o consumiu — não segura o áudio
     // biométrico mais do que o necessário (o SecureVec também zeraria no dtor; explícito).
     if (!pcm.empty())
@@ -930,7 +931,8 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
     // FIX DE PERFORMANCE: removido o kPisoVadMs e a chamada de segmentosFala (VAD NEURAL)
     // sobre o buffer inteiro — era O(n²) e entupia o slot. O fim-de-fala agora é medido
     // INCREMENTALMENTE por bloco (RMS), sem piso nem reprocessamento do buffer.
-    constexpr int64_t kSampleRate = 16000;
+    // kSampleRate: fonte unica da verdade em audio_constants.hpp (audio::kSampleRate).
+    constexpr int64_t kSampleRate = static_cast<int64_t>(audio::kSampleRate);
     constexpr int64_t kSilencioFimFalaMs =
         800;                            // ID-350: finaliza em pausa natural (ditado contínuo)
     constexpr int64_t kMinFalaMs = 250; // silero-vad min_speech_duration_ms
@@ -1070,7 +1072,8 @@ void Foundation::despacharAoMotor(std::vector<float>&& audio) {
 // concorrente). Lifetime: `this` vive enquanto o pimpl_ (e o motor) existem; os workers
 // são drenados no pararSessao()/dtor antes de qualquer destruição (sem UAF, lição ID-161).
 void Foundation::agendarIntermediario(const std::vector<float>& buffer, int64_t duracaoBufferMs) {
-    constexpr int64_t kSampleRate = 16000;
+    // kSampleRate: fonte unica da verdade em audio_constants.hpp (audio::kSampleRate).
+    constexpr int64_t kSampleRate = static_cast<int64_t>(audio::kSampleRate);
     constexpr int64_t kIntervaloIntermediarioMs = 1200; // espaçamento entre parciais
     constexpr int64_t kMinBufferIntermediarioMs = 1000; // mínimo p/ um parcial útil
     // ID-345: o whisper sherpa descarta áudio > 30 s SILENCIOSAMENTE. O parcial usa só a
@@ -1428,7 +1431,7 @@ QString Foundation::infoHardware() const {
 int Foundation::modeloSelecionadoMb() const {
     QSettings settings;
     const QString nome = settings.value(SK::kAiModeloPadrao, "base").toString();
-    const QString engine = settings.value(SK::kAiEngine, "whisper").toString();
+    const QString engine = settings.value(SK::kAiEngine, SeletorEngine::kEngineWhisper).toString();
 
     // Fonte de verdade preferida: tamanho REAL do arquivo em disco — é exatamente o
     // que vai para a VRAM. Mais fiel do que o sizeMB do catálogo (estimativa).

@@ -3,7 +3,9 @@
 #include "backend/gerenciador_modelos.hpp"
 #include "backend/motor_whisper.hpp" // ID-306/ID-135: avaliarModeloNaGpu (regra canônica de VRAM)
 #include "backend/resolvedor_chave_mestra.hpp" // R0c: chave-mestra do keystore p/ cifrar o nome
+#include "foundation/audio_constants.hpp"
 #include "middleware/detector_gpu.hpp"
+#include "middleware/seletor_engine.hpp"
 #include "utils/criptografia.hpp" // R0c: AES-256-GCM do nome do médico (PII — espelha doctor_lock)
 #include "utils/settings_keys.hpp"
 #include <QAudioDevice>
@@ -222,7 +224,7 @@ static constexpr int kIntervaloAmostraMs = 100;
 // (CapturadorAudio::formatoAudio) para validar exatamente o pipeline de produção.
 static QAudioFormat formatoTesteAudio() {
     QAudioFormat fmt;
-    fmt.setSampleRate(16000);
+    fmt.setSampleRate(audio::kSampleRate);
     fmt.setChannelCount(1);
     fmt.setSampleFormat(QAudioFormat::Int16);
     return fmt;
@@ -789,9 +791,9 @@ void ModelPage::popularEngines() {
     // Fallback: catálogo nulo → adiciona "whisper" como entrada e popula modelos.
     if (catalogo_.isNull()) {
         comboEngines_->addItem("Whisper.cpp");
-        comboEngines_->setItemData(0, QStringLiteral("whisper"), Qt::UserRole);
+        comboEngines_->setItemData(0, QLatin1String(SeletorEngine::kEngineWhisper), Qt::UserRole);
         comboEngines_->setCurrentIndex(0);
-        popularModelosDoEngine(QStringLiteral("whisper"));
+        popularModelosDoEngine(QLatin1String(SeletorEngine::kEngineWhisper));
         return;
     }
 

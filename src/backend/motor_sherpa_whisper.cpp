@@ -1,4 +1,5 @@
 #include "backend/motor_sherpa_whisper.hpp"
+#include "foundation/audio_constants.hpp"
 
 #include <QDebug>
 #include <QDir>
@@ -135,8 +136,10 @@ QString MotorSherpaWhisper::resolverIdioma(const QString& idioma) {
 // (offline-recognizer-whisper-impl.h). 30 s @ 16 kHz mono = 480000 amostras. Cortar > 30 s
 // aqui, com um qWarning no caller, torna a perda VISÍVEL (defense-in-depth).
 namespace {
-// 30 s a 16 kHz mono — o teto duro do whisper sherpa.
-constexpr size_t kMaxAmostras30s = static_cast<size_t>(30) * 16000; // 480000
+// 30 s a 16 kHz mono -- o teto duro do whisper sherpa.
+// kSampleRate: fonte unica da verdade em audio_constants.hpp (audio::kSampleRate).
+constexpr size_t kMaxAmostras30s =
+    static_cast<size_t>(30) * static_cast<size_t>(audio::kSampleRate); // 480000
 } // namespace
 
 size_t MotorSherpaWhisper::clampAmostras30s(size_t n) {
@@ -279,14 +282,16 @@ MotorSherpaWhisper::transcrever(IAudioFrame&& frame, const QString& idioma) {
         if (nProc < amostras.size()) {
             qWarning().noquote()
                 << "MotorSherpaWhisper: janela de"
-                << QString::number(static_cast<double>(amostras.size()) / 16000.0, 'f', 1)
+                << QString::number(static_cast<double>(amostras.size()) /
+                                       static_cast<double>(audio::kSampleRate),
+                                   'f', 1)
                 << "s > 30 s — o whisper sherpa trunca; processando só os primeiros 30 s "
                    "(ver ID-345)";
         }
         // sample_rate fixo 16 kHz mono (contrato do pipeline / IAudioFrame default).
         // amostras.data() é const float* contíguo do SecureVec — passado direto (só os
         // primeiros nProc são consumidos pelo recognizer).
-        stream.AcceptWaveform(16000, amostras.data(), static_cast<int32_t>(nProc));
+        stream.AcceptWaveform(audio::kSampleRate, amostras.data(), static_cast<int32_t>(nProc));
         pimpl_->recognizer_->Decode(&stream);
         const OfflineRecognizerResult r = pimpl_->recognizer_->GetResult(&stream);
         // O sherpa entrega texto UTF-8 decodificado diretamente.

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "foundation/audio_constants.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -73,7 +74,8 @@ public:
      * @return true se ao menos um frame de 30 ms contiver voz.
      */
     virtual bool temVozNoBloco(const std::vector<float>& amostras) {
-        constexpr std::size_t kFrame = (16000 * 30) / 1000; // 480 amostras = 30 ms @16k
+        constexpr std::size_t kFrame =
+            (static_cast<std::size_t>(audio::kSampleRate) * 30) / 1000; // 480 amostras = 30 ms @16k
         if (amostras.size() < kFrame)
             return detectarVoz(amostras);
         for (std::size_t i = 0; i + kFrame <= amostras.size(); i += kFrame) {
@@ -138,7 +140,7 @@ public:
      * @return Segmentos de fala em ordem temporal; vazio se só houver silêncio.
      */
     virtual std::vector<SegmentoFala> segmentosFala(const std::vector<float>& amostras) {
-        constexpr std::size_t kSampleRate = 16000;
+        constexpr std::size_t kSampleRate = static_cast<std::size_t>(audio::kSampleRate);
         constexpr std::size_t kFrame = (kSampleRate * 30) / 1000; // 480 amostras = 30 ms @16k
         std::vector<SegmentoFala> segmentos;
         if (kFrame == 0 || amostras.size() < kFrame)

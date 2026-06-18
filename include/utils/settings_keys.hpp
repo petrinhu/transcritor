@@ -137,4 +137,9 @@ inline constexpr const char* kEmbeddingDataCriacao = "lgpd/embedding_data_criaca
 //   (apenas um caminho de arquivo), por isso pode ficar em QSettings.
 inline constexpr const char* kEmbeddingPathLegado = "lgpd/embedding_path_legado";
 
+// Sentinela de falante nao-identificado (embedding vazio ou extracao falhou).
+// Usado pelo pipeline de diarizacao e pela UI de lista de falantes. Nao conta
+// para o teto de pacientes (tratado como slot especial, nao como pessoa real).
+inline constexpr const char* kFalanteDesconhecido = "Desconhecido";
+
 } // namespace SK

@@ -1,5 +1,6 @@
 #include "middleware/vad_silero_whisper.hpp"
 
+#include "foundation/audio_constants.hpp"
 #include "middleware/processador_vad.hpp"
 
 #include <QDebug>
@@ -64,7 +65,7 @@ struct VadSileroWhisper::Impl {
     ProcessadorVAD fallback; // RMS híbrido do ID-311; sempre construído e inicializado
     whisper_vad_params params = paramsMedicos();
 
-    Impl() { fallback.inicializar(16000); }
+    Impl() { fallback.inicializar(audio::kSampleRate); }
 };
 
 VadSileroWhisper::VadSileroWhisper(const std::string& caminhoModelo, bool usarGpu)
@@ -206,6 +207,6 @@ criarVadParaPipeline(const std::string& caminhoModeloVad, bool usarGpu,
 
     // Modelo ausente: ProcessadorVAD direto (RMS híbrido do ID-311), já inicializado.
     auto p = std::make_unique<ProcessadorVAD>();
-    p->inicializar(16000);
+    p->inicializar(audio::kSampleRate);
     return p;
 }

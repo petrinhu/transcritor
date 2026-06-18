@@ -1,4 +1,5 @@
 #include "backend/capturador_audio.hpp"
+#include "foundation/audio_constants.hpp"
 #include <QAudioDevice>
 #include <QDebug>
 #include <QPointer>
@@ -280,7 +281,7 @@ void CapturadorAudio::inicializarAudio(const QString& nomeDispositivo) {
 
     if (!dispositivo.isFormatSupported(formato)) {
         formato = dispositivo.preferredFormat();
-        formato.setSampleRate(16000);
+        formato.setSampleRate(audio::kSampleRate);
         formato.setChannelCount(1);
         formato.setSampleFormat(QAudioFormat::Int16);
 
@@ -325,7 +326,7 @@ std::pair<QByteArray, bool> CapturadorAudio::lerAudio(char* buf, size_t maxSize)
 
 QAudioFormat CapturadorAudio::formatoAudio() {
     QAudioFormat formato;
-    formato.setSampleRate(16000);
+    formato.setSampleRate(audio::kSampleRate);
     formato.setChannelCount(1);
     formato.setSampleFormat(QAudioFormat::Int16);
     return formato;

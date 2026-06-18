@@ -24,6 +24,7 @@
 #include "foundation/secure_memory.hpp"
 #include "middleware/alias_map_lru_cache.hpp"
 #include "middleware/gerenciador_dicionario.hpp"
+#include "middleware/seletor_engine.hpp"
 #include "utils/criptografia.hpp"
 #include "utils/formatador_json.hpp"
 #include "utils/formatador_markdown.hpp"
@@ -129,7 +130,7 @@ bool AppBootstrap::montar() {
     // ID-130/235: registrar engines antes de inicializar() e congelar o registry.
     pimpl_->engineRegistry_ = std::make_unique<EngineRegistry>();
     pimpl_->engineRegistry_->registrar(
-        "whisper",
+        SeletorEngine::kEngineWhisper,
         EngineMetadata{.nomeDisplay = "Whisper.cpp",
                        .idiomas = {"pt", "pt-BR", "*"},
                        .vramMinMB = 0,
@@ -143,7 +144,7 @@ bool AppBootstrap::montar() {
     // (MotorSherpaWhisper::compiladoComSherpa()).
     if (MotorSherpaWhisper::compiladoComSherpa()) {
         pimpl_->engineRegistry_->registrar(
-            "whisper-sherpa",
+            SeletorEngine::kEngineSherpa,
             EngineMetadata{.nomeDisplay = "Whisper large-v3 ONNX (sherpa-onnx, CUDA)",
                            .idiomas = {"pt", "pt-BR", "*"},
                            .vramMinMB = 3800,
