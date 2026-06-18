@@ -598,6 +598,16 @@ void JanelaPrincipal::setupConexoes() {
                 }
             });
 
+    // ID-364: sinais de comando de voz anteriormente emitidos mas nao conectados.
+    connect(pimpl_->foundation->comandos(), &IProcessadorComandos::comandoLimparSolicitado, this,
+            [this]() { pimpl_->editorTranscricao->clear(); });
+
+    connect(pimpl_->foundation->comandos(), &IProcessadorComandos::comandoCopiarSolicitado, this,
+            [this]() { pimpl_->actCopiar->trigger(); });
+
+    connect(pimpl_->foundation->comandos(), &IProcessadorComandos::comandoSalvarSolicitado, this,
+            [this]() { pimpl_->actSalvar->trigger(); });
+
     connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::ajudaSolicitada, this,
             &JanelaPrincipal::abrirAjuda);
     connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::falanteAtivoAlterado,
@@ -703,6 +713,12 @@ void JanelaPrincipal::setupConexoes() {
     // intermediarios (gravando, processando, pronto) sem logica duplicada na UI.
     connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::statusAlterado, this,
             [this](const QString& status) { pimpl_->labelStatus->setText(status); });
+    // ID-364: erroOcorrido era emitido em inicializar() mas nunca conectado -- erro silencioso.
+    connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::erroOcorrido, this,
+            [this](const QString& msg) {
+                pimpl_->labelStatus->setText(QString::fromUtf8("\xe2\x9d\x97 ") + msg);
+                QMessageBox::warning(this, "Erro de inicializacao", msg);
+            });
     // ID-28: renomear falante na lista
     connect(pimpl_->listaFalantes, &ListaFalantes::falanteRenomeado, this,
             &JanelaPrincipal::onFalanteRenomeado);
