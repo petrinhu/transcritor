@@ -26,7 +26,7 @@ public:
      * @brief Troca o ENGINE de transcrição em runtime (ID-136), não só o modelo.
      *
      * Diferença de trocarModelo(): aqui o IMotorTranscricao inteiro é substituído
-     * (ex.: Whisper → FasterWhisper → Vosk) via factory, e não apenas o arquivo de
+     * (ex.: Whisper → SherpaWhisper) via factory, e não apenas o arquivo de
      * modelo carregado no motor atual.
      *
      * Invariante protegido (mesmo de trocarModelo): "nunca há dois swaps simultâneos

@@ -15,7 +15,7 @@
 // Concretos do composition root — incluídos só aqui (não vazam no header público).
 #include "backend/EngineRegistry.hpp"
 #include "backend/gerenciador_banco.hpp"
-#include "backend/motor_faster_whisper.hpp"
+
 #include "backend/motor_sherpa_whisper.hpp"
 #include "backend/motor_whisper.hpp"
 #include "backend/resolvedor_chave_mestra.hpp"
@@ -136,13 +136,7 @@ bool AppBootstrap::montar() {
                        .descricao =
                            "OpenAI Whisper via whisper.cpp — engine padrão, suporte GPU/CPU"},
         []() { return std::make_unique<MotorWhisper>(); });
-    pimpl_->engineRegistry_->registrar(
-        "faster-whisper",
-        EngineMetadata{.nomeDisplay = "Faster-Whisper (CTranslate2)",
-                       .idiomas = {"pt", "pt-BR", "*"},
-                       .vramMinMB = 0,
-                       .descricao = "Whisper via CTranslate2 — até 4× mais rápido, CPU-only INT8"},
-        []() { return std::make_unique<MotorFasterWhisper>(); });
+
     // R1.3: sherpa-onnx (Whisper large-v3 ONNX CUDA). Registrado SÓ quando compilado
     // (HAS_SHERPA_ONNX) — C4: não oferecer um engine não-compilado, que transcreveria
     // vazio em silêncio. A consulta de capacidade é compile-time

@@ -60,41 +60,19 @@ bool debugAudioAtivo() {
     return ativo;
 }
 
-// ID-131b: resolução de caminho de modelo CIENTE DO ENGINE.
+// Resolucao de caminho de modelo ciente do engine.
 //
-// O whisper.cpp carrega um ARQUIVO único `ggml-<nome>.bin` — é o que
-// GerenciadorModelos::caminhoModelo() devolve. Já o faster-whisper/CTranslate2
-// carrega um DIRETÓRIO inteiro (model.bin + config.json + tokenizer.json +
-// vocabulary.json + preprocessor_config.json). Os dois formatos NÃO são
-// intercambiáveis: passar o ggml para o CT2 (ou o diretório para o whisper.cpp)
-// falha o carregamento.
+// whisper.cpp carrega um ARQUIVO unico `ggml-<nome>.bin` via GerenciadorModelos.
+// whisper-sherpa carrega um DIRETORIO (3 arquivos ONNX: encoder + decoder + tokens).
+// O subdir canonico e fixo (MotorSherpaWhisper::kSubdirModelo); o nomeModelo do
+// QSettings (namespace whisper.cpp) e ignorado para o sherpa.
 //
-// Regra: quando o engine ativo (QSettings[SK::kAiEngine]) é "faster-whisper", o
-// caminho é o DIRETÓRIO `<dirModelos>/<nomeModelo>` (sem prefixo "ggml-" nem
-// sufixo ".bin"); para qualquer outro engine, mantém-se o caminho ggml do
-// GerenciadorModelos (única fonte de verdade do path do whisper.cpp).
-//
-// R1.6: o engine "whisper-sherpa" carrega um DIRETÓRIO (3 arquivos ONNX nativos:
-// encoder + decoder + tokens). Esse diretório é o SUBDIRETÓRIO canônico
-// `<dirModelos>/<MotorSherpaWhisper::kSubdirModelo>` (fonte da verdade do layout no
-// header do adapter — mesmo lugar onde o catálogo grava e onde o adapter lê).
-// Hoje o sherpa tem UM único modelo (large-v3); o nomeModelo cru de QSettings vem
-// do namespace do whisper.cpp ("base"/"medium", sem contrapartida sherpa) e por
-// isso é IGNORADO aqui — o subdir é fixo. Se mais modelos sherpa surgirem, este é o
-// ponto a generalizar.
-//
-// dirModelos é derivado igual ao GerenciadorModelos::Impl (AppConfigLocation +
-// "/models"); reproduzir aqui evita ampliar a interface do gerenciador só para
-// expor o diretório-base, e a Foundation já é o composition root que conhece o
+// dirModelos e derivado igual ao GerenciadorModelos::Impl (AppConfigLocation +
+// "/models"); reproduzir aqui evita ampliar a interface do gerenciador so para
+// expor o diretorio-base, e a Foundation ja e o composition root que conhece o
 // engine selecionado.
 QString resolverCaminhoModelo(const QString& engine, const QString& nomeModelo,
                               GerenciadorModelos* gerenciador) {
-    if (engine == QStringLiteral("faster-whisper")) {
-        const QString dirModelos =
-            QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) +
-            QStringLiteral("/models");
-        return dirModelos + QStringLiteral("/") + nomeModelo;
-    }
     if (engine == QStringLiteral("whisper-sherpa")) {
         const QString dirModelos =
             QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) +
@@ -105,16 +83,12 @@ QString resolverCaminhoModelo(const QString& engine, const QString& nomeModelo,
     return gerenciador ? gerenciador->caminhoModelo(nomeModelo) : QString{};
 }
 
-// ID-131b: validação de existência ciente do formato. faster-whisper => o alvo é
-// um DIRETÓRIO (QFileInfo::isDir); whisper.cpp => é um ARQUIVO (QFile::exists).
-// R1.6: whisper-sherpa => DIRETÓRIO com os 3 arquivos nativos. Delega a checagem ao
-// adapter (modeloPresenteEm) — EXATAMENTE a mesma lógica que carregarModelo() usa,
-// sem duplicar os nomes de arquivo nem precisar de #ifdef HAS_SHERPA_ONNX.
+// Validacao de existencia ciente do formato.
+// whisper.cpp => ARQUIVO (QFile::exists); whisper-sherpa => DIRETORIO com os 3
+// arquivos ONNX nativos (delega ao adapter para nao duplicar nomes de arquivo).
 bool modeloExisteNoDisco(const QString& engine, const QString& caminho) {
     if (caminho.isEmpty())
         return false;
-    if (engine == QStringLiteral("faster-whisper"))
-        return QFileInfo(caminho).isDir();
     if (engine == QStringLiteral("whisper-sherpa"))
         return MotorSherpaWhisper::modeloPresenteEm(caminho);
     return QFile::exists(caminho);
@@ -469,10 +443,9 @@ bool Foundation::inicializar() {
         // Carregar modelo padrão do QSettings
         QSettings settings;
         QString nomeModelo = settings.value(SK::kAiModeloPadrao, "base").toString();
-        // ID-131b: caminho ciente do engine. faster-whisper => diretório CT2;
-        // whisper.cpp/whisper-sherpa => arquivo/diretório resolvido por engine.
-        // R1.4: usa o engine EFETIVAMENTE selecionado (por vendor/override), não o
-        // valor cru de QSettings — mantém o caminho coerente com o motor criado.
+        // Caminho ciente do engine: whisper.cpp => ggml-*.bin; whisper-sherpa => diretorio ONNX.
+        // R1.4: usa o engine EFETIVAMENTE selecionado (por vendor/override), nao o
+        // valor cru de QSettings — mantem o caminho coerente com o motor criado.
         const QString& engine = engineEfetivo;
         QString path = resolverCaminhoModelo(engine, nomeModelo, pimpl_->gerenciadorModelos.get());
 
@@ -1457,7 +1430,6 @@ QString Foundation::infoHardware() const {
 int Foundation::modeloSelecionadoMb() const {
     QSettings settings;
     const QString nome = settings.value(SK::kAiModeloPadrao, "base").toString();
-    // ID-131b: caminho ciente do engine (faster-whisper => diretório CT2).
     const QString engine = settings.value(SK::kAiEngine, "whisper").toString();
 
     // Fonte de verdade preferida: tamanho REAL do arquivo em disco — é exatamente o
@@ -1466,9 +1438,9 @@ int Foundation::modeloSelecionadoMb() const {
         const QString path = resolverCaminhoModelo(engine, nome, pimpl_->gerenciadorModelos.get());
         if (!path.isEmpty()) {
             const QFileInfo fi(path);
-            // ID-131b: para faster-whisper o path é um DIRETÓRIO — o peso real é o
-            // model.bin do CTranslate2 (o resto são JSONs de KB). Para o whisper.cpp
-            // o próprio path já é o arquivo ggml-*.bin.
+            // Para whisper.cpp o path ja e o arquivo ggml-*.bin.
+            // Para whisper-sherpa (diretorio ONNX) retorna o tamanho do diretorio como
+            // aproximacao; o recomendador usa o sizeMB do catalogo quando disponivel.
             if (fi.isDir()) {
                 const QFileInfo modelBin(path + QStringLiteral("/model.bin"));
                 if (modelBin.exists() && modelBin.size() > 0)

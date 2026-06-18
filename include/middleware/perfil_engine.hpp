@@ -10,8 +10,8 @@
  *
  * Camada: Middleware (dado puro — sem Qt widgets, sem Vulkan).
  *
- * Cada engine (whisper.cpp FP16, faster-whisper INT8, ...) consome VRAM de forma
- * diferente para o MESMO modelo. Em vez de uma constante global fixa
+ * Cada engine (whisper.cpp FP16, whisper-sherpa ONNX INT8, ...) consome VRAM de
+ * forma diferente para o MESMO modelo. Em vez de uma constante global fixa
  * (`OVERHEAD_INFERENCIA_MB`, deprecado em ID-313), o custo vira propriedade do
  * engine — válida em QUALQUER GPU (não é hardcode de hardware). A VRAM necessária
  * é decomposta em três parcelas (ver `vramNecessariaMb`):
@@ -19,12 +19,9 @@
  *   - pesos do modelo na precisão do engine        → sizeMb * fatorVram
  *   - buffers fixos (contexto/alocador/encode)      → overheadBaseMb
  *   - kv-cache + compute, escala com o modelo       → sizeMb * overheadPorMbModelo
- *
- * Acomodar o faster-whisper (futuro) é DADO, não código: trocar o `PerfilEngine`
- * muda o veredito do recomendador sem reescrever a lógica (ver doc secao 5).
  */
 struct PerfilEngine {
-    QString id;                        // "whisper" | "faster-whisper" | ...
+    QString id;                        // "whisper" | "whisper-sherpa" | ...
     double fatorVram = 1.0;            // multiplicador disco→VRAM dos pesos
     int overheadBaseMb = 250;          // buffers fixos, independentes do modelo
     double overheadPorMbModelo = 0.09; // parcela proporcional ao tamanho (kv-cache)
@@ -52,23 +49,12 @@ struct PerfilEngine {
     }
 
     /**
-     * @brief Perfil do faster-whisper INT8 (DADO futuro — ver doc secao 5).
-     *
-     * INT8 (CTranslate2) é ~3× mais eficiente em VRAM que FP16. Entra em produção
-     * quando WITH_FASTER_WHISPER=ON; o recomendador não precisa de retrabalho.
-     */
-    [[nodiscard]] static PerfilEngine fasterWhisperPadrao() {
-        return PerfilEngine{QStringLiteral("faster-whisper"), 0.30, 300, 0.25, 0};
-    }
-
-    /**
      * @brief Carrega o perfil de um engine do engines.json (ID-315).
      *
      * Lê os campos `fatorVram`/`overheadBaseMb`/`overheadPorMbModelo`/`vramMinMB`
-     * do engine `engineId` no catálogo. Campos ausentes herdam o default do perfil
-     * embarcado correspondente (whisper/faster-whisper) ou de `whisperPadrao()`.
-     * Se o catálogo não tiver o engine, retorna o fallback embarcado. NUNCA falha:
-     * a recomendação sempre tem um perfil utilizável (fail-safe).
+     * do engine `engineId` no catálogo. Campos ausentes herdam o default de
+     * `whisperPadrao()`. Se o catálogo não tiver o engine, retorna o fallback
+     * embarcado. NUNCA falha: a recomendação sempre tem um perfil utilizável (fail-safe).
      */
     [[nodiscard]] static PerfilEngine carregar(const QString& engineId);
 

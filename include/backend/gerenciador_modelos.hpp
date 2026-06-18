@@ -44,8 +44,8 @@ public:
     /**
      * @brief Carrega o catálogo COMPLETO de engines STT (ID-137).
      *
-     * Fonte da verdade do que a UI de configurações exibe: TODOS os 5 engines
-     * (whisper, faster-whisper, vosk, parakeet, qwen3-asr) aparecem; os marcados
+     * Fonte da verdade do que a UI de configurações exibe: TODOS os engines do
+     * catálogo (whisper, whisper-sherpa, diarizacao-sherpa) aparecem; os marcados
      * "installed": false são exibidos desativados (decisão do líder D3). Cada
      * engine traz idiomas, vramMinMB, descrição e a lista de modelos (id/url/
      * sha256/sizeMB).
@@ -93,7 +93,7 @@ public:
 
     /**
      * @brief Verifica a integridade de um modelo ANTES de entregá-lo a um engine
-     *        (MotorWhisper/MotorFasterWhisper) para carga (ID-178 — CWE-494/CWE-345).
+     *        (MotorWhisper/MotorSherpaWhisper) para carga (ID-178 — CWE-494/CWE-345).
      *
      * NÃO bloqueia por si só: retorna o veredito para o composition root decidir.
      * Política recomendada (ver gerenciador_modelos.cpp):

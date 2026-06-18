@@ -683,8 +683,8 @@ private slots:
      *
      * O combo é populado pelo catálogo (GerenciadorModelos::carregarCatalogo, via
      * resource embarcado :/data/engines.json — disponível no binário de teste, que
-     * linka transcritor_core). Verifica a existência do widget e que os 5 engines do
-     * catálogo aparecem (whisper, faster-whisper, vosk, parakeet, qwen3-asr).
+     * linka transcritor_core). Verifica a existência do widget e que os engines do
+     * catálogo aparecem (whisper, whisper-sherpa, diarizacao-sherpa).
      */
     void tdd_setupWizardModelPageTemComboEngine() {
         ModelPage page;
@@ -692,10 +692,10 @@ private slots:
         auto* combo = page.findChild<QComboBox*>("comboEngines");
         QVERIFY2(combo != nullptr, "ModelPage deve ter QComboBox 'comboEngines'");
 
-        // O catálogo embarcado tem 5 engines — todos devem aparecer no combo (D3:
+        // O catálogo embarcado tem 3 engines — todos devem aparecer no combo (D3:
         // visíveis para descoberta, mesmo os não instalados). Se o resource não
         // estiver disponível no ambiente de teste, o combo fica vazio: QSKIP honesto.
-        if (combo->count() < 5) {
+        if (combo->count() < 3) {
             QSKIP("Catalogo de engines indisponivel neste ambiente (resource "
                   ":/data/engines.json nao carregado); combo de engines vazio.");
         }
@@ -705,17 +705,15 @@ private slots:
             engines << combo->itemData(i, Qt::UserRole).toString();
         }
         QVERIFY2(engines.contains("whisper"), "Combo deve listar engine 'whisper'");
-        QVERIFY2(engines.contains("faster-whisper"), "Combo deve listar 'faster-whisper'");
-        QVERIFY2(engines.contains("vosk"), "Combo deve listar engine 'vosk'");
-        QVERIFY2(engines.contains("parakeet"), "Combo deve listar engine 'parakeet'");
-        QVERIFY2(engines.contains("qwen3-asr"), "Combo deve listar engine 'qwen3-asr'");
+        QVERIFY2(engines.contains("whisper-sherpa"), "Combo deve listar 'whisper-sherpa'");
+        QVERIFY2(engines.contains("diarizacao-sherpa"), "Combo deve listar 'diarizacao-sherpa'");
     }
 
     /**
      * @brief ID-21 (D3) — Engines "installed:false" ficam desabilitados no combo.
      *
-     * No catálogo: whisper/faster-whisper são installed:true; vosk/parakeet/qwen3-asr
-     * são installed:false. O item desabilitado tem ItemIsEnabled removido (cinza, não
+     * No catálogo: whisper é installed:true; whisper-sherpa/diarizacao-sherpa são
+     * installed:false. O item desabilitado tem ItemIsEnabled removido (cinza, não
      * selecionável). O item habilitado mantém a flag.
      */
     void tdd_setupWizardModelPageDesabilitaEnginesNaoInstalados() {
@@ -723,7 +721,7 @@ private slots:
 
         auto* combo = page.findChild<QComboBox*>("comboEngines");
         QVERIFY(combo != nullptr);
-        if (combo->count() < 5) {
+        if (combo->count() < 3) {
             QSKIP("Catalogo de engines indisponivel; combo vazio.");
         }
 
@@ -740,14 +738,10 @@ private slots:
         }
 
         QVERIFY2(habilitado.value("whisper"), "Engine instalado 'whisper' deve estar habilitado");
-        QVERIFY2(habilitado.value("faster-whisper"),
-                 "Engine instalado 'faster-whisper' deve estar habilitado");
-        QVERIFY2(!habilitado.value("vosk", true),
-                 "Engine nao instalado 'vosk' deve estar desabilitado");
-        QVERIFY2(!habilitado.value("parakeet", true),
-                 "Engine nao instalado 'parakeet' deve estar desabilitado");
-        QVERIFY2(!habilitado.value("qwen3-asr", true),
-                 "Engine nao instalado 'qwen3-asr' deve estar desabilitado");
+        QVERIFY2(!habilitado.value("whisper-sherpa", true),
+                 "Engine nao instalado 'whisper-sherpa' deve estar desabilitado");
+        QVERIFY2(!habilitado.value("diarizacao-sherpa", true),
+                 "Engine nao instalado 'diarizacao-sherpa' deve estar desabilitado");
     }
 
     /**

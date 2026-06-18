@@ -158,95 +158,6 @@ if(TARGET ggml-vulkan AND TARGET SPIRV-Headers::SPIRV-Headers)
     target_link_libraries(ggml-vulkan PRIVATE SPIRV-Headers::SPIRV-Headers)
 endif()
 
-# ── CTranslate2 (faster-whisper backend, ID-131/131b) — opcional ─────────────
-# DOIS caminhos de build:
-#
-#  A) WITH_FASTER_WHISPER_CUDA=ON (DEFAULT quando WITH_FASTER_WHISPER=ON):
-#     Linka contra a libct2 PRÉ-COMPILADA COM CUDA do wheel Python (faster-whisper /
-#     ctranslate2 pip), pois compilar CTranslate2 com o CUDA toolkit é INVIÁVEL nesta
-#     máquina (GCC 16.1 + nvcc ausente/incompatível). A .so do wheel é v4.7.1, ABI
-#     _cxx11 compatível com GCC 16, e faz dlopen LAZY das libs CUDA (o LINK não
-#     precisa de CUDA; só o RUNTIME via LD_LIBRARY_PATH — ver docs/RUNTIME_GPU.md).
-#     Headers: clone v4.7.1 (casam EXATO com a .so). Override de paths via cache vars.
-#
-#  B) WITH_FASTER_WHISPER_CUDA=OFF:
-#     FetchContent compila o CTranslate2 v4.7.2 from-source em modo CPU-only INT8
-#     (sem CUDA). Fallback portátil para máquinas sem o wheel CUDA.
-option(WITH_FASTER_WHISPER "Compilar MotorFasterWhisper com CTranslate2" OFF)
-option(WITH_FASTER_WHISPER_CUDA
-       "Linkar contra a libct2-CUDA do wheel Python (GPU NVIDIA via int8_float16)" ON)
-
-if(WITH_FASTER_WHISPER AND WITH_FASTER_WHISPER_CUDA)
-    # Caminho A — libct2-CUDA do wheel + headers v4.7.1.
-    # Local da .so do wheel (ctranslate2.libs). Override com -DCT2_WHEEL_LIBS_DIR=...
-    set(CT2_WHEEL_LIBS_DIR
-        "$ENV{HOME}/.local/lib/python3.14/site-packages/ctranslate2.libs"
-        CACHE PATH "Diretório com libctranslate2-*.so.4.7.1 e libgomp-*.so do wheel")
-    # Headers v4.7.1 (git clone --branch v4.7.1). Override com -DCT2_INCLUDE_DIR=...
-    set(CT2_INCLUDE_DIR
-        "/tmp/CTranslate2-471/include"
-        CACHE PATH "Diretório include/ do CTranslate2 v4.7.1 (headers casam com a .so do wheel)")
-
-    file(GLOB CT2_SO   "${CT2_WHEEL_LIBS_DIR}/libctranslate2-*.so.4.7.1")
-    file(GLOB CT2_GOMP "${CT2_WHEEL_LIBS_DIR}/libgomp-*.so.1.0.0")
-
-    if(NOT CT2_SO)
-        message(FATAL_ERROR
-            "WITH_FASTER_WHISPER_CUDA=ON mas não achei libctranslate2-*.so.4.7.1 em "
-            "${CT2_WHEEL_LIBS_DIR}. Instale o wheel (pip install ctranslate2==4.7.1) ou "
-            "passe -DCT2_WHEEL_LIBS_DIR=<dir>.")
-    endif()
-    if(NOT EXISTS "${CT2_INCLUDE_DIR}/ctranslate2/models/whisper.h")
-        message(FATAL_ERROR
-            "WITH_FASTER_WHISPER_CUDA=ON mas headers v4.7.1 ausentes em ${CT2_INCLUDE_DIR}. "
-            "Rode: git clone --depth 1 --branch v4.7.1 "
-            "https://github.com/OpenNMT/CTranslate2 /tmp/CTranslate2-471 "
-            "(ou passe -DCT2_INCLUDE_DIR=<dir>).")
-    endif()
-
-    list(GET CT2_SO 0 CT2_SO_PATH)
-    # IMPORTED target encapsula a .so do wheel (não-owning; runtime via LD_LIBRARY_PATH).
-    add_library(ctranslate2_wheel SHARED IMPORTED)
-    set_target_properties(ctranslate2_wheel PROPERTIES
-        IMPORTED_LOCATION "${CT2_SO_PATH}"
-        INTERFACE_INCLUDE_DIRECTORIES "${CT2_INCLUDE_DIR}")
-    # SONAME do .so é libctranslate2-<hash>.so.4 — o linker precisa do -rpath-link para
-    # resolver a libgomp do wheel (NEEDED da libct2) em tempo de LINK. Lista de flags
-    # (cada elemento é um argv separado para target_link_options).
-    set(CT2_LINK_FLAGS "-Wl,-rpath-link,${CT2_WHEEL_LIBS_DIR}")
-    if(CT2_GOMP)
-        list(GET CT2_GOMP 0 CT2_GOMP_PATH)
-        get_filename_component(CT2_GOMP_NAME "${CT2_GOMP_PATH}" NAME)
-        list(APPEND CT2_LINK_FLAGS "-L${CT2_WHEEL_LIBS_DIR}" "-l:${CT2_GOMP_NAME}")
-    endif()
-
-    add_compile_definitions(HAS_FASTER_WHISPER)
-    message(STATUS "MotorFasterWhisper: libct2-CUDA do wheel (${CT2_SO_PATH}) — GPU NVIDIA int8_float16.")
-    message(STATUS "MotorFasterWhisper: headers v4.7.1 em ${CT2_INCLUDE_DIR}.")
-
-elseif(WITH_FASTER_WHISPER)
-    # Caminho B — from-source CPU-only INT8 (sem CUDA).
-    set(WITH_MKL         OFF  CACHE BOOL   "" FORCE)
-    set(WITH_OPENBLAS    OFF  CACHE BOOL   "" FORCE)
-    set(WITH_DNNL        OFF  CACHE BOOL   "" FORCE)
-    set(WITH_RUY         OFF  CACHE BOOL   "" FORCE)
-    set(WITH_CUDA        OFF  CACHE BOOL   "" FORCE)
-    set(BUILD_CLI        OFF  CACHE BOOL   "" FORCE)
-    set(BUILD_TESTS      OFF  CACHE BOOL   "" FORCE)
-    set(BUILD_SHARED_LIBS OFF CACHE BOOL   "" FORCE)
-    set(OPENMP_RUNTIME   "COMP" CACHE STRING "" FORCE)
-    FetchContent_Declare(
-        ctranslate2
-        GIT_REPOSITORY https://github.com/OpenNMT/CTranslate2.git
-        GIT_TAG        452375eb9ff0ee10dd2886af903efc4dd188aabf # tag: v4.7.2
-        GIT_SUBMODULES "third_party/cpu_features;third_party/spdlog"
-    )
-    FetchContent_MakeAvailable(ctranslate2)
-    add_compile_definitions(HAS_FASTER_WHISPER)
-    message(STATUS "MotorFasterWhisper: CTranslate2 v4.7.2 from-source habilitado (CPU-only INT8).")
-else()
-    message(STATUS "MotorFasterWhisper: desativado (use -DWITH_FASTER_WHISPER=ON para habilitar).")
-endif()
 
 # ── sherpa-onnx (engine STT + diarização, reescrita-core-sherpa, R1.1) ────────
 # Engine zero-Python sobre onnxruntime COM CUDA. Integração reprodutível
@@ -352,7 +263,7 @@ set(SOURCES
     # Backend
     src/backend/capturador_audio.cpp
     src/backend/motor_whisper.cpp
-    src/backend/motor_faster_whisper.cpp
+
     src/backend/motor_sherpa_whisper.cpp
     src/backend/motor_diarizacao_pyannote.cpp
     src/backend/motor_diarizacao_sherpa.cpp
@@ -443,7 +354,7 @@ set(HEADERS
 
     include/backend/capturador_audio.hpp
     include/backend/motor_whisper.hpp
-    include/backend/motor_faster_whisper.hpp
+
     include/backend/motor_diarizacao_pyannote.hpp
     include/backend/motor_diarizacao_sherpa.hpp
     include/backend/diarizacao_async.hpp
@@ -548,15 +459,6 @@ if(BLAS_LIBRARY)
     target_link_libraries(transcritor_core PUBLIC ${BLAS_LIBRARY})
 endif()
 
-if(WITH_FASTER_WHISPER AND WITH_FASTER_WHISPER_CUDA)
-    # Caminho A: linka contra a .so do wheel (IMPORTED) + libgomp do wheel via -rpath-link.
-    target_link_libraries(transcritor_core PUBLIC ctranslate2_wheel)
-    target_link_options(transcritor_core PUBLIC ${CT2_LINK_FLAGS})
-elseif(WITH_FASTER_WHISPER)
-    # Caminho B: from-source (target ctranslate2).
-    target_link_libraries(transcritor_core PUBLIC ctranslate2)
-    target_include_directories(transcritor_core PRIVATE ${ctranslate2_SOURCE_DIR}/include)
-endif()
 
 # sherpa-onnx: propaga includes + HAS_SHERPA_ONNX + libs (cxx/c-api/onnxruntime)
 # ao core e a quem dele depende (executável + testes). Como o ALIAS é INTERFACE

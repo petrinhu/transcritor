@@ -109,7 +109,7 @@ public:
      * `todos` sai ordenada por `qualidadeIdx` ASC para a UI. Determinístico.
      *
      * @param catalogo modelos candidatos (id, sizeMb, qualidadeIdx, presente).
-     * @param perfil   perfil do engine ATIVO (whisper hoje; faster-whisper futuro).
+     * @param perfil   perfil do engine ATIVO (whisper ou whisper-sherpa).
      * @param hw       snapshot de hardware medido em runtime.
      */
     [[nodiscard]] static Recomendacao recomendar(std::vector<ModeloCatalogo> catalogo,

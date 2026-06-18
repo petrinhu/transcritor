@@ -73,7 +73,7 @@ constexpr std::array<ClassePowerset, 7> kPowerset = {{
 }};
 constexpr int kNClasses = static_cast<int>(kPowerset.size());
 
-// ── Escala Mel (O'Shaughnessy, htk=False, igual ao motor_faster_whisper) ───────
+// ── Escala Mel (O'Shaughnessy, htk=False — mesma base da pipeline pyannote) ─────
 float hzToMel(float hz) {
     return 1127.0f * std::log(1.0f + hz / 700.0f);
 }

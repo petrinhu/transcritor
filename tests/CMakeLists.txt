@@ -159,10 +159,6 @@ add_test_exec(tests_app_bootstrap test_app_bootstrap.cpp)
 # ControladorExport: lógica de exportação extraída de JanelaPrincipal (W5 ID-185 Fase 2)
 add_test_exec(tests_controlador_export test_controlador_export.cpp)
 
-# MotorFasterWhisper: CTranslate2 adapter + mel spectrogram (pocketfft) (ID-131)
-add_executable(tests_faster_whisper test_faster_whisper.cpp)
-target_link_libraries(tests_faster_whisper PRIVATE transcritor_core Qt6::Test Qt6::Concurrent)
-add_test(NAME tests_faster_whisper COMMAND tests_faster_whisper)
 
 # MotorSherpaWhisper: adapter sherpa-onnx (Whisper large-v3 ONNX CUDA) (R1.3).
 # HAS_SHERPA_ONNX é propagado transitivamente pelo transcritor_core (alvo PUBLIC

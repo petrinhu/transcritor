@@ -264,7 +264,7 @@ private slots:
  *
  * Multi-engine (W8 ID-21, decisão D3 do líder): um QComboBox lista TODOS os engines
  * do catálogo (engines.json via GerenciadorModelos::carregarCatalogo): whisper,
- * faster-whisper, vosk, parakeet, qwen3-asr. Engines com "installed": false aparecem
+ * whisper-sherpa, diarizacao-sherpa. Engines com "installed": false aparecem
  * desabilitados (cinza + "(não instalado)") — visíveis para descoberta, mas não
  * selecionáveis. Ao trocar o engine selecionado, a lista de modelos abaixo é
  * repovoada com os modelos daquele engine, mantendo as tags de compatibilidade

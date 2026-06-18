@@ -113,13 +113,15 @@ private slots:
 
     // Engine-aware: o MESMO modelo muda de veredito conforme o PerfilEngine.
     // Numa GPU pequena (3.5GB), large-v3 precisa de CPU no whisper FP16 (need 3622),
-    // mas cabe no faster-whisper INT8 (need 2001).
+    // mas cabe num perfil INT8 hipotetico (fator 0.30, overhead 300, prop 0.25 → need ~2001).
     void tdd_avaliarModeloNaGpu_engineAware() {
         const int vram = 3500; // 3.5GB total: entre os dois needs
-        const PerfilEngine fw = PerfilEngine::fasterWhisperPadrao();
+        // Perfil INT8 generico (parametros derivados da calibracao faster-whisper, usados
+        // como fixture independente de engine — testa apenas a logica de PerfilEngine).
+        const PerfilEngine perfilInt8{QStringLiteral("int8-hipotetico"), 0.30, 300, 0.25, 0};
         // INT8: 0.30*3094 + 300 + 0.25*3094 ≈ 928 + 300 + 773 ≈ 2001 <= 3500 → GpuOk.
-        QVERIFY(fw.vramNecessariaMb(3094) < vram);
-        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(3094, vram, fw),
+        QVERIFY(perfilInt8.vramNecessariaMb(3094) < vram);
+        QCOMPARE(MotorWhisper::avaliarModeloNaGpu(3094, vram, perfilInt8),
                  MotorWhisper::AjusteModelo::GpuOk);
         // Contraste: mesmo modelo/VRAM no whisper FP16 (need 3622 > 3500) → PrecisaCpu.
         QVERIFY(PerfilEngine::whisperPadrao().vramNecessariaMb(3094) > vram);
@@ -359,11 +361,13 @@ private slots:
         QCOMPARE(p.overheadBaseMb, 250); // ID-318: flash_attn
     }
 
-    // faster-whisper: perfil embarcado INT8 (eficiente).
-    void tdd_perfil_fasterWhisper_int8() {
-        const PerfilEngine p = PerfilEngine::carregar(QStringLiteral("faster-whisper"));
-        QCOMPARE(p.id, QStringLiteral("faster-whisper"));
-        QVERIFY(p.fatorVram < 1.0); // INT8 << FP16
+    // engine desconhecido: fallback para whisper (conservador — fail-safe).
+    void tdd_perfil_engineDesconhecido_fallbackWhisper() {
+        const PerfilEngine p = PerfilEngine::carregar(QStringLiteral("engine-inexistente"));
+        QCOMPARE(p.id, QStringLiteral("engine-inexistente"));
+        // Herda defaults do whisper (fatorVram=1.0, overheadBaseMb=250).
+        QCOMPARE(p.fatorVram, 1.0);
+        QCOMPARE(p.overheadBaseMb, 250);
     }
 
     // vramMinMb (piso do engine) eleva a necessidade quando o cálculo fica abaixo.

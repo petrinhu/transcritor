@@ -10,13 +10,11 @@
 
 namespace {
 
-// Fallback embarcado por engine: whisper e faster-whisper têm perfis conhecidos;
-// engines desconhecidos herdam o do whisper (conservador). NUNCA falha.
+// Fallback embarcado: engines desconhecidos herdam o perfil do whisper (conservador).
+// NUNCA falha — a recomendacao sempre tem um perfil utilizavel (fail-safe).
 PerfilEngine fallbackEmbarcado(const QString& engineId) {
-    if (engineId == QStringLiteral("faster-whisper"))
-        return PerfilEngine::fasterWhisperPadrao();
     PerfilEngine p = PerfilEngine::whisperPadrao();
-    p.id = engineId; // preserva o id solicitado mesmo no fallback genérico
+    p.id = engineId; // preserva o id solicitado mesmo no fallback generico
     return p;
 }
 

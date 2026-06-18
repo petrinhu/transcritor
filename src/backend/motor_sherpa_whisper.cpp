@@ -289,8 +289,8 @@ MotorSherpaWhisper::transcrever(IAudioFrame&& frame, const QString& idioma) {
         stream.AcceptWaveform(16000, amostras.data(), static_cast<int32_t>(nProc));
         pimpl_->recognizer_->Decode(&stream);
         const OfflineRecognizerResult r = pimpl_->recognizer_->GetResult(&stream);
-        // O sherpa já entrega texto UTF-8 decodificado (não precisa do byte-level BPE
-        // manual do MotorFasterWhisper). confiança não é exposta pela API → neutro 1.0.
+        // O sherpa entrega texto UTF-8 decodificado diretamente.
+        // Confianca nao e exposta pela API do sherpa → neutro 1.0.
         return ResultadoTranscricao{QString::fromStdString(r.text).trimmed(), 1.0f};
     } catch (const std::exception& e) {
         qCritical() << "MotorSherpaWhisper: erro na inferência:" << e.what();

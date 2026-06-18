@@ -16,7 +16,7 @@
  *
  * Compilação: requer -DWITH_SHERPA_ONNX=ON no CMake (define HAS_SHERPA_ONNX).
  *   Sem a flag, é um stub: carregarModelo() falha e transcrever() retorna nullopt
- *   (mesmo padrão do MotorFasterWhisper sem HAS_FASTER_WHISPER). Isso fecha o C4:
+ *   Sem a flag, o adapter se recusa a carregar — isso fecha o C4:
  *   um engine não-compilado nunca transcreve em silêncio — ele se recusa a carregar.
  *
  * Detecção de fallback CUDA→CPU (R-1 do spike 2026-06-16): o onnxruntime cai para
