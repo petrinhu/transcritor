@@ -20,6 +20,7 @@
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QVBoxLayout>
+#include <algorithm>
 
 #include <QButtonGroup>
 #include <QRadioButton>
@@ -133,6 +134,21 @@ QWidget* PainelConfiguracoes::createIATab() {
     spinMaxFalantes_->setValue(SK::kDiarizacaoMaxFalantesDefault);
     spinMaxFalantes_->setToolTip("Número máximo de pessoas conversando simultaneamente (Max 09)");
     layout->addRow("Máximo de Falantes:", spinMaxFalantes_);
+
+    // ID-351: controle de pessoas na consulta (medico + paciente + acompanhantes)
+    comboAcompanhantes_ = new QComboBox(this);
+    comboAcompanhantes_->setObjectName("comboAcompanhantes");
+    comboAcompanhantes_->addItem("0", 0);
+    comboAcompanhantes_->addItem("1", 1);
+    comboAcompanhantes_->addItem("2", 2);
+    comboAcompanhantes_->setToolTip(
+        "Médico + paciente + acompanhantes = total de vozes que a diarização vai separar.");
+    layout->addRow("Acompanhantes na consulta:", comboAcompanhantes_);
+    auto* labelAcomp = new QLabel(
+        "<i>Médico e paciente são fixos (2). Adicione acompanhantes se houver mais vozes.</i>",
+        this);
+    labelAcomp->setWordWrap(true);
+    layout->addRow(QString(), labelAcomp);
 
     auto* labelPrompt =
         new QLabel("<i>Prompt: 'Transcrição médica em PT-BR, terminologia técnica...'</i>");
@@ -353,6 +369,16 @@ void PainelConfiguracoes::carregarConfiguracoes() {
             settings.value(SK::kDiarizacaoMaxFalantes, SK::kDiarizacaoMaxFalantesDefault).toInt());
     }
 
+    // ID-351: acompanhantes na consulta (n_falantes = 2 + acompanhantes)
+    if (comboAcompanhantes_) {
+        const int nFalantes =
+            settings.value(SK::kDiarizacaoNFalantes, SK::kDiarizacaoNFalantesDefault).toInt();
+        // clamp: acompanhantes = n_falantes - 2, faixa 0..2
+        const int acomp = std::clamp(nFalantes - SK::kDiarizacaoNFalantesMin, 0, 2);
+        const int idx = comboAcompanhantes_->findData(acomp);
+        comboAcompanhantes_->setCurrentIndex(idx >= 0 ? idx : 0);
+    }
+
     if (tipoPasta == "desktop") {
         radioPastaDesktop_->setChecked(true);
     } else if (tipoPasta == "custom") {
@@ -383,6 +409,12 @@ void PainelConfiguracoes::aceitarConfig() {
         settings.setValue(SK::kAiModeloPadrao, idModelo);
     if (spinMaxFalantes_) {
         settings.setValue(SK::kDiarizacaoMaxFalantes, spinMaxFalantes_->value());
+    }
+    // ID-351: gravar n_falantes = 2 + acompanhantes selecionados
+    if (comboAcompanhantes_) {
+        const int acomp = comboAcompanhantes_->currentData().toInt();
+        const int nFalantes = SK::kDiarizacaoNFalantesMin + acomp; // 2, 3 ou 4
+        settings.setValue(SK::kDiarizacaoNFalantes, nFalantes);
     }
     accept();
 }

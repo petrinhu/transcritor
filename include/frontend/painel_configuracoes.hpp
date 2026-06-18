@@ -91,6 +91,7 @@ private:
     QTabWidget* tabs_ = nullptr;
     QComboBox* comboMicrofone_ = nullptr;
     QComboBox* comboModelo_ = nullptr;
+    QComboBox* comboAcompanhantes_ = nullptr; // ID-351: 0, 1 ou 2 acompanhantes
 
     QRadioButton* radioPastaPadrao_ = nullptr;
     QRadioButton* radioPastaDesktop_ = nullptr;

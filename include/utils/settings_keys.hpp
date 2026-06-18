@@ -27,6 +27,15 @@ inline constexpr int kDiarizacaoMaxFalantesMin = 1;
 inline constexpr int kDiarizacaoMaxFalantesMax = 9;
 inline constexpr int kDiarizacaoMaxFalantesDefault = 2;
 
+// Diarização: numero fixo de falantes para o algoritmo de diarização (ID-351).
+// Composto por: 1 medico (fixo) + 1 paciente (fixo) + 0..2 acompanhantes (configuravel).
+// Faixa valida: 2..4; default 2 (medico + paciente, sem acompanhantes).
+// Lido por MotorDiarizacao::inicializar() a cada nova sessao.
+inline constexpr const char* kDiarizacaoNFalantes = "diarizacao/n_falantes";
+inline constexpr int kDiarizacaoNFalantesMin = 2;
+inline constexpr int kDiarizacaoNFalantesMax = 4;
+inline constexpr int kDiarizacaoNFalantesDefault = 2;
+
 // Geral
 inline constexpr const char* kGeralExibirWizard = "geral/exibir_wizard_ao_iniciar";
 
