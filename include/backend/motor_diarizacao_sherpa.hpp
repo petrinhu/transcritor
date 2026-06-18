@@ -67,6 +67,16 @@ public:
     /// Threshold do FastClustering (validado pelo spike: separa 2 vozes em 0/1).
     static constexpr float kThresholdClustering = 0.5f;
 
+    // Filtros de duração mínima (segundos) — defaults OFICIAIS da sherpa-onnx
+    // (offline-speaker-diarization.py: min_duration_on=0.3, min_duration_off=0.5).
+    // Removem micro-segmentos espúrios (respiração, ruído curto) que inflam o
+    // clustering em fala contínua/ruidosa (over-clustering, ID-330). Medição em 2
+    // fixtures de 2 vozes confirmou: restaurá-los não altera a contagem correta
+    // (2 falantes) e adiciona robustez. threshold MANTIDO em 0.5 — subir p/ >=0.8
+    // funde 2 vozes em 1 (under-cluster), clinicamente pior.
+    static constexpr float kMinDuracaoOn = 0.3f;
+    static constexpr float kMinDuracaoOff = 0.5f;
+
     /**
      * @brief true se o binário foi compilado com sherpa-onnx (HAS_SHERPA_ONNX).
      *

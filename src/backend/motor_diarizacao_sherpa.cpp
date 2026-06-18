@@ -123,8 +123,8 @@ std::vector<SegmentoFalante> MotorDiarizacaoSherpa::diarizar(const SecureVec<flo
     // pessoas há, descobrimos pelo áudio).
     config.clustering.num_clusters = 0;
     config.clustering.threshold = kThresholdClustering;
-    config.min_duration_on = 0.0f;
-    config.min_duration_off = 0.0f;
+    config.min_duration_on = kMinDuracaoOn;
+    config.min_duration_off = kMinDuracaoOff;
 
     OfflineSpeakerDiarization sd = OfflineSpeakerDiarization::Create(config);
     if (!sd.Get()) {
