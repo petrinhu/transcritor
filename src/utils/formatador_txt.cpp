@@ -1,6 +1,7 @@
 #include "utils/formatador_txt.hpp"
 #include <QDateTime>
 #include <QTextStream>
+#include <QTimeZone>
 
 QString FormatadorTXT::formatar(const QVector<SegmentoTranscricao>& segs,
                                 const QMap<QString, QString>& aliases,
@@ -14,7 +15,10 @@ QString FormatadorTXT::formatar(const QVector<SegmentoTranscricao>& segs,
 
     for (const auto& seg : segs) {
         QString nome = aliases.value(seg.falante_id, seg.falante_id);
-        ts << seg.toDisplayString(nome) << "\n";
+        const QString carimbo =
+            QDateTime::fromMSecsSinceEpoch(seg.ts_ms, QTimeZone::systemTimeZone())
+                .toString("dd/MM/yyyy - HH:mm:ss.zzz");
+        ts << carimbo << " | [" << nome << "]: " << seg.texto << "\n";
     }
 
     return out;

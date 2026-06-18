@@ -1,6 +1,8 @@
 #include "foundation/segmento_transcricao.hpp"
 #include "utils/formatador_txt.hpp"
+#include <QDateTime>
 #include <QMap>
+#include <QTimeZone>
 #include <QVector>
 #include <QtTest/QtTest>
 
@@ -33,6 +35,17 @@ private slots:
         segs.append(seg);
         QString resultado = fmt.formatar(segs, {}, "Teste");
         QVERIFY(resultado.contains("[PACIENTE 1]:"));
+    }
+    void tdd_formatoDataHoraPipeColchetes() {
+        const int64_t ts = 1750000000000LL;
+        QVector<SegmentoTranscricao> segs;
+        segs.push_back({ts, "pessoa_0", "dor abdominal", 0.9f});
+        FormatadorTXT f;
+        const QString out = f.formatar(segs, {{"pessoa_0", "Medico"}}, {});
+        const QString carimbo = QDateTime::fromMSecsSinceEpoch(ts, QTimeZone::systemTimeZone())
+                                    .toString("dd/MM/yyyy - HH:mm:ss.zzz");
+        QVERIFY2(out.contains(carimbo + " | [Medico]: dor abdominal"),
+                 qPrintable("linha no formato esperado ausente; saida=\n" + out));
     }
 };
 QTEST_GUILESS_MAIN(TestFormatadorTxt)
