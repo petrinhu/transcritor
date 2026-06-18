@@ -22,8 +22,8 @@ QString FormatadorSRT::formatar(const QVector<SegmentoTranscricao>& segs,
     QString out;
     QTextStream ts(&out);
 
-    // Ancora no 1º segmento para gerar timecodes relativos (0-based).
-    // ts_ms absoluto (epoch) seria inutil como timecode SRT.
+    // ts_ms e epoch absoluto (vide FormatadorTXT). SRT exige timecode RELATIVO
+    // (duracao-desde-o-inicio), entao ancoramos no 1o segmento (mais cedo) = 00:00:00.
     const int64_t ancora = segs.isEmpty() ? 0 : segs.front().ts_ms;
 
     int contador = 1;
