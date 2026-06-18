@@ -23,8 +23,8 @@ de implementações concretas.
 flowchart TD
     FE["FRONTEND (Qt6 Widgets)\nJanelaPrincipal, SetupWizard, PainelConfiguracoes,\nDialogoSessao, ListaFalantes, MiniPainel, JanelaAjuda"]
     FN["FOUNDATION (Orquestrador - QObject)\nDomínio: SegmentoTranscricao, AliasMap\nPortas: IMotorTranscricao, IMotorDiarizacao,\nICriptografia, IRepositorioSessao, IAudioCaptura, ..."]
-    MW["MIDDLEWARE (Processamento)\nVAD, NormalizadorAudio, SupressorRuido (RNNoise),\nProcessadorComandos, SanitizadorMedico,\nAnonimizadorLGPD, AliasMapLRUCache, DetectorGPU"]
-    BE["BACKEND (Infraestrutura)\nCapturadorAudio, MotorWhisper/Vosk/Parakeet/Qwen3,\nMotorDiarizacao (ONNX), GerenciadorBanco (SQLite),\nGerenciadorModelos/Download, Criptografia"]
+    MW["MIDDLEWARE (Processamento)\nVAD, NormalizadorAudio,\nProcessadorComandos, SanitizadorMedico,\nAnonimizadorLGPD, AliasMapLRUCache, DetectorGPU"]
+    BE["BACKEND (Infraestrutura)\nCapturadorAudio, MotorSherpaOnnx (Whisper large-v3),\nMotorDiarizacao (pyannote/CAM++ via sherpa-onnx),\nGerenciadorBanco (SQLite), GerenciadorModelos/Download,\nCriptografia, InjetorTexto"]
 
     FE -->|portas| FN
     FN -->|portas| MW
@@ -42,7 +42,7 @@ flowchart TD
 |---|---|---|
 | **Frontend** (Qt6 Widgets) | Renderizar, tratar eventos do usuário, conectar sinais das portas. | Acessar banco, chamar infraestrutura direto, conter regra de negócio. |
 | **Foundation** (orquestrador) | Definir o domínio e as **portas**; coordenar o pipeline; emitir sinais para a UI. | Conhecer detalhes de SQL/ONNX/DBus concretos. |
-| **Middleware** (processamento) | VAD, normalização, supressão de ruído, comandos de voz, sanitização, anonimização. | Renderizar UI; conhecer protocolo de SQL/HTTP. |
+| **Middleware** (processamento) | VAD, normalização, comandos de voz, sanitização, anonimização. | Renderizar UI; conhecer protocolo de SQL/HTTP. |
 | **Backend** (infraestrutura) | Implementar as portas: áudio, STT, diarização, persistência, cripto, download. | Conter regra de negócio. |
 
 **Direção de dependência:** Frontend → Foundation → Middleware → Backend, com o
@@ -111,11 +111,15 @@ O fluxo de transcrição é paralelo e cifra cada segmento antes de persistir:
 ```
 Microfone (16 kHz PCM)
   → fila lock-free (moodycamel::ConcurrentQueue)
-  → pré-processo (RNNoise + normalização + VAD)
-  → STT (whisper.cpp / engine selecionado, 1-4 threads conforme VRAM)
-  → diarização async (ECAPA-TDNN → identifica falante)
+  → pré-processo (normalização + VAD)
+  → STT ao vivo (sherpa-onnx Whisper large-v3 ONNX, GPU/CUDA,
+      chunking VAD-driven ~10s, decode intermediário → linha provisória na UI)
+  → stop: diarização em lote (sherpa-onnx OfflineSpeakerDiarization:
+      pyannote-segmentation-3.0 + CAM++ + FastClustering, CPU multi-thread)
+  → rotulação: pessoa_0, pessoa_1, ... (renomeio manual na UI)
   → criptografia por segmento (AES-256-GCM)
   → persistência (SQLite WAL)
+  → export: SRT (timecode relativo) + TXT (dd/MM/yyyy - HH:mm:ss.zzz | falante)
   → atualização da UI (sinais Qt na thread principal)
 ```
 
@@ -156,4 +160,4 @@ texto Unicode em PT-BR é **clipboard + Ctrl+V sintético**, com o hint
 
 ---
 
-*Revisão: 2026-06-04 · Owner: technical-writer · Deriva de `docs/ARCHITECTURE.md`, `docs/CONTRACT.md` e `docs/adr/`.*
+*Revisão: 2026-06-18 · Owner: technical-writer · Deriva de `docs/ARCHITECTURE.md`, `docs/CONTRACT.md` e `docs/adr/`.*

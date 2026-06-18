@@ -6,22 +6,28 @@ Catálogo dos motores de reconhecimento de fala (STT) suportados, como o app os
 descobre via `engines.json`, a diferença entre engine instalado e em modo *stub*, e o
 modelo de diarização.
 
+> **Stack atual (2026-06-18):** STT e diarização rodam via **sherpa-onnx v1.13.3**.
+> Engines anteriores (whisper.cpp, Vosk, Parakeet, Qwen3-ASR) foram superados ou
+> descontinuados nesta stack. A tabela abaixo reflete o estado atual do `engines.json`.
+
 [← Voltar ao Home](Home)
 
 ---
 
 ## Engines suportados
 
-Todos os engines rodam **100% offline**. Apenas o whisper.cpp é compilado por padrão;
-os demais exigem uma flag de CMake (ver [Instalação](Instalacao)).
+Todos os engines rodam **100% offline** via **sherpa-onnx v1.13.3** (C++ puro, zero
+Python). A inferência STT usa onnxruntime com backend CUDA (GPU) quando disponível,
+com fallback automático para CPU.
 
-| Engine (`id`) | Nome | Padrão? | Flag de build | Idiomas | VRAM mín. | Observações |
-|---|---|---|---|---|---|---|
-| `whisper` | Whisper.cpp | Sim (sempre compilado) | - (sempre) | pt, pt-BR, * | 0 | Engine padrão; suporte GPU (Vulkan) / CPU. |
-| `faster-whisper` | Faster-Whisper (CTranslate2) | Não | `-DWITH_FASTER_WHISPER=ON` | pt, pt-BR, * | 0 | Até ~4× mais rápido; CPU-only INT8 (CTranslate2 v4.7.2). |
-| `vosk` | Vosk (Kaldi) | Não | `-DWITH_VOSK=ON` | pt-BR | 0 (RAM ~500 MB) | Extremamente leve; pt-BR oficial. Requer `libvosk`. |
-| `parakeet` | Parakeet-TDT (ONNX) | Não | `-DWITH_PARAKEET=ON` | en, pt | 2048 MB | Recomendado só para idioma ≠ pt-BR. |
-| `qwen3-asr` | Qwen3-ASR 1.7B (ONNX) | Não | `-DWITH_QWEN3=ON` | * (52 idiomas) | 4096 MB | Multilíngue (inclui pt-BR); modelo 1.7B pede VRAM ≥ 4 GB. |
+| Engine (`id`) | Nome | Padrão? | Idiomas | VRAM mín. | Observações |
+|---|---|---|---|---|---|
+| `sherpa-whisper` | Whisper large-v3 ONNX (sherpa-onnx) | Sim | pt, pt-BR, * | ~3 GB | Engine atual. GPU/CUDA via onnxruntime. Chunking VAD-driven ~10s. Decode intermediário ao vivo. |
+
+> Engines anteriores (`whisper.cpp`, `faster-whisper`, `vosk`, `parakeet`,
+> `qwen3-asr`) foram removidos da stack atual. Ver ADR-0005 em
+> [`docs/adr/`](../src/branch/main/docs/adr) para a decisão de migração para
+> sherpa-onnx (motivação: distribuição rpm/deb/aur sem bundle cuBLAS/EULA NVIDIA).
 
 Os campos da tabela vêm do catálogo
 [`config/engines.json`](../src/branch/main/config/engines.json) e das opções do
@@ -39,19 +45,17 @@ no build e instalado em `share/transcritor/config/`). Estrutura resumida:
   "schemaVersion": 1,
   "engines": [
     {
-      "id": "whisper",
-      "displayName": "Whisper.cpp",
+      "id": "sherpa-whisper",
+      "displayName": "Whisper large-v3 ONNX (sherpa-onnx)",
       "installed": true,
       "idiomas": ["pt", "pt-BR", "*"],
-      "vramMinMB": 0,
-      "descricao": "OpenAI Whisper via whisper.cpp - engine padrão, suporte GPU/CPU",
+      "vramMinMB": 3072,
+      "descricao": "OpenAI Whisper large-v3 via sherpa-onnx - engine padrão, GPU/CUDA",
       "models": [
         {
-          "id": "base",
-          "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin",
-          "sha256": "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
-          "sizeMB": 142,
-          "wer": "medium-high"
+          "id": "large-v3",
+          "sizeMB": 3094,
+          "wer": "baixo"
         }
       ]
     }
@@ -59,70 +63,61 @@ no build e instalado em `share/transcritor/config/`). Estrutura resumida:
 }
 ```
 
-Campos por engine: `id`, `displayName`, `installed`, `idiomas`, `vramMinMB`
-(e `ramMinMB` quando aplicável), `descricao` e a lista `models`. Cada modelo traz
-`id`, `url`, `sha256`, `sizeMB` e `wer` (qualidade relativa - *word error rate*).
+Campos por engine: `id`, `displayName`, `installed`, `idiomas`, `vramMinMB`,
+`descricao` e a lista `models`. Cada modelo traz `id`, `sizeMB` e `wer` (qualidade
+relativa - *word error rate*).
 
-### Modelos do Whisper (catálogo atual)
+### Modelo STT atual
 
-| Modelo | Tamanho | WER |
+| Modelo | Tamanho | WER (pt-BR médico) |
 |---|---|---|
-| `tiny` | 75 MB | alto |
-| `base` | 142 MB | médio-alto |
-| `small` | 466 MB | médio |
-| `medium` | 1528 MB | baixo |
-| `large-v3` | 3094 MB | mais baixo |
+| `large-v3` (ONNX) | ~3 GB | baixo |
 
-Os modelos são **baixados pelo SetupWizard**, com verificação de **SHA-256** quando o
-catálogo informa o hash. Ver [Configuração](Configuracao).
+O modelo é **baixado pelo SetupWizard**, com verificação de **SHA-256**. Ver
+[Configuração](Configuracao).
 
 ---
 
 ## Instalado vs. não instalado (modo *stub*)
 
-O campo `"installed"` no `engines.json` indica se o engine está disponível. No catálogo
-atual: `whisper` e `faster-whisper` marcados `true`; `vosk`, `parakeet` e `qwen3-asr`
-marcados `false`.
+O campo `"installed"` no `engines.json` indica se o engine está disponível. No
+catálogo atual: apenas `sherpa-whisper` marcado `true`.
 
-Quando um engine **não** é habilitado por flag de build, o motor correspondente
-compila em **modo stub**:
+Quando o modelo ONNX não está presente no caminho esperado, o motor compila em
+**modo stub**:
 
 - `carregarModelo()` retorna `false`;
 - `transcrever()` retorna vazio (`nullopt`);
-- **o app não bloqueia** - apenas aquele engine fica indisponível.
+- **o app não bloqueia** -- avisa e aguarda o download pelo SetupWizard.
 
-Assim, o binário sempre compila e roda, independentemente de quais engines opcionais
-foram habilitados. Para usar um engine não padrão, habilite a flag e recompile (ver
-[Instalação](Instalacao)).
-
-> Para Vosk, além de `-DWITH_VOSK=ON`, é preciso ter a `libvosk` no sistema (ou
-> apontar `-DVOSK_ROOT=...`). Sem a lib, o CMake avisa e compila o `MotorVosk` em
-> modo stub mesmo com a flag ligada.
+Assim, o binário sempre compila e roda. Ver [Configuração](Configuracao) para o
+SetupWizard de download.
 
 ---
 
-## Diarização: pyannote + ECAPA-TDNN (C++ puro)
+## Diarização: sherpa-onnx OfflineSpeakerDiarization
 
-A diarização (distinguir o médico do paciente) roda em **C++ puro via ONNX Runtime,
-zero Python**:
+A diarização roda via **sherpa-onnx `OfflineSpeakerDiarization`**, em **C++ puro,
+zero Python**, após o stop da gravação (processamento em lote, CPU multi-thread):
 
-- **ECAPA-TDNN** (ONNX) extrai o *embedding* biométrico de voz; o do médico é o
-  perfil de referência (DoctorLock).
-- **pyannote** (segmentação) compõe o orquestrador opcional.
+- **pyannote-segmentation-3.0** (ONNX) -- detecta segmentos de fala e fronteiras de
+  falante.
+- **CAM++ advanced** (ONNX, Apache-2.0, EER 0.50%) -- extrai embedding de voz por
+  segmento.
+- **FastClustering** -- agrupa os embeddings em falantes `pessoa_0`, `pessoa_1`, etc.
 
-O motor é selecionável em runtime pela chave `diarizacao/motor`:
+Os rótulos são **genéricos e por ordem de aparição**. O app nunca assume
+automaticamente quem é o médico; o renomeio é manual via ListaFalantes na UI.
 
-| Valor | Comportamento |
-|---|---|
-| `pyannote` | Orquestrador pyannote + ECAPA (`SegmentadorPyannote` + `GerenciadorEmbeddings`). |
-| `ecapa` (default) | Modo legado: somente ECAPA via `GerenciadorEmbeddings`. |
+A diarização roda de forma assíncrona e não trava o app. O status é exibido na barra
+de status (`statusAlterado`).
 
-O *embedding* da voz do médico é **dado biométrico sensível** sob a LGPD, com regras
-próprias de retenção e revogação - ver [Segurança e LGPD](Seguranca-e-LGPD).
+> **Motivo da migração (ECAPA-TDNN → CAM++):** ver ADR-0005 e a memória de projeto
+> `project_diarizacao_real.md`. CAM++ advanced tem EER 0.50% e licença Apache; o
+> modelo foi ratificado após validação F0-F5.
 
-> A escolha de thresholds de comparação é uma decisão clínica documentada (limiar mais
-> alto para o médico evita falso-positivo; mais baixo para pacientes novos favorece o
-> *recall*). Detalhe nos aprendizados técnicos do projeto (CLAUDE.md, ID-10).
+Os embeddings de voz são **dados biométricos sensíveis** sob a LGPD. Ver
+[Segurança e LGPD](Seguranca-e-LGPD).
 
 ---
 
@@ -130,4 +125,4 @@ próprias de retenção e revogação - ver [Segurança e LGPD](Seguranca-e-LGPD
 
 ---
 
-*Revisão: 2026-06-04 · Owner: technical-writer · Deriva de `config/engines.json`, `CMakeLists.txt` e `settings_keys.hpp`.*
+*Revisão: 2026-06-18 · Owner: technical-writer · Deriva de `config/engines.json`, `CMakeLists.txt`, `settings_keys.hpp` e ADR-0005.*

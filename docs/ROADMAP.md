@@ -4,9 +4,15 @@
 
 ---
 
-## 🎯 Visão Geral
+## Visao Geral
 
-Produto médico offline (100% local, AES-256-GCM, LGPD compliant) estruturado em 5 fases progressivas com latência target **5-7s** (padrão) / **<3s** (opcional GPU).
+O Transcritor Medico e a **ponte entre a consulta gravada e o prontuario SOAP**. O produto entrega uma transcricao diarizada com timestamps; o medico exporta o resultado e cola numa LLM externa (ChatGPT, Claude, etc.) que monta o prontuario com raciocinio clinico (~90% psiquiatria). A LLM nao e parte do app -- o app e 100% offline e zero-cloud.
+
+Fluxo principal: gravar consulta → transcricao ao vivo (linha provisoria) → diarizacao em lote pos-stop → exportar SRT + TXT diarizado → LLM externa → prontuario SOAP.
+
+Stack atual: **sherpa-onnx v1.13.3** -- Whisper large-v3 ONNX (STT, GPU/CUDA) + pyannote-segmentation-3.0/CAM++ (diarizacao, CPU multi-thread, lote). Zero Python, zero cloud. Distribuicao planejada em rpm/deb/aur.
+
+O roadmap abaixo detalha as 5 fases de implementacao:
 
 | Fase | Foco | Timeline | IDs | Status |
 |:---|:---|:---|:---|:---|

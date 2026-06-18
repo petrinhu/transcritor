@@ -1,30 +1,49 @@
 # 🩺 Transcritor Médico (voice-medical-transcriber)
 
-O **Transcritor Médico** é uma ferramenta de transcrição clínica que roda **100% localmente** no computador do médico, sem enviar áudio ou texto para a nuvem. Os dados são gravados em banco SQLite **cifrado com AES-256-GCM**, com a chave-mestra guardada no keystore do sistema operacional. Projetado especificamente para o ecossistema **Fedora 43 + KDE Plasma 6 (Wayland)**.
+O **Transcritor Médico** é um aplicativo desktop que grava consultas clínicas, gera uma **transcrição diarizada com timestamps** e exporta o resultado para que o médico cole numa LLM externa (ChatGPT, Claude, etc.) e obtenha o **prontuário SOAP** pronto, com foco em psiquiatria. Roda **100% offline, sem nuvem**. Os dados são gravados em banco SQLite **cifrado com AES-256-GCM**, com a chave-mestra guardada no keystore do sistema operacional. Projetado para **Fedora 43 + KDE Plasma 6 (Wayland)**.
 
 > **Nota sobre proteção de dados:** o app foi desenhado com medidas técnicas de privacidade por padrão (processamento offline, criptografia em repouso, anonimização em logs). Isso descreve o que o software **faz tecnicamente** e **não constitui, por si só, uma declaração de conformidade com a LGPD**. A conformidade depende também de medidas organizacionais sob responsabilidade do controlador (o médico ou a clínica). Consulte [`docs/legal/`](docs/legal/) para a documentação de base legal, ROPA e orientações de uso conforme. Esses documentos são orientação técnica para alinhamento com advogado e não substituem aconselhamento jurídico.
 
 ---
 
-## 🌟 Diferenciais Tecnológicos
+## Para que serve / Fluxo
 
-*   **Identificação Biométrica (Diarização):** Motor ONNX (ECAPA-TDNN) que distingue automaticamente o médico do paciente com alta precisão.
-*   **Privacidade Stealth (Ctrl+P):** Filtro de desfoque neural instantâneo para ocultar dados sensíveis em ambientes compartilhados.
-*   **Comandos de Voz Estruturais:** Formatação de seções médicas (HDA, Conduta, Exame Físico) e listas inteligentes por voz.
-*   **Injeção Nativa Wayland:** Integração via DBus com o KWin para escrita direta em qualquer prontuário eletrônico.
-*   **Processamento 100% Offline:** Nenhuma amostra de áudio ou texto sai do seu computador. Persistência em SQLite cifrado (AES-256-GCM), chave no keystore do SO. Ver [`docs/legal/`](docs/legal/) para a documentação de proteção de dados.
+O app resolve um problema concreto da consulta medica: o medico precisa de um prontuario estruturado sem ditá-lo em tempo real. O fluxo e:
+
+1. **Gravar** -- o app captura o audio da consulta e transcreve ao vivo (linha provisoria visivel durante a gravacao).
+2. **Diarizar** -- ao encerrar, o app roda diarizacao em lote e associa cada trecho ao falante (`pessoa_0`, `pessoa_1`, ...). O medico renomeia os rotulos depois.
+3. **Exportar** -- acao "Exportar diarizado" gera dois arquivos:
+   - **`.srt`** -- timecode relativo `HH:MM:SS,mmm`, um bloco por segmento, com o rotulo do falante.
+   - **`.txt`** -- formato `dd/MM/yyyy - HH:mm:ss.zzz | [falante]: texto` (data-hora absoluta, 24h).
+4. **Colar numa LLM** -- o medico abre o `.txt` no ChatGPT, Claude ou outro modelo de sua preferencia e pede o prontuario SOAP com raciocinio clinico.
+
+A LLM **nao faz parte do app** -- esse passo e externo e manual. O app e 100% offline; nenhum dado sai da maquina. A acuracia do Whisper large-v3 (WER baixo, fronteiras de palavra intactas) ja e suficiente para a LLM reconstruir a intencao clinica.
+
+Especificacao do export: [`docs/superpowers/specs/2026-06-18-export-diarizado-srt-txt-design.md`](docs/superpowers/specs/2026-06-18-export-diarizado-srt-txt-design.md).
 
 ---
 
-## 💻 Stack Tecnológica
+## Diferenciais Tecnologicos
 
-*   **Linguagem:** C++23 (Modern C++, Smart Pointers, RAII, `std::expected`).
-*   **Interface:** Qt6 (Widgets) com suporte nativo a Wayland.
-*   **IA de Transcrição:** `whisper.cpp` (OpenAI Whisper local).
-*   **IA de Biometria:** `ONNX Runtime` (Modelo ECAPA-TDNN).
-*   **Processamento de Áudio:** `RNNoise` (Supressão), `FFmpeg` (libav), `FFTW3`.
-*   **Injeção de Texto:** `DBus` (`org.kde.KWin.FakeInput`).
-*   **Segurança:** `OpenSSL` (AES-256-GCM), `SQLite` (Persistência Criptografada).
+*   **Transcricao diarizada com timestamps:** Cada fala e rotulada por falante e tem data-hora absoluta -- insumo direto para LLM gerar prontuario SOAP.
+*   **STT de alta qualidade (GPU):** sherpa-onnx v1.13.3 + Whisper large-v3 ONNX rodando na GPU via CUDA (onnxruntime). Decode intermediario exibe linha provisoria ao vivo durante a gravacao.
+*   **Diarizacao em lote (CPU multi-thread):** sherpa-onnx OfflineSpeakerDiarization (pyannote-segmentation-3.0 + CAM++ embedding + FastClustering). Roda apos o stop, nao trava o app. Rotulos genericos `pessoa_0, pessoa_1, ...` -- nunca assume automaticamente quem e o medico.
+*   **Export SRT + TXT:** Dois formatos complementares para alimentar LLMs externas.
+*   **Privacidade Stealth (Ctrl+P):** Desfoque instantaneo para ocultar dados sensiveis em ambientes compartilhados.
+*   **Injicao Nativa Wayland:** Integracao via DBus com o KWin para escrita direta em qualquer prontuario eletronico.
+*   **100% Offline / Zero-cloud:** Nenhum audio ou texto sai do computador. SQLite cifrado (AES-256-GCM), chave no keystore do SO. Ver [`docs/legal/`](docs/legal/) para documentacao de protecao de dados.
+
+---
+
+## Stack Tecnologica
+
+*   **Linguagem:** C++23 (Smart Pointers, RAII, `std::expected`).
+*   **Interface:** Qt6 Widgets, Wayland nativo.
+*   **STT:** `sherpa-onnx` v1.13.3 + Whisper large-v3 ONNX, GPU via CUDA (onnxruntime). Chunking VAD-driven (~10s) com decode intermediario.
+*   **Diarizacao:** `sherpa-onnx` OfflineSpeakerDiarization = pyannote-segmentation-3.0 + CAM++ embedding + FastClustering. Zero Python.
+*   **Audio:** `FFmpeg` (libav), `FFTW3`.
+*   **Injicao de Texto:** DBus (`org.kde.KWin.FakeInput`).
+*   **Seguranca:** `OpenSSL` (AES-256-GCM), `QtKeychain` (chave-mestra no keystore do SO), `SQLite`.
 *   **Build System:** `CMake`.
 
 ---
@@ -53,11 +72,11 @@ O **Transcritor Médico** é uma ferramenta de transcrição clínica que roda *
 
 ## 🛠 Instalação (Fedora 43+)
 
-### 1. Dependências Críticas
+### 1. Dependencias Criticas
 ```bash
 sudo dnf install qt6-qtmultimedia-devel qt6-qtwayland-devel cmake gcc-c++ \
                  portaudio-devel fftw-devel openssl-devel onnxruntime-devel \
-                 rnnoise-devel ffmpeg-devel
+                 qtkeychain-qt6-devel ffmpeg-devel
 ```
 
 ### 2. Compilação e Execução
@@ -152,7 +171,7 @@ Manage project tasks and dependencies:
 ## 👨‍⚕️ Autor e Licença
 *   **Autor:** Dr. Petrus Silva Costa.
 *   **Início do Projeto:** 29 de março de 2026.
-*   **Tecnologias:** C++23, Qt6, Whisper.cpp, RNNoise, ONNX Runtime.
+*   **Tecnologias:** C++23, Qt6, sherpa-onnx (Whisper large-v3 + pyannote/CAM++), ONNX Runtime.
 *   **Licença:** GNU Affero General Public License v3.0 (AGPL-3.0).
 *   **Contato:** [psilva.md@gmail.com](mailto:psilva.md@gmail.com)
 *   **Repositório:** [Codeberg/drpetrus/voice-medical-transcriber](https://codeberg.org/drpetrus/voice-medical-transcriber)

@@ -16,17 +16,24 @@ completo (regras, contratos, especificações jurídicas), siga os links para `d
 
 ## O que é
 
-O Transcritor Médico é um aplicativo **desktop** que transcreve consultas clínicas
-por voz, distingue automaticamente o médico do paciente (diarização biométrica) e
-grava tudo em um banco SQLite cifrado no próprio computador do médico. Nenhum áudio
-ou texto sai da máquina.
+O Transcritor Médico é um aplicativo **desktop** que grava consultas clínicas, gera
+uma **transcrição diarizada com timestamps** e exporta o resultado para que o médico
+cole numa LLM externa (ChatGPT, Claude, etc.) e obtenha o prontuário SOAP pronto,
+com foco em psiquiatria. Nenhum áudio ou texto sai da máquina.
+
+Fluxo: gravar consulta → transcrição ao vivo (linha provisória) → diarização em lote
+pós-stop → exportar SRT + TXT diarizado → LLM externa → prontuário SOAP. A LLM
+**não faz parte do app** -- esse passo é externo e manual.
 
 - **Plataforma-alvo:** Fedora 43 + KDE Plasma 6 (Wayland).
 - **Linguagem:** C++23 (Qt6 Widgets).
-- **Transcrição (STT):** whisper.cpp (padrão) + engines opcionais (faster-whisper,
-  Vosk, Parakeet, Qwen3-ASR).
-- **Diarização:** pyannote + ECAPA-TDNN em C++ puro via ONNX Runtime (zero Python).
-- **Licença:** PolyForm Noncommercial License 1.0.0 (uso não comercial).
+- **STT:** sherpa-onnx v1.13.3 + Whisper large-v3 ONNX, GPU/CUDA. Chunking
+  VAD-driven (~10s), decode intermediário ao vivo.
+- **Diarização:** sherpa-onnx OfflineSpeakerDiarization (pyannote-segmentation-3.0 +
+  CAM++ + FastClustering). C++ puro, zero Python. Rótulos genéricos `pessoa_0,
+  pessoa_1, ...` -- sem suposição automática sobre quem é o médico.
+- **Export:** SRT (timecode relativo) + TXT (dd/MM/yyyy - HH:mm:ss.zzz | falante: texto).
+- **Licença:** GNU Affero General Public License v3.0 (AGPL-3.0).
 
 > **Status do projeto.** Pré-1.0 em desenvolvimento ativo. O gate de release 1.0
 > está marcado como **NO-GO** na auditoria consolidada
@@ -80,8 +87,8 @@ Esta wiki nunca duplica o conteúdo extenso. Os documentos canônicos são:
 
 - **Repositório:** `codeberg.org/petrinhu/transcritor`
 - **Autor:** Dr. Petrus Silva Costa
-- **Licença:** [PolyForm Noncommercial License 1.0.0](../src/branch/main/LICENSE.md)
+- **Licença:** [AGPL-3.0](../src/branch/main/LICENSE.md)
 
 ---
 
-*Wiki mantida por: technical-writer. Última revisão: 2026-06-04. Versão do produto: pré-1.0 (0.1.0).*
+*Wiki mantida por: technical-writer. Última revisão: 2026-06-18. Versão do produto: pré-1.0 (0.1.0).*
