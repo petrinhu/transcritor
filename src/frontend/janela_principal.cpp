@@ -688,16 +688,20 @@ void JanelaPrincipal::setupConexoes() {
     connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::sessaoCarregada, this,
             &JanelaPrincipal::onSessaoCarregada);
 
-    // R2-T3a: estado "processando falantes…" da diarização em LOTE pós-stop. Não-
-    // bloqueante: a UI segue usável; ao concluir, sessaoCarregada re-renderiza os
-    // segmentos com os rótulos pessoa_x atribuídos pelo clustering global.
+    // R2-T3a: estado "processando falantes..." da diarizacao em LOTE pos-stop. Nao-
+    // bloqueante: a UI segue usavel; ao concluir, sessaoCarregada re-renderiza os
+    // segmentos com os rotulos pessoa_x atribuidos pelo clustering global.
     connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::diarizacaoEmProgresso, this,
             [this](bool emProgresso) {
                 if (emProgresso)
                     pimpl_->labelStatus->setText(
                         QString::fromUtf8("\xf0\x9f\x91\xa5 Identificando falantes..."));
-                // Ao concluir, onSessaoCarregada/statusAlterado("Pronto") atualizam o status.
+                // Ao concluir, statusAlterado("Pronto") restaura o status (conexao abaixo).
             });
+    // R2-T3a: statusAlterado da Foundation atualiza o labelStatus; cobre todos os estados
+    // intermediarios (gravando, processando, pronto) sem logica duplicada na UI.
+    connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::statusAlterado, this,
+            [this](const QString& status) { pimpl_->labelStatus->setText(status); });
     // ID-28: renomear falante na lista
     connect(pimpl_->listaFalantes, &ListaFalantes::falanteRenomeado, this,
             &JanelaPrincipal::onFalanteRenomeado);
