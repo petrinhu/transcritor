@@ -115,6 +115,7 @@ private slots:
         QCOMPARE(QString::fromLatin1(MotorDiarizacaoSherpa::kSegmentacaoNome),
                  QStringLiteral("pyannote-segmentation-3.0.onnx"));
         QVERIFY(MotorDiarizacaoSherpa::kThresholdClustering > 0.0f);
+        QCOMPARE(MotorDiarizacaoSherpa::kMaxThreadsDiarizacao, 8);
     }
 
     void tdd_DiretorioModelosNaoVazio() {

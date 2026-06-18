@@ -67,6 +67,11 @@ public:
     /// Threshold do FastClustering (validado pelo spike: separa 2 vozes em 0/1).
     static constexpr float kThresholdClustering = 0.5f;
 
+    // Diarizacao em lote roda em CPU multi-thread: MEDIDO ~2x mais rapido que CUDA
+    // para estes modelos pequenos (pyannote 6MB + CAM++ 28MB) E libera a VRAM (4GB)
+    // para o whisper (sem contencao). Teto de 8 threads.
+    static constexpr int kMaxThreadsDiarizacao = 8;
+
     // Filtros de duração mínima (segundos) — defaults OFICIAIS da sherpa-onnx
     // (offline-speaker-diarization.py: min_duration_on=0.3, min_duration_off=0.5).
     // Removem micro-segmentos espúrios (respiração, ruído curto) que inflam o
@@ -110,9 +115,12 @@ public:
     [[nodiscard]] static bool modelosPresentes();
 
     /**
-     * @brief Força provider="cpu" na próxima diarização (testes / sem GPU).
-     *
-     * Aplicar ANTES de diarizar(). Por padrão o adapter pede "cuda" com fallback.
+     * @brief Reservado para compatibilidade com testes/CI; atualmente sem efeito
+     * sobre o provider da diarizacao em lote, pois ela SEMPRE roda em CPU
+     * (kMaxThreadsDiarizacao threads) por decisao de performance medida:
+     * CPU 8-threads bate CUDA 2x para estes modelos pequenos E libera a VRAM para
+     * o whisper. O membro forcarCpu_ e este metodo sao mantidos para nao quebrar
+     * call sites existentes.
      */
     void definirCpu(bool forcarCpu);
 
