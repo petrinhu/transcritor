@@ -97,9 +97,64 @@ Os achados C1+C2+C3 se reforçam mutuamente e explicam diretamente as duas queix
 | D6 | threshold=0.5/min_duration_off=0.5 REFUTADOS como causa-raiz | MENOR | valores idênticos ao exemplo oficial; threshold ignorado com num_clusters>0 | Não-ação |
 | D7 | Falta instrumentação para medir o desalinhamento em produção | MENOR | atribuirFalantesPorSobreposicao não loga overlap/distância | 2 contadores agregados por sessão (overlap<=0 com todos os turnos; turnos distintos por intervalo real de segmento), qInfo sem PII |
 
-## 6. Trilha E
+## 6. Trilha E: SOTA + arquitetura-alvo + plano de eval (re-rodada 2026-07-08)
 
-A trilha E retornou vazia (payload "test", sem achados). Sem conteúdo a consolidar; se havia escopo previsto para ela, precisa ser re-disparada em auditoria futura.
+> A 1ª execução da trilha E falhou (auditor devolveu stub "test"). Re-rodada em 2026-07-08 com ordem precisa; confirmou via leitura do FONTE do sherpa-onnx (não só docs) o mecanismo do bug de overlap já flagrado no ID-382 — reforça, não substitui.
+
+### E.1 Achados (tabela)
+
+| # | Achado | Severidade | Evidência (URL/paper) | Recomendação |
+|---|---|---|---|---|
+| E1 | **Mecanismo exato do colapso de overlap no sherpa confirmado no fonte**: `OfflineSpeakerDiarizationPyannoteImpl` decodifica o powerset multi-classe (`ToMultiLabel()`), mas `ExcludeOverlap()` zera todo frame com ≥2 falantes ativos antes do clustering, e `FinalizeLabels()`/`TopkIndex()` emite 1 falante por frame — a informação de overlap é computada e DESCARTADA. Causa precisa do issue #1708. | CRÍTICO | [offline-speaker-diarization-pyannote-impl.h](https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/master/sherpa-onnx/csrc/offline-speaker-diarization-pyannote-impl.h) · [#1708](https://github.com/k2-fsa/sherpa-onnx/issues/1708) | **Já coberto por ID-382.** Confirma: o bug está no WRAPPER `OfflineSpeakerDiarization`, não no modelo; qualquer checkpoint plugado nele herda o colapso. Bypassar a API em lote (o que o ID-382 faz) é a única correção. |
+| E2 | **Whisper no sherpa é greedy-only por DECISÃO de projeto (mantenedores confirmaram, #671), não bug temporário.** Issue #2900 mede CER 0.81 (sherpa greedy) vs 0.25 (faster-whisper beam=1) no MESMO áudio/modelo — 3x mais erro só pelo decoder. | CRÍTICO | [#671](https://github.com/k2-fsa/sherpa-onnx/discussions/671) · [#2900](https://github.com/k2-fsa/sherpa-onnx/issues/2900) | **Já coberto por ID-380.** O CER 3x é evidência concreta a favor de "(b) reacionar whisper.cpp" (MIT, C/C++ puro, beam + no_speech + initial_prompt + VAD Silero + word-timestamps nativos — mesma stack do dsnote). |
+| E3 | **pyannote community-1**: melhor DER open-source atual (CC-BY-4.0, comercial ok), mantém detecção de overlap Powerset do 3.1. Segmentação exportável a ONNX (`torch.onnx.export` padrão, demonstrado pela comunidade); embedding é mais difícil (torchaudio no grafo). DER absoluto não extraível em texto. | IMPORTANTE | [community-1](https://www.pyannote.ai/blog/community-1) · [HF](https://huggingface.co/pyannote/speaker-diarization-community-1) · [discussion #1929](https://github.com/pyannote/pyannote-audio/discussions/1929) | Candidato a upgrade de CHECKPOINT dentro do wrapper próprio do ID-382 — só DEPOIS dele rodar/medir com seg-3.0 (não trocar 2 variáveis). Novo ID-393. |
+| E4 | **NVIDIA Sortformer (streaming v2.1)**: DER forte (CALLHOME 2spk 6.65%), avalia overlap. MAS export ONNX oficial FALHA (slicing dinâmico); só há export não-oficial de terceiro; licença NVIDIA Open Model (não-OSS, precisa CLO); zero dado de 4GB/CPU. | IMPORTANTE | [arXiv 2507.18446](https://arxiv.org/pdf/2507.18446) · [export #15077](https://github.com/NVIDIA-NeMo/NeMo/issues/15077) | **Não perseguir agora** (3 bloqueadores: ONNX quebrado + licença + sem validação 4GB). Reavaliar se o export oficial for corrigido. |
+| E5 | **DiariZen (WavLM+Conformer+powerset+VBx)**: SOTA OSS (CC-BY-4.0, DER~7% em 5+ falantes) mas SEM caminho ONNX/C++ (WavLM ~330M via PyTorch). | IMPORTANTE | [arXiv 2604.21507](https://arxiv.org/pdf/2604.21507) | **Não viável hoje** (viola zero-Python, sem porte). Monitorar. |
+| E6 | **Parakeet/Canary via sherpa-onnx**: já em ONNX+C++ (Apache-2.0). Cobertura PT-BR NÃO confirmada (Parakeet é EN-centric). | MENOR | [CHANGELOG](https://github.com/k2-fsa/sherpa-onnx/blob/master/CHANGELOG.md) | Não perseguir sem confirmar PT-BR; não é superior a whisper.cpp para o caso. |
+| E7 | **CrispASR**: runtime C++/ggml (fork whisper.cpp) com beam real, forced-align CTC, **restauração de pontuação embutida** e diarização integrada (port GGUF do pyannote). MIT. MAS projeto jovem (v0.8.x), mantenedor único, sem SLA; overlap-handling não documentado. | IMPORTANTE | [CrispASR](https://github.com/CrispStrobe/CrispASR) | Não adotar como dependência de produção agora (supply-chain). Watch item, não bloqueia nada. |
+| E8 | **Pontuação**: Whisper pontua nativamente (acurácia não medida na literatura; falhas documentadas são em chinês, não PT-BR). Nenhum punctuator ONNX PT-BR zero-Python CONFIRMADO (Silero cobre RU/EN/DE/ES, não PT). | MENOR | [Silero](https://github.com/snakers4/silero-models) · [whisper #103](https://huggingface.co/openai/whisper-large-v3/discussions/103) | Ver ID-395 (líder pediu achar alternativa C++ de legibilidade zero-Python). |
+| E9 | **cpWER (concatenated min-permutation WER)** é a métrica fim-a-fim certa: diarização errada "vaza" pro WER via permutação ótima (húngaro) entre falantes ref/hip. Complementa DER (segmentação pura) e JER (Jaccard, pesa todo falante igual — protege contra "toda-voz-vira-MEDICO" mascarar erro num DER ponderado por duração). | IMPORTANTE | [arXiv 2008.04546](https://arxiv.org/pdf/2008.04546) · [pyannote eval](https://www.pyannote.ai/blog/how-to-evaluate-speaker-diarization-performance) | ID-376 hoje só mede DER; estender (ID-391). |
+| E10 | **voxmap-studio**: anotação de diarização OSS self-hostable que SEEDa o canvas com hipótese automática (corrigir < desenhar); saída RTTM. | MENOR | [arXiv 2606.26842](https://arxiv.org/pdf/2606.26842) | Ferramenta p/ o líder anotar o golden do ID-376. Novo ID-392. |
+| E11 | **Ref WER PT-BR**: ditado clínico limpo BR-PT Whisper≈0.37 (Wav2Vec2-PT 0.24); fala clínica desordenada (EN) WER 0.31-0.58; entrevista psiquiátrica comercial (EN) ≈8.9% vs humano 7.6%. **Nenhum benchmark de consulta psiquiátrica PT-BR mono-mic com overlap existe.** | MENOR | [arXiv 2107.11414](https://arxiv.org/pdf/2107.11414) · [PMC10646674](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC10646674/) | Só o golden próprio do líder fecha "que número é bom o suficiente". |
+
+### E.2 Arquitetura-alvo recomendada
+
+```
+captura mono-mic
+  → VAD/gate (ID-374 gate híbrido)
+  → [AO VIVO] whisper.cpp decode incremental (troca de motor: ID-380 opção b)
+  → no STOP:
+      diarização overlap-aware própria (ID-382: SegmentadorPyannote powerset
+        + clustering CAM++ próprio, bypassando OfflineSpeakerDiarization do sherpa)
+      → merge de turnos do mesmo falante (ID-381)
+      → re-transcrição por bloco mono-falante via whisper.cpp
+        (beam + initial_prompt médico + no_speech + word-timestamps nativos)
+      → falante conhecido ANTES do texto final (ID-370)
+```
+
+**Veredito ID-380:** a evidência (CER 3x no #2900 + mantenedores confirmando greedy-only definitivo) pesa a favor de **reacionar whisper.cpp no decode**, ao menos no re-transcribe do ID-370 (onde a qualidade chega ao usuário). Manter sherpa para VAD/embeddings CAM++ é a transição de menor risco. Decisão final = líder (ID-380).
+
+**vs whisperX clássico:** o forced-alignment do whisperX depende de wav2vec2-CTC em PyTorch (sem porte ONNX/C++ conhecido) → quebraria zero-Python. O **ID-370 (diarizar → merge → re-transcrever) evita isso por construção** (whisper.cpp gera timestamps nativos via DTW). ID-370 é adaptação CORRETA ao zero-Python, não um whisperX "pobre".
+
+**Overlap (E1):** nenhuma troca de checkpoint resolve o colapso — o bug está no wrapper do sherpa. **ID-382 é pré-requisito real do ID-370/381** (sem ele o merge herda fronteiras contaminadas na sobreposição, exatamente o cenário-alvo).
+
+### E.3 Plano de medição (WER/DER, golden, zero-Python)
+
+**Métricas:** DER (colar 0.25s, **overlap contado** — é o cenário-alvo) + JER (protege contra "toda-voz-vira-MEDICO") + WER por bloco + **cpWER** (permutação ótima falante-a-falante, o número mais próximo da experiência real do usuário).
+
+**Golden:** voxmap-studio (RTTM nativo, seed automático) para o líder anotar ~20-30 gravações reais mono-mic com overlap; saída dupla RTTM (diarização) + transcrição por falante (ASR) para computar cpWER.
+
+**C++ zero-Python (harness ID-376 estendido = ID-391):** parser RTTM → aritmética de intervalos → mapeamento ótimo falante-a-falante (≤4 falantes: permutação exaustiva, sem lib de húngaro) → DER/JER; Levenshtein por palavra → WER; concatenação por falante mapeado → cpWER. **Calibração única offline (dev/CI, nunca empacotada)** contra `dscore`/`jiwer`/NIST SCTK — não fere o zero-Python da DISTRIBUIÇÃO.
+
+**Referência:** nenhum número é do cenário exato; só o golden próprio fecha a meta.
+
+### E.4 Itens de TODO (integrados na tabela de pendências)
+
+- **ID-391** (W23, BACKEND): estender o harness ID-376 para WER + cpWER (C++ zero-Python, calibrado offline).
+- **ID-392** (W21, INFRA): adotar voxmap-studio (ou equiv.) para anotar o golden do ID-376.
+- **ID-393** (W23 pós-382, BACKEND): experimento medido checkpoint pyannote community-1 vs seg-3.0.
+- **ID-394** (backlog/watch, DESIGN): registrar "não perseguir agora" — Sortformer (ONNX quebrado + licença), DiariZen (sem zero-Python), CrispASR (supply-chain jovem) — com gatilho de reabertura.
+- **ID-395** (BACKEND): legibilidade/pontuação por alternativa C++ zero-Python (pedido do líder; ver seção de opções abaixo).
 
 ---
 
