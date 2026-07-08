@@ -154,7 +154,7 @@ captura mono-mic
 - **ID-392** (W21, INFRA): adotar voxmap-studio (ou equiv.) para anotar o golden do ID-376.
 - **ID-393** (W23 pós-382, BACKEND): experimento medido checkpoint pyannote community-1 vs seg-3.0.
 - **ID-394** (backlog/watch, DESIGN): registrar "não perseguir agora" — Sortformer (ONNX quebrado + licença), DiariZen (sem zero-Python), CrispASR (supply-chain jovem) — com gatilho de reabertura.
-- **ID-395** (BACKEND): legibilidade/pontuação por alternativa C++ zero-Python (pedido do líder; ver seção de opções abaixo).
+- **ID-395** (W23, BACKEND): legibilidade/pontuação = **caminho A decidido pelo líder (2026-07-08)** — whisper.cpp native (beam, via ID-380) + cleanup C++ determinístico (capitalização/espaçamento/léxico médico); MEDIR o gap com ID-391, modelo ONNX PT-BR dedicado (opção B) só se sobrar déficit. Custo ~zero (vem junto do ID-380).
 
 ---
 
