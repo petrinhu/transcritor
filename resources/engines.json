@@ -10,7 +10,7 @@
       "fatorVram": 1.0,
       "overheadBaseMb": 250,
       "overheadPorMbModelo": 0.09,
-      "descricao": "OpenAI Whisper via whisper.cpp — engine padrão, suporte GPU/CPU (overhead calibrado p/ flash_attn v1.8.6, ID-318: large-v3 ≈ 3600 MB reais)",
+      "descricao": "OpenAI Whisper via whisper.cpp — engine padrão, suporte GPU/CPU (overhead calibrado p/ flash_attn v1.8.6, ID-318: large-v3 ≈ 3600 MB reais). large-v3-q5_0 é o default recomendado para GPUs de 4 GB (quantização Q5_0, ~1/3 do tamanho, preserva beam search na GPU — ID-396).",
       "models": [
         {
           "id": "tiny",
@@ -39,6 +39,13 @@
           "sha256": "6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208",
           "sizeMB": 1528,
           "wer": "low"
+        },
+        {
+          "id": "large-v3-q5_0",
+          "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-q5_0.bin",
+          "sha256": "d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1",
+          "sizeMB": 1081,
+          "wer": "lowest"
         },
         {
           "id": "large-v3",
