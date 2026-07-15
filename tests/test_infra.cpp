@@ -14,7 +14,9 @@
  *   - whisper.cpp v1.7.2 (FetchContent): API acessível em runtime
  *   - FFT r2c (pocketfft vendored, BSD-3): utils::FftReal funcional e correta
  *     (A1/ADR-0006 — substitui a FFTW3 GPL; ver THIRD_PARTY_LICENSES.md)
- *   - RNNoise (pkg-config sistema): rnnoise_get_frame_size() retorna 480
+ *   - RNNoise-nu (vendorizado, ID-372): rnnoise_create()/rnnoise_process_frame()
+ *     funcionam com sample rate 16kHz configurável (substitui a rnnoise vanilla,
+ *     fixa em 48kHz)
  *   - ONNX Runtime (pkg-config sistema): OrtGetApiBase() retorna ponteiro válido
  *
  * ID 03 — Critérios de aceitação:
@@ -54,7 +56,12 @@
 #include "utils/fft_real.hpp"              // FFT r2c via pocketfft vendored (ex-FFTW3)
 #include "whisper.h"                       // whisper.cpp via FetchContent
 #include <onnxruntime/onnxruntime_c_api.h> // ONNX Runtime via pkg-config
-#include <rnnoise.h>                       // RNNoise via pkg-config
+// O header da rnnoise-nu é C puro e não tem guarda extern "C" própria; sem este
+// wrapper, o C++ procura os símbolos com name mangling e o link falha. Mesmo
+// padrão usado na produção (src/middleware/supressor_ruido.cpp:6-9). ID-372.
+extern "C" {
+#include <rnnoise-nu.h> // RNNoise-nu vendorizado (ID-372, cmake/RNNoiseNu.cmake)
+}
 
 // Deps do projeto — se CMakeLists.txt estiver incompleto, não compila
 #include "backend/motor_whisper.hpp"
@@ -210,14 +217,40 @@ private slots:
         QCOMPARE(in[0], 0.5f); // sin(0)=0 ; 0.5*cos(0)=0.5
     }
 
-    // ── ATDD ID 02: RNNoise via pkg-config ───────────────────────────────────
+    // ── ATDD ID 02: RNNoise-nu vendorizado (ID-372) ──────────────────────────
 
     void atdd_RNNoiseDisponivel() {
-        // rnnoise_get_frame_size() deve retornar 480 (padrão RNNoise)
-        int frameSize = rnnoise_get_frame_size();
-        QVERIFY2(frameSize == 480,
+        // ID-372: a rnnoise vanilla (pkg-config sistema, fixa em 48kHz) foi
+        // substituída pela rnnoise-nu vendorizada (cmake/RNNoiseNu.cmake), que
+        // expõe RNNOISE_PARAM_SAMPLE_RATE. A função rnnoise_get_frame_size()
+        // não existe nessa API — o frame é sempre 480 amostras (documentado no
+        // header rnnoise-nu.h), independente do sample rate configurado. Este
+        // teste prova mais do que o antigo: que a lib está linkada E que o
+        // sample rate configurável (razão da troca) é aceito sem crash.
+        RNNModel* model = rnnoise_get_model("orig");
+        QVERIFY2(model != nullptr,
+                 "rnnoise_get_model(\"orig\") retornou null — modelo embutido ausente");
+
+        DenoiseState* st = rnnoise_create(model);
+        QVERIFY2(st != nullptr,
+                 "rnnoise_create() retornou null — rnnoise-nu não linkado corretamente");
+
+        // Sample rate configurável a 16kHz (nativo do pipeline; ver
+        // supressor_ruido.cpp) — é exatamente a capacidade que motivou a troca
+        // da lib vanilla no ID-372.
+        rnnoise_set_param(st, RNNOISE_PARAM_SAMPLE_RATE, 16000.0f);
+
+        // Frame de 480 amostras (tamanho fixo da rnnoise-nu) silencioso — só
+        // precisa provar que process_frame roda e devolve um valor utilizável
+        // (probabilidade de VAD em [0,1]), não testar qualidade de supressão
+        // (isso é responsabilidade de test_supressor_ruido.cpp).
+        std::vector<float> frame(480, 0.0f);
+        const float probFala = rnnoise_process_frame(st, frame.data(), frame.data());
+        QVERIFY2(std::isfinite(probFala) && probFala >= 0.0f && probFala <= 1.0f,
                  qPrintable(
-                     QString("rnnoise_get_frame_size() retornou %1, esperado 480").arg(frameSize)));
+                     QString("rnnoise_process_frame() retornou valor inválido: %1").arg(probFala)));
+
+        rnnoise_destroy(st);
     }
 
     // ── ATDD ID 02: ONNX Runtime via pkg-config ───────────────────────────────

@@ -2,7 +2,11 @@
 # find_package(SPIRV-Headers CONFIG REQUIRED) que o ggml-vulkan do whisper.cpp
 # v1.8.6 introduziu, sem instalar spirv-headers-devel no sistema — build self-contained).
 cmake_minimum_required(VERSION 3.24)
-project(transcritor VERSION 0.1.0 LANGUAGES CXX)
+# C habilitado por causa da rnnoise-nu vendorizada (ID-372, cmake/RNNoiseNu.cmake),
+# a primeira dependência C pura do projeto (13 arquivos .c). Sem isso o configure
+# falha em CMAKE_C_COMPILE_OBJECT ao tentar compilar a lib. NÃO remover mesmo que
+# pareça redundante com Qt/whisper.cpp/sherpa, que são C++ ou libs de sistema.
+project(transcritor VERSION 0.1.0 LANGUAGES C CXX)
 
 # ── Requer Ninja: cmake -G Ninja -B build ────────────────────────────────────
 # Para reconfigurar: rm -rf build && cmake -G Ninja -B build
@@ -93,8 +97,11 @@ pkg_check_modules(AVCODEC    REQUIRED IMPORTED_TARGET libavcodec)
 pkg_check_modules(AVFORMAT   REQUIRED IMPORTED_TARGET libavformat)
 pkg_check_modules(AVUTIL     REQUIRED IMPORTED_TARGET libavutil)
 pkg_check_modules(SWRESAMPLE REQUIRED IMPORTED_TARGET libswresample)
-pkg_check_modules(RNNOISE    REQUIRED IMPORTED_TARGET rnnoise)
 pkg_check_modules(ONNXRUNTIME REQUIRED IMPORTED_TARGET libonnxruntime)
+# rnnoise: NÃO é mais dependência de sistema (pkg_check_modules) — ID-372
+# substitui pela rnnoise-nu vendorizada (cmake/RNNoiseNu.cmake, incluído mais
+# abaixo junto ao restante do FetchContent), que suporta sample rate
+# configurável (16kHz nativo, sem zero-pad que destruía a voz).
 # FFT real→complexo: pocketfft vendored (BSD-3, header-only) em third_party/.
 # Substitui a FFTW3/FFTW3F (GPL-2.0-or-later) — remediação de licença ADR-0006 / A1.
 
@@ -158,6 +165,8 @@ if(TARGET ggml-vulkan AND TARGET SPIRV-Headers::SPIRV-Headers)
     target_link_libraries(ggml-vulkan PRIVATE SPIRV-Headers::SPIRV-Headers)
 endif()
 
+# ── rnnoise-nu (supressor de ruído com sample rate configurável, ID-372) ─────
+include(RNNoiseNu)
 
 # ── sherpa-onnx (engine STT + diarização, reescrita-core-sherpa, R1.1) ────────
 # Engine zero-Python sobre onnxruntime COM CUDA. Integração reprodutível
@@ -441,7 +450,7 @@ target_link_libraries(transcritor_core PUBLIC
     PkgConfig::AVFORMAT
     PkgConfig::AVUTIL
     PkgConfig::SWRESAMPLE
-    PkgConfig::RNNOISE
+    RNNoiseNu::rnnoise_nu
     PkgConfig::ONNXRUNTIME
     OpenSSL::Crypto
     ${QTKEYCHAIN_TARGET}
