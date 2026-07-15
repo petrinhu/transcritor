@@ -83,7 +83,8 @@ public:
     // ── IRepositorioSegmentos (DIP) ── ID-118 ─────────────────────────────────
     std::expected<void, ErroDb> salvarSegmento(int sessaoId, int64_t ts_ms,
                                                const QString& falanteId, const QString& texto,
-                                               const QString& audioRefEnc = {}) override;
+                                               const QString& audioRefEnc = {},
+                                               int64_t duracaoMs = 0) override;
     std::expected<QVector<SegmentoTranscricao>, ErroDb> carregarSegmentos(int sessaoId) override;
     std::expected<void, ErroDb> atualizarFalanteSegmento(int sessaoId, int64_t ts_ms,
                                                          const QString& falanteId) override;

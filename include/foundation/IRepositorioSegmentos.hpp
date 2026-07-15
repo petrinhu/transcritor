@@ -33,6 +33,9 @@ public:
      * @param falanteId Identificador do falante (ex: "pessoa_0", "pessoa_1") — plaintext
      * @param texto Texto do segmento — criptografado com AES-256-GCM (DEK)
      * @param audioRefEnc Referência de áudio criptografada (opcional, padrão vazio para ID-26)
+     * @param duracaoMs Duração REAL do PCM da janela transcrita, em ms (ID-373). Plaintext
+     *                  (não é PII — mesmo tratamento da coluna `falante`). Padrão 0
+     *                  (desconhecida, precedente ID-26 de backward compatibility).
      *
      * @return std::expected<void, ErroDb> (ID-118): sucesso vazio, ou erro tipado —
      *         SessaoInvalida (sessaoId <= 0), CifraFalhou (DEK não cifrou), IoFalhou (INSERT
@@ -50,7 +53,7 @@ public:
      */
     [[nodiscard]] virtual std::expected<void, ErroDb>
     salvarSegmento(int sessaoId, int64_t ts_ms, const QString& falanteId, const QString& texto,
-                   const QString& audioRefEnc = {}) = 0;
+                   const QString& audioRefEnc = {}, int64_t duracaoMs = 0) = 0;
 
     /**
      * @brief Carrega todos os segmentos de uma sessão, em ordem crescente de ts_ms.
@@ -60,6 +63,8 @@ public:
      *         os segmentos decifrados (vazio LEGÍTIMO = sessão sem segmentos = Ok({}),
      *         distinto de falha de leitura). Segmentos individualmente ilegíveis
      *         (DEK/BLOB corrompido) são pulados — não derrubam a carga inteira.
+     *         `duracao_ms` (ID-373) vem preenchido do que foi persistido; 0 para
+     *         segmentos gravados antes do ID-373 (coluna `DEFAULT 0`).
      *
      * Precondições:
      * - abrirBanco(caminho, senha) foi bem-sucedido

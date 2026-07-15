@@ -32,8 +32,13 @@
  * modelo Powerset de 2 falantes). NÃO é a identidade global (médico/paciente) — essa
  * resolução acontece a jusante (ID-142). `overlap = true` indica fala simultânea de
  * dois falantes no intervalo.
+ *
+ * O sufixo `Local` distingue este tipo do struct homônimo declarado em
+ * `foundation/IDiarizadorLote.hpp` (turno com `pessoa_id` GLOBAL, estável entre
+ * janelas). Este aqui é índice local à janela de análise — os dois structs eram
+ * homônimos historicamente, mas semanticamente distintos (ID-377).
  */
-struct SegmentoFalante {
+struct SegmentoFalanteLocal {
     int64_t inicioMs = 0;
     int64_t fimMs = 0;
     int falante = 0;      // 0 = speaker A, 1 = speaker B
@@ -71,10 +76,10 @@ public:
      * @param pcm           amostras float32 mono, normalizadas em [-1, 1].
      * @param sampleRate    taxa de amostragem (modelo opera em 16 kHz).
      * @param janelaStrideMs stride da janela deslizante de 5s (default 250ms).
-     * @return lista de SegmentoFalante. Vazio se `pcm` vazio; 1 segmento se sem modelo.
+     * @return lista de SegmentoFalanteLocal. Vazio se `pcm` vazio; 1 segmento se sem modelo.
      */
-    std::vector<SegmentoFalante> segmentar(const std::vector<float>& pcm, int sampleRate = 16000,
-                                           int janelaStrideMs = 250);
+    std::vector<SegmentoFalanteLocal> segmentar(const std::vector<float>& pcm,
+                                                int sampleRate = 16000, int janelaStrideMs = 250);
 
 private:
     struct Impl;

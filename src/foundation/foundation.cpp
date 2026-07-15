@@ -598,6 +598,20 @@ void Foundation::processarBufferCompleto(IAudioFrame frame) {
         // transcrever() consome o quadro por move (ADR-0004).
         IAudioFrame frameSTT(std::vector<float>(frame.pcm.begin(), frame.pcm.end()),
                              frame.sampleRate, frame.canais);
+        // ID-373/D1: captura a duração REAL da janela e o wall-clock do FECHAMENTO dela
+        // ANTES de chamar transcrever() (decode leva 6-9s no hardware alvo). Sem isso,
+        // ts_ms virava wall-clock PÓS-decode (não posição no áudio) e a duração da janela
+        // era um valor fixo (3000ms) nunca condizente com a janela real (hoje até 10s) —
+        // o casamento por sobreposição temporal em atribuirFalantesPorSobreposicao errava
+        // sistematicamente o falante (ver auditoria 2026-07-08, achado D1).
+        // ID-373 + review: duração REAL derivada dos campos do frame (NÃO de constante
+        // mágica) — respeita o invariante do ID-13 (IAudioFrame.hpp): nada de presumir
+        // 16kHz mono. Guarda contra divisão por zero em frame malformado.
+        const int canaisSeguro = std::max(1, frame.canais);
+        const int taxaSegura = std::max(1, frame.sampleRate);
+        const int64_t duracaoJanelaMs = static_cast<int64_t>(frame.pcm.size()) * 1000 /
+                                        (static_cast<int64_t>(taxaSegura) * canaisSeguro);
+        const int64_t fimJanelaMs = QDateTime::currentMSecsSinceEpoch();
         // ID-311: prova que o whisper FOI chamado (logo antes de transcrever()). Se
         // este log aparece mas nenhum texto sai, o problema está no motor STT, não no
         // pipeline de captura/VAD.
@@ -613,7 +627,13 @@ void Foundation::processarBufferCompleto(IAudioFrame frame) {
         }
         if (res.has_value() && !res->texto.isEmpty()) {
             SegmentoTranscricao seg;
-            seg.ts_ms = QDateTime::currentMSecsSinceEpoch();
+            // ID-373/D1: ts_ms marca o FIM da janela no eixo do ÁUDIO (capturado ANTES
+            // do decode, em fimJanelaMs) — não mais o wall-clock PÓS-decode (que somava
+            // 6-9s de atraso do whisper e descolava o ts_ms da posição real no PCM,
+            // quebrando o casamento por sobreposição temporal com os turnos da
+            // diarização, cuja âncora é sempre posição-no-PCM desde 0).
+            seg.ts_ms = fimJanelaMs;
+            seg.duracao_ms = duracaoJanelaMs;
             // R2-T3a: falante PROVISÓRIO ao vivo (sem diarização per-segmento). NÃO
             // emite falanteAtivoAlterado — não há falante "ativo" definido ao vivo.
             seg.falante_id = QString::fromLatin1(kFalantePendente);
@@ -638,8 +658,11 @@ void Foundation::processarBufferCompleto(IAudioFrame frame) {
                     if (pimpl_->repositorioSegmentos_ && pimpl_->sessaoAtualId_ > 0) {
                         // ID-118: expected<void, ErroDb> — só precisamos de
                         // sucesso/falha aqui; a causa tipada vai pro log.
+                        // ID-373: audioRefEnc segue vazio (não wired ao pipeline ainda,
+                        // ver ID-06); duracao_ms real da janela vai no lugar seguinte.
                         auto r = pimpl_->repositorioSegmentos_->salvarSegmento(
-                            pimpl_->sessaoAtualId_, seg.ts_ms, seg.falante_id, seg.texto);
+                            pimpl_->sessaoAtualId_, seg.ts_ms, seg.falante_id, seg.texto, QString{},
+                            seg.duracao_ms);
                         if (!r)
                             qWarning() << "Foundation: falha ao persistir segmento (sessao"
                                        << pimpl_->sessaoAtualId_ << ", erro"
@@ -759,10 +782,13 @@ Foundation::atribuirFalantesPorSobreposicao(const QVector<SegmentoTranscricao>& 
         // ts_ms ABSOLUTO → offset RELATIVO ao início da gravação (âncora dos turnos).
         const int64_t tsRel = seg.ts_ms - inicioSessaoMs;
         // O ts_ms marca o FIM da janela transcrita; modelamos o intervalo do segmento
-        // como [inicio, fim] com inicio = fim - duracaoSegMs (clamp em 0). Aproximação
-        // robusta: o casamento usa MAIOR sobreposição, tolerante a ±duracaoSegMs.
+        // como [inicio, fim] com inicio = fim - dur (clamp em 0). ID-373: usa a duração
+        // REAL da janela (seg.duracao_ms, capturada no despacho ao STT) quando
+        // disponível — só cai no fallback fixo duracaoSegMs para segmentos LEGADOS
+        // (duracao_ms == 0, gravados antes do ID-373).
+        const int64_t dur = (seg.duracao_ms > 0) ? seg.duracao_ms : duracaoSegMs;
         const int64_t segFim = tsRel;
-        const int64_t segIni = std::max<int64_t>(0, tsRel - duracaoSegMs);
+        const int64_t segIni = std::max<int64_t>(0, tsRel - dur);
 
         // Escolhe o turno de MAIOR sobreposição com [segIni, segFim]. Empate ou
         // sobreposição nula: fallback ao turno cujo ponto médio é o mais próximo do

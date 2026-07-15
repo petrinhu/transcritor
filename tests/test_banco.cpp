@@ -706,6 +706,46 @@ private slots:
         QCOMPARE(r.error(), ErroDb::IoFalhou);
     }
 
+    // ─── ID-373: duracao_ms real da janela persistida (schema additive) ──────────
+
+    // salvarSegmento(duracaoMs=7500) → carregarSegmentos deve devolver o mesmo valor.
+    // Plaintext (não é PII, mesmo tratamento da coluna `falante`).
+    void tdd_bancoPersisteDuracaoSegmento() {
+        QTemporaryDir dir;
+        GerenciadorBanco banco;
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        QVERIFY(banco.salvarSessao("Sessao com duracao").has_value());
+        const int sessaoId = banco.sessaoAtualId();
+
+        QVERIFY(banco
+                    .salvarSegmento(sessaoId, 10000, "pessoa_0", "Fala com duracao conhecida",
+                                    QString{}, 7500)
+                    .has_value());
+
+        auto segs = banco.carregarSegmentos(sessaoId);
+        QVERIFY(segs.has_value());
+        QCOMPARE(static_cast<int>(segs->size()), 1);
+        QCOMPARE((*segs)[0].duracao_ms, int64_t{7500});
+    }
+
+    // salvarSegmento chamado pela sobrecarga SEM duracaoMs (precedente ID-26 de
+    // backward compatibility) → carrega duracao_ms == 0 (legado), sem crash.
+    void tdd_bancoCarregaSegmentoLegadoSemDuracao() {
+        QTemporaryDir dir;
+        GerenciadorBanco banco;
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        QVERIFY(banco.salvarSessao("Sessao legada").has_value());
+        const int sessaoId = banco.sessaoAtualId();
+
+        // Chamada com apenas 4 args — como todo o código legado pré-ID-373 faz.
+        QVERIFY(banco.salvarSegmento(sessaoId, 5000, "pessoa_0", "Fala legada").has_value());
+
+        auto segs = banco.carregarSegmentos(sessaoId);
+        QVERIFY(segs.has_value());
+        QCOMPARE(static_cast<int>(segs->size()), 1);
+        QCOMPARE((*segs)[0].duracao_ms, int64_t{0});
+    }
+
     // ID-244: deletarSessao(id inexistente) → DELETE ... WHERE id=? afeta 0 linhas. O
     // exec() do SQLite sucede mesmo assim (deletar nada NÃO é erro). gerenciador_banco
     // .cpp:413-427 só retorna unexpected se o exec() falhar; com 0 rows ele segue para

@@ -324,10 +324,10 @@ int64_t frameParaMs(int frame, int64_t janelaInicioMs) {
     return janelaInicioMs + static_cast<int64_t>(samples * 1000.0 / kSampleRate);
 }
 
-// Agrupa frames de mesma máscara de falante em SegmentoFalante (uma janela).
+// Agrupa frames de mesma máscara de falante em SegmentoFalanteLocal (uma janela).
 // Para overlap (mask 0b11) emite o falante dominante marcado overlap=true.
 void agruparSegmentos(const std::vector<int>& cls, int64_t janelaInicioMs,
-                      std::vector<SegmentoFalante>& out) {
+                      std::vector<SegmentoFalanteLocal>& out) {
     auto maskDe = [](int c) -> ClassePowerset {
         return (c >= 0 && c < kNClasses) ? kPowerset[c] : ClassePowerset{0, false};
     };
@@ -342,7 +342,7 @@ void agruparSegmentos(const std::vector<int>& cls, int64_t janelaInicioMs,
         if (cur.mask != 0) { // ignora silêncio
             // falante representante: bit mais baixo setado (A preferido em overlap)
             const int falante = (cur.mask & 0b01) ? 0 : 1;
-            SegmentoFalante seg;
+            SegmentoFalanteLocal seg;
             seg.inicioMs = frameParaMs(t, janelaInicioMs);
             seg.fimMs = frameParaMs(t2 + 1, janelaInicioMs);
             seg.falante = falante;
@@ -357,20 +357,21 @@ void agruparSegmentos(const std::vector<int>& cls, int64_t janelaInicioMs,
 // Estratégia: ordena por início; funde adjacentes do mesmo falante que se tocam/
 // sobrepõem (gap ≤ 1 frame). Em conflito temporal entre falantes distintos, mantém
 // ambos (o overlap real é sinalizado por seg.overlap, não por colisão de janela).
-std::vector<SegmentoFalante> mergeSegmentos(std::vector<SegmentoFalante> segs) {
+std::vector<SegmentoFalanteLocal> mergeSegmentos(std::vector<SegmentoFalanteLocal> segs) {
     if (segs.empty())
         return segs;
-    std::sort(segs.begin(), segs.end(), [](const SegmentoFalante& a, const SegmentoFalante& b) {
-        if (a.inicioMs != b.inicioMs)
-            return a.inicioMs < b.inicioMs;
-        return a.falante < b.falante;
-    });
+    std::sort(segs.begin(), segs.end(),
+              [](const SegmentoFalanteLocal& a, const SegmentoFalanteLocal& b) {
+                  if (a.inicioMs != b.inicioMs)
+                      return a.inicioMs < b.inicioMs;
+                  return a.falante < b.falante;
+              });
     const int64_t kGapMs = (kHopLen * 1000) / kSampleRate; // tolerância 1 hop (10ms)
-    std::vector<SegmentoFalante> out;
+    std::vector<SegmentoFalanteLocal> out;
     out.push_back(segs.front());
     for (size_t i = 1; i < segs.size(); ++i) {
-        SegmentoFalante& last = out.back();
-        const SegmentoFalante& cur = segs[i];
+        SegmentoFalanteLocal& last = out.back();
+        const SegmentoFalanteLocal& cur = segs[i];
         if (cur.falante == last.falante && cur.inicioMs <= last.fimMs + kGapMs) {
             last.fimMs = std::max(last.fimMs, cur.fimMs);
             last.overlap = last.overlap || cur.overlap;
@@ -383,8 +384,8 @@ std::vector<SegmentoFalante> mergeSegmentos(std::vector<SegmentoFalante> segs) {
 
 } // namespace
 
-std::vector<SegmentoFalante> SegmentadorPyannote::segmentar(const std::vector<float>& pcm,
-                                                            int sampleRate, int janelaStrideMs) {
+std::vector<SegmentoFalanteLocal>
+SegmentadorPyannote::segmentar(const std::vector<float>& pcm, int sampleRate, int janelaStrideMs) {
 
     if (pcm.empty())
         return {};
@@ -393,7 +394,7 @@ std::vector<SegmentoFalante> SegmentadorPyannote::segmentar(const std::vector<fl
 
     // Fallback trivial: sem modelo → 1 segmento cobrindo tudo (falante 0 = médico).
     if (!estaInicializado()) {
-        return {SegmentoFalante{0, duracaoMs, 0, false}};
+        return {SegmentoFalanteLocal{0, duracaoMs, 0, false}};
     }
 
     // Cópia de trabalho para zerar com OPENSSL_cleanse ao final (PCM = biométrico).
@@ -408,7 +409,7 @@ std::vector<SegmentoFalante> SegmentadorPyannote::segmentar(const std::vector<fl
     const int strideSamp = std::max(1, (std::max(janelaStrideMs, 1) * kSampleRate) / 1000);
     const int64_t total = static_cast<int64_t>(trabalho.size());
 
-    std::vector<SegmentoFalante> bruto;
+    std::vector<SegmentoFalanteLocal> bruto;
 
     for (int64_t inicio = 0; inicio < total; inicio += strideSamp) {
         // Recorta/zeropad uma janela de 5s.
@@ -441,7 +442,7 @@ std::vector<SegmentoFalante> SegmentadorPyannote::segmentar(const std::vector<fl
 
     cleanseTrabalho();
 
-    std::vector<SegmentoFalante> resultado = mergeSegmentos(std::move(bruto));
+    std::vector<SegmentoFalanteLocal> resultado = mergeSegmentos(std::move(bruto));
 
     // Clamp ao fim real do áudio (frames podem extrapolar pelo centro do último frame).
     for (auto& s : resultado) {
@@ -453,7 +454,7 @@ std::vector<SegmentoFalante> SegmentadorPyannote::segmentar(const std::vector<fl
 
     // Se a inferência não produziu nada útil, degrada para 1 segmento (médico).
     if (resultado.empty())
-        resultado.push_back(SegmentoFalante{0, duracaoMs, 0, false});
+        resultado.push_back(SegmentoFalanteLocal{0, duracaoMs, 0, false});
 
     return resultado;
 }

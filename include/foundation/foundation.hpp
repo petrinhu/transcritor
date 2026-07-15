@@ -256,8 +256,10 @@ public:
     //
     // Regra de atribuição (em ordem):
     //  1. Modela o segmento de transcrição como o intervalo [inicio, ts_rel], onde
-    //     ts_rel = ts_ms - inicioSessaoMs (fim) e inicio = ts_rel - duracaoSegMs (a
-    //     duração estimada da janela; o ts_ms marca o FIM da janela transcrita).
+    //     ts_rel = ts_ms - inicioSessaoMs (fim) e inicio = ts_rel - dur (a duração REAL
+    //     da janela transcrita, `seg.duracao_ms`, capturada no momento do despacho ao
+    //     STT — ID-373). Segmentos LEGADOS (duracao_ms == 0, gravados antes do ID-373)
+    //     usam `duracaoSegMs` como fallback estimado — o ts_ms marca o FIM da janela.
     //  2. Escolhe o turno de MAIOR sobreposição com esse intervalo.
     //  3. Empate / sem sobreposição: escolhe o turno cujo ponto médio é o mais próximo
     //     do ts_rel (fallback determinístico — nunca deixa um segmento sem falante se
@@ -268,9 +270,12 @@ public:
     // Pura (sem estado/IO) e estática → unit-testável sem o pipeline, threads ou modelos.
     //
     // @param segmentos       Segmentos transcritos (ts_ms absoluto), ordem de chegada.
+    //                        Usa `seg.duracao_ms` (ID-373) quando > 0; caso contrário
+    //                        cai no fallback `duracaoSegMs` (segmento legado).
     // @param turnos          Turnos do clustering em lote (inicio/fim relativos, ms).
     // @param inicioSessaoMs  Wall-clock (Unix ms) do início da gravação (âncora 0 dos turnos).
-    // @param duracaoSegMs    Duração estimada de cada janela transcrita (p/ modelar o início).
+    // @param duracaoSegMs    Fallback de duração SÓ para segmentos legados sem duracao_ms
+    //                        (pré-ID-373). Não reflete mais a janela real do pipeline atual.
     // @return Cópia dos segmentos com `falante_id` reescrito pelo casamento temporal.
     [[nodiscard]] static QVector<SegmentoTranscricao>
     atribuirFalantesPorSobreposicao(const QVector<SegmentoTranscricao>& segmentos,

@@ -31,7 +31,7 @@
 class FakeRepositorioSegmentos : public IRepositorioSegmentos {
 public:
     std::expected<void, ErroDb> salvarSegmento(int, int64_t, const QString&, const QString&,
-                                               const QString&) override {
+                                               const QString&, int64_t) override {
         return {};
     }
     std::expected<QVector<SegmentoTranscricao>, ErroDb> carregarSegmentos(int) override {
@@ -167,7 +167,7 @@ private slots:
     void tdd_carregarSessaoRepositorioVazio() {
         struct FakeVazio : public IRepositorioSegmentos {
             std::expected<void, ErroDb> salvarSegmento(int, int64_t, const QString&, const QString&,
-                                                       const QString&) override {
+                                                       const QString&, int64_t) override {
                 return {};
             }
             std::expected<QVector<SegmentoTranscricao>, ErroDb> carregarSegmentos(int) override {
@@ -1043,6 +1043,18 @@ private slots:
                                 .arg(finais)
                                 .arg(tams.size())));
 
+        // ID-373 (review, correção 2): prova que o SEGMENTO EMITIDO carrega a duração REAL
+        // da janela despachada (não um valor fixo nem descolado do PCM). tams.back() é o
+        // tamanho da chamada final ao motor (36800 amostras, já provado acima); a duração
+        // esperada deriva dele, não de uma constante hardcoded. Se o fix do ID-373 for
+        // revertido (voltar a capturar duracaoJanelaMs DEPOIS de transcrever(), quando o
+        // decode já pode ter mudado o estado, ou usar sample rate/canais errados), esta
+        // asserção quebra: seg.duracao_ms deixaria de refletir a janela real de 2300 ms.
+        QCOMPARE(spy.count(), 1);
+        const auto seg = spy.takeFirst().at(0).value<SegmentoTranscricao>();
+        const int64_t duracaoEsperadaMs = static_cast<int64_t>(tams.back()) * 1000 / 16000;
+        QCOMPARE(seg.duracao_ms, duracaoEsperadaMs);
+
         f.pararSessao();
         QVERIFY(!f.estaAtiva());
     }
@@ -1269,7 +1281,7 @@ class TestFoundationDiarizacaoLote : public QObject {
 
         std::expected<void, ErroDb> salvarSegmento(int /*sessaoId*/, int64_t ts_ms,
                                                    const QString& fal, const QString& texto,
-                                                   const QString&) override {
+                                                   const QString&, int64_t) override {
             SegmentoTranscricao s;
             s.ts_ms = ts_ms;
             s.falante_id = fal;
@@ -1396,6 +1408,62 @@ private slots:
         auto out = Foundation::atribuirFalantesPorSobreposicao(segs, turnos, inicio, 3000);
         QCOMPARE(out.size(), 1);
         QCOMPARE(out[0].falante_id, QString("pessoa_1"));
+    }
+
+    // ID-373: SegmentoTranscricao::duracao_ms tem default 0 (desconhecida — segmento
+    // legado, pré-ID-373). O construtor por default não deve inventar duração.
+    void tdd_segmentoTranscricaoTemDuracaoRealDefaultZero() {
+        SegmentoTranscricao s;
+        QCOMPARE(s.duracao_ms, int64_t{0});
+    }
+
+    // ID-373 — CASO DISCRIMINANTE: prova que o casamento usa a duração REAL da janela
+    // (seg.duracao_ms), não mais o fallback fixo de 3000ms. Segmento com ts_ms=10000 e
+    // duracao_ms=10000 modela o intervalo REAL [0,10000]: overlap com pessoa_0 ([0,8000])
+    // = 8000ms > overlap com pessoa_1 ([8000,10000]) = 2000ms → pessoa_0. Com o antigo
+    // fallback fixo de 3000ms o intervalo seria [7000,10000]: overlap p0=1000 <
+    // overlap p1=2000 → pessoa_1 (ERRADO). Este teste falha com o bug (ID-373/D1) e
+    // passa com o fix.
+    void tdd_casamentoUsaDuracaoRealDoSegmento() {
+        QVector<SegmentoTranscricao> segs;
+        SegmentoTranscricao s;
+        s.ts_ms = 10000;
+        s.duracao_ms = 10000;
+        s.falante_id = kFalantePendente;
+        segs << s;
+
+        std::vector<SegmentoFalante> turnos = {
+            {0, 8000, "pessoa_0"},
+            {8000, 10000, "pessoa_1"},
+        };
+
+        auto out = Foundation::atribuirFalantesPorSobreposicao(segs, turnos, /*inicioSessaoMs*/ 0,
+                                                               /*duracaoSegMs*/ 3000);
+        QCOMPARE(out.size(), 1);
+        QCOMPARE(out[0].falante_id, QStringLiteral("pessoa_0"));
+    }
+
+    // ID-373 — fallback preservado: segmento LEGADO (duracao_ms == 0, gravado antes do
+    // ID-373) continua usando o duracaoSegMs fixo (3000ms) — mesmo cenário do teste
+    // acima, mas com duracao_ms=0 → intervalo [7000,10000] → pessoa_1 (comportamento
+    // antigo preservado para dados já persistidos).
+    void tdd_casamentoFallback3000ParaSegmentoLegado() {
+        QVector<SegmentoTranscricao> segs;
+        SegmentoTranscricao s;
+        s.ts_ms = 10000;
+        s.duracao_ms = 0; // legado
+        s.falante_id = kFalantePendente;
+        segs << s;
+
+        std::vector<SegmentoFalante> turnos = {
+            {0, 8000, "pessoa_0"},
+            {8000, 10000, "pessoa_1"},
+        };
+
+        auto out = Foundation::atribuirFalantesPorSobreposicao(segs, turnos, /*inicioSessaoMs*/ 0,
+                                                               /*duracaoSegMs*/ 3000);
+        QCOMPARE(out.size(), 1);
+        QCOMPARE(out[0].falante_id, QStringLiteral("pessoa_1"));
     }
 
     // ── (2) Fluxo AO VIVO: falante provisório, sem diarização por-segmento ──────
@@ -2029,7 +2097,7 @@ class TestFoundationSanitizacao : public QObject {
         QVector<SegmentoTranscricao> segmentosPersistidos;
         std::expected<void, ErroDb> salvarSegmento(int /*sessaoId*/, int64_t ts_ms,
                                                    const QString& fal, const QString& texto,
-                                                   const QString&) override {
+                                                   const QString&, int64_t) override {
             SegmentoTranscricao s;
             s.ts_ms = ts_ms;
             s.falante_id = fal;

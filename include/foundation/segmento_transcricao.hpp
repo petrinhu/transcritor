@@ -24,7 +24,7 @@ inline constexpr const char* kFalantePendente = "";
  * @brief Data model central: um trecho de fala transcrito e identificado.
  *
  * Camada: Foundation
- * Responsabilidade única: transportar {ts_ms, falante_id, texto, confianca}
+ * Responsabilidade única: transportar {ts_ms, duracao_ms, falante_id, texto, confianca}
  * entre pipeline de áudio, UI, persistência e formatadores de export.
  *
  * Tipo valor — sem herança, sem QObject, sem virtual.
@@ -35,6 +35,10 @@ struct SegmentoTranscricao {
     QString falante_id;     ///< ID do falante (ex: "pessoa_0", "pessoa_1")
     QString texto;          ///< Texto transcrito
     float confianca = 0.0f; ///< Confiança da transcrição [0.0, 1.0]
+    int64_t duracao_ms = 0; ///< Duração REAL do PCM da janela transcrita (ms). 0 = desconhecida
+                            ///< (segmento legado, pré-ID-373). Declarado por ÚLTIMO de propósito:
+                            ///< preserva a inicialização agregada de 4 valores já usada nos testes
+                            ///< e call sites existentes (o campo novo assume o default 0).
 
     /**
      * @brief Formata o segmento para exibição na UI.

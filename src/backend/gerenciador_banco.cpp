@@ -126,7 +126,7 @@ void GerenciadorBanco::criarTabelas() {
         alt.exec("ALTER TABLE sessoes ADD COLUMN titulo_enc BLOB");
     }
 
-    // Segmentos table — com audio_ref_enc (ID-26)
+    // Segmentos table — com audio_ref_enc (ID-26) e duracao_ms (ID-373)
     QString sql3 = "CREATE TABLE IF NOT EXISTS segmentos ("
                    "id           INTEGER PRIMARY KEY AUTOINCREMENT,"
                    "sessao_id    INTEGER NOT NULL,"
@@ -134,9 +134,18 @@ void GerenciadorBanco::criarTabelas() {
                    "falante      TEXT    NOT NULL,"
                    "texto_enc    BLOB    NOT NULL,"
                    "audio_ref_enc BLOB,"
+                   "duracao_ms   INTEGER DEFAULT 0,"
                    "FOREIGN KEY(sessao_id) REFERENCES sessoes(id) ON DELETE CASCADE)";
     q.prepare(sql3);
     q.exec();
+
+    // ID-373: migração additive p/ bancos criados antes da duração real da janela.
+    // ALTER ADD COLUMN é no-op idempotente guardado por table_info (precedente ID-216).
+    // Plaintext (não é PII — mesmo tratamento da coluna `falante`).
+    if (!colunaExiste(db, "segmentos", "duracao_ms")) {
+        QSqlQuery alt(db);
+        alt.exec("ALTER TABLE segmentos ADD COLUMN duracao_ms INTEGER DEFAULT 0");
+    }
 
     // Audit log table (ID-34) — trilha de conformidade LGPD.
     // INVARIANTE DE PRIVACIDADE: nenhuma coluna armazena PII. `detalhes` recebe apenas
@@ -650,7 +659,8 @@ std::expected<int, ErroDb> GerenciadorBanco::expurgarSessoesAntigas(int diasRete
 std::expected<void, ErroDb> GerenciadorBanco::salvarSegmento(int sessaoId, int64_t ts_ms,
                                                              const QString& falanteId,
                                                              const QString& texto,
-                                                             const QString& audioRefEnc) {
+                                                             const QString& audioRefEnc,
+                                                             int64_t duracaoMs) {
     // ID-118: precondição de contrato (sessaoId > 0). SessaoInvalida distingue
     // "id fora de contrato" de "I/O falhou" — o chamador sabe que é bug de uso.
     if (sessaoId <= 0)
@@ -668,13 +678,15 @@ std::expected<void, ErroDb> GerenciadorBanco::salvarSegmento(int sessaoId, int64
 
     QSqlDatabase db = QSqlDatabase::database(connectionName_);
     QSqlQuery q(db);
-    q.prepare("INSERT INTO segmentos (sessao_id, timestamp_ms, falante, texto_enc, audio_ref_enc)"
-              " VALUES (?, ?, ?, ?, ?)");
+    q.prepare("INSERT INTO segmentos"
+              " (sessao_id, timestamp_ms, falante, texto_enc, audio_ref_enc, duracao_ms)"
+              " VALUES (?, ?, ?, ?, ?, ?)");
     q.addBindValue(sessaoId);
     q.addBindValue(static_cast<qint64>(ts_ms));
     q.addBindValue(falanteId);
     q.addBindValue(textoEnc);
     q.addBindValue(audioRefEncBytes.isEmpty() ? QVariant() : audioRefEncBytes);
+    q.addBindValue(static_cast<qint64>(duracaoMs));
 
     if (!q.exec())
         return std::unexpected(ErroDb::IoFalhou);
@@ -688,7 +700,7 @@ GerenciadorBanco::carregarSegmentos(int sessaoId) {
     // confianca not persisted — always 0.0f on reload (not stored in segmentos table)
     QVector<SegmentoTranscricao> lista;
     QSqlQuery q(QSqlDatabase::database(connectionName_));
-    q.prepare("SELECT timestamp_ms, falante, texto_enc FROM segmentos"
+    q.prepare("SELECT timestamp_ms, falante, texto_enc, duracao_ms FROM segmentos"
               " WHERE sessao_id = ? ORDER BY timestamp_ms");
     q.addBindValue(sessaoId);
 
@@ -709,6 +721,9 @@ GerenciadorBanco::carregarSegmentos(int sessaoId) {
         seg.falante_id = q.value(1).toString();
         // ID-231: borda SecureString→QString (SegmentoTranscricao::texto é QString).
         seg.texto = QString::fromUtf8(dec->data(), static_cast<int>(dec->size()));
+        // ID-373: duracao_ms plaintext (não é PII); 0 para segmentos legados (coluna
+        // DEFAULT 0, preenchida pela migração additive em criarTabelas()).
+        seg.duracao_ms = q.value(3).toLongLong();
         lista.append(seg);
     }
     return lista; // Ok(lista) — vazio é sucesso (sessão sem segmentos)
