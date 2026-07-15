@@ -159,11 +159,20 @@ public:
     //                          fragmento (micro-pausa entre palavras) e acumula com a
     //                          próxima fala — não despacha por fim-de-fala. O teto ignora
     //                          este mínimo (fail-safe incondicional).
+    // @param silencioRespostaCurtaMs ID-378: silêncio contíguo no fim a partir do qual uma
+    //                          fala CURTA (abaixo de minFalaMs) é despachada mesmo assim —
+    //                          resposta curta legítima ("sim", "uhum") não deve esperar o
+    //                          teto (auditoria C4). Parâmetro NOVO no FIM da assinatura,
+    //                          COM DEFAULT: C++ não tem argumento nomeado por posição, e há
+    //                          ~10 call sites existentes em tests/test_foundation.cpp que
+    //                          passam 6 args — inserir no meio renumeraria todos e quebraria
+    //                          a build. No fim + default preserva esses call sites intactos.
     // @return true = despachar a janela agora; false = continuar acumulando.
     [[nodiscard]] static bool deveDespacharJanela(bool houveFala, int64_t silencioFinalMs,
                                                   int64_t duracaoBufferMs,
                                                   int64_t silencioFimFalaMs, int64_t tetoMs,
-                                                  int64_t minFalaMs);
+                                                  int64_t minFalaMs,
+                                                  int64_t silencioRespostaCurtaMs = 2500);
 
     // ── Detecção de fim-de-fala INCREMENTAL e BARATA O(bloco) (fix de performance) ──
     //

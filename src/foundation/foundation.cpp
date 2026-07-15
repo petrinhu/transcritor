@@ -678,12 +678,15 @@ void Foundation::processarBufferCompleto(IAudioFrame frame) {
 
 bool Foundation::deveDespacharJanela(bool houveFala, int64_t silencioFinalMs,
                                      int64_t duracaoBufferMs, int64_t silencioFimFalaMs,
-                                     int64_t tetoMs, int64_t minFalaMs) {
+                                     int64_t tetoMs, int64_t minFalaMs,
+                                     int64_t silencioRespostaCurtaMs) {
     // (1) Teto duro: a janela já tem o tamanho máximo que o STT tolera (~60 s).
     // Despacha mesmo sem fim de fala (fala ininterrupta) E mesmo em silêncio puro
     // (limita o crescimento do bufferAcumulado — fail-safe de memória/LGPD).
     if (duracaoBufferMs >= tetoMs)
         return true;
+
+    const int64_t falaMs = duracaoBufferMs - silencioFinalMs; // fala antes do silêncio final
 
     // (2) Fim de fala: precisa ter havido fala (senão não há o que transcrever —
     // silêncio puro abaixo do teto fica acumulando). O silêncio contíguo no FINAL do
@@ -694,8 +697,21 @@ bool Foundation::deveDespacharJanela(bool houveFala, int64_t silencioFinalMs,
     // próxima fala. Isso mata os FRAGMENTOS (micro-pausa/hesitação entre palavras gera
     // chunks de 0,3–0,4 s que o Whisper transcreve como lixo: "E", "E aí"). O teto
     // continua despachando incondicionalmente (fail-safe acima).
-    const int64_t falaMs = duracaoBufferMs - silencioFinalMs; // fala antes do silêncio final
-    return houveFala && silencioFinalMs >= silencioFimFalaMs && falaMs >= minFalaMs;
+    if (houveFala && silencioFinalMs >= silencioFimFalaMs && falaMs >= minFalaMs)
+        return true;
+
+    // (3) ID-378 — RESPOSTA CURTA seguida de silêncio longo. O gate (2) exige falaMs >=
+    // minFalaMs para matar fragmentos de micro-pausa; o efeito colateral é que uma resposta
+    // curta LEGÍTIMA ("sim", "uhum") nunca fecha por pausa e fica presa até o teto (~10 s
+    // hoje, 28 s pós-ID-371): atraso na tela + janela quase-silenciosa que induz alucinação.
+    // Este gatilho é o COMPLEMENTO exato do (2) (falaMs < minFalaMs vs falaMs >= minFalaMs):
+    // quando o silêncio passa MUITO de uma pausa natural (~3x o silencioFimFalaMs), o
+    // falante terminou — despacha o pouco que há. Exige falaMs > 0: buffer sem NENHUMA fala
+    // real não despacha (seria janela vazia → alucinação), fica com o teto como fail-safe.
+    if (houveFala && falaMs > 0 && falaMs < minFalaMs && silencioFinalMs >= silencioRespostaCurtaMs)
+        return true;
+
+    return false;
 }
 
 // ── Fix de performance: detecção de fim-de-fala INCREMENTAL O(bloco) ──────────────
@@ -966,6 +982,26 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
         800;                            // ID-350: finaliza em pausa natural (ditado contínuo)
     constexpr int64_t kMinFalaMs = 250; // silero-vad min_speech_duration_ms
     constexpr int64_t kTetoMs = 10000;  // ID-350: cadência de finalização (dsnote m_timeout=10s)
+    // ID-378: kSilencioFimFalaMs=800ms é pausa natural (respiração, fim de frase); 2500ms
+    // seria ~3x isso e indicaria que o falante realmente parou, não hesitou. Ganho
+    // pretendido: resposta curta ("sim") apareceria em ~2,6s em vez de esperar o teto.
+    //
+    // GATED ATÉ MEDIÇÃO (review adversarial 2026-07-15): o gate (3) de deveDespacharJanela
+    // usa a MESMA condição de entrada do gate (2) (falaMs < minFalaMs), só trocando o
+    // limiar de silêncio. O houveFala vem de VAD por ENERGIA (RMS), que não distingue
+    // palavra de tosse/cadeira/clique — qualquer ruído acima do limiar já conta como
+    // "fala". O gate (2) existe justamente para matar esse fragmento no teto (~10s); com
+    // o gate (3) ativo em 2500ms, o mesmo lixo passaria a ser despachado 4-11x mais
+    // frequente, alimentando mais alucinação do Whisper em vez de menos. A troca
+    // latência-vs-alucinação precisa ser medida no áudio real do líder (mesma sessão de
+    // medição do ID-371) antes de valer para produção — precedente: o AGC do ID-358 foi
+    // "melhoria" não medida e foi revertido por piorar a transcrição.
+    //
+    // Valor abaixo (kTetoMs + 1) torna o gate (3) matematicamente inalcançável: o
+    // silêncio acumulado nunca ultrapassa o teto, porque o gate (1) já despacha antes.
+    // Para ATIVAR o gatilho em produção: trocar por 2500 (o valor pretendido, ~3x
+    // kSilencioFimFalaMs) somente após medição.
+    constexpr int64_t kSilencioRespostaCurtaMs = kTetoMs + 1; // ID-378 GATED: ver comentário acima
 
     const int64_t totalAmostras = static_cast<int64_t>(pimpl_->bufferAcumulado.tamanho());
     const int64_t duracaoBufferMs = totalAmostras * 1000 / kSampleRate;
@@ -1018,12 +1054,12 @@ void Foundation::processarAudio(const std::vector<int16_t>& amostras) {
                           << "| nivelFalaEma=" << pimpl_->nivelFalaEma
                           << "| houveFala=" << pimpl_->houveFalaNoBuffer
                           << "| blocoTemFala=" << blocoTemFala << "| blocoEhPausa=" << blocoEhPausa
-                          << "| silencioFinalMs=" << silencioFinalMs << "| teto=" << kTetoMs
-                          << "ms";
+                          << "| silencioFinalMs=" << silencioFinalMs << "| teto=" << kTetoMs << "ms"
+                          << "| silencioRespostaCurtaMs=" << kSilencioRespostaCurtaMs << "ms";
     }
 
     if (!deveDespacharJanela(pimpl_->houveFalaNoBuffer, silencioFinalMs, duracaoBufferMs,
-                             kSilencioFimFalaMs, kTetoMs, kMinFalaMs)) {
+                             kSilencioFimFalaMs, kTetoMs, kMinFalaMs, kSilencioRespostaCurtaMs)) {
         // ID-347: a janela final ainda NÃO fechou (frase EM CURSO). Antes de retornar,
         // agenda — best-effort — um re-decode INTERMEDIÁRIO da frase para exibir texto
         // parcial ao vivo. NÃO consome o bufferAcumulado (passa uma CÓPIA da cauda ao

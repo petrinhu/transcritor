@@ -882,6 +882,94 @@ private slots:
                  "Silêncio puro no teto despacha para não crescer indefinidamente");
     }
 
+    // ── (1c) ID-378: gatilho de RESPOSTA CURTA (complemento do gate 2) ────────────
+
+    // falaMs=200 (<250=minFala) e silêncio=2500 (>=silencioRespostaCurtaMs=2500) → o gate
+    // (2) não despacha (falaMs < minFala), mas o gatilho (3) despacha por resposta curta.
+    void tdd_politicaDespachaRespostaCurtaAposSilencioLongo() {
+        QVERIFY2(Foundation::deveDespacharJanela(/*houveFala*/ true, /*silFinal*/ 2500,
+                                                 /*durMs*/ 2700, /*silFimFala*/ 800,
+                                                 /*tetoMs*/ 10000, /*minFala*/ 250,
+                                                 /*silRespCurta*/ 2500),
+                 "resposta curta (falaMs=200<250) com silêncio de 2500ms (>=2500) deve "
+                 "despachar (ID-378)");
+    }
+
+    // Mesma fala curta, mas o silêncio ainda NÃO chegou nos 2500 ms: pode ser hesitação
+    // (respiração, pausa antes de continuar a frase) — não despacha ainda.
+    void tdd_politicaNaoDespachaRespostaCurtaAntesDoSilencioLongo() {
+        QVERIFY2(!Foundation::deveDespacharJanela(/*houveFala*/ true, /*silFinal*/ 1000,
+                                                  /*durMs*/ 1200, /*silFimFala*/ 800,
+                                                  /*tetoMs*/ 10000, /*minFala*/ 250,
+                                                  /*silRespCurta*/ 2500),
+                 "silêncio de 1000ms (<2500) ainda pode ser hesitação, NÃO deve despachar");
+    }
+
+    // Buffer inteiro de silêncio (falaMs=0): nada a transcrever, mesmo com houveFala=true
+    // (fala ocorreu ANTES e já foi despachada) — o gatilho (3) não deve abrir uma janela
+    // vazia; o teto continua como fail-safe.
+    void tdd_politicaNaoDespachaBufferSemFalaReal() {
+        QVERIFY2(!Foundation::deveDespacharJanela(/*houveFala*/ true, /*silFinal*/ 3000,
+                                                  /*durMs*/ 3000, /*silFimFala*/ 800,
+                                                  /*tetoMs*/ 10000, /*minFala*/ 250,
+                                                  /*silRespCurta*/ 2500),
+                 "falaMs=0 (buffer todo silêncio) NÃO deve despachar pelo gatilho de resposta "
+                 "curta (janela vazia induziria alucinação)");
+    }
+
+    // O gatilho novo NÃO deve alterar o caminho existente: falaMs=700 (>=minFala=250)
+    // continua despachando pelo gate (2) de fim-de-fala, como antes do ID-378.
+    void tdd_politicaRespostaCurtaNaoAfetaGateDeFimDeFala() {
+        QVERIFY2(Foundation::deveDespacharJanela(/*houveFala*/ true, /*silFinal*/ 800,
+                                                 /*durMs*/ 1500, /*silFimFala*/ 800,
+                                                 /*tetoMs*/ 10000, /*minFala*/ 250,
+                                                 /*silRespCurta*/ 2500),
+                 "falaMs=700 (>=minFala) continua despachando pelo gate (2), inalterado pelo "
+                 "ID-378");
+    }
+
+    // Chamada com 6 argumentos (sem o 7º) deve usar o DEFAULT de 2500ms e ainda assim
+    // despachar a resposta curta — prova que as ~10 chamadas antigas do teste continuam
+    // válidas E que o default está ativo (não é enfeite).
+    void tdd_politicaDefaultRespostaCurtaPreservaChamadaDe6Args() {
+        QVERIFY2(Foundation::deveDespacharJanela(/*houveFala*/ true, /*silFinal*/ 2500,
+                                                 /*durMs*/ 2700, /*silFimFala*/ 800,
+                                                 /*tetoMs*/ 10000, /*minFala*/ 250),
+                 "chamada com 6 args deve usar o default silencioRespostaCurtaMs=2500 e "
+                 "despachar a resposta curta");
+    }
+
+    // Documenta o GATE de produção (review adversarial 2026-07-15): em foundation.cpp,
+    // kSilencioRespostaCurtaMs = kTetoMs + 1 torna o gate (3) inalcançável, porque o
+    // silêncio acumulado (silFinal) nunca ultrapassa a duração do buffer (durMs), que por
+    // sua vez nunca ultrapassa o teto sem já ter disparado o gate (1). Este teste prova a
+    // propriedade com os mesmos valores de produção: mesmo no maior silFinal possível
+    // ANTES do teto (durMs=tetoMs-1, silFinal=durMs, ou seja, buffer inteiro de silêncio),
+    // o gatilho de resposta curta (3) não dispara porque silFinal < silRespCurta
+    // (tetoMs-1 < tetoMs+1) — quem despacha esse caso é sempre o gate (1) no passo
+    // seguinte, quando durMs atinge tetoMs.
+    void tdd_politicaGatilhoRespostaCurtaInerteEmProducao() {
+        constexpr int64_t kTetoProd = 10000; // deve casar com o kTetoMs de processarAudio
+        constexpr int64_t kSilRespCurtaProd = kTetoProd + 1; // ID-378 GATED: valor real de produção
+
+        // Maior silêncio possível sem estourar o teto: falaMs=0 (< minFala), silFinal=durMs.
+        QVERIFY2(!Foundation::deveDespacharJanela(/*houveFala*/ true,
+                                                  /*silFinal*/ kTetoProd - 1,
+                                                  /*durMs*/ kTetoProd - 1,
+                                                  /*silFimFala*/ 800, /*tetoMs*/ kTetoProd,
+                                                  /*minFala*/ 250, kSilRespCurtaProd),
+                 "com o valor GATED de produção (kTetoMs+1), o gate (3) nunca dispara antes "
+                 "do teto (ID-378 inerte em produção até medição)");
+
+        // No passo seguinte (durMs==tetoMs) quem despacha é o gate (1), não o (3).
+        QVERIFY2(Foundation::deveDespacharJanela(/*houveFala*/ true, /*silFinal*/ kTetoProd,
+                                                 /*durMs*/ kTetoProd, /*silFimFala*/ 800,
+                                                 /*tetoMs*/ kTetoProd, /*minFala*/ 250,
+                                                 kSilRespCurtaProd),
+                 "o despacho no teto ocorre pelo gate (1) (fail-safe), não pelo gate (3) "
+                 "GATED");
+    }
+
     // ── (1b) Detecção de fim-de-fala INCREMENTAL O(bloco) (fix de performance) ──────
     //
     // Prova a substituição do VAD NEURAL O(n²) (segmentosFala sobre o buffer inteiro a
