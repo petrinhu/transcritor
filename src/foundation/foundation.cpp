@@ -303,11 +303,14 @@ bool Foundation::inicializar() {
             pimpl_->capturador = std::move(cap);
         }
 
-        // R1.4: engine STT selecionado por VENDOR de GPU (default/recomendação),
-        // respeitando override EXPLÍCITO do usuário. NVIDIA → kEngineSherpa
-        // (sherpa-onnx/CUDA, se compilado/registrado — C4); AMD/Intel/CPU →
-        // kEngineWhisper (whisper.cpp/Vulkan). Reusado abaixo para resolver o caminho do
-        // modelo (ciente do engine). Default fora do path de produção: kEngineWhisper.
+        // ID-380 (decisão do líder): whisper.cpp (beam search) é o default de STT para
+        // TODO vendor de GPU (NVIDIA/AMD/Intel/CPU) — não há mais recomendação por
+        // vendor. sherpa-onnx (greedy-only) só roda via override EXPLÍCITO do usuário
+        // (QSettings), nunca por seleção automática. Motivo: auditoria A3/E2 mediu CER
+        // ~3x pior no decode greedy-only do sherpa comparado a beam search (ganho de
+        // qualidade domina o custo de compute extra). Reusado abaixo para resolver o
+        // caminho do modelo (ciente do engine). Default fora do path de produção:
+        // kEngineWhisper.
         QString engineEfetivo = QString::fromLatin1(SeletorEngine::kEngineWhisper);
         if (!pimpl_->motor) {
             if (pimpl_->engineFactory_) {

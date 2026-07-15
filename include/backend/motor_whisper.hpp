@@ -66,16 +66,26 @@ public:
      * pontos que controlam QUALIDADE (sampling/beam) sem carregar modelo.
      *
      * Campos:
-     *  - usaBeamSearch : true se a estratégia é WHISPER_SAMPLING_BEAM_SEARCH.
-     *  - beamSize      : beam_search.beam_size (válido só quando usaBeamSearch).
-     *  - bestOf        : greedy.best_of (mantido para fallback/diagnóstico).
-     *  - noContext     : params_.no_context (deve ser true até o chunking por VAD).
+     *  - usaBeamSearch    : true se a estratégia é WHISPER_SAMPLING_BEAM_SEARCH.
+     *  - beamSize         : beam_search.beam_size (válido só quando usaBeamSearch).
+     *  - bestOf           : greedy.best_of (mantido para fallback/diagnóstico).
+     *  - noContext        : params_.no_context (true = anti-hallucination loop; ID-380).
+     *  - suppressBlank    : params_.suppress_blank (paridade com o gabarito dsnote).
+     *  - suppressNonSpeech: params_.suppress_nst (remove "[música]" etc.; o gabarito
+     *                       dsnote usa uma API mais antiga do whisper.cpp onde este
+     *                       campo se chama suppress_non_speech_tokens — mesma semântica).
+     *  - audioCtx         : params_.audio_ctx (janela de contexto do encoder, em frames).
+     *  - nThreads         : params_.n_threads (threads de decode, teto de 4 — ID-380).
      */
     struct ConfigDecodificacao {
         bool usaBeamSearch = false;
         int beamSize = 0;
         int bestOf = 0;
         bool noContext = true;
+        bool suppressBlank = false;
+        bool suppressNonSpeech = false;
+        int audioCtx = 0;
+        int nThreads = 0;
     };
 
     /**
@@ -90,6 +100,21 @@ public:
      *  - "en"    → "en" (respeita escolha explícita)
      */
     [[nodiscard]] static QString resolverIdioma(const QString& idioma);
+
+    /**
+     * @brief Política pura de `n_threads` do whisper.cpp (ID-380).
+     *
+     * `whisper_full_default_params()` já aplica `min(4, hardware_concurrency())` como
+     * default da lib — esta função explicita esse teto e adiciona o FLOOR de 1: quando
+     * `hardwareConcurrency == 0` (retorno legal de `std::thread::hardware_concurrency()`
+     * quando a implementação não consegue detectar), a lib usaria 0 threads, o que trava
+     * o decode. `std::max(1u, ...)` garante ao menos 1 thread nesse caso degenerado.
+     *
+     * Extraída como função estática pura (sem GPU/hardware real) para ser testável de
+     * forma determinística, independente do `hardware_concurrency()` da máquina que
+     * roda os testes.
+     */
+    [[nodiscard]] static int calcularNThreads(unsigned hardwareConcurrency);
 
     MotorWhisper();
     // Construtor de injeção para testes: pool pré-criado, carregarModelo() valida path.

@@ -308,11 +308,61 @@ private slots:
         QCOMPARE(cfg.beamSize, 5);
     }
 
-    // no_context permanece true (condition_on_previous_text desligado até chunking por VAD).
+    // no_context permanece true (condition_on_previous_text desligado; hallucination
+    // loop repetiria o tail do contexto anterior no chunking VAD-driven até kTetoMs).
     void tdd_decodConfigNoContextPreservado() {
         MotorWhisper motor;
         QVERIFY2(motor.configDecodificacao().noContext,
-                 "no_context deve permanecer true (anti-hallucination loop em chunks de 3s)");
+                 "no_context deve permanecer true (anti-hallucination loop)");
+    }
+
+    // ─── ID-380: gap de params contra o gabarito (dsnote/whisper_engine.cpp:643-661) ──
+
+    // suppress_non_speech_tokens (suppress_nst): guarda REAL de regressão — o default
+    // da lib (whisper.cpp:5954) é `false`; se a linha de produção for revertida, este
+    // teste falha sozinho.
+    void tdd_configDecodificacaoSuprimeNaoFala() {
+        MotorWhisper motor;
+        QVERIFY2(motor.configDecodificacao().suppressNonSpeech,
+                 "suppress_non_speech_tokens deve estar ativo (paridade com o gabarito); "
+                 "default da lib é false, então este assert É guarda de regressão real");
+    }
+
+    // suppress_blank: documentação do valor (o default da lib, whisper.cpp:5954, JÁ é
+    // `true` — este teste NÃO é guarda de regressão, é fixação explícita do contrato
+    // esperado, caso o default da lib mude em upgrade futuro).
+    void tdd_configDecodificacaoSuprimeBlankDocumentaDefaultDaLib() {
+        MotorWhisper motor;
+        QVERIFY2(motor.configDecodificacao().suppressBlank,
+                 "suppress_blank deve estar ativo; hoje isso já é o default da lib "
+                 "(whisper.cpp:5954) — este teste documenta o contrato, não é regressão");
+    }
+
+    // audio_ctx = 1500 (paridade com o gabarito): janela de contexto do encoder,
+    // explícita em vez de depender do default silencioso da lib.
+    void tdd_configDecodificacaoAudioCtx1500() {
+        MotorWhisper motor;
+        QCOMPARE(motor.configDecodificacao().audioCtx, 1500);
+    }
+
+    // ─── calcularNThreads (pura, ID-380) ──────────────────────────────────────────
+    // whisper_full_default_params() já aplica min(4, hardware_concurrency()) como
+    // default da lib (whisper.cpp:5919) — o teto de 4 NÃO é guarda desta linha.
+    // O que a linha de produção garante de fato é o FLOOR de 1 quando
+    // hardware_concurrency()==0 (retorno legal, ex.: implementação sem detecção).
+    // Testado via função pura para não depender do hardware_concurrency() real da
+    // máquina que roda os testes (nesta máquina de 16 núcleos, testar via instância
+    // do MotorWhisper nunca exercitaria o caso hc==0).
+    void tdd_calcularNThreadsFloorEmHardwareConcurrencyZero() {
+        QCOMPARE(MotorWhisper::calcularNThreads(0), 1);
+    }
+
+    void tdd_calcularNThreadsUmNucleo() { QCOMPARE(MotorWhisper::calcularNThreads(1), 1); }
+
+    void tdd_calcularNThreadsAbaixoDoTeto() { QCOMPARE(MotorWhisper::calcularNThreads(3), 3); }
+
+    void tdd_calcularNThreadsTeto4EmMuitosNucleos() {
+        QCOMPARE(MotorWhisper::calcularNThreads(16), 4);
     }
 
     // resolverIdioma: ausente/vazio/"auto" → "pt"; explícito é respeitado.

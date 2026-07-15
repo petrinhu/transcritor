@@ -2,14 +2,19 @@
 //
 // R1.4 — seleção de engine STT por VENDOR de GPU (lógica PURA, sem hardware).
 //
-// Invariantes testados (núcleo da decisão da reescrita sherpa-onnx):
-//   - NVIDIA + sherpa compilado  → "whisper-sherpa" (CUDA, engine novo do líder).
-//   - AMD / Intel                → "whisper"        (whisper.cpp/Vulkan já cobre).
-//   - sem GPU (CPU)              → "whisper"        (whisper.cpp é leve em CPU).
-//   - NVIDIA + sherpa NÃO-compilado → "whisper"     (C4: nunca recomenda engine
-//     inexistente — engine não-compilado transcreveria vazio em silêncio).
-//   - override EXPLÍCITO do usuário em engine existente → RESPEITADO (a seleção
-//     por vendor é só o DEFAULT/recomendação, não sobrescreve escolha consciente).
+// ID-380 (2026-07-08, decisão do líder): a política de DEFAULT mudou. A auditoria
+// de diarização mono-mic mediu CER 3x pior no decode do sherpa-onnx (greedy-only,
+// issue #671 dos mantenedores — sem beam search, é definitivo) contra o
+// whisper.cpp (beam search). O ganho de RTF do CUDA não paga essa perda de
+// qualidade em produto médico. Whisper.cpp passa a ser o default para TODO
+// vendor. kEngineSherpa NÃO foi removido — continua registrado e selecionável
+// via override EXPLÍCITO do usuário (escape hatch preservado).
+//
+// Invariantes testados:
+//   - QUALQUER vendor (NVIDIA incluída) → "whisper" é o default recomendado.
+//   - override EXPLÍCITO do usuário em engine existente → RESPEITADO, mesmo que
+//     seja "whisper-sherpa" numa NVIDIA (a seleção por vendor é só o DEFAULT/
+//     recomendação, não sobrescreve escolha consciente).
 //   - override EXPLÍCITO em engine INEXISTENTE → cai na recomendação por vendor
 //     (fail-safe: nunca seleciona algo que o registry não tem).
 //
@@ -42,10 +47,28 @@ private slots:
     // Recomendação por vendor (sem override) — o coração da R1.4.
     // ─────────────────────────────────────────────────────────────────────────
 
-    // NVIDIA + sherpa compilado/registrado → o engine acelerado novo.
-    void tdd_recomendarNvidiaComSherpa_whisperSherpa() {
+    // ID-380: NVIDIA + sherpa compilado/registrado → AINDA ASSIM "whisper" (o CER
+    // 3x do greedy-only do sherpa não compensa o ganho de RTF do CUDA). Este é o
+    // teste que virou vermelho com a mudança de política — nomeado explicitamente
+    // pelo brief do CTO como guarda-de-regressão da decisão.
+    void tdd_recomendaWhisperCppEmNvidia() {
         QCOMPARE(SeletorEngine::recomendarPorVendor(V::Nvidia, ambosDisponiveis()),
-                 QStringLiteral("whisper-sherpa"));
+                 QStringLiteral("whisper"));
+    }
+
+    // ID-380: TODO vendor recomenda whisper.cpp — não só NVIDIA. Cobertura
+    // consolidada dos vendors não-NVIDIA (os testes individuais abaixo já
+    // cobriam isso antes do ID-380 e continuam válidos; este apenas afirma o
+    // invariante único e explícito pedido pelo brief).
+    void tdd_recomendaWhisperCppEmTodoVendor() {
+        QCOMPARE(SeletorEngine::recomendarPorVendor(V::Amd, ambosDisponiveis()),
+                 QStringLiteral("whisper"));
+        QCOMPARE(SeletorEngine::recomendarPorVendor(V::Intel, ambosDisponiveis()),
+                 QStringLiteral("whisper"));
+        QCOMPARE(SeletorEngine::recomendarPorVendor(V::Outro, ambosDisponiveis()),
+                 QStringLiteral("whisper"));
+        QCOMPARE(SeletorEngine::recomendarPorVendor(V::Nenhum, ambosDisponiveis()),
+                 QStringLiteral("whisper"));
     }
 
     // AMD → whisper.cpp/Vulkan (já cobre AMD); NUNCA sherpa (CUDA-only).
@@ -77,9 +100,11 @@ private slots:
     // C4 — NUNCA recomendar engine não-compilado/não-registrado.
     // ─────────────────────────────────────────────────────────────────────────
 
-    // NVIDIA mas sherpa NÃO disponível (build sem WITH_SHERPA_ONNX) → degrada
-    // para whisper. É o C4: oferecer "whisper-sherpa" aqui faria a transcrição
-    // voltar vazia em silêncio.
+    // NVIDIA mas sherpa NÃO disponível (build sem WITH_SHERPA_ONNX) → whisper.
+    // Pré-ID-380 isso testava o C4 (nunca recomendar engine não-compilado); desde
+    // o ID-380 é redundante com tdd_recomendaWhisperCppEmNvidia (whisper é o
+    // default de qualquer forma), mas mantido como guarda: `disponivel` segue
+    // sendo aceito na assinatura e não deve influenciar o resultado.
     void tdd_nvidiaSemSherpaCompilado_caiParaWhisper() {
         QCOMPARE(SeletorEngine::recomendarPorVendor(V::Nvidia, soWhisper()),
                  QStringLiteral("whisper"));
@@ -105,10 +130,11 @@ private slots:
     // selecionar() — política completa: override do usuário × recomendação.
     // ─────────────────────────────────────────────────────────────────────────
 
-    // Sem override (vazio) → usa a recomendação por vendor.
+    // Sem override (vazio) → usa a recomendação por vendor. ID-380: mesmo em
+    // NVIDIA, o default agora é "whisper" (era "whisper-sherpa" pré-ID-380).
     void tdd_selecionar_semOverride_usaRecomendacao() {
         const auto r = SeletorEngine::selecionar(/*override=*/"", V::Nvidia, ambosDisponiveis());
-        QCOMPARE(r.engine, QStringLiteral("whisper-sherpa"));
+        QCOMPARE(r.engine, QStringLiteral("whisper"));
         QVERIFY2(!r.overrideRespeitado, "sem override não há escolha consciente a respeitar");
         QVERIFY2(!r.overrideInadequado, "sem override não há inadequação a sinalizar");
     }
@@ -116,11 +142,23 @@ private slots:
     // Override EXPLÍCITO em engine existente → RESPEITADO mesmo que diferente da
     // recomendação. (Líder: não sobrescrever escolha consciente do usuário.)
     void tdd_selecionar_overrideExplicitoRespeitado() {
-        // Usuário força "whisper" numa NVIDIA (recomendação seria sherpa).
+        // Usuário força "whisper" numa NVIDIA (que já é a recomendação pós-ID-380,
+        // mas o ponto do teste é o override em si, não a diferença com o default).
         const auto r =
             SeletorEngine::selecionar(/*override=*/"whisper", V::Nvidia, ambosDisponiveis());
         QCOMPARE(r.engine, QStringLiteral("whisper"));
         QVERIFY2(r.overrideRespeitado, "override em engine existente deve ser respeitado");
+    }
+
+    // ID-380 — escape hatch: o override consciente do usuário para "whisper-sherpa"
+    // SOBREVIVE à mudança de default. Guarda de regressão nomeada explicitamente
+    // pelo brief do CTO (tdd_overrideConscienteSherpaAindaRespeitado).
+    void tdd_overrideConscienteSherpaAindaRespeitado() {
+        const auto r =
+            SeletorEngine::selecionar(/*override=*/"whisper-sherpa", V::Nvidia, ambosDisponiveis());
+        QCOMPARE(r.engine, QStringLiteral("whisper-sherpa"));
+        QVERIFY2(r.overrideRespeitado,
+                 "override consciente para whisper-sherpa deve sobreviver ao ID-380");
     }
 
     // Override em engine existente PORÉM inadequado ao hardware → respeita, mas
@@ -155,11 +193,12 @@ private slots:
     }
 
     // Override "auto" (sentinela de automático) é tratado como SEM override →
-    // recomendação por vendor. Robustez contra um valor de UI futura.
+    // recomendação por vendor. Robustez contra um valor de UI futura. ID-380:
+    // default pós-ID-380 é "whisper" mesmo em NVIDIA.
     void tdd_selecionar_overrideAuto_usaRecomendacao() {
         const auto r =
             SeletorEngine::selecionar(/*override=*/"auto", V::Nvidia, ambosDisponiveis());
-        QCOMPARE(r.engine, QStringLiteral("whisper-sherpa"));
+        QCOMPARE(r.engine, QStringLiteral("whisper"));
         QVERIFY2(!r.overrideRespeitado, "'auto' não é uma escolha consciente de engine");
     }
 };

@@ -19,13 +19,20 @@ SeletorEngine::Vendor SeletorEngine::mapearVendor(const QString& vendor) {
 }
 
 QString SeletorEngine::recomendarPorVendor(Vendor vendor, const EngineDisponivel& disponivel) {
-    // Só a NVIDIA tem o caminho acelerado sherpa-onnx/CUDA. E mesmo nela: C4 — só
-    // recomendamos "whisper-sherpa" se ele estiver de fato compilado/registrado
-    // (predicado), senão a transcrição voltaria vazia em silêncio. Para todo o
-    // resto (AMD/Intel/CPU/Outro), o whisper.cpp/Vulkan já cobre.
-    if (vendor == Vendor::Nvidia && disponivel && disponivel(QString::fromLatin1(kEngineSherpa))) {
-        return QString::fromLatin1(kEngineSherpa);
-    }
+    // ID-380 (decisão do líder, 2026-07-08): o racional antigo — "só a NVIDIA tem o
+    // caminho acelerado sherpa-onnx/CUDA" — morreu. A auditoria de diarização
+    // mono-mic (A3/E2) mediu CER 3x pior no decode do sherpa-onnx (0.81 vs 0.25 do
+    // whisper.cpp), e os mantenedores do sherpa confirmaram (issue #671) que o
+    // decoder é GREEDY-ONLY por design — não há beam search para fechar o gap. O
+    // ganho de RTF da aceleração CUDA não paga essa perda de qualidade em produto
+    // médico. Default = whisper.cpp/beam-search para TODO vendor, sempre.
+    //
+    // vendor/disponivel ficam no assinatura por compat com selecionar() e testes,
+    // mas não influenciam mais a recomendação. kEngineSherpa continua registrado e
+    // selecionável via override EXPLÍCITO do usuário (ver selecionar()) — ele NÃO
+    // desapareceu, só deixou de ser o default recomendado.
+    Q_UNUSED(vendor);
+    Q_UNUSED(disponivel);
     return QString::fromLatin1(kEngineWhisper);
 }
 

@@ -4,8 +4,10 @@
 #include "whisper.h"
 #include <QDebug>
 #include <QFile>
+#include <algorithm>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 // ── Impl (pimpl) ─────────────────────────────────────────────────────────────
@@ -35,14 +37,39 @@ struct MotorWhisper::Impl {
         params_.print_realtime = false;
         params_.print_timestamps = true;
         params_.translate = false;
-        // no_context = true: NÃO condicionar no texto anterior. Com o chunking atual de
-        // ~3s fixos, condition_on_previous_text causa hallucination loops (o modelo repete
-        // o tail do chunk anterior). Só será seguro ligar após o chunking por VAD (item
-        // futuro). Manter true até lá.
+        // no_context = true: NÃO condicionar no texto anterior. O comentário antigo
+        // ("chunking atual de ~3s fixos") estava desatualizado — o chunking hoje é
+        // VAD-driven até o teto (kTetoMs), não mais fixo em 3s. Mesmo assim mantemos
+        // no_context=true por ora: condition_on_previous_text é fonte CONHECIDA de
+        // hallucination loop (o modelo repete o tail do contexto anterior), e o
+        // gabarito (dsnote) usa false. Virar para false é experimento MEDIDO do
+        // ID-385/W23 — decisão do líder ID-380 pede trocar um parâmetro por vez para
+        // poder atribuir causa a cada mudança; não fazemos os dois juntos aqui.
         params_.no_context = true;
         params_.single_segment = false;
         params_.max_tokens = 0;
-        params_.audio_ctx = 0;
+        // audio_ctx = 1500 espelha o gabarito (dsnote/whisper_engine.cpp:658) — janela
+        // de contexto do encoder em frames de 20ms (1500 = 30s, o teto nativo do
+        // whisper.cpp). Antes ficava 0 (= usa o default interno do whisper.cpp, que
+        // também é 0/full context — mas deixamos explícito para não depender do
+        // default silencioso da lib).
+        params_.audio_ctx = 1500;
+        // suppress_blank / suppress_nst: paridade com o gabarito (dsnote :645-646,
+        // que usa uma API mais antiga do whisper.cpp onde este 2º campo se chama
+        // suppress_non_speech_tokens — mesma semântica). Suprime tokens de
+        // silêncio/blank e tokens de "eventos" não-fala do vocabulário Whisper
+        // (ex.: "[música]", "(risos)") — ruído comum em transcrição médica gravada
+        // em ambiente de consultório.
+        params_.suppress_blank = true;
+        params_.suppress_nst = true;
+        // n_threads explícito: paridade com o gabarito (dsnote :648-650). O teto de 4 JÁ
+        // é o default interno de whisper_full_default_params() (confirmado na fonte
+        // vendorizada, whisper.cpp:5919) — esta linha explicita esse mesmo teto (em vez
+        // de depender do default silencioso da lib) e adiciona o FLOOR de 1, que o
+        // default da lib NÃO tem: se hardware_concurrency()==0 (retorno legal quando a
+        // implementação não detecta), min(4,0)==0 travaria o decode. Ver
+        // MotorWhisper::calcularNThreads (política pura, testada isoladamente).
+        params_.n_threads = MotorWhisper::calcularNThreads(std::thread::hardware_concurrency());
 
         // Beam search width (struct exata do whisper.cpp: params_.beam_search.beam_size).
         // best_of (struct greedy) mantido coerente para o caso de fallback de temperatura
@@ -75,6 +102,13 @@ QString MotorWhisper::resolverIdioma(const QString& idioma) {
     return t;
 }
 
+// ── calcularNThreads (pura) ───────────────────────────────────────────────────
+// Teto de 4 (paridade com o gabarito/default da lib) + floor de 1 (proteção contra
+// hardware_concurrency()==0). Ver comentário em Impl::Impl() para o racional completo.
+int MotorWhisper::calcularNThreads(unsigned hardwareConcurrency) {
+    return static_cast<int>(std::min(4u, std::max(1u, hardwareConcurrency)));
+}
+
 // ── configDecodificacao (snapshot read-only para teste/diagnóstico) ───────────
 MotorWhisper::ConfigDecodificacao MotorWhisper::configDecodificacao() const {
     std::lock_guard lock(pimpl_->config_mutex);
@@ -83,6 +117,10 @@ MotorWhisper::ConfigDecodificacao MotorWhisper::configDecodificacao() const {
     c.beamSize = pimpl_->params_.beam_search.beam_size;
     c.bestOf = pimpl_->params_.greedy.best_of;
     c.noContext = pimpl_->params_.no_context;
+    c.suppressBlank = pimpl_->params_.suppress_blank;
+    c.suppressNonSpeech = pimpl_->params_.suppress_nst;
+    c.audioCtx = pimpl_->params_.audio_ctx;
+    c.nThreads = pimpl_->params_.n_threads;
     return c;
 }
 
