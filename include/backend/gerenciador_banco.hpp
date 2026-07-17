@@ -16,6 +16,9 @@
 #include <expected>
 #include <memory>
 
+class QSqlDatabase; // fwd decl: usado por referência em inserirSegmentoCifrado (W-M2) — evita
+                    // arrastar <QtSql/QSqlDatabase> (e o driver SQLite) para este header público.
+
 // ID-157: membros guardados por INTERFACE (ICriptografia / IDerivadorChave) para
 // que este header público NÃO arraste OpenSSL transitivamente. As implementações
 // concretas (Criptografia, DerivadorArgon2id) são criadas no .cpp via make_unique,
@@ -84,10 +87,14 @@ public:
     std::expected<void, ErroDb> salvarSegmento(int sessaoId, int64_t ts_ms,
                                                const QString& falanteId, const QString& texto,
                                                const QString& audioRefEnc = {},
-                                               int64_t duracaoMs = 0) override;
+                                               int64_t duracaoMs = 0,
+                                               bool overlap = false) override;
     std::expected<QVector<SegmentoTranscricao>, ErroDb> carregarSegmentos(int sessaoId) override;
     std::expected<void, ErroDb> atualizarFalanteSegmento(int sessaoId, int64_t ts_ms,
                                                          const QString& falanteId) override;
+    // W-M2: substitui o conjunto inteiro de segmentos da sessão, transacional (ver doc na porta).
+    std::expected<void, ErroDb>
+    substituirSegmentosSessao(int sessaoId, const QVector<SegmentoTranscricao>& finais) override;
 
     // ── API estendida (não falível por contrato — permanece como está) ─────────
     int sessaoAtualId() const;
@@ -137,6 +144,22 @@ public:
 
 private:
     void criarTabelas();
+
+    /**
+     * @brief Cifra o texto e faz o INSERT de um segmento em `segmentos` (helper).
+     *
+     * Caminho de cifra ÚNICO compartilhado por salvarSegmento() e
+     * substituirSegmentosSessao() (W-M2) — evita duas implementações divergentes do
+     * mesmo INSERT (mesma cifra AES-256-GCM com a DEK da sessão ativa). Não valida
+     * sessaoId (precondição do chamador) nem abre/fecha transação — o chamador decide
+     * o escopo transacional (salvarSegmento roda em autocommit; substituirSegmentosSessao
+     * chama isto DENTRO de uma transação já aberta).
+     */
+    std::expected<void, ErroDb> inserirSegmentoCifrado(QSqlDatabase& db, int sessaoId,
+                                                       int64_t ts_ms, const QString& falanteId,
+                                                       const QString& texto,
+                                                       const QString& audioRefEnc,
+                                                       int64_t duracaoMs, bool overlap);
 
     /**
      * @brief Registra uma operação sensível no audit_log (ID-34 — LGPD).

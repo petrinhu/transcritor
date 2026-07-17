@@ -746,6 +746,188 @@ private slots:
         QCOMPARE((*segs)[0].duracao_ms, int64_t{0});
     }
 
+    // ─── W-M2: campo `overlap` (fala sobreposta) — schema additive ───────────────
+
+    // salvarSegmento(overlap=true) → carregarSegmentos deve devolver overlap==true.
+    // Plaintext (não é PII, mesmo tratamento de duracao_ms/falante — ver ID-373).
+    void tdd_bancoPersisteOverlapSegmento() {
+        QTemporaryDir dir;
+        GerenciadorBanco banco;
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        QVERIFY(banco.salvarSessao("Sessao com overlap").has_value());
+        const int sessaoId = banco.sessaoAtualId();
+
+        QVERIFY(banco
+                    .salvarSegmento(sessaoId, 10000, "pessoa_0", "Fala sobreposta", QString{}, 3000,
+                                    true)
+                    .has_value());
+
+        auto segs = banco.carregarSegmentos(sessaoId);
+        QVERIFY(segs.has_value());
+        QCOMPARE(static_cast<int>(segs->size()), 1);
+        QVERIFY2((*segs)[0].overlap, "overlap deveria ter sido persistido como true");
+    }
+
+    // salvarSegmento chamado pela sobrecarga SEM overlap (precedente ID-26/ID-373 de
+    // backward compatibility) → carrega overlap == false (legado/turno isolado).
+    void tdd_bancoCarregaSegmentoLegadoSemOverlap() {
+        QTemporaryDir dir;
+        GerenciadorBanco banco;
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        QVERIFY(banco.salvarSessao("Sessao legada overlap").has_value());
+        const int sessaoId = banco.sessaoAtualId();
+
+        // Chamada sem o argumento overlap — como todo o código legado pré-W-M2 faz.
+        QVERIFY(banco.salvarSegmento(sessaoId, 5000, "pessoa_0", "Fala legada").has_value());
+
+        auto segs = banco.carregarSegmentos(sessaoId);
+        QVERIFY(segs.has_value());
+        QCOMPARE(static_cast<int>(segs->size()), 1);
+        QVERIFY2(!(*segs)[0].overlap, "overlap legado deveria ser false por default");
+    }
+
+    // ─── W-M2: substituirSegmentosSessao — transação tudo-ou-nada ────────────────
+
+    // 3 segmentos originais → substituirSegmentosSessao com 2 finais → carregarSegmentos
+    // devolve EXATAMENTE os 2 finais (texto/falante/overlap corretos), não os 3 antigos.
+    void tdd_substituirSegmentosSessaoTrocaConjuntoCompleto() {
+        QTemporaryDir dir;
+        GerenciadorBanco banco;
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        QVERIFY(banco.salvarSessao("Sessao a substituir").has_value());
+        const int sessaoId = banco.sessaoAtualId();
+
+        QVERIFY(banco.salvarSegmento(sessaoId, 1000, "pessoa_0", "Original 1").has_value());
+        QVERIFY(banco.salvarSegmento(sessaoId, 2000, "pessoa_1", "Original 2").has_value());
+        QVERIFY(banco.salvarSegmento(sessaoId, 3000, "pessoa_0", "Original 3").has_value());
+
+        QVector<SegmentoTranscricao> finais;
+        SegmentoTranscricao f1;
+        f1.ts_ms = 1500;
+        f1.falante_id = "pessoa_0";
+        f1.texto = "Final mesclado 1";
+        f1.duracao_ms = 2500;
+        f1.overlap = false;
+        SegmentoTranscricao f2;
+        f2.ts_ms = 3200;
+        f2.falante_id = "pessoa_1";
+        f2.texto = "Final mesclado 2";
+        f2.duracao_ms = 1800;
+        f2.overlap = true;
+        finais << f1 << f2;
+
+        QVERIFY(banco.substituirSegmentosSessao(sessaoId, finais).has_value());
+
+        auto segs = banco.carregarSegmentos(sessaoId);
+        QVERIFY(segs.has_value());
+        QCOMPARE(static_cast<int>(segs->size()), 2);
+        QCOMPARE((*segs)[0].texto, QString("Final mesclado 1"));
+        QCOMPARE((*segs)[0].falante_id, QString("pessoa_0"));
+        QVERIFY2(!(*segs)[0].overlap, "primeiro final não deveria ter overlap");
+        QCOMPARE((*segs)[1].texto, QString("Final mesclado 2"));
+        QCOMPARE((*segs)[1].falante_id, QString("pessoa_1"));
+        QVERIFY2((*segs)[1].overlap, "segundo final deveria ter overlap");
+    }
+
+    // sessaoId <= 0 → SessaoInvalida ANTES de qualquer I/O (precondição de contrato,
+    // mesmo padrão de salvarSegmento/atualizarFalanteSegmento — ID-118/244).
+    void tdd_substituirSegmentosSessaoIdInvalidoRetornaErroSessaoInvalida() {
+        QTemporaryDir dir;
+        GerenciadorBanco banco;
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+
+        auto r = banco.substituirSegmentosSessao(0, {});
+        QVERIFY2(!r.has_value(), "sessaoId <= 0 deve falhar");
+        QCOMPARE(r.error(), ErroDb::SessaoInvalida);
+    }
+
+    // Sessão SEM segmentos (recém-criada) → substituirSegmentosSessao apenas insere os
+    // finais (DELETE de 0 linhas não é erro — mesma idempotência de deletarSessao).
+    void tdd_substituirSegmentosSessaoSemOriginaisInsereFinais() {
+        QTemporaryDir dir;
+        GerenciadorBanco banco;
+        QVERIFY(banco.abrirBanco(dir.filePath("test.db"), "senha").has_value());
+        QVERIFY(banco.salvarSessao("Sessao vazia").has_value());
+        const int sessaoId = banco.sessaoAtualId();
+
+        QVector<SegmentoTranscricao> finais;
+        SegmentoTranscricao f1;
+        f1.ts_ms = 500;
+        f1.falante_id = "pessoa_0";
+        f1.texto = "Primeiro segmento desta sessão";
+        finais << f1;
+
+        QVERIFY(banco.substituirSegmentosSessao(sessaoId, finais).has_value());
+
+        auto segs = banco.carregarSegmentos(sessaoId);
+        QVERIFY(segs.has_value());
+        QCOMPARE(static_cast<int>(segs->size()), 1);
+        QCOMPARE((*segs)[0].texto, QString("Primeiro segmento desta sessão"));
+    }
+
+    // Falha no MEIO da substituição (sessaoId órfão viola a FK no re-INSERT) → ROLLBACK:
+    // os segmentos ORIGINAIS permanecem intactos, nenhum estado parcial é visível.
+    // Setup: cria a sessão, salva originais, guarda o id, DELETA a sessão do catálogo
+    // (sessoes) via conexão direta SEM tocar em `segmentos` — simula um sessaoId que
+    // deixou de existir para a FK mas cujos segmentos ainda estão na tabela (o cenário
+    // que prova rollback sem depender de mockar erro de I/O).
+    void tdd_substituirSegmentosSessaoFalhaNoMeioPreservaOriginais() {
+        QTemporaryDir dir;
+        const QString dbPath = dir.filePath("test.db");
+        GerenciadorBanco banco;
+        QVERIFY(banco.abrirBanco(dbPath, "senha").has_value());
+        QVERIFY(banco.salvarSessao("Sessao a preservar em rollback").has_value());
+        const int sessaoId = banco.sessaoAtualId();
+        QVERIFY(
+            banco.salvarSegmento(sessaoId, 1000, "pessoa_0", "Original a preservar").has_value());
+
+        // Remove a linha de `sessoes` diretamente (bypassa deletarSessao — que também
+        // apagaria os segmentos via CASCADE, o que mascararia o teste). Sobra um
+        // segmento "órfão": sessao_id aponta para um id que não existe mais em sessoes.
+        {
+            const QString connName =
+                "orphan_" + QString::number(QDateTime::currentMSecsSinceEpoch());
+            {
+                QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", connName);
+                db.setDatabaseName(dbPath);
+                QVERIFY(db.open());
+                QSqlQuery pragma(db);
+                // FK enforcement é por-conexão no SQLite e OFF por padrão nesta conexão
+                // de setup (só a conexão interna do GerenciadorBanco liga PRAGMA
+                // foreign_keys=ON) — explícito aqui para documentar a intenção: deixar o
+                // segmento órfão sem disparar CASCADE.
+                pragma.exec("PRAGMA foreign_keys=OFF");
+                QSqlQuery del(db);
+                del.prepare("DELETE FROM sessoes WHERE id = ?");
+                del.addBindValue(sessaoId);
+                QVERIFY2(del.exec(), "DELETE direto de sessoes (setup do órfão) falhou");
+                db.close();
+            }
+            QSqlDatabase::removeDatabase(connName);
+        }
+
+        QVector<SegmentoTranscricao> finais;
+        SegmentoTranscricao f1;
+        f1.ts_ms = 2000;
+        f1.falante_id = "pessoa_1";
+        f1.texto = "Nao deveria ser inserido";
+        finais << f1;
+
+        // Re-INSERT viola a FK (sessao_id órfão) na conexão interna do banco, que tem
+        // PRAGMA foreign_keys=ON — falha no meio da transação → rollback.
+        auto r = banco.substituirSegmentosSessao(sessaoId, finais);
+        QVERIFY2(!r.has_value(),
+                 "substituirSegmentosSessao com sessaoId órfão deveria falhar (FK violation)");
+        QCOMPARE(r.error(), ErroDb::IoFalhou);
+
+        // O ORIGINAL sobrevive: o DELETE inicial foi revertido pelo rollback — prova
+        // que a transação é tudo-ou-nada, não "DELETE comitado + INSERT falho".
+        auto segs = banco.carregarSegmentos(sessaoId);
+        QVERIFY(segs.has_value());
+        QCOMPARE(static_cast<int>(segs->size()), 1);
+        QCOMPARE((*segs)[0].texto, QString("Original a preservar"));
+    }
+
     // ID-244: deletarSessao(id inexistente) → DELETE ... WHERE id=? afeta 0 linhas. O
     // exec() do SQLite sucede mesmo assim (deletar nada NÃO é erro). gerenciador_banco
     // .cpp:413-427 só retorna unexpected se o exec() falhar; com 0 rows ele segue para

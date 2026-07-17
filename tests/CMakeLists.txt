@@ -139,6 +139,10 @@ target_link_libraries(tests_politica_modelo_gpu PRIVATE Qt6::Widgets)
 # EngineRegistry: adapter concreto de IEngineFactory + TDD/ATDD (ID-130)
 add_test_exec(tests_engine_registry test_engine_registry.cpp)
 
+# W-M2: parser da saída JSON do sidecar (Lane A) + escritor WAV compartilhado + WAV temp LGPD (Lane B)
+add_test_exec(tests_parser_sidecar test_parser_sidecar.cpp)
+add_test_exec(tests_wav_writer test_wav_writer.cpp)
+
 # RecomendadorModelo + PerfilEngine: pipeline de escolha de modelo GPU-first,
 # overhead proporcional, 4 estados. Genérico p/ distribuição (faixas de VRAM/RAM,
 # sem GPU). Fase A — ID-312/313/314/315.

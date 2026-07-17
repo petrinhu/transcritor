@@ -1,4 +1,5 @@
 #include "backend/leitor_escritor_arquivos.hpp"
+#include "backend/wav_writer.hpp"
 #include "foundation/audio_constants.hpp"
 #include <QDataStream>
 #include <QDebug>
@@ -13,23 +14,6 @@ extern "C" {
 #include <libavutil/opt.h>
 #include <libswresample/swresample.h>
 }
-
-// Estrutura para o cabeçalho WAV
-struct WavHeader {
-    char riff[4] = {'R', 'I', 'F', 'F'};
-    uint32_t fileSize = 0;
-    char wave[4] = {'W', 'A', 'V', 'E'};
-    char fmt[4] = {'f', 'm', 't', ' '};
-    uint32_t fmtSize = 16;
-    uint16_t audioFormat = 1; // PCM
-    uint16_t numChannels = 0;
-    uint32_t sampleRate = 0;
-    uint32_t byteRate = 0;
-    uint16_t blockAlign = 0;
-    uint16_t bitsPerSample = 0;
-    char data[4] = {'d', 'a', 't', 'a'};
-    uint32_t dataSize = 0;
-};
 
 std::vector<float> LeitorEscritorArquivos::carregarAudio(const QString& caminho) const {
     std::vector<float> pcm;
@@ -139,33 +123,12 @@ std::vector<float> LeitorEscritorArquivos::carregarAudio(const QString& caminho)
 
 bool LeitorEscritorArquivos::salvarAudio(const QString& caminho, const std::vector<float>& dados,
                                          int taxaAmostragem) const {
-    QFile file(caminho);
-    if (!file.open(QIODevice::WriteOnly)) {
-        qWarning() << "LeitorEscritorArquivos: Falha ao abrir para escrita:" << caminho;
+    // ID-XXX (W-M2 Lane B): delega ao utilitário compartilhado wav_writer
+    // (DRY — mesma lógica de header + clamp usada pelo WAV temporário do
+    // sidecar, backend/wav_writer.hpp).
+    if (!escreverWavInt16(caminho, dados, taxaAmostragem))
         return false;
-    }
 
-    uint32_t dataSize = static_cast<uint32_t>(dados.size() * sizeof(int16_t));
-
-    WavHeader header;
-    header.numChannels = 1;
-    header.sampleRate = taxaAmostragem;
-    header.bitsPerSample = 16;
-    header.blockAlign = header.numChannels * (header.bitsPerSample / 8);
-    header.byteRate = header.sampleRate * header.blockAlign;
-    header.dataSize = dataSize;
-    header.fileSize = sizeof(WavHeader) - 8 + dataSize;
-
-    file.write(reinterpret_cast<const char*>(&header), sizeof(WavHeader));
-
-    // Converte float para int16 e escreve
-    for (float sample : dados) {
-        // Clamp and convert
-        int16_t s = static_cast<int16_t>(std::max(-1.0f, std::min(1.0f, sample)) * 32767.0f);
-        file.write(reinterpret_cast<const char*>(&s), sizeof(int16_t));
-    }
-
-    file.close();
     qDebug() << "LeitorEscritorArquivos: Áudio salvo em" << caminho << "(" << dados.size()
              << "amostras)";
     return true;

@@ -31,7 +31,7 @@
 class FakeRepositorioSegmentos : public IRepositorioSegmentos {
 public:
     std::expected<void, ErroDb> salvarSegmento(int, int64_t, const QString&, const QString&,
-                                               const QString&, int64_t) override {
+                                               const QString&, int64_t, bool) override {
         return {};
     }
     std::expected<QVector<SegmentoTranscricao>, ErroDb> carregarSegmentos(int) override {
@@ -50,6 +50,10 @@ public:
         return segs;
     }
     std::expected<void, ErroDb> atualizarFalanteSegmento(int, int64_t, const QString&) override {
+        return {};
+    }
+    std::expected<void, ErroDb>
+    substituirSegmentosSessao(int, const QVector<SegmentoTranscricao>&) override {
         return {};
     }
 };
@@ -167,7 +171,7 @@ private slots:
     void tdd_carregarSessaoRepositorioVazio() {
         struct FakeVazio : public IRepositorioSegmentos {
             std::expected<void, ErroDb> salvarSegmento(int, int64_t, const QString&, const QString&,
-                                                       const QString&, int64_t) override {
+                                                       const QString&, int64_t, bool) override {
                 return {};
             }
             std::expected<QVector<SegmentoTranscricao>, ErroDb> carregarSegmentos(int) override {
@@ -175,6 +179,10 @@ private slots:
             }
             std::expected<void, ErroDb> atualizarFalanteSegmento(int, int64_t,
                                                                  const QString&) override {
+                return {};
+            }
+            std::expected<void, ErroDb>
+            substituirSegmentosSessao(int, const QVector<SegmentoTranscricao>&) override {
                 return {};
             }
         } fakeVazio;
@@ -1369,7 +1377,7 @@ class TestFoundationDiarizacaoLote : public QObject {
 
         std::expected<void, ErroDb> salvarSegmento(int /*sessaoId*/, int64_t ts_ms,
                                                    const QString& fal, const QString& texto,
-                                                   const QString&, int64_t) override {
+                                                   const QString&, int64_t, bool) override {
             SegmentoTranscricao s;
             s.ts_ms = ts_ms;
             s.falante_id = fal;
@@ -1387,6 +1395,11 @@ class TestFoundationDiarizacaoLote : public QObject {
             for (auto& s : segmentosPersistidos)
                 if (s.ts_ms == ts_ms)
                     s.falante_id = fal;
+            return {};
+        }
+        std::expected<void, ErroDb>
+        substituirSegmentosSessao(int, const QVector<SegmentoTranscricao>& finais) override {
+            segmentosPersistidos = finais;
             return {};
         }
     };
@@ -2185,7 +2198,7 @@ class TestFoundationSanitizacao : public QObject {
         QVector<SegmentoTranscricao> segmentosPersistidos;
         std::expected<void, ErroDb> salvarSegmento(int /*sessaoId*/, int64_t ts_ms,
                                                    const QString& fal, const QString& texto,
-                                                   const QString&, int64_t) override {
+                                                   const QString&, int64_t, bool) override {
             SegmentoTranscricao s;
             s.ts_ms = ts_ms;
             s.falante_id = fal;
@@ -2198,6 +2211,11 @@ class TestFoundationSanitizacao : public QObject {
         }
         std::expected<void, ErroDb> atualizarFalanteSegmento(int, int64_t,
                                                              const QString&) override {
+            return {};
+        }
+        std::expected<void, ErroDb>
+        substituirSegmentosSessao(int, const QVector<SegmentoTranscricao>& finais) override {
+            segmentosPersistidos = finais;
             return {};
         }
     };

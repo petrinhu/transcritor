@@ -126,7 +126,7 @@ void GerenciadorBanco::criarTabelas() {
         alt.exec("ALTER TABLE sessoes ADD COLUMN titulo_enc BLOB");
     }
 
-    // Segmentos table — com audio_ref_enc (ID-26) e duracao_ms (ID-373)
+    // Segmentos table — com audio_ref_enc (ID-26), duracao_ms (ID-373) e overlap (W-M2)
     QString sql3 = "CREATE TABLE IF NOT EXISTS segmentos ("
                    "id           INTEGER PRIMARY KEY AUTOINCREMENT,"
                    "sessao_id    INTEGER NOT NULL,"
@@ -135,6 +135,7 @@ void GerenciadorBanco::criarTabelas() {
                    "texto_enc    BLOB    NOT NULL,"
                    "audio_ref_enc BLOB,"
                    "duracao_ms   INTEGER DEFAULT 0,"
+                   "overlap      INTEGER NOT NULL DEFAULT 0,"
                    "FOREIGN KEY(sessao_id) REFERENCES sessoes(id) ON DELETE CASCADE)";
     q.prepare(sql3);
     q.exec();
@@ -145,6 +146,14 @@ void GerenciadorBanco::criarTabelas() {
     if (!colunaExiste(db, "segmentos", "duracao_ms")) {
         QSqlQuery alt(db);
         alt.exec("ALTER TABLE segmentos ADD COLUMN duracao_ms INTEGER DEFAULT 0");
+    }
+
+    // W-M2: migração additive p/ bancos criados antes do flag de fala sobreposta.
+    // ALTER ADD COLUMN é no-op idempotente guardado por table_info (precedente ID-216/373).
+    // Plaintext (não é PII — mesmo tratamento das colunas `falante`/`duracao_ms`).
+    if (!colunaExiste(db, "segmentos", "overlap")) {
+        QSqlQuery alt(db);
+        alt.exec("ALTER TABLE segmentos ADD COLUMN overlap INTEGER NOT NULL DEFAULT 0");
     }
 
     // Audit log table (ID-34) — trilha de conformidade LGPD.
@@ -656,16 +665,11 @@ std::expected<int, ErroDb> GerenciadorBanco::expurgarSessoesAntigas(int diasRete
 
 // ── IRepositorioSegmentos (ID-26) ──────────────────────────────────────────
 
-std::expected<void, ErroDb> GerenciadorBanco::salvarSegmento(int sessaoId, int64_t ts_ms,
-                                                             const QString& falanteId,
-                                                             const QString& texto,
-                                                             const QString& audioRefEnc,
-                                                             int64_t duracaoMs) {
-    // ID-118: precondição de contrato (sessaoId > 0). SessaoInvalida distingue
-    // "id fora de contrato" de "I/O falhou" — o chamador sabe que é bug de uso.
-    if (sessaoId <= 0)
-        return std::unexpected(ErroDb::SessaoInvalida);
-
+// W-M2: caminho de cifra+INSERT único, compartilhado por salvarSegmento() e
+// substituirSegmentosSessao(). Não valida sessaoId nem abre transação — ver doc no header.
+std::expected<void, ErroDb> GerenciadorBanco::inserirSegmentoCifrado(
+    QSqlDatabase& db, int sessaoId, int64_t ts_ms, const QString& falanteId, const QString& texto,
+    const QString& audioRefEnc, int64_t duracaoMs, bool overlap) {
     auto textoEncR = criptoDek_->criptografarTexto(texto);
     // ID-237/118: cifra falhou → gravar BLOB vazio seria perda silenciosa de PII
     // disfarçada de sucesso. (texto vazio legítimo gera IV+TAG, é sucesso, não cai aqui.)
@@ -676,21 +680,36 @@ std::expected<void, ErroDb> GerenciadorBanco::salvarSegmento(int sessaoId, int64
     QByteArray textoEnc = *textoEncR;
     QByteArray audioRefEncBytes = audioRefEnc.isEmpty() ? QByteArray() : audioRefEnc.toLatin1();
 
-    QSqlDatabase db = QSqlDatabase::database(connectionName_);
     QSqlQuery q(db);
     q.prepare("INSERT INTO segmentos"
-              " (sessao_id, timestamp_ms, falante, texto_enc, audio_ref_enc, duracao_ms)"
-              " VALUES (?, ?, ?, ?, ?, ?)");
+              " (sessao_id, timestamp_ms, falante, texto_enc, audio_ref_enc, duracao_ms, overlap)"
+              " VALUES (?, ?, ?, ?, ?, ?, ?)");
     q.addBindValue(sessaoId);
     q.addBindValue(static_cast<qint64>(ts_ms));
     q.addBindValue(falanteId);
     q.addBindValue(textoEnc);
     q.addBindValue(audioRefEncBytes.isEmpty() ? QVariant() : audioRefEncBytes);
     q.addBindValue(static_cast<qint64>(duracaoMs));
+    q.addBindValue(overlap ? 1 : 0);
 
     if (!q.exec())
         return std::unexpected(ErroDb::IoFalhou);
     return {};
+}
+
+std::expected<void, ErroDb> GerenciadorBanco::salvarSegmento(int sessaoId, int64_t ts_ms,
+                                                             const QString& falanteId,
+                                                             const QString& texto,
+                                                             const QString& audioRefEnc,
+                                                             int64_t duracaoMs, bool overlap) {
+    // ID-118: precondição de contrato (sessaoId > 0). SessaoInvalida distingue
+    // "id fora de contrato" de "I/O falhou" — o chamador sabe que é bug de uso.
+    if (sessaoId <= 0)
+        return std::unexpected(ErroDb::SessaoInvalida);
+
+    QSqlDatabase db = QSqlDatabase::database(connectionName_);
+    return inserirSegmentoCifrado(db, sessaoId, ts_ms, falanteId, texto, audioRefEnc, duracaoMs,
+                                  overlap);
 }
 
 // ── IRepositorioSegmentos: carregarSegmentos (ID-27) ──────────────────────────
@@ -700,7 +719,7 @@ GerenciadorBanco::carregarSegmentos(int sessaoId) {
     // confianca not persisted — always 0.0f on reload (not stored in segmentos table)
     QVector<SegmentoTranscricao> lista;
     QSqlQuery q(QSqlDatabase::database(connectionName_));
-    q.prepare("SELECT timestamp_ms, falante, texto_enc, duracao_ms FROM segmentos"
+    q.prepare("SELECT timestamp_ms, falante, texto_enc, duracao_ms, overlap FROM segmentos"
               " WHERE sessao_id = ? ORDER BY timestamp_ms");
     q.addBindValue(sessaoId);
 
@@ -724,6 +743,9 @@ GerenciadorBanco::carregarSegmentos(int sessaoId) {
         // ID-373: duracao_ms plaintext (não é PII); 0 para segmentos legados (coluna
         // DEFAULT 0, preenchida pela migração additive em criarTabelas()).
         seg.duracao_ms = q.value(3).toLongLong();
+        // W-M2: overlap plaintext (mesmo tratamento de duracao_ms); false para
+        // segmentos legados (coluna NOT NULL DEFAULT 0, migração additive).
+        seg.overlap = q.value(4).toInt() != 0;
         lista.append(seg);
     }
     return lista; // Ok(lista) — vazio é sucesso (sessão sem segmentos)
@@ -758,6 +780,61 @@ std::expected<void, ErroDb> GerenciadorBanco::atualizarFalanteSegmento(int sessa
         return std::unexpected(ErroDb::IoFalhou); // QSqlQuery::exec — not shell exec
     // numRowsAffected() == 0 NÃO é erro: o segmento pode não ter sido persistido
     // (backpressure) ou o ts_ms não casar exatamente — idempotente (sucesso vazio).
+    return {};
+}
+
+// ── IRepositorioSegmentos: substituirSegmentosSessao (W-M2) ────────────────────
+//
+// A diarização em LOTE pode recomputar a segmentação INTEIRA (bordas de turno,
+// merge de segmentos sobrepostos, `overlap` recalculado) em vez de reescrever só o
+// `falante` (esse é o caso de atualizarFalanteSegmento). Aqui o conjunto completo
+// é trocado: DELETE dos antigos + INSERT dos finais em UMA transação — nunca um
+// estado parcial visível a outro leitor (falha no meio → rollback, originais intactos).
+std::expected<void, ErroDb>
+GerenciadorBanco::substituirSegmentosSessao(int sessaoId,
+                                            const QVector<SegmentoTranscricao>& finais) {
+    // ID-118: mesma precondição de contrato de salvarSegmento/atualizarFalanteSegmento.
+    if (sessaoId <= 0)
+        return std::unexpected(ErroDb::SessaoInvalida);
+
+    QSqlDatabase db = QSqlDatabase::database(connectionName_);
+    if (!db.isOpen())
+        return std::unexpected(ErroDb::BancoNaoAberto);
+
+    // Transação explícita: DELETE + N INSERTs tudo-ou-nada. secure_delete=ON (ID-152)
+    // já zera as páginas liberadas pelo DELETE; VACUUM fica FORA daqui de propósito
+    // (exige estar fora de transação — é responsabilidade de deletarSessao/expurgo,
+    // não de uma substituição de conteúdo dentro da MESMA sessão).
+    if (!db.transaction()) {
+        qWarning() << "Banco: substituirSegmentosSessao — não foi possível abrir transação"
+                   << "(sessao" << sessaoId << ")";
+        return std::unexpected(ErroDb::IoFalhou);
+    }
+
+    QSqlQuery del(db);
+    del.prepare("DELETE FROM segmentos WHERE sessao_id = ?");
+    del.addBindValue(sessaoId);
+    if (!del.exec()) {
+        db.rollback();
+        return std::unexpected(ErroDb::IoFalhou);
+    }
+
+    for (const SegmentoTranscricao& seg : finais) {
+        // audio_ref_enc não faz parte do data model em memória (SegmentoTranscricao)
+        // — mesmo padrão de kFalantePendente sendo reescrito por atualizarFalanteSegmento:
+        // esta operação troca texto/falante/duração/overlap, não a referência de áudio.
+        auto r = inserirSegmentoCifrado(db, sessaoId, seg.ts_ms, seg.falante_id, seg.texto,
+                                        QString{}, seg.duracao_ms, seg.overlap);
+        if (!r) {
+            db.rollback();
+            return r;
+        }
+    }
+
+    if (!db.commit()) {
+        db.rollback();
+        return std::unexpected(ErroDb::IoFalhou);
+    }
     return {};
 }
 

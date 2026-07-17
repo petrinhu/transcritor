@@ -19,7 +19,7 @@
  * Implementação: GerenciadorBanco
  * Context: Foundation → emite novaTranscricao → conecta a salvarSegmento
  *
- * ISP: 3 métodos (interface segregada, não viola limite ≤5).
+ * ISP: 4 métodos (interface segregada, não viola limite ≤5).
  */
 class IRepositorioSegmentos {
 public:
@@ -36,6 +36,10 @@ public:
      * @param duracaoMs Duração REAL do PCM da janela transcrita, em ms (ID-373). Plaintext
      *                  (não é PII — mesmo tratamento da coluna `falante`). Padrão 0
      *                  (desconhecida, precedente ID-26 de backward compatibility).
+     * @param overlap   Segmento cai em janela de fala sobreposta (W-M2, diarização em lote).
+     *                  Plaintext (mesmo tratamento de duracaoMs/falanteId). Padrão false
+     *                  (precedente ID-373 de backward compatibility — segmento legado ou
+     *                  turno isolado).
      *
      * @return std::expected<void, ErroDb> (ID-118): sucesso vazio, ou erro tipado —
      *         SessaoInvalida (sessaoId <= 0), CifraFalhou (DEK não cifrou), IoFalhou (INSERT
@@ -53,7 +57,8 @@ public:
      */
     [[nodiscard]] virtual std::expected<void, ErroDb>
     salvarSegmento(int sessaoId, int64_t ts_ms, const QString& falanteId, const QString& texto,
-                   const QString& audioRefEnc = {}, int64_t duracaoMs = 0) = 0;
+                   const QString& audioRefEnc = {}, int64_t duracaoMs = 0,
+                   bool overlap = false) = 0;
 
     /**
      * @brief Carrega todos os segmentos de uma sessão, em ordem crescente de ts_ms.
@@ -64,7 +69,8 @@ public:
      *         distinto de falha de leitura). Segmentos individualmente ilegíveis
      *         (DEK/BLOB corrompido) são pulados — não derrubam a carga inteira.
      *         `duracao_ms` (ID-373) vem preenchido do que foi persistido; 0 para
-     *         segmentos gravados antes do ID-373 (coluna `DEFAULT 0`).
+     *         segmentos gravados antes do ID-373 (coluna `DEFAULT 0`). `overlap` (W-M2)
+     *         idem; false para segmentos gravados antes da migração additive.
      *
      * Precondições:
      * - abrirBanco(caminho, senha) foi bem-sucedido
@@ -98,4 +104,37 @@ public:
      */
     [[nodiscard]] virtual std::expected<void, ErroDb>
     atualizarFalanteSegmento(int sessaoId, int64_t ts_ms, const QString& falanteId) = 0;
+
+    /**
+     * @brief Substitui TODOS os segmentos de uma sessão pelo conjunto final (W-M2).
+     *
+     * Usado pela diarização em LOTE ao concluir o pós-processamento: em vez de N
+     * UPDATEs pontuais (atualizarFalanteSegmento, um por segmento provisório), o
+     * pipeline pode ter recomputado a segmentação inteira (bordas de turno, merge de
+     * segmentos sobrepostos, `overlap` recalculado) e precisa trocar o conjunto
+     * completo de uma vez.
+     *
+     * Transacional tudo-ou-nada: DELETE dos segmentos antigos + INSERT dos finais
+     * ocorrem em uma única transação SQLite. Qualquer falha no meio faz ROLLBACK —
+     * os segmentos originais permanecem intactos (nunca um estado parcial: sessão
+     * sem segmento nenhum, ou com metade antiga + metade nova). `secure_delete=ON`
+     * (ID-152) já zera as páginas liberadas pelo DELETE — sem VACUUM aqui (VACUUM
+     * exige estar fora de transação; fica a cargo de deletarSessao/expurgo).
+     *
+     * @param sessaoId ID da sessão (sessaoId > 0).
+     * @param finais   Conjunto completo de segmentos finais a persistir (substitui os
+     *                 existentes). Cada elemento é cifrado com a DEK da sessão ativa,
+     *                 mesmo caminho de salvarSegmento.
+     *
+     * @return std::expected<void, ErroDb>: sucesso vazio, ou erro tipado —
+     *         SessaoInvalida (sessaoId <= 0), CifraFalhou (DEK não cifrou algum
+     *         segmento — rollback), IoFalhou (DELETE/INSERT/commit falhou — rollback).
+     *
+     * Precondições:
+     * - abrirBanco(caminho, senha) foi bem-sucedido
+     * - carregarSessao(sessaoId) ou salvarSessao(...) foi chamado antes (DEK ativa)
+     * - sessaoId > 0
+     */
+    [[nodiscard]] virtual std::expected<void, ErroDb>
+    substituirSegmentosSessao(int sessaoId, const QVector<SegmentoTranscricao>& finais) = 0;
 };

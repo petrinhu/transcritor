@@ -39,6 +39,11 @@ struct SegmentoTranscricao {
                             ///< (segmento legado, pré-ID-373). Declarado por ÚLTIMO de propósito:
                             ///< preserva a inicialização agregada de 4 valores já usada nos testes
                             ///< e call sites existentes (o campo novo assume o default 0).
+    bool overlap = false;   ///< Segmento cai em janela de fala sobreposta (2+ falantes ao mesmo
+                            ///< tempo), detectada pela diarização em lote (W-M2). false = segmento
+                            ///< legado (pré-overlap) ou turno isolado. Declarado por ÚLTIMO pelo
+                            ///< mesmo motivo do duracao_ms: preserva a inicialização agregada dos
+                            ///< call sites existentes (o campo novo assume o default false).
 
     /**
      * @brief Formata o segmento para exibição na UI.

@@ -282,6 +282,8 @@ set(SOURCES
     src/backend/armazenamento_seguro_keychain.cpp
     src/backend/model_checksum.cpp
     src/backend/leitor_escritor_arquivos.cpp
+    src/backend/wav_writer.cpp
+    src/backend/parser_saida_sidecar.cpp
     src/backend/derivador_argon2id.cpp
     src/backend/gerenciador_banco.cpp
     src/backend/whisper_context_pool.cpp
