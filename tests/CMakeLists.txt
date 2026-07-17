@@ -142,6 +142,8 @@ add_test_exec(tests_engine_registry test_engine_registry.cpp)
 # W-M2: parser da saída JSON do sidecar (Lane A) + escritor WAV compartilhado + WAV temp LGPD (Lane B)
 add_test_exec(tests_parser_sidecar test_parser_sidecar.cpp)
 add_test_exec(tests_wav_writer test_wav_writer.cpp)
+# W-M2 BLOCO 2: adapter QProcess do sidecar (porta IAnalisadorPosSessao)
+add_test_exec(tests_analisador_sidecar test_analisador_sidecar.cpp)
 
 # RecomendadorModelo + PerfilEngine: pipeline de escolha de modelo GPU-first,
 # overhead proporcional, 4 estados. Genérico p/ distribuição (faixas de VRAM/RAM,

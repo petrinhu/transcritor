@@ -139,6 +139,13 @@ inline constexpr const char* kEmbeddingDataCriacao = "lgpd/embedding_data_criaca
 //   (apenas um caminho de arquivo), por isso pode ficar em QSettings.
 inline constexpr const char* kEmbeddingPathLegado = "lgpd/embedding_path_legado";
 
+// Sidecar Python (whisperX+pyannote, W-M2 pivô híbrido): comando de invocação do
+// processo de análise pós-sessão. Resolução em AnalisadorSidecar::comandoResolvido():
+// env TRANSCRITOR_SIDECAR_CMD (override de teste/dev) > esta chave QSettings >
+// indisponível (disponivel()==false). Produção (caminho canônico do venv/binário
+// empacotado) fica para a fase de empacotamento — deferido, não faz parte de W-M2.
+inline constexpr const char* kSidecarComando = "sidecar/comando";
+
 // Sentinela de falante nao-identificado (embedding vazio ou extracao falhou).
 // Usado pelo pipeline de diarizacao e pela UI de lista de falantes. Nao conta
 // para o teto de pacientes (tratado como slot especial, nao como pessoa real).

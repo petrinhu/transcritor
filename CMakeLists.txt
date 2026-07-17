@@ -268,6 +268,7 @@ set(SOURCES
     src/foundation/IFoundation.cpp
     src/foundation/IProcessadorComandos.cpp
     src/foundation/IAudioCaptura.cpp
+    src/foundation/IAnalisadorPosSessao.cpp
 
     # Backend
     src/backend/capturador_audio.cpp
@@ -284,6 +285,7 @@ set(SOURCES
     src/backend/leitor_escritor_arquivos.cpp
     src/backend/wav_writer.cpp
     src/backend/parser_saida_sidecar.cpp
+    src/backend/analisador_sidecar.cpp
     src/backend/derivador_argon2id.cpp
     src/backend/gerenciador_banco.cpp
     src/backend/whisper_context_pool.cpp
@@ -352,6 +354,7 @@ set(HEADERS
     include/foundation/IDownloadModelos.hpp
     include/foundation/IFoundation.hpp
     include/foundation/IProcessadorComandos.hpp
+    include/foundation/IAnalisadorPosSessao.hpp
     include/foundation/IArmazenamentoSeguro.hpp
     include/foundation/erros_db.hpp
     include/foundation/erros_modelo.hpp
@@ -361,6 +364,7 @@ set(HEADERS
 
     include/backend/capturador_audio.hpp
     include/backend/motor_whisper.hpp
+    include/backend/analisador_sidecar.hpp
 
     include/backend/motor_diarizacao_pyannote.hpp
     include/backend/motor_diarizacao_sherpa.hpp

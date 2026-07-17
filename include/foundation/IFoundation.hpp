@@ -110,4 +110,9 @@ signals:
     /// thread do objeto (o callback do motor marshala via QueuedConnection). A UI usa para
     /// um aviso visual forte não-bloqueante.
     void tetoFalantesExcedido(int totalAtual, int teto);
+
+    /// W-M2: análise pós-sessão (sidecar whisperX+pyannote) falhou. `motivoCurto` é
+    /// o NOME do enum ErroSidecar (ex.: "SemGpu"), NUNCA texto livre do processo —
+    /// o stdout/stderr do sidecar carrega texto de paciente (PII).
+    void analisePosSessaoFalhou(const QString& motivoCurto);
 };

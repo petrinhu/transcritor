@@ -147,7 +147,9 @@ public:
     QString backendAtivo() const override;
 
     // Métodos extras do adapter (não expostos pela interface)
-    void descarregarModelo();
+    // IMotorTranscricao: descarregarModelo() virou membro não-puro da porta (W-M2 T9)
+    // — override explícito para casar exatamente a assinatura (void, sem args, não-const).
+    void descarregarModelo() override;
     std::optional<QString> transcreverArquivo(const QString& caminhoArquivo,
                                               const QString& idioma = "pt");
     std::vector<std::pair<int64_t, QString>> obterSegmentos() const;

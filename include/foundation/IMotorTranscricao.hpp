@@ -45,4 +45,14 @@ public:
      * @param forcarCpu true = forçar CPU; false = permitir GPU (default do engine).
      */
     virtual void definirPreferenciaDispositivo(bool forcarCpu) { (void) forcarCpu; }
+
+    /**
+     * @brief Libera o modelo carregado e os recursos de inferência associados.
+     *
+     * Generaliza MotorWhisper::descarregarModelo() (pool de contextos whisper.cpp)
+     * para qualquer engine STT. Default no-op (virtual NÃO-puro, mesmo padrão de
+     * definirPreferenciaDispositivo): engines sem esse ciclo de vida explícito
+     * (ou que descarregam via destrutor) ignoram a chamada sem precisar implementá-la.
+     */
+    virtual void descarregarModelo() {}
 };
