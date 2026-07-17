@@ -85,6 +85,11 @@ def main() -> int:
 
     try:
         saida = executar(params)
+    except ErroContrato as exc:  # pragma: no cover - caminho pesado, sem teste rapido
+        # pipeline.py levanta ErroContrato tipado (ex.: SEM_GPU, MODELO_AUSENTE)
+        # quando a causa da falha ja e conhecida -- preserva o codigo exato
+        # em vez de achatar tudo em FALHA_INFERENCIA.
+        return _emitir_erro(exc.codigo, exc.mensagem, exc.fase, params.modo)
     except Exception as exc:  # pragma: no cover - caminho pesado, sem teste rapido
         return _emitir_erro("FALHA_INFERENCIA", str(exc), "inferencia", params.modo)
 
