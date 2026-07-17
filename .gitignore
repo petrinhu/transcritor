@@ -175,3 +175,6 @@ exemplo/
 Testing/
 exemplo/
 docs/ui_review/
+
+# PII de paciente real (experimento transcrição 2026-07-17) — NUNCA commitar (LGPD)
+testes_transcricao_audio/
