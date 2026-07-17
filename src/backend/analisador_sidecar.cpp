@@ -12,6 +12,8 @@
 #include <QStandardPaths>
 #include <QTimer>
 
+#include <openssl/crypto.h> // OPENSSL_cleanse do JSON de params (embedding_medico é biometria, LGPD art. 11)
+
 #include <algorithm>
 #include <limits>
 
@@ -139,7 +141,45 @@ void AnalisadorSidecar::analisar(const ParamsAnalise& params) {
         json["embedding_medico"] = emb;
         json["embedding_medico_dim"] = params.embeddingDim;
     }
-    paramsJsonPendente_ = QJsonDocument(json).toJson(QJsonDocument::Compact);
+    const QByteArray paramsJson = QJsonDocument(json).toJson(QJsonDocument::Compact);
+
+    dispararProcesso(partes, paramsJson, params.wavPath, ModoOperacao::Diarize);
+}
+
+void AnalisadorSidecar::extrairPerfilVoz(const ParamsEnroll& params) {
+    if (emAnalise_) {
+        qWarning()
+            << "AnalisadorSidecar::extrairPerfilVoz: análise já em andamento — chamada ignorada";
+        return;
+    }
+
+    const QStringList partes = comandoResolvido();
+    if (partes.isEmpty() || !disponivel()) {
+        emit perfilVozFalhou(ErroSidecar::SidecarAusente);
+        return;
+    }
+
+    // Monta o JSON de params (contrato v1, modo "enroll" — sidecar/transcritor_
+    // sidecar/contrato.py::validar). "modelos" só exige pyannote_dir nesse modo
+    // (MODELOS_OBRIGATORIOS_POR_MODO["enroll"] = (pyannote_dir,)) — sem whisper_dir/
+    // align_dir, o enroll não roda ASR nem alinhamento.
+    QJsonObject json;
+    json["versao_contrato"] = 1;
+    json["modo"] = "enroll";
+    json["wav"] = params.wavPath;
+    json["device"] = params.device;
+    QJsonObject modelos;
+    modelos["pyannote_dir"] = params.pyannoteDir;
+    json["modelos"] = modelos;
+    const QByteArray paramsJson = QJsonDocument(json).toJson(QJsonDocument::Compact);
+
+    dispararProcesso(partes, paramsJson, params.wavPath, ModoOperacao::Enroll);
+}
+
+void AnalisadorSidecar::dispararProcesso(const QStringList& partes, const QByteArray& paramsJson,
+                                         const QString& wavPath, ModoOperacao modo) {
+    modoAtual_ = modo;
+    paramsJsonPendente_ = paramsJson;
 
     emAnalise_ = true;
     resultadoJaEmitido_ = false;
@@ -157,7 +197,14 @@ void AnalisadorSidecar::analisar(const ParamsAnalise& params) {
     const QStringList args = partes.mid(1);
     processo_->start(programa, args);
 
-    timerGuarda_->start(calcularTimeoutMs(params.wavPath));
+    // Enroll usa piso fixo (áudio de calibração ~10s não precisa da fórmula
+    // duração×fator do diarize — ver kFatorTimeoutSidecar/calcularTimeoutMs); o
+    // override de teste (setTimeoutParaTeste) continua valendo pros dois modos.
+    const int timeoutMs =
+        (modo == ModoOperacao::Enroll)
+            ? ((timeoutMsForcadoTeste_ > 0) ? timeoutMsForcadoTeste_ : kTimeoutPisoMs)
+            : calcularTimeoutMs(wavPath);
+    timerGuarda_->start(timeoutMs);
 }
 
 void AnalisadorSidecar::aoProcessoIniciado() {
@@ -167,6 +214,14 @@ void AnalisadorSidecar::aoProcessoIniciado() {
         return;
     processo_->write(paramsJsonPendente_);
     processo_->closeWriteChannel();
+    // paramsJsonPendente_ pode carregar embedding_medico (biometria de voz, modo
+    // diarize) — zera o buffer em memória assim que o payload já foi entregue ao
+    // processo filho (mesmo padrão de OPENSSL_cleanse dos embeddings em
+    // motor_diarizacao_pyannote.cpp; LGPD art. 11).
+    if (!paramsJsonPendente_.isEmpty())
+        OPENSSL_cleanse(paramsJsonPendente_.data(),
+                        static_cast<size_t>(paramsJsonPendente_.size()));
+    paramsJsonPendente_.clear();
 }
 
 void AnalisadorSidecar::aoStderrDisponivel() {
@@ -219,6 +274,18 @@ void AnalisadorSidecar::aoProcessoFinalizado(int exitCode, QProcess::ExitStatus 
         return;
     }
 
+    if (modoAtual_ == ModoOperacao::Enroll) {
+        const auto perfil = parsearSaidaEnroll(stdoutBytes);
+        if (perfil.has_value()) {
+            resultadoJaEmitido_ = true;
+            emit perfilVozExtraido(*perfil);
+            resetarEstado();
+        } else {
+            finalizarComErro(perfil.error());
+        }
+        return;
+    }
+
     const auto resultado = parsearSaidaSidecar(stdoutBytes);
     if (resultado.has_value()) {
         resultadoJaEmitido_ = true;
@@ -242,12 +309,18 @@ void AnalisadorSidecar::aoTimeoutExpirado() {
     // aoProcessoFinalizado/aoErroProcesso continuam seguros — checam
     // resultadoJaEmitido_ e retornam cedo (processo_ já estará nullptr lá).
     processo_.release()->deleteLater();
-    emit analiseFalhou(ErroSidecar::Timeout);
+    if (modoAtual_ == ModoOperacao::Enroll)
+        emit perfilVozFalhou(ErroSidecar::Timeout);
+    else
+        emit analiseFalhou(ErroSidecar::Timeout);
 }
 
 void AnalisadorSidecar::finalizarComErro(ErroSidecar erro) {
     resultadoJaEmitido_ = true;
-    emit analiseFalhou(erro);
+    if (modoAtual_ == ModoOperacao::Enroll)
+        emit perfilVozFalhou(erro);
+    else
+        emit analiseFalhou(erro);
     resetarEstado();
 }
 

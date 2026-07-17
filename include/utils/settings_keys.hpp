@@ -156,6 +156,15 @@ inline constexpr const char* kSidecarWhisperDir = "sidecar/whisper_dir";
 inline constexpr const char* kSidecarAlignDir = "sidecar/align_dir";
 inline constexpr const char* kSidecarPyannoteDir = "sidecar/pyannote_dir";
 
+// RepositorioPerfilVoz (W-M3/T3, decisão Q-B=B1): repositório NOVO e dedicado
+// do perfil de voz do médico (perfil_voz_medico.enc), separado do template
+// legado de GerenciadorEmbeddings (embedding_medico.enc). kPerfilVozDataCriacao
+// é a âncora de retenção deste arquivo NOVO — não colide com kEmbeddingDataCriacao
+// (legado). A POLÍTICA de retenção (nº de dias) é compartilhada via
+// kEmbeddingRetencaoDias (uma só regra de negócio no app, duas âncoras de data
+// porque são dois arquivos/formatos distintos).
+inline constexpr const char* kPerfilVozDataCriacao = "perfil_voz/data_criacao";
+
 // Sentinela de falante nao-identificado (embedding vazio ou extracao falhou).
 // Usado pelo pipeline de diarizacao e pela UI de lista de falantes. Nao conta
 // para o teto de pacientes (tratado como slot especial, nao como pessoa real).

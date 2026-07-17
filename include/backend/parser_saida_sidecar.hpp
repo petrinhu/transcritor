@@ -1,6 +1,7 @@
 #pragma once
 
 #include "foundation/erros_sidecar.hpp"
+#include "foundation/perfil_voz.hpp"
 #include "foundation/resultado_analise.hpp"
 #include <QByteArray>
 #include <expected>
@@ -30,3 +31,27 @@
  */
 [[nodiscard]] std::expected<ResultadoSidecar, ErroSidecar>
 parsearSaidaSidecar(const QByteArray& stdout_json);
+
+/**
+ * @brief Parseia e valida o JSON de saída do sidecar em modo "enroll" (contrato v1, §0.2).
+ *
+ * Espelha parsearSaidaSidecar, mas para o payload menor do enroll (embedding
+ * do médico), NESTA ordem:
+ *   1) o payload é JSON bem-formado e é um objeto (senão SaidaInvalida);
+ *   2) `versao_contrato == 1` (senão VersaoContrato) — checado antes de
+ *      qualquer outro campo, mesma ordem de `contrato.py::validar`;
+ *   3) `ok:false` → mapeia `erro.codigo` pro ErroSidecar correspondente
+ *      (código desconhecido → SaidaInvalida);
+ *   4) `ok:true` → `modo != "enroll"` é SaidaInvalida (payload de outro
+ *      modo não é um perfil de voz); `embedding` ausente/vazio, `dim <= 0`
+ *      ou `len(embedding) != dim` são SaidaInvalida (mesma checagem de
+ *      consistência que `contrato.py::montar_saida_enroll` garante do lado
+ *      Python — este parser não confia, revalida).
+ *
+ * Sem log de PII: nunca loga o embedding (biometria de voz) nem o
+ * modeloEmbedding em caso de erro — só o ErroSidecar tipado.
+ *
+ * @param stdout_json bytes crus capturados do stdout do processo sidecar.
+ */
+[[nodiscard]] std::expected<PerfilVoz, ErroSidecar>
+parsearSaidaEnroll(const QByteArray& stdout_json);

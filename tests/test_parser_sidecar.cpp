@@ -70,6 +70,20 @@ QByteArray toBytes(const QJsonObject& o) {
     return QJsonDocument(o).toJson(QJsonDocument::Compact);
 }
 
+// Payload ok:true de enroll mínimo, válido em todos os campos obrigatórios —
+// cada teste de erro parte daqui e quebra exatamente UM aspecto (mesmo
+// padrão de payloadOkMinimo, para o modo "enroll").
+QJsonObject payloadEnrollOkMinimo() {
+    QJsonObject raiz;
+    raiz["versao_contrato"] = 1;
+    raiz["ok"] = true;
+    raiz["modo"] = QStringLiteral("enroll");
+    raiz["embedding"] = QJsonArray{0.1, 0.2, 0.3};
+    raiz["dim"] = 3;
+    raiz["modelo_embedding"] = QStringLiteral("pyannote-community-1-exemplo");
+    return raiz;
+}
+
 } // namespace
 
 class TestParserSidecar : public QObject {
@@ -228,6 +242,105 @@ private slots:
         raiz["segmentos"] = QJsonArray{segmentoValido(0, 5000)}; // fim_ms > duracao total
 
         auto resultado = parsearSaidaSidecar(toBytes(raiz));
+        QVERIFY(!resultado.has_value());
+        QCOMPARE(resultado.error(), ErroSidecar::SaidaInvalida);
+    }
+
+    // --- parsearSaidaEnroll (contrato v1 §0.2) ---------------------------
+
+    void tdd_parseiaFixtureEnrollRealComSucesso() {
+        QFile f(fixturesDirContrato() + "/sidecar_saida_enroll_exemplo.json");
+        QVERIFY2(f.open(QIODevice::ReadOnly), qPrintable("fixture ausente: " + f.fileName()));
+        const QByteArray json = f.readAll();
+        f.close();
+
+        auto resultado = parsearSaidaEnroll(json);
+        QVERIFY2(resultado.has_value(), "fixture real de enroll deveria parsear sem erro");
+
+        const PerfilVoz& perfil = resultado.value();
+        // dim=8 é PROPOSITAL na fixture (distinto das dims reais de produção
+        // 192/256) — se algum código hardcodar uma delas, este teste denuncia.
+        QCOMPARE(perfil.dim, 8);
+        QCOMPARE(perfil.embedding.size(), 8);
+        QCOMPARE(perfil.modeloEmbedding, QStringLiteral("pyannote-community-1-exemplo"));
+        QCOMPARE(perfil.embedding.first(), 0.12f);
+        QCOMPARE(perfil.embedding.last(), -0.67f);
+    }
+
+    void tdd_enrollVersaoContratoDivergenteEhRejeitada() {
+        QJsonObject raiz = payloadEnrollOkMinimo();
+        raiz["versao_contrato"] = 2;
+
+        auto resultado = parsearSaidaEnroll(toBytes(raiz));
+        QVERIFY(!resultado.has_value());
+        QCOMPARE(resultado.error(), ErroSidecar::VersaoContrato);
+    }
+
+    void tdd_enrollMapeiaCodigoDeErroDoContrato() {
+        QJsonObject erro;
+        erro["codigo"] = QStringLiteral("WAV_AUSENTE");
+        erro["mensagem"] = QStringLiteral("mensagem de teste");
+        erro["fase"] = QStringLiteral("inferencia");
+
+        QJsonObject raiz;
+        raiz["versao_contrato"] = 1;
+        raiz["ok"] = false;
+        raiz["modo"] = QStringLiteral("enroll");
+        raiz["erro"] = erro;
+
+        auto resultado = parsearSaidaEnroll(toBytes(raiz));
+        QVERIFY(!resultado.has_value());
+        QCOMPARE(resultado.error(), ErroSidecar::WavAusente);
+    }
+
+    void tdd_enrollModoDiferenteEhSaidaInvalida() {
+        QJsonObject raiz = payloadEnrollOkMinimo();
+        raiz["modo"] = QStringLiteral("diarize"); // ok:true mas payload não é de enroll
+
+        auto resultado = parsearSaidaEnroll(toBytes(raiz));
+        QVERIFY(!resultado.has_value());
+        QCOMPARE(resultado.error(), ErroSidecar::SaidaInvalida);
+    }
+
+    void tdd_enrollEmbeddingAusenteEhSaidaInvalida() {
+        QJsonObject raiz = payloadEnrollOkMinimo();
+        raiz.remove("embedding");
+
+        auto resultado = parsearSaidaEnroll(toBytes(raiz));
+        QVERIFY(!resultado.has_value());
+        QCOMPARE(resultado.error(), ErroSidecar::SaidaInvalida);
+    }
+
+    void tdd_enrollEmbeddingVazioEhSaidaInvalida() {
+        QJsonObject raiz = payloadEnrollOkMinimo();
+        raiz["embedding"] = QJsonArray{};
+
+        auto resultado = parsearSaidaEnroll(toBytes(raiz));
+        QVERIFY(!resultado.has_value());
+        QCOMPARE(resultado.error(), ErroSidecar::SaidaInvalida);
+    }
+
+    void tdd_enrollDimInconsistenteComEmbeddingEhSaidaInvalida() {
+        QJsonObject raiz = payloadEnrollOkMinimo();
+        raiz["dim"] = 5; // embedding tem 3 elementos
+
+        auto resultado = parsearSaidaEnroll(toBytes(raiz));
+        QVERIFY(!resultado.has_value());
+        QCOMPARE(resultado.error(), ErroSidecar::SaidaInvalida);
+    }
+
+    void tdd_enrollDimNaoPositivaEhSaidaInvalida() {
+        QJsonObject raiz = payloadEnrollOkMinimo();
+        raiz["dim"] = 0;
+        raiz["embedding"] = QJsonArray{};
+
+        auto resultado = parsearSaidaEnroll(toBytes(raiz));
+        QVERIFY(!resultado.has_value());
+        QCOMPARE(resultado.error(), ErroSidecar::SaidaInvalida);
+    }
+
+    void tdd_enrollBytesQueNaoParseiamSaoSaidaInvalida() {
+        auto resultado = parsearSaidaEnroll(QByteArrayLiteral("lixo{{"));
         QVERIFY(!resultado.has_value());
         QCOMPARE(resultado.error(), ErroSidecar::SaidaInvalida);
     }

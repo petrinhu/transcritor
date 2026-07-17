@@ -288,6 +288,7 @@ set(SOURCES
     src/backend/analisador_sidecar.cpp
     src/backend/derivador_argon2id.cpp
     src/backend/gerenciador_banco.cpp
+    src/backend/repositorio_perfil_voz.cpp
     src/backend/whisper_context_pool.cpp
     src/backend/engine_registry.cpp
 

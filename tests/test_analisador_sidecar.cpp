@@ -6,7 +6,10 @@
  * tests/fixtures/sidecar_fakes/ (nenhuma dependência de Python/whisperX real):
  * caso feliz, erro tipado do contrato, saída inválida, timeout (trava), crash
  * sem stdout, ausência de comando/binário, e prova de que os params trafegam
- * por STDIN (não argv/env).
+ * por STDIN (não argv/env). O bloco final (Enroll, W-M3 T2) cobre o modo
+ * "enroll" (extrairPerfilVoz) — reusa os fakes crash.sh/trava.sh do diarize
+ * pra provar que o dispatch por modo (analise* vs perfilVoz*) vale também
+ * pros erros de PROCESSO, que não dependem do parser.
  *
  * Espera assíncrona: conecta lambdas diretas nos sinais da porta (não
  * QSignalSpy) — captura tipada via C++ puro, sem depender de registro de
@@ -37,12 +40,27 @@ QString fixtureContratoExemplo() {
     return testsDir + "/../sidecar/tests/fixtures/sidecar_saida_exemplo.json";
 }
 
+// Fixture REAL do contrato pro modo "enroll" (dim=8, cf. contrato.py::
+// montar_saida_enroll).
+QString fixtureContratoEnrollExemplo() {
+    const QString testsDir = QString(__FILE__).section('/', 0, -2); // .../tests
+    return testsDir + "/../sidecar/tests/fixtures/sidecar_saida_enroll_exemplo.json";
+}
+
 ParamsAnalise paramsBasicos() {
     ParamsAnalise p;
     p.wavPath = "/tmp/sessao.wav";
     p.minFalantes = 2;
     p.maxFalantes = 4;
     p.device = "auto";
+    return p;
+}
+
+ParamsEnroll paramsEnrollBasicos() {
+    ParamsEnroll p;
+    p.wavPath = "/tmp/calibracao.wav";
+    p.device = "auto";
+    p.pyannoteDir = "/tmp/modelos/pyannote";
     return p;
 }
 
@@ -68,6 +86,37 @@ Espera aguardar(AnalisadorSidecar& analisador, int timeoutMs) {
                          });
     const QMetaObject::Connection cErro = QObject::connect(
         &analisador, &IAnalisadorPosSessao::analiseFalhou, &loop, [&](ErroSidecar e) {
+            r.falhou = true;
+            r.erro = e;
+            loop.quit();
+        });
+    QTimer::singleShot(timeoutMs, &loop, &QEventLoop::quit);
+    loop.exec();
+    QObject::disconnect(cOk);
+    QObject::disconnect(cErro);
+    return r;
+}
+
+/// Resultado de uma espera assíncrona pelo par de sinais terminais do modo "enroll".
+struct EsperaEnroll {
+    bool concluiu = false;
+    bool falhou = false;
+    PerfilVoz perfil;
+    ErroSidecar erro = ErroSidecar::SidecarAusente; // placeholder até falhou==true
+};
+
+/// Espelha aguardar(), mas para perfilVozExtraido/perfilVozFalhou.
+EsperaEnroll aguardarEnroll(AnalisadorSidecar& analisador, int timeoutMs) {
+    EsperaEnroll r;
+    QEventLoop loop;
+    const QMetaObject::Connection cOk = QObject::connect(
+        &analisador, &IAnalisadorPosSessao::perfilVozExtraido, &loop, [&](const PerfilVoz& p) {
+            r.concluiu = true;
+            r.perfil = p;
+            loop.quit();
+        });
+    const QMetaObject::Connection cErro = QObject::connect(
+        &analisador, &IAnalisadorPosSessao::perfilVozFalhou, &loop, [&](ErroSidecar e) {
             r.falhou = true;
             r.erro = e;
             loop.quit();
@@ -230,6 +279,80 @@ private slots:
 
         QVERIFY2(r.concluiu, "le_stdin.sh só ecoa a fixture se achar "
                              "versao_contrato+wav no STDIN — prova que os params "
+                             "trafegam por lá, não por argv/env");
+        QVERIFY2(!r.falhou, "não deveria falhar quando o STDIN está correto");
+    }
+
+    // ─── Enroll (W-M3 T2): caso feliz ────────────────────────────────────────
+
+    void tdd_enrollOkEmitePerfilVozExtraido() {
+        qputenv("TRANSCRITOR_SIDECAR_CMD", (fixturesDirFakes() + "/ok_enroll.sh").toUtf8());
+        qputenv("FAKE_FIXTURE", fixtureContratoEnrollExemplo().toUtf8());
+
+        AnalisadorSidecar analisador;
+        analisador.extrairPerfilVoz(paramsEnrollBasicos());
+        const EsperaEnroll r = aguardarEnroll(analisador, 3000);
+
+        QVERIFY2(r.concluiu, "ok_enroll.sh deveria emitir perfilVozExtraido em 3s");
+        QVERIFY2(!r.falhou, "não deveria emitir perfilVozFalhou no caso feliz");
+        QCOMPARE(r.perfil.dim, 8);
+        QCOMPARE(r.perfil.embedding.size(), 8);
+        QCOMPARE(r.perfil.modeloEmbedding, QStringLiteral("pyannote-community-1-exemplo"));
+    }
+
+    // ─── Enroll: saída não-JSON ───────────────────────────────────────────────
+
+    void tdd_enrollLixoEmitePerfilVozFalhouSaidaInvalida() {
+        qputenv("TRANSCRITOR_SIDECAR_CMD", (fixturesDirFakes() + "/lixo.sh").toUtf8());
+
+        AnalisadorSidecar analisador;
+        analisador.extrairPerfilVoz(paramsEnrollBasicos());
+        const EsperaEnroll r = aguardarEnroll(analisador, 3000);
+
+        QVERIFY2(r.falhou, "lixo.sh deveria emitir perfilVozFalhou");
+        QVERIFY2(!r.concluiu, "não deveria emitir perfilVozExtraido com stdout inválido");
+        QCOMPARE(r.erro, ErroSidecar::SaidaInvalida);
+    }
+
+    // ─── Enroll: crash/timeout reusam a matriz do diarize (prova o dispatch por
+    // modo nos erros de PROCESSO, que não passam pelo parser) ──────────────────
+
+    void tdd_enrollCrashEmitePerfilVozFalhouCrash() {
+        qputenv("TRANSCRITOR_SIDECAR_CMD", (fixturesDirFakes() + "/crash.sh").toUtf8());
+
+        AnalisadorSidecar analisador;
+        analisador.extrairPerfilVoz(paramsEnrollBasicos());
+        const EsperaEnroll r = aguardarEnroll(analisador, 3000);
+
+        QVERIFY2(r.falhou, "crash.sh deveria emitir perfilVozFalhou");
+        QCOMPARE(r.erro, ErroSidecar::Crash);
+    }
+
+    void tdd_enrollTravaEmitePerfilVozFalhouTimeout() {
+        qputenv("TRANSCRITOR_SIDECAR_CMD", (fixturesDirFakes() + "/trava.sh").toUtf8());
+
+        AnalisadorSidecar analisador;
+        analisador.setTimeoutParaTeste(300); // não esperar o piso de 120s de produção
+
+        analisador.extrairPerfilVoz(paramsEnrollBasicos());
+        const EsperaEnroll r = aguardarEnroll(analisador, 2000);
+
+        QVERIFY2(r.falhou, "trava.sh deveria estourar o timeout de guarda em ~2s");
+        QCOMPARE(r.erro, ErroSidecar::Timeout);
+    }
+
+    // ─── Enroll: prova de transporte por STDIN ───────────────────────────────
+
+    void tdd_enrollLeStdinProvaTransporteViaStdin() {
+        qputenv("TRANSCRITOR_SIDECAR_CMD", (fixturesDirFakes() + "/le_stdin_enroll.sh").toUtf8());
+        qputenv("FAKE_FIXTURE", fixtureContratoEnrollExemplo().toUtf8());
+
+        AnalisadorSidecar analisador;
+        analisador.extrairPerfilVoz(paramsEnrollBasicos());
+        const EsperaEnroll r = aguardarEnroll(analisador, 3000);
+
+        QVERIFY2(r.concluiu, "le_stdin_enroll.sh só ecoa a fixture se achar "
+                             "\"enroll\"+pyannote_dir no STDIN — prova que os params "
                              "trafegam por lá, não por argv/env");
         QVERIFY2(!r.falhou, "não deveria falhar quando o STDIN está correto");
     }

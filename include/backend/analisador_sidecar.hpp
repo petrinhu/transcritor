@@ -30,6 +30,7 @@ public:
     ~AnalisadorSidecar() override;
 
     void analisar(const ParamsAnalise& params) override;
+    void extrairPerfilVoz(const ParamsEnroll& params) override;
     [[nodiscard]] bool disponivel() const override;
 
     /// Override do timeout de guarda para teste (padrão MotorWhisper::
@@ -41,11 +42,27 @@ public:
     void setTimeoutParaTeste(int ms);
 
 private:
+    /// Qual dos dois modos do contrato está em curso — determina, nos pontos de
+    /// finalização (aoProcessoFinalizado/aoTimeoutExpirado/finalizarComErro), qual
+    /// parser aplicar ao stdout e qual par de sinais da porta emitir (analise* vs
+    /// perfilVoz*). Só tem sentido enquanto emAnalise_==true.
+    enum class ModoOperacao { Diarize, Enroll };
+
     void aoProcessoIniciado();
     void aoProcessoFinalizado(int exitCode, QProcess::ExitStatus exitStatus);
     void aoErroProcesso(QProcess::ProcessError erro);
     void aoStderrDisponivel();
     void aoTimeoutExpirado();
+
+    /// Núcleo comum a analisar()/extrairPerfilVoz(): entra em estado "em análise",
+    /// cria o QProcess, conecta os handlers (compartilhados — despacham por
+    /// modoAtual_), escreve o JSON de params (via aoProcessoIniciado) e arma o
+    /// timer de guarda. Pré-condição: `partes` já resolvido e não-vazio (o
+    /// chamador decide o sinal de "ausente" específico do seu modo antes de
+    /// chegar aqui). `wavPath` só é usado para o cálculo de timeout do modo
+    /// Diarize (Enroll usa piso fixo — ver kTimeoutPisoMs no .cpp).
+    void dispararProcesso(const QStringList& partes, const QByteArray& paramsJson,
+                          const QString& wavPath, ModoOperacao modo);
 
     /// Resolve o comando configurado, já dividido em programa+args
     /// (QProcess::splitCommand): env TRANSCRITOR_SIDECAR_CMD (override de
@@ -62,9 +79,10 @@ private:
     /// setTimeoutParaTeste() forçou um valor fixo.
     [[nodiscard]] int calcularTimeoutMs(const QString& wavPath) const;
 
-    /// Emite analiseFalhou(erro), marca o resultado como resolvido e libera o
-    /// processo (via deleteLater — nunca destruir sincronamente dentro do
-    /// próprio signal handler do QProcess, cf. aoProcessoFinalizado).
+    /// Emite analiseFalhou(erro) ou perfilVozFalhou(erro) (conforme modoAtual_),
+    /// marca o resultado como resolvido e libera o processo (via deleteLater —
+    /// nunca destruir sincronamente dentro do próprio signal handler do QProcess,
+    /// cf. aoProcessoFinalizado).
     void finalizarComErro(ErroSidecar erro);
     void resetarEstado();
 
@@ -73,6 +91,7 @@ private:
     QByteArray stderrBuffer_; ///< linhas incompletas de stderr entre chamadas de aoStderrDisponivel
     QTimer* timerGuarda_ = nullptr;
     int timeoutMsForcadoTeste_ = 0; ///< 0 = sem override; usa calcularTimeoutMs() dinâmico
+    ModoOperacao modoAtual_ = ModoOperacao::Diarize; ///< válido só enquanto emAnalise_==true
     bool emAnalise_ = false;
     bool resultadoJaEmitido_ = false; ///< guarda contra timeout+finished/errorOccurred duplicados
 };

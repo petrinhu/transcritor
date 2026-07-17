@@ -2425,17 +2425,27 @@ private slots:
 class FakeAnalisadorPosSessao : public IAnalisadorPosSessao {
 public:
     int chamadas = 0;
+    int chamadasEnroll = 0; ///< W-M3 T2: extrairPerfilVoz — nenhum teste desta suíte
+                            ///< dispara o fluxo de enroll ainda; contador exposto
+                            ///< pra futuros testes (T3+) sem precisar tocar o fake de novo.
     bool disponivelValor = true;
     ParamsAnalise ultimoParams;
+    ParamsEnroll ultimoParamsEnroll;
 
     void analisar(const ParamsAnalise& params) override {
         ++chamadas;
         ultimoParams = params;
     }
+    void extrairPerfilVoz(const ParamsEnroll& params) override {
+        ++chamadasEnroll;
+        ultimoParamsEnroll = params;
+    }
     bool disponivel() const override { return disponivelValor; }
 
     void emitirConcluida(const ResultadoSidecar& r) { emit analiseConcluida(r); }
     void emitirFalhou(ErroSidecar e) { emit analiseFalhou(e); }
+    void emitirPerfilVozExtraido(const PerfilVoz& p) { emit perfilVozExtraido(p); }
+    void emitirPerfilVozFalhou(ErroSidecar e) { emit perfilVozFalhou(e); }
 };
 
 class TestFoundationAnalisePosSessao : public QObject {

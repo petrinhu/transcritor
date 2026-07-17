@@ -144,6 +144,8 @@ add_test_exec(tests_parser_sidecar test_parser_sidecar.cpp)
 add_test_exec(tests_wav_writer test_wav_writer.cpp)
 # W-M2 BLOCO 2: adapter QProcess do sidecar (porta IAnalisadorPosSessao)
 add_test_exec(tests_analisador_sidecar test_analisador_sidecar.cpp)
+# W-M3 T3: repositório dedicado do perfil de voz do médico (cifrado, versionado)
+add_test_exec(tests_repositorio_perfil_voz test_repositorio_perfil_voz.cpp)
 
 # RecomendadorModelo + PerfilEngine: pipeline de escolha de modelo GPU-first,
 # overhead proporcional, 4 estados. Genérico p/ distribuição (faixas de VRAM/RAM,

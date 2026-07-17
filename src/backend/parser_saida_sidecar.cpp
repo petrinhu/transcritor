@@ -174,3 +174,70 @@ std::expected<ResultadoSidecar, ErroSidecar> parsearSaidaSidecar(const QByteArra
 
     return resultado;
 }
+
+std::expected<PerfilVoz, ErroSidecar> parsearSaidaEnroll(const QByteArray& stdout_json) {
+    QJsonParseError parseErr;
+    const QJsonDocument doc = QJsonDocument::fromJson(stdout_json, &parseErr);
+    if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
+        return std::unexpected(ErroSidecar::SaidaInvalida);
+    }
+    const QJsonObject raiz = doc.object();
+
+    // Versão primeiro, sempre — mesma ordem de contrato.py::validar e de
+    // parsearSaidaSidecar.
+    if (raiz.value("versao_contrato").toInt(-1) != kVersaoContratoSuportada) {
+        return std::unexpected(ErroSidecar::VersaoContrato);
+    }
+
+    if (!raiz.contains("ok") || !raiz.value("ok").isBool()) {
+        return std::unexpected(ErroSidecar::SaidaInvalida);
+    }
+
+    if (!raiz.value("ok").toBool()) {
+        const QJsonValue erroVal = raiz.value("erro");
+        if (!erroVal.isObject()) {
+            return std::unexpected(ErroSidecar::SaidaInvalida);
+        }
+        const QString codigo = erroVal.toObject().value("codigo").toString();
+        if (codigo.isEmpty()) {
+            return std::unexpected(ErroSidecar::SaidaInvalida);
+        }
+        return std::unexpected(mapearCodigoErro(codigo));
+    }
+
+    // ok == true: só é um perfil de voz válido se o modo bater — payload
+    // "diarize" com ok:true não tem os campos abaixo, mas checamos o modo
+    // explicitamente em vez de confiar na ausência de campo.
+    if (raiz.value("modo").toString() != QStringLiteral("enroll")) {
+        return std::unexpected(ErroSidecar::SaidaInvalida);
+    }
+
+    if (!raiz.value("dim").isDouble()) {
+        return std::unexpected(ErroSidecar::SaidaInvalida);
+    }
+    const int dim = raiz.value("dim").toInt(-1);
+    if (dim <= 0) {
+        return std::unexpected(ErroSidecar::SaidaInvalida);
+    }
+
+    if (!raiz.value("embedding").isArray()) {
+        return std::unexpected(ErroSidecar::SaidaInvalida);
+    }
+    const QJsonArray embeddingArr = raiz.value("embedding").toArray();
+    if (embeddingArr.isEmpty() || embeddingArr.size() != dim) {
+        return std::unexpected(ErroSidecar::SaidaInvalida);
+    }
+
+    PerfilVoz perfil;
+    perfil.dim = dim;
+    perfil.embedding.reserve(embeddingArr.size());
+    for (const QJsonValue& v : embeddingArr) {
+        if (!v.isDouble()) {
+            return std::unexpected(ErroSidecar::SaidaInvalida);
+        }
+        perfil.embedding.push_back(static_cast<float>(v.toDouble()));
+    }
+    perfil.modeloEmbedding = raiz.value("modelo_embedding").toString();
+
+    return perfil;
+}

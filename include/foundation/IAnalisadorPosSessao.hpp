@@ -1,6 +1,7 @@
 #pragma once
 
 #include "foundation/erros_sidecar.hpp"
+#include "foundation/perfil_voz.hpp"
 #include "foundation/resultado_analise.hpp"
 #include <QObject>
 #include <QString>
@@ -31,6 +32,22 @@ struct ParamsAnalise {
 };
 
 /**
+ * @struct ParamsEnroll
+ * @brief Parâmetros de entrada do modo "enroll" do sidecar (extrai o embedding de
+ * voz do médico a partir de um áudio de calibração curto).
+ *
+ * Tipo valor puro — espelha o subconjunto de campos que o modo "enroll" do
+ * contrato exige (sidecar/transcritor_sidecar/contrato.py::
+ * MODELOS_OBRIGATORIOS_POR_MODO["enroll"] = (pyannote_dir,) — não usa
+ * whisper_dir/align_dir, pois não roda ASR nem alinhamento).
+ */
+struct ParamsEnroll {
+    QString wavPath;
+    QString device = "auto";
+    QString pyannoteDir;
+};
+
+/**
  * @brief Port: análise pós-sessão em lote via sidecar Python (whisperX+pyannote).
  *
  * Camada: Foundation (porta consumida pelo Frontend/Foundation — disparo da análise
@@ -51,6 +68,12 @@ public:
     /// Dispara a análise em lote (assíncrona — o resultado chega via sinal).
     virtual void analisar(const ParamsAnalise& params) = 0;
 
+    /// Dispara a extração do embedding de voz do médico a partir de um áudio de
+    /// calibração curto (assíncrona — o resultado chega via sinal). Modo "enroll"
+    /// do contrato — não compartilha timeout/heurística de duração do modo
+    /// "diarize" (áudio de calibração é curto por natureza).
+    virtual void extrairPerfilVoz(const ParamsEnroll& params) = 0;
+
     /// Consulta LEVE: o sidecar está resolvível (comando configurado + executável
     /// existente)? NÃO garante que a análise vai suceder (modelo/GPU ausentes só
     /// se sabe em runtime), mas permite à UI desabilitar a ação de antemão.
@@ -63,8 +86,13 @@ signals:
     void analiseFalhou(ErroSidecar erro);
     /// Progresso reportado pelo sidecar via stderr (linhas "PROGRESSO <fase> <pct>").
     void progressoAnalise(const QString& fase, int pct);
+    /// Extração do perfil de voz do médico concluída com sucesso.
+    void perfilVozExtraido(const PerfilVoz& perfil);
+    /// Extração do perfil de voz falhou — causa tipada, nunca texto livre (PII).
+    void perfilVozFalhou(ErroSidecar erro);
 };
 
-// NOTA: qRegisterMetaType<ResultadoSidecar>() é feito no ponto de composição
-// (Foundation, BLOCO 3) — sem isso o connect Queued (cross-thread) do sinal
-// analiseConcluida falha em RUNTIME (warning silencioso), não em tempo de compilação.
+// NOTA: qRegisterMetaType<ResultadoSidecar>() e qRegisterMetaType<PerfilVoz>() são
+// feitos no ponto de composição (Foundation, BLOCO 3) — sem isso o connect Queued
+// (cross-thread) dos sinais analiseConcluida/perfilVozExtraido falha em RUNTIME
+// (warning silencioso), não em tempo de compilação.

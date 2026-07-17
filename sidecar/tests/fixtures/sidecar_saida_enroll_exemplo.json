@@ -1,0 +1,17 @@
+{
+  "versao_contrato": 1,
+  "ok": true,
+  "modo": "enroll",
+  "embedding": [
+    0.12,
+    -0.34,
+    0.56,
+    -0.78,
+    0.91,
+    -0.23,
+    0.45,
+    -0.67
+  ],
+  "dim": 8,
+  "modelo_embedding": "pyannote-community-1-exemplo"
+}

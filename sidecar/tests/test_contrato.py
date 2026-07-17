@@ -1,8 +1,29 @@
 """Testes do contrato v1 (params + saida). Stdlib only, roda no laptop."""
 
+import importlib.util
+import json
+from pathlib import Path
+
 import pytest
 
+from transcritor_sidecar import contrato
 from transcritor_sidecar.contrato import ErroContrato, Params, validar
+
+_RAIZ_SIDECAR = Path(__file__).resolve().parent.parent
+_FIXTURE_ENROLL = _RAIZ_SIDECAR / "tests" / "fixtures" / "sidecar_saida_enroll_exemplo.json"
+_SCRIPT_GERADOR_ENROLL = _RAIZ_SIDECAR / "scripts" / "gerar_fixture_enroll.py"
+
+
+def _carregar_gerador_fixture_enroll():
+    # Carrega scripts/gerar_fixture_enroll.py por caminho (nao e um pacote
+    # instalavel) para reusar EMBEDDING/MODELO_EMBEDDING -- a mesma fonte que
+    # escreveu a fixture no disco, nunca digitados de novo aqui.
+    spec = importlib.util.spec_from_file_location(
+        "gerar_fixture_enroll", _SCRIPT_GERADOR_ENROLL
+    )
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo
 
 
 def _params_diarize_minimos(**overrides):
@@ -121,3 +142,27 @@ def test_device_invalido():
         validar(_params_diarize_minimos(device="tpu"))
     assert exc.value.codigo == "PARAMS_INVALIDOS"
     assert "device" in exc.value.mensagem
+
+
+def test_fixture_enroll_bate_com_o_contrato():
+    # Regenera a saida de enroll com a MESMA fonte (scripts/gerar_fixture_enroll.py)
+    # que escreveu a fixture -- garante que o JSON em disco nunca desvia do
+    # contrato enquanto contrato.py evolui (mesmo espirito de
+    # test_fixture_exemplo.py::test_fixture_bate_com_o_contrato_diarize).
+    gerador = _carregar_gerador_fixture_enroll()
+    saida_regenerada = contrato.montar_saida_enroll(
+        embedding=gerador.EMBEDDING,
+        dim=len(gerador.EMBEDDING),
+        modelo_embedding=gerador.MODELO_EMBEDDING,
+    )
+
+    assert _FIXTURE_ENROLL.is_file()
+    fixture_em_disco = json.loads(_FIXTURE_ENROLL.read_text(encoding="utf-8"))
+    assert saida_regenerada == fixture_em_disco
+
+    # Dimensao proposital pequena (8) -- diferente das reais de producao
+    # (192/256) -- pra denunciar hardcode de dimensao no parser C++.
+    assert fixture_em_disco["dim"] == 8
+    assert len(fixture_em_disco["embedding"]) == 8
+    assert fixture_em_disco["ok"] is True
+    assert fixture_em_disco["modo"] == "enroll"
