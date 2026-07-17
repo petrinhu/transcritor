@@ -87,6 +87,10 @@ public:
     IMotorTranscricao* motor() const; // fora da IFoundation — não consumido pela UI
     IMotorDiarizacao* diarizacao() const override;
     IAudioCaptura* capturador() const override;
+    // W-M3 T4: expõe o analisador pós-sessão (sidecar) para o composition root
+    // injetar no DoctorLock (modo "enroll" do médico) — espelha capturador() acima.
+    // Fora da IFoundation: wiring interno, não é consumido pela UI genérica.
+    IAnalisadorPosSessao* analisadorPosSessao() const;
     IGerenciadorModelos* gerenciadorModelos() const override;
     IProcessadorComandos* comandos() const override; // ID-183: porta só-sinais
 

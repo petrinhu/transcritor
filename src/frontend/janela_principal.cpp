@@ -242,10 +242,14 @@ JanelaPrincipal::JanelaPrincipal(QWidget* parent)
             &JanelaPrincipal::atualizarStatusHardware);
     pimpl_->timerHardware->start(2000);
     // ID-189: passa a porta de Foundation para o DoctorLock recusar calibração quando
-    // estaAtiva()==true (sessão usando o mesmo capturador).
-    pimpl_->doctorLock_ =
-        new DoctorLock(pimpl_->foundation->diarizacao(), pimpl_->foundation->capturador(),
-                       pimpl_->foundation, this);
+    // estaAtiva()==true (sessão usando o mesmo capturador). W-M3 T4: passa também o
+    // analisador pós-sessão (sidecar) — disponível => DoctorLock usa o modo "enroll"
+    // assíncrono; ausente/indisponível => cai no caminho legado (CAM++ síncrono).
+    // analisadorPosSessao() é do CONCRETO (fora da IFoundation, mesmo padrão de
+    // tetoFalantesExcedido em setupConexoes) — daí o static_cast.
+    pimpl_->doctorLock_ = new DoctorLock(
+        pimpl_->foundation->diarizacao(), pimpl_->foundation->capturador(), pimpl_->foundation,
+        this, static_cast<Foundation*>(pimpl_->foundation)->analisadorPosSessao());
 
     setupActions();
     setupUI();
@@ -282,10 +286,14 @@ JanelaPrincipal::JanelaPrincipal(AppBootstrap* bootstrap, QWidget* parent)
             &JanelaPrincipal::atualizarStatusHardware);
     pimpl_->timerHardware->start(2000);
     // ID-189: passa a porta de Foundation para o DoctorLock recusar calibração quando
-    // estaAtiva()==true (sessão usando o mesmo capturador).
-    pimpl_->doctorLock_ =
-        new DoctorLock(pimpl_->foundation->diarizacao(), pimpl_->foundation->capturador(),
-                       pimpl_->foundation, this);
+    // estaAtiva()==true (sessão usando o mesmo capturador). W-M3 T4: passa também o
+    // analisador pós-sessão (sidecar) — disponível => DoctorLock usa o modo "enroll"
+    // assíncrono; ausente/indisponível => cai no caminho legado (CAM++ síncrono).
+    // analisadorPosSessao() é do CONCRETO (fora da IFoundation, mesmo padrão de
+    // tetoFalantesExcedido em setupConexoes) — daí o static_cast.
+    pimpl_->doctorLock_ = new DoctorLock(
+        pimpl_->foundation->diarizacao(), pimpl_->foundation->capturador(), pimpl_->foundation,
+        this, static_cast<Foundation*>(pimpl_->foundation)->analisadorPosSessao());
 
     setupActions();
     setupUI();

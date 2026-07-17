@@ -3,10 +3,45 @@
 #include <memory>
 #include <vector>
 
+#include "backend/repositorio_perfil_voz.hpp" // W-M3 T4: verifica a persistência do enroll
+#include "backend/resolvedor_chave_mestra.hpp" // W-M3 T4: guarda QSKIP (mesmo padrão de test_frontend.cpp)
+#include "foundation/IAnalisadorPosSessao.hpp" // W-M3 T4: porta do sidecar (modo "enroll")
 #include "foundation/IAudioCaptura.hpp"
 #include "foundation/IMotorDiarizacao.hpp"
 #include "foundation/foundation.hpp"
 #include "frontend/doctor_lock.hpp"
+#include "utils/settings_keys.hpp"
+#include <QDir>
+#include <QFile>
+#include <QStandardPaths>
+
+// ID-230/W-M3 T4: porta QObject — sinais herdados dispensam Q_OBJECT na subclasse
+// (mesmo padrão de FakeAnalisadorPosSessao em tests/test_foundation.cpp). Fica em
+// escopo de arquivo (mesma convenção de FakeCapturador acima).
+class FakeAnalisadorPosSessaoDoctorLock : public IAnalisadorPosSessao {
+public:
+    int chamadasEnroll = 0;
+    bool disponivelValor = true;
+    ParamsEnroll ultimoParamsEnroll;
+
+    void analisar(const ParamsAnalise&) override {}
+    void extrairPerfilVoz(const ParamsEnroll& params) override {
+        ++chamadasEnroll;
+        ultimoParamsEnroll = params;
+    }
+    bool disponivel() const override { return disponivelValor; }
+
+    void emitirPerfilVozExtraido(const PerfilVoz& p) { emit perfilVozExtraido(p); }
+    void emitirPerfilVozFalhou(ErroSidecar e) { emit perfilVozFalhou(e); }
+};
+
+namespace {
+// Path canônico do perfil de voz — mesma convenção de tests/test_repositorio_perfil_voz.cpp.
+QString caminhoPerfilVozDoctorLockTeste() {
+    return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) +
+           "/perfil_voz_medico.enc";
+}
+} // namespace
 
 // ID-230: IAudioCaptura é porta QObject — o fake herda só dela (sem IQObjectAdapter).
 // O sinal amostrasProntas é herdado da porta.
@@ -48,6 +83,20 @@ private slots:
         }
         QCoreApplication::setOrganizationName("TranscritorTest");
         QCoreApplication::setApplicationName("test_doctor_lock");
+        // W-M3 T4: isola QSettings E QStandardPaths — os testes de enroll gravam
+        // perfil_voz_medico.enc e não podem tocar o ~/.config real (mesmo padrão de
+        // tests/test_repositorio_perfil_voz.cpp).
+        QStandardPaths::setTestModeEnabled(true);
+        QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation));
+    }
+
+    // W-M3 T4: estado limpo entre testes — o perfil de voz não deve vazar de um teste
+    // de enroll para o outro.
+    void init() {
+        QFile::remove(caminhoPerfilVozDoctorLockTeste());
+        QSettings s;
+        s.remove(SK::kPerfilVozDataCriacao);
+        s.sync();
     }
 
     // =========================================================================
@@ -268,6 +317,114 @@ private slots:
                  "a gravação da sessão ativa NÃO pode ser interrompida pela calibração (ID-189)");
         QVERIFY2(foundation.estaAtiva(),
                  "a sessão deve permanecer ativa após a recusa de calibração (ID-189)");
+    }
+
+    // =========================================================================
+    // W-M3 T4: com o analisador (sidecar) disponível, finalizar() usa o modo
+    // "enroll" — NÃO chama o motor legado (CAM++) — e persiste o perfil recebido
+    // via RepositorioPerfilVoz quando o sidecar responde perfilVozExtraido.
+    // =========================================================================
+    void atdd_finalizarComAnalisadorDisponivel_UsaEnrollENaoMotorLegado() {
+        const QString chave = ChaveMestra::doProcesso();
+        if (chave.isEmpty())
+            QSKIP("Keystore do SO indisponível: RepositorioPerfilVoz exige a chave-mestra "
+                  "para persistir (fail-secure).");
+
+        struct MockMotorSpy : public IMotorDiarizacao {
+            bool extrairFoiChamado = false;
+            bool inicializar() override { return true; }
+            std::vector<float> extrairEmbedding(const IAudioFrame&) override {
+                extrairFoiChamado = true;
+                return std::vector<float>(192, 0.123f);
+            }
+            float compararEmbeddings(const std::vector<float>&,
+                                     const std::vector<float>&) override {
+                return 0.5f;
+            }
+            void registrarMedico(const std::vector<float>&) override {}
+            QString identificarFalante(const std::vector<float>&) override { return "pessoa_0"; }
+        };
+
+        MockMotorSpy mockMotor;
+        FakeAnalisadorPosSessaoDoctorLock fakeAnalisador;
+        fakeAnalisador.disponivelValor = true;
+
+        DoctorLock dlg(&mockMotor, nullptr, nullptr, nullptr, &fakeAnalisador);
+
+        bool perfilVozCalibradoEmitido = false;
+        QObject::connect(&dlg, &DoctorLock::perfilVozCalibrado,
+                         [&]() { perfilVozCalibradoEmitido = true; });
+
+        QMetaObject::invokeMethod(&dlg, "finalizar", Qt::DirectConnection);
+
+        QVERIFY2(!mockMotor.extrairFoiChamado,
+                 "com o sidecar disponível, finalizar() NÃO deve chamar o motor legado (CAM++)");
+        QCOMPARE(fakeAnalisador.chamadasEnroll, 1);
+        QVERIFY2(!fakeAnalisador.ultimoParamsEnroll.wavPath.isEmpty(),
+                 "wavPath do enroll deve ser preenchido");
+        const QString wavPath = fakeAnalisador.ultimoParamsEnroll.wavPath;
+        QVERIFY2(QFile::exists(wavPath),
+                 "o WAV de calibração deve existir enquanto o enroll está em curso");
+
+        PerfilVoz perfil;
+        perfil.embedding = {0.1f, 0.2f, 0.3f};
+        perfil.dim = 3;
+        perfil.modeloEmbedding = "modelo-teste-enroll";
+        fakeAnalisador.emitirPerfilVozExtraido(perfil);
+
+        QVERIFY2(perfilVozCalibradoEmitido,
+                 "sucesso do enroll deve emitir perfilVozCalibrado (não calibracaoConcluida)");
+        QVERIFY2(!QFile::exists(wavPath), "o WAV temp deve ser apagado após o enroll (LGPD)");
+
+        RepositorioPerfilVoz repoVerificacao;
+        auto lido = repoVerificacao.carregar();
+        QVERIFY2(lido.has_value(), "onPerfilVozExtraido deve persistir o perfil recebido");
+        QCOMPARE(lido->embedding, perfil.embedding);
+        QCOMPARE(lido->dim, perfil.dim);
+    }
+
+    // =========================================================================
+    // W-M3 T4: fechar o diálogo (reject()) durante o processamento do enroll não
+    // deve crashar, e o resultado tardio (perfilVozExtraido chegando DEPOIS do
+    // reject) deve ser IGNORADO — nem emite perfilVozCalibrado, nem persiste o
+    // perfil biométrico (LGPD: calibração cancelada não é persistida).
+    // =========================================================================
+    void atdd_rejectDuranteProcessamento_IgnoraSinalTardio() {
+        const QString chave = ChaveMestra::doProcesso();
+        if (chave.isEmpty())
+            QSKIP("Keystore do SO indisponível: RepositorioPerfilVoz exige a chave-mestra "
+                  "para persistir (fail-secure).");
+
+        FakeAnalisadorPosSessaoDoctorLock fakeAnalisador;
+        fakeAnalisador.disponivelValor = true;
+
+        DoctorLock dlg(nullptr, nullptr, nullptr, nullptr, &fakeAnalisador);
+
+        bool perfilVozCalibradoEmitido = false;
+        QObject::connect(&dlg, &DoctorLock::perfilVozCalibrado,
+                         [&]() { perfilVozCalibradoEmitido = true; });
+
+        QMetaObject::invokeMethod(&dlg, "finalizar", Qt::DirectConnection);
+        QCOMPARE(fakeAnalisador.chamadasEnroll, 1);
+        const QString wavPath = fakeAnalisador.ultimoParamsEnroll.wavPath;
+        QVERIFY(QFile::exists(wavPath));
+
+        dlg.reject(); // usuário fecha o diálogo enquanto o sidecar ainda processa
+
+        PerfilVoz perfil;
+        perfil.embedding = {0.9f};
+        perfil.dim = 1;
+        perfil.modeloEmbedding = "modelo-tardio";
+        fakeAnalisador.emitirPerfilVozExtraido(perfil); // resultado chega DEPOIS do reject()
+
+        QVERIFY2(!perfilVozCalibradoEmitido,
+                 "reject() deve fazer o resultado tardio ser IGNORADO — sem perfilVozCalibrado");
+        QVERIFY2(!QFile::exists(wavPath),
+                 "o WAV temp deve ser apagado mesmo no resultado ignorado (LGPD)");
+
+        RepositorioPerfilVoz repoVerificacao;
+        QVERIFY2(!repoVerificacao.carregar().has_value(),
+                 "uma calibração CANCELADA (reject) não deve persistir o perfil biométrico");
     }
 };
 

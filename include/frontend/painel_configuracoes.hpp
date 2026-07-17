@@ -17,6 +17,7 @@ class QButtonGroup;
 class GerenciadorDicionario;
 class GerenciadorEmbeddings;
 class IDownloadModelos;
+class RepositorioPerfilVoz; // W-M3/T6: segundo artefato do perfil de voz (perfil_voz_medico.enc)
 
 /**
  * @class PainelConfiguracoes
@@ -42,11 +43,17 @@ public:
      *        composition root passa o GerenciadorModelos. O combo de modelo STT lista
      *        SOMENTE modelos baixados (modeloPresente). Se nullptr (teste de widget
      *        puro), o combo cai no comportamento legado (lista estática).
+     * @param perfilVoz Repositório NOVO do perfil de voz (W-M3/T3, perfil_voz_medico.enc).
+     *        Não-owning; se nullptr, o painel cria uma instância própria — RepositorioPerfilVoz()
+     *        sem args resolve a chave-mestra do processo sozinho (mesmo padrão de ownership
+     *        duplo de embeddings_). Usado só em revogarPerfilVoz() (ID-270 estendido): a
+     *        revogação agora limpa OS DOIS artefatos (legado + novo).
      */
     explicit PainelConfiguracoes(QWidget* parent = nullptr,
                                  GerenciadorDicionario* dicionario = nullptr,
                                  GerenciadorEmbeddings* embeddings = nullptr,
-                                 IDownloadModelos* download = nullptr);
+                                 IDownloadModelos* download = nullptr,
+                                 RepositorioPerfilVoz* perfilVoz = nullptr);
     ~PainelConfiguracoes() override;
 
     // Getters para persistência
@@ -121,7 +128,9 @@ private:
     // Dependências injetadas (não-owning quem aponta; owned_* segura o fallback).
     GerenciadorDicionario* dicionario_ = nullptr;
     GerenciadorEmbeddings* embeddings_ = nullptr;
-    IDownloadModelos* download_ = nullptr; // BUG 2: presença/lista de modelos (não-owning)
+    IDownloadModelos* download_ = nullptr;      // BUG 2: presença/lista de modelos (não-owning)
+    RepositorioPerfilVoz* perfilVoz_ = nullptr; // W-M3/T6: segundo artefato da revogação
     std::unique_ptr<GerenciadorDicionario> ownedDicionario_;
     std::unique_ptr<GerenciadorEmbeddings> ownedEmbeddings_;
+    std::unique_ptr<RepositorioPerfilVoz> ownedPerfilVoz_;
 };

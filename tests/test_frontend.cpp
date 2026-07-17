@@ -1475,6 +1475,12 @@ private slots:
      * é modal — QMessageBox bloqueante — e a ação real toca disco/QSettings; a lógica
      * de revogarEmbeddingMedico() é coberta por test_motor_diarizacao). Aqui provamos
      * só o contrato de UI: a aba e o gatilho existem e estão conectados.
+     *
+     * W-M3/T6: a revogação agora é DUPLA (embedding_medico.enc legado +
+     * perfil_voz_medico.enc novo via RepositorioPerfilVoz::revogar()). O braço novo
+     * é coberto isoladamente em tests/test_repositorio_perfil_voz.cpp; aqui continua
+     * sendo smoke de UI apenas — acionar o slot de fato exigiria interceptar o
+     * QMessageBox modal, o que este harness não faz.
      */
     void tdd_painelConfiguracoesTemBotaoRevogarPerfil() {
         if (qApp->platformName() == "minimal") {

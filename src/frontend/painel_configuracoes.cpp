@@ -1,4 +1,5 @@
 #include "frontend/painel_configuracoes.hpp"
+#include "backend/repositorio_perfil_voz.hpp" // W-M3/T6: segundo artefato da revogação
 #include "foundation/IDownloadModelos.hpp"
 #include "frontend/setup_wizard.hpp"
 #include "middleware/gerenciador_dicionario.hpp"
@@ -30,10 +31,12 @@
 
 PainelConfiguracoes::PainelConfiguracoes(QWidget* parent, GerenciadorDicionario* dicionario,
                                          GerenciadorEmbeddings* embeddings,
-                                         IDownloadModelos* download)
-    : QDialog(parent), dicionario_(dicionario), embeddings_(embeddings), download_(download) {
+                                         IDownloadModelos* download,
+                                         RepositorioPerfilVoz* perfilVoz)
+    : QDialog(parent), dicionario_(dicionario), embeddings_(embeddings), download_(download),
+      perfilVoz_(perfilVoz) {
     // Fallback de composição: se a UI-mãe não injetou, criamos instâncias próprias.
-    // dicionario_/embeddings_ sempre apontam para o objeto efetivamente usado.
+    // dicionario_/embeddings_/perfilVoz_ sempre apontam para o objeto efetivamente usado.
     if (!dicionario_) {
         ownedDicionario_ = std::make_unique<GerenciadorDicionario>();
         dicionario_ = ownedDicionario_.get();
@@ -41,6 +44,12 @@ PainelConfiguracoes::PainelConfiguracoes(QWidget* parent, GerenciadorDicionario*
     if (!embeddings_) {
         ownedEmbeddings_ = std::make_unique<GerenciadorEmbeddings>();
         embeddings_ = ownedEmbeddings_.get();
+    }
+    if (!perfilVoz_) {
+        // RepositorioPerfilVoz() sem args resolve a chave-mestra do processo sozinho
+        // (mesmo padrão de ownership duplo de ownedEmbeddings_ acima).
+        ownedPerfilVoz_ = std::make_unique<RepositorioPerfilVoz>();
+        perfilVoz_ = ownedPerfilVoz_.get();
     }
 
     setupUi();
@@ -345,13 +354,25 @@ void PainelConfiguracoes::revogarPerfilVoz() {
     if (r2 != QMessageBox::Yes)
         return;
 
-    const auto resultado = embeddings_->revogarEmbeddingMedico();
-    if (resultado) {
+    // W-M3/T6: revogação DUPLA — o perfil de voz do médico agora vive em dois
+    // artefatos independentes (LGPD art. 18, VI exige que "revogar" apague TODOS).
+    // Braço 1 (legado, ID-270): embedding_medico.enc via GerenciadorEmbeddings.
+    //   TODO(W-M5): quando GerenciadorEmbeddings for aposentado, este braço cai —
+    //   a revogação passa a ser só RepositorioPerfilVoz::revogar().
+    // Braço 2 (novo, W-M3/T3): perfil_voz_medico.enc via RepositorioPerfilVoz.
+    // Os dois são acionados incondicionalmente (um falhar não impede o outro —
+    // senão um artefato órfão sobreviveria a uma revogação "bem-sucedida").
+    const auto resultadoLegado = embeddings_->revogarEmbeddingMedico();
+    perfilVoz_->revogar(); // idempotente e fail-secure internamente (sem retorno de erro)
+
+    if (resultadoLegado) {
         QMessageBox::information(this, "Perfil revogado",
                                  "O perfil de voz foi permanentemente removido.");
     } else {
-        QMessageBox::warning(this, "Falha na revogação",
-                             "Não foi possível revogar o perfil de voz:\n" + resultado.error());
+        QMessageBox::warning(this, "Falha parcial na revogação",
+                             "O perfil de voz (novo formato) foi removido, mas o artefato "
+                             "legado não pôde ser revogado:\n" +
+                                 resultadoLegado.error());
     }
 }
 

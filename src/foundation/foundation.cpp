@@ -6,7 +6,9 @@
 #include "backend/motor_diarizacao_sherpa.hpp"   // R2-T3a: diarização em LOTE pós-stop
 #include "backend/motor_sherpa_whisper.hpp"      // R1.6: layout do modelo sherpa (fonte da verdade)
 #include "backend/motor_whisper.hpp"
-#include "backend/wav_writer.hpp" // W-M2 BLOCO 3: WAV temp do sidecar (LGPD, zeroing)
+#include "backend/repositorio_perfil_voz.hpp"  // W-M3 T5: perfil de voz do médico no STOP
+#include "backend/resolvedor_chave_mestra.hpp" // W-M3 T5: decifrar o nome do médico p/ alias
+#include "backend/wav_writer.hpp"              // W-M2 BLOCO 3: WAV temp do sidecar (LGPD, zeroing)
 #include "foundation/IAliasMapCache.hpp"
 #include "foundation/IAnalisadorPosSessao.hpp" // W-M2 BLOCO 3: porta de análise pós-sessão
 #include "foundation/IProcessadorComandos.hpp" // ID-183: tipo de retorno de comandos()
@@ -170,6 +172,37 @@ QString nomeErroSidecar(ErroSidecar erro) {
     return QStringLiteral("Desconhecido"); // fail-safe: enum futuro sem case mapeado
 }
 
+// W-M3 T5: decifra o nome do médico (mesmo padrão de DoctorLock::setupUi, ID-148) para
+// uso como ALIAS default quando o sidecar sugere rotulo_sugerido == "MEDICO" para um
+// cluster (onAnaliseConcluida). Fallback "MÉDICO" em qualquer desfecho sem nome
+// utilizável (chave ausente, keyring indisponível, decrypt falhou, nome vazio) — nunca
+// deixa o alias vazio. NUNCA usa pimpl_->cripto (chave de SESSÃO, já neutralizada no
+// STOP) — resolve a chave do PROCESSO via ChaveMestra::doProcesso(), como o
+// RepositorioPerfilVoz faz internamente.
+QString nomeMedicoDecifrado() {
+    QSettings s;
+    const QString enc = s.value(SK::kDoctorNomeMedicoEnc).toString();
+    if (enc.isEmpty())
+        return s.value(SK::kDoctorNomeMedico, QStringLiteral("MÉDICO")).toString();
+
+    QString chave = ChaveMestra::doProcesso(); // ID-169: keystore do SO
+    if (chave.isEmpty())
+        return QStringLiteral("MÉDICO");
+
+    Criptografia c;
+    // ID-231: borda QString→SecureString para a chave; zerar a QString origem.
+    QByteArray chaveUtf8 = chave.toUtf8();
+    c.setChaveMestre(SecureString(chaveUtf8.constData(), static_cast<size_t>(chaveUtf8.size())));
+    if (!chaveUtf8.isEmpty())
+        OPENSSL_cleanse(chaveUtf8.data(), static_cast<size_t>(chaveUtf8.size()));
+    OPENSSL_cleanse(chave.data(), static_cast<size_t>(chave.size()) * sizeof(QChar));
+
+    auto dec = c.descriptografarTexto(QByteArray::fromBase64(enc.toLatin1()));
+    if (dec && !dec->empty())
+        return QString::fromUtf8(dec->data(), static_cast<int>(dec->size()));
+    return QStringLiteral("MÉDICO");
+}
+
 } // namespace
 
 struct Foundation::Impl {
@@ -218,6 +251,14 @@ struct Foundation::Impl {
     // LGPD) em QUALQUER desfecho (sucesso/falha/erro síncrono de escrita), via
     // finalizarAnalisePosSessao. Vazio = nenhuma análise em curso.
     QString wavPathSalvo_;
+    // W-M3 T5: repositório do perfil de voz do médico (perfil_voz_medico.enc),
+    // consultado em pararSessao() para preencher ParamsAnalise.embeddingMedico/Dim.
+    // Membro por VALOR (não porta/DIP) — RepositorioPerfilVoz é um adapter concreto
+    // sem consumidor além deste, e já resolve a própria testabilidade via cripto
+    // injetável no construtor (default nullptr → ChaveMestra::doProcesso(), mesmo
+    // padrão dos testes de test_frontend.cpp/test_app_bootstrap.cpp: QSKIP quando o
+    // keyring está indisponível no ambiente de teste).
+    RepositorioPerfilVoz perfilRepo_;
     // Caminho do modelo STT resolvido na última carga bem-sucedida (inicializar()) —
     // cache para o RELOAD LAZY em iniciarSessao(): o caminho sidecar chama
     // motor->descarregarModelo() para liberar VRAM antes do subprocesso, e a próxima
@@ -1455,6 +1496,27 @@ void Foundation::onAnaliseConcluida(const ResultadoSidecar& resultado) {
     if (pimpl_->aliasCache_ && sessaoId > 0)
         aliases = pimpl_->aliasCache_->buscarMapa(sessaoId);
 
+    // W-M3 T5: sugestão de alias "MEDICO" → nome do médico configurado. O sidecar já
+    // comparou cada cluster contra o embeddingMedico (enviado em pararSessao acima) e
+    // devolve rotulo_sugerido == "MEDICO" para o rótulo bruto ("pessoa_N") correspondente
+    // — aplicamos essa sugestão como ALIAS default, NUNCA como falante_id (a identidade
+    // do cluster não muda, só o nome de EXIBIÇÃO), e SÓ quando o médico ainda não definiu
+    // um alias próprio para esse falante nesta sessão (alias existente nunca é
+    // sobrescrito — respeita a mesma regra do fallback legado acima).
+    if (pimpl_->aliasCache_ && sessaoId > 0) {
+        for (auto it = resultado.mapaFalantes.constBegin(); it != resultado.mapaFalantes.constEnd();
+             ++it) {
+            if (it.value().rotulo_sugerido != QStringLiteral("MEDICO"))
+                continue;
+            const QString& rotuloBruto = it.key();
+            if (aliases.contains(rotuloBruto))
+                continue; // alias já definido pelo médico — nunca sobrescrever
+            const QString nomeMedico = nomeMedicoDecifrado();
+            pimpl_->aliasCache_->escreverAlias(sessaoId, rotuloBruto, nomeMedico);
+            aliases[rotuloBruto] = nomeMedico; // reflete já nesta emissão de sessaoCarregada
+        }
+    }
+
     emit sessaoCarregada(finais, aliases);
     emit statusAlterado("Pronto");
 
@@ -1646,9 +1708,26 @@ void Foundation::pararSessao() {
                         settings.value(SK::kDiarizacaoNFalantes, SK::kDiarizacaoNFalantesDefault)
                             .toInt();
                     params.device = "auto";
-                    // embeddingMedico/embeddingDim ficam no default (vazio/0) —
-                    // W-M3 preenche o perfil vocal do médico (fora do escopo
-                    // deste bloco).
+                    // W-M3 T5: perfil de voz do médico (se calibrado via DoctorLock e a
+                    // retenção LGPD — SK::kEmbeddingRetencaoDias — não venceu). O
+                    // sidecar usa o embedding para SUGERIR o rótulo "MEDICO" no cluster
+                    // correspondente (contrato.py §diarize, InfoFalante.rotulo_sugerido
+                    // — consumido em onAnaliseConcluida). Perfil ausente ou expirado:
+                    // campos ficam no default vazio/0 — o sidecar não recebe embedding e
+                    // não sugere rótulo (degrada graciosamente, comportamento pré-W-M3).
+                    if (auto perfil = pimpl_->perfilRepo_.carregar();
+                        perfil.has_value() && !pimpl_->perfilRepo_.expirado()) {
+                        params.embeddingMedico.assign(perfil->embedding.begin(),
+                                                      perfil->embedding.end());
+                        params.embeddingDim = perfil->dim;
+                        // LGPD: zera a cópia decifrada (QVector não é auto-zerável como
+                        // SecureVec) assim que copiada para params — não segura o
+                        // biométrico em RAM além do necessário.
+                        if (!perfil->embedding.isEmpty())
+                            OPENSSL_cleanse(perfil->embedding.data(),
+                                            static_cast<size_t>(perfil->embedding.size()) *
+                                                sizeof(float));
+                    }
                     params.whisperDir = settings.value(SK::kSidecarWhisperDir).toString();
                     params.alignDir = settings.value(SK::kSidecarAlignDir).toString();
                     params.pyannoteDir = settings.value(SK::kSidecarPyannoteDir).toString();
@@ -1717,6 +1796,10 @@ void Foundation::removerFalante(const QString& id) {
 
 IAudioCaptura* Foundation::capturador() const {
     return pimpl_->capturador.get();
+}
+
+IAnalisadorPosSessao* Foundation::analisadorPosSessao() const {
+    return pimpl_->analisador_;
 }
 
 IGerenciadorModelos* Foundation::gerenciadorModelos() const {

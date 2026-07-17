@@ -2415,8 +2415,11 @@ private slots:
 // janela", contrato ID-373/ID-397 — cf. formatador_srt.cpp); falha preserva os
 // segmentos ao vivo e avisa via analisePosSessaoFalhou. disponivel()==false cai no
 // fallback legado (diarizarLote).
+#include "backend/repositorio_perfil_voz.hpp" // W-M3 T5: perfil de voz do médico no STOP
+#include "backend/resolvedor_chave_mestra.hpp" // W-M3 T5: guarda QSKIP (mesmo padrão de test_frontend.cpp)
 #include "foundation/IAnalisadorPosSessao.hpp"
 #include <QDateTime>
+#include <QDir>
 #include <QFile>
 
 // Sinais herdados da porta (já no moc dela) → dispensa Q_OBJECT na subclasse (mesmo
@@ -2461,6 +2464,25 @@ class TestFoundationAnalisePosSessao : public QObject {
             ++chamadas;
             return turnos;
         }
+    };
+
+    // W-M3 T5: alias cache fake CONFIGURÁVEL — mapaInicial simula aliases já definidos
+    // pelo médico (buscarMapa) e escritos/chamadasEscrever registram CADA chamada a
+    // escreverAlias (o FakeAliasCache genérico do topo do arquivo é hardcoded e no-op,
+    // não serve para provar "não sobrescreve alias existente" nem "escreveu exatamente
+    // 1x"). Não é QObject (IAliasMapCache é porta plain) → pode ficar aninhada.
+    class FakeAliasCacheAnalise : public IAliasMapCache {
+    public:
+        QMap<QString, QString> mapaInicial;
+        QMap<QString, QString> escritos;
+        int chamadasEscrever = 0;
+
+        QMap<QString, QString> buscarMapa(int) override { return mapaInicial; }
+        void escreverAlias(int, const QString& falanteId, const QString& nome) override {
+            ++chamadasEscrever;
+            escritos[falanteId] = nome;
+        }
+        void invalidarSessao(int) override {}
     };
 
     // Repositório fake: registra substituirSegmentosSessao/atualizarFalanteSegmento e
@@ -2552,6 +2574,32 @@ class TestFoundationAnalisePosSessao : public QObject {
     }
 
 private slots:
+    // W-M3 T5: org/app PRÓPRIOS + QStandardPaths de teste — os testes de perfil de voz
+    // gravam perfil_voz_medico.enc e não podem depender/poluir o estado de outra classe
+    // desta suíte (esta classe, diferente de TestFoundationGestaoNominal, não tinha
+    // initTestCase() antes; sem isolamento própria herdaria org/app de quem rodou por
+    // último no mesmo processo — não-determinístico).
+    void initTestCase() {
+        QCoreApplication::setOrganizationName("TranscritorTest");
+        QCoreApplication::setApplicationName("test_foundation_analise_pos_sessao");
+        QStandardPaths::setTestModeEnabled(true);
+        QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation));
+    }
+
+    // Estado limpo entre testes: o perfil de voz e o nome do médico não podem vazar
+    // de um teste para o outro (cada teste decide seu próprio cenário: ausente,
+    // expirado, válido).
+    void init() {
+        QFile::remove(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) +
+                      "/perfil_voz_medico.enc");
+        QSettings s;
+        s.remove(SK::kPerfilVozDataCriacao);
+        s.remove(SK::kEmbeddingRetencaoDias);
+        s.remove(SK::kDoctorNomeMedicoEnc);
+        s.remove(SK::kDoctorNomeMedico);
+        s.sync();
+    }
+
     // (1) sucesso: substituirSegmentosSessao com ts_ms/duracao_ms na convenção
     // "ts_ms = FIM real" (ID-397) + overlap propagado; sessaoCarregada re-emitido; WAV
     // temp escrito e depois apagado; motor descarregado ANTES do spawn do sidecar.
@@ -2706,6 +2754,222 @@ private slots:
         auto segs = args[0].value<QVector<SegmentoTranscricao>>();
         QVERIFY(!segs.isEmpty());
         QVERIFY(segs[0].falante_id.startsWith("pessoa_"));
+    }
+
+    // ── W-M3 T5: perfil de voz do médico injetado em ParamsAnalise no STOP ──────────
+
+    // (4) perfil salvo e NÃO expirado → embeddingMedico/embeddingDim preenchidos com
+    // exatamente o que RepositorioPerfilVoz::carregar() devolve.
+    void tdd_pararSessaoComPerfilVozValidoPreencheEmbeddingMedico() {
+        const QString chave = ChaveMestra::doProcesso();
+        if (chave.isEmpty())
+            QSKIP("Keystore do SO indisponível: RepositorioPerfilVoz exige a chave-mestra "
+                  "para persistir/carregar (fail-secure).");
+
+        PerfilVoz perfil;
+        perfil.embedding = {0.11f, 0.22f, 0.33f};
+        perfil.dim = 3;
+        perfil.modeloEmbedding = "modelo-teste-t5";
+        {
+            // Mesmo path canônico que o RepositorioPerfilVoz INTERNO da Foundation lê
+            // (default cripto=nullptr → ChaveMestra::doProcesso() nos dois lados).
+            RepositorioPerfilVoz repoEscrita;
+            QVERIFY(repoEscrita.salvar(perfil).has_value());
+        }
+
+        FakeVadEnergiaLocal fakeVad;
+        FakeAnalisadorPosSessao fakeAnalisador;
+        FakeRepoAnalise fakeRepo;
+
+        Foundation f(std::make_unique<FakeMotorTranscricao>(),
+                     std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
+                     std::make_unique<FakeCriptografia>());
+        f.setAnalisadorPosSessao(&fakeAnalisador);
+        QVERIFY(f.inicializar(nullptr, &fakeRepo, nullptr, &fakeVad, nullptr));
+        f.definirSessaoAtual(1);
+        QVERIFY(f.iniciarSessao());
+
+        despacharFraseEDrenar(f);
+        f.pararSessao();
+
+        QTRY_VERIFY_WITH_TIMEOUT(fakeAnalisador.chamadas >= 1, 5000);
+        QCOMPARE(fakeAnalisador.ultimoParams.embeddingDim, 3);
+        QCOMPARE(fakeAnalisador.ultimoParams.embeddingMedico,
+                 std::vector<float>({0.11f, 0.22f, 0.33f}));
+    }
+
+    // (5) sem perfil persistido (init() já removeu o arquivo — "ausente" é o estado
+    // padrão) → embeddingMedico/embeddingDim ficam no default vazio/0. Não depende do
+    // keyring: RepositorioPerfilVoz::carregar() devolve nullopt por ausência de
+    // ARQUIVO antes mesmo de checar a cripto.
+    void tdd_pararSessaoSemPerfilPersistidoDeixaEmbeddingVazio() {
+        FakeVadEnergiaLocal fakeVad;
+        FakeAnalisadorPosSessao fakeAnalisador;
+        FakeRepoAnalise fakeRepo;
+
+        Foundation f(std::make_unique<FakeMotorTranscricao>(),
+                     std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
+                     std::make_unique<FakeCriptografia>());
+        f.setAnalisadorPosSessao(&fakeAnalisador);
+        QVERIFY(f.inicializar(nullptr, &fakeRepo, nullptr, &fakeVad, nullptr));
+        f.definirSessaoAtual(1);
+        QVERIFY(f.iniciarSessao());
+
+        despacharFraseEDrenar(f);
+        f.pararSessao();
+
+        QTRY_VERIFY_WITH_TIMEOUT(fakeAnalisador.chamadas >= 1, 5000);
+        QVERIFY2(fakeAnalisador.ultimoParams.embeddingMedico.empty(),
+                 "sem perfil persistido, embeddingMedico deve ficar vazio (default)");
+        QCOMPARE(fakeAnalisador.ultimoParams.embeddingDim, 0);
+    }
+
+    // (6) perfil salvo, mas a retenção LGPD (SK::kEmbeddingRetencaoDias) já venceu →
+    // expirado()==true → embeddingMedico/embeddingDim ficam vazios (mesmo com o
+    // arquivo existindo em disco — a Foundation nunca envia um template vencido).
+    void tdd_pararSessaoComPerfilExpiradoDeixaEmbeddingVazio() {
+        const QString chave = ChaveMestra::doProcesso();
+        if (chave.isEmpty())
+            QSKIP("Keystore do SO indisponível: RepositorioPerfilVoz exige a chave-mestra "
+                  "para persistir/carregar (fail-secure).");
+
+        PerfilVoz perfil;
+        perfil.embedding = {0.5f, 0.6f};
+        perfil.dim = 2;
+        perfil.modeloEmbedding = "modelo-expirado";
+        {
+            RepositorioPerfilVoz repoEscrita;
+            QVERIFY(repoEscrita.salvar(perfil).has_value());
+        }
+        // Retroage a data de criação e aperta a retenção — mesmo padrão de
+        // tests/test_repositorio_perfil_voz.cpp::tdd_expiradoRetencaoVencida.
+        QSettings s;
+        s.setValue(SK::kPerfilVozDataCriacao,
+                   QDateTime::currentDateTime().addDays(-10).toString(Qt::ISODate));
+        s.setValue(SK::kEmbeddingRetencaoDias, 5);
+        s.sync();
+
+        FakeVadEnergiaLocal fakeVad;
+        FakeAnalisadorPosSessao fakeAnalisador;
+        FakeRepoAnalise fakeRepo;
+
+        Foundation f(std::make_unique<FakeMotorTranscricao>(),
+                     std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
+                     std::make_unique<FakeCriptografia>());
+        f.setAnalisadorPosSessao(&fakeAnalisador);
+        QVERIFY(f.inicializar(nullptr, &fakeRepo, nullptr, &fakeVad, nullptr));
+        f.definirSessaoAtual(1);
+        QVERIFY(f.iniciarSessao());
+
+        despacharFraseEDrenar(f);
+        f.pararSessao();
+
+        QTRY_VERIFY_WITH_TIMEOUT(fakeAnalisador.chamadas >= 1, 5000);
+        QVERIFY2(fakeAnalisador.ultimoParams.embeddingMedico.empty(),
+                 "perfil EXPIRADO não deve ser enviado ao sidecar (LGPD art. 16, I)");
+        QCOMPARE(fakeAnalisador.ultimoParams.embeddingDim, 0);
+    }
+
+    // ── W-M3 T5: alias "MEDICO" aplicado em onAnaliseConcluida ──────────────────────
+
+    // (7) mapaFalantes sugere MEDICO para "pessoa_0" e NÃO há alias prévio → o alias é
+    // escrito (nome do médico decifrado) e refletido já nesta emissão de
+    // sessaoCarregada. falante_id do segmento NÃO muda (só o alias/nome de exibição).
+    void tdd_onAnaliseConcluidaAplicaAliasMedicoQuandoAusente() {
+        FakeVadEnergiaLocal fakeVad;
+        FakeAnalisadorPosSessao fakeAnalisador;
+        FakeRepoAnalise fakeRepo;
+        FakeAliasCacheAnalise fakeAliasCache; // mapaInicial vazio — sem alias definido
+
+        Foundation f(std::make_unique<FakeMotorTranscricao>(),
+                     std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
+                     std::make_unique<FakeCriptografia>());
+        f.setAnalisadorPosSessao(&fakeAnalisador);
+        QVERIFY(f.inicializar(nullptr, &fakeRepo, &fakeAliasCache, &fakeVad, nullptr));
+        f.definirSessaoAtual(1);
+        QVERIFY(f.iniciarSessao());
+
+        despacharFraseEDrenar(f);
+
+        QSignalSpy spyCarregada(&f, &Foundation::sessaoCarregada);
+        f.pararSessao();
+        QTRY_VERIFY_WITH_TIMEOUT(fakeAnalisador.chamadas >= 1, 5000);
+
+        ResultadoSidecar resultado;
+        SegmentoFinal seg;
+        seg.inicio_ms = 0;
+        seg.fim_ms = 2000;
+        seg.texto = "ola, tudo bem?";
+        seg.falante = "pessoa_0";
+        resultado.segmentos << seg;
+        InfoFalante info;
+        info.rotulo_sugerido = "MEDICO";
+        info.similaridade_medico = 0.95f;
+        resultado.mapaFalantes["pessoa_0"] = info;
+
+        fakeAnalisador.emitirConcluida(resultado);
+
+        QVERIFY2(spyCarregada.wait(3000), "sucesso deve emitir sessaoCarregada");
+        QCOMPARE(fakeAliasCache.chamadasEscrever, 1);
+        // Sem nome cifrado configurado neste teste, nomeMedicoDecifrado() cai no
+        // fallback "MÉDICO" (mesmo default do DoctorLock) — determinístico, sem
+        // depender do keyring (kDoctorNomeMedicoEnc vazio não chama ChaveMestra).
+        QCOMPARE(fakeAliasCache.escritos.value("pessoa_0"), QStringLiteral("MÉDICO"));
+
+        auto args = spyCarregada.takeFirst();
+        auto aliasesEmitidos = args[1].value<QMap<QString, QString>>();
+        QCOMPARE(aliasesEmitidos.value("pessoa_0"), QStringLiteral("MÉDICO"));
+
+        // falante_id NÃO muda — a sugestão é ALIAS (nome de exibição), não identidade.
+        auto segsEmitidos = args[0].value<QVector<SegmentoTranscricao>>();
+        QCOMPARE(segsEmitidos.size(), 1);
+        QCOMPARE(segsEmitidos[0].falante_id, QStringLiteral("pessoa_0"));
+    }
+
+    // (8) mapaFalantes sugere MEDICO, mas o médico JÁ definiu um alias próprio para
+    // esse falante → a sugestão é IGNORADA: escreverAlias nunca é chamado e o alias
+    // existente é preservado na emissão de sessaoCarregada.
+    void tdd_onAnaliseConcluidaNaoSobrescreveAliasExistente() {
+        FakeVadEnergiaLocal fakeVad;
+        FakeAnalisadorPosSessao fakeAnalisador;
+        FakeRepoAnalise fakeRepo;
+        FakeAliasCacheAnalise fakeAliasCache;
+        fakeAliasCache.mapaInicial["pessoa_0"] = "Apelido definido pelo médico";
+
+        Foundation f(std::make_unique<FakeMotorTranscricao>(),
+                     std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
+                     std::make_unique<FakeCriptografia>());
+        f.setAnalisadorPosSessao(&fakeAnalisador);
+        QVERIFY(f.inicializar(nullptr, &fakeRepo, &fakeAliasCache, &fakeVad, nullptr));
+        f.definirSessaoAtual(1);
+        QVERIFY(f.iniciarSessao());
+
+        despacharFraseEDrenar(f);
+
+        QSignalSpy spyCarregada(&f, &Foundation::sessaoCarregada);
+        f.pararSessao();
+        QTRY_VERIFY_WITH_TIMEOUT(fakeAnalisador.chamadas >= 1, 5000);
+
+        ResultadoSidecar resultado;
+        SegmentoFinal seg;
+        seg.inicio_ms = 0;
+        seg.fim_ms = 2000;
+        seg.texto = "ola de novo";
+        seg.falante = "pessoa_0";
+        resultado.segmentos << seg;
+        InfoFalante info;
+        info.rotulo_sugerido = "MEDICO";
+        resultado.mapaFalantes["pessoa_0"] = info;
+
+        fakeAnalisador.emitirConcluida(resultado);
+
+        QVERIFY2(spyCarregada.wait(3000), "sucesso deve emitir sessaoCarregada");
+        QCOMPARE(fakeAliasCache.chamadasEscrever, 0); // NUNCA sobrescreve alias existente
+
+        auto args = spyCarregada.takeFirst();
+        auto aliasesEmitidos = args[1].value<QMap<QString, QString>>();
+        QCOMPARE(aliasesEmitidos.value("pessoa_0"),
+                 QStringLiteral("Apelido definido pelo médico")); // preservado
     }
 };
 
