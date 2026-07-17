@@ -35,11 +35,23 @@ O WAV do golden (biometrico) e montado read-only, nunca copiado para o repo:
 ```bash
 podman run --rm --network=none --memory=8g \
   -v ~/.local/share/transcritor-golden:/golden:ro \
+  -v /caminho/para/os/modelos:/modelos:ro \
   -v "$(pwd)":/sidecar \
   -w /sidecar \
+  -e TRANSCRITOR_GOLDEN_WAV=/golden/voz_conversa_2falantes_2026-07-16.wav \
+  -e TRANSCRITOR_MODELO_WHISPER_DIR=/modelos/faster-whisper-large-v3 \
+  -e TRANSCRITOR_MODELO_ALIGN_DIR=/modelos/wav2vec2-xlsr-53-portuguese \
+  -e TRANSCRITOR_MODELO_PYANNOTE_DIR=/modelos/pyannote-community-1 \
+  -e TRANSCRITOR_DEVICE=cuda \
   transcritor-spike:latest \
   /var/tmp/transcritor-spike-venv/bin/pytest -m pesado
 ```
+
+As quatro variaveis `TRANSCRITOR_GOLDEN_WAV`/`TRANSCRITOR_MODELO_*_DIR` tem
+defaults (`/golden/...`, `/modelos/...`) que casam com os mount points acima;
+`test_pipeline_pesado.py` faz `skipif` automatico se algum caminho nao
+existir, em vez de falhar com erro confuso. `TRANSCRITOR_DEVICE` default e
+`auto` (cuda se disponivel).
 
 `--network=none` e o artefato de conformidade de egress-zero (condicao 3 do
 parecer legal, mesmo padrao do ID-299): se o teste pesado passa sem rede, o
