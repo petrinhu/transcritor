@@ -413,3 +413,48 @@ Passos:
 
 **TODO.md:** a thread principal registra as ondas via `/tab_pendencias` (W-M0…W-M5 como IDs novos,
 sucessores do ID-401/spike; W-M5 = ID-400 já existente). Commits citam o ID (hook `todo_sync.py`).
+
+---
+
+## 5. DETALHE bite-sized — W-M2 (integração C++) — redigido por Caetano/CTO 2026-07-17, âncoras verificadas pela thread
+
+**Divergências código × plano §1 (o código é a verdade, confirmadas):**
+1. Fixture em `sidecar/tests/fixtures/sidecar_saida_exemplo.json` (não `tests/fixtures/`); testes C++ referenciam via `-DFIXTURE_SIDECAR_DIR=` (não copiar — anti-DRY).
+2. `salvarAudio` já é `[[deprecated]]` (ID-149); o WAV temp nasce função NOVA (não reusa a API depreciada).
+3. `MotorWhisper::descarregarModelo()` JÁ EXISTE (`motor_whisper.hpp:150`) → promover à porta como virtual não-puro default no-op (precedente `IMotorTranscricao.hpp:47` `definirPreferenciaDispositivo`).
+4. `IRepositorioSegmentos` tem 3 métodos (`:54/:73/:99`) → +1 (`substituirSegmentosSessao`) = 4, ISP OK, mas método PURO novo quebra TODOS os fakes.
+
+**Nota da thread (verificação):** além dos fakes que Caetano listou (`test_foundation.cpp:31`, `:1360`, `:2183`), existe **`FakeVazio : public IRepositorioSegmentos` em `test_foundation.cpp:168`** — o implementer da Lane D DEVE atualizar esse também. Varrer `tests/test_acceptance.cpp` e `tests/test_engine_registry.cpp` no diff.
+
+**Execução — 3 blocos, 3 builds pesados (thread principal cerca `-j4`; implementers devolvem diff, NÃO commitam, NÃO buildam, NÃO tocam `CMakeLists.txt`/`tests/CMakeLists.txt` — devolvem as linhas de CMake pra thread aplicar):**
+```
+BLOCO 1 (Lane A ∥ B ∥ D, arquivos-fonte disjuntos) → BUILD 1
+BLOCO 2 (Lane C: T7-T8 ∥ T9)                        → BUILD 2
+BLOCO 3 (foundation.cpp sequencial: T10→T13; T14 ∥) → BUILD 3 + ctest completo
+```
+
+**Lane A — tipos + parser (arquivos NOVOS):**
+- T1 `include/foundation/erros_sidecar.hpp` (enum ADR-0003 por domínio: 4 casos de PROCESSO + os do JSON) + `resultado_analise.hpp` (structs valor `PalavraFinal/SegmentoFinal/TurnoOverlap/InfoFalante/ResultadoSidecar` + `Q_DECLARE_METATYPE`; campos SÓ no fim dos agregados).
+- T2 parser puro `std::expected<ResultadoSidecar,ErroSidecar> parsearSaidaSidecar(QByteArray)` via QJsonDocument; TDD com a fixture real + casos de erro (ok:false→erro tipado, versao≠1, lixo, campo ausente, tempos fora de faixa). Sem log de PII (erro cita CAMPO, nunca VALOR). CMake: +`parser_saida_sidecar.cpp` na SOURCES; +suíte `tests_parser_sidecar` com `-DFIXTURE_SIDECAR_DIR`.
+
+**Lane B — WAV util (edita `leitor_escritor_arquivos.cpp`):**
+- T3 extrair `struct WavHeader` (`:17-27`, ordem de campos INTACTA — comentário-sentinela) p/ `include/backend/wav_writer.hpp` + `escreverWavInt16`; `salvarAudio` delega (segue `[[deprecated]]`). BLAST: `fuzz_leitor.cpp`, `tdd_carregarAudioWAVSintetico`.
+- T4 `escreverWavTemporario(SecureVec<float>) -> expected<QString,ErroSidecar>` em `$XDG_RUNTIME_DIR/transcritor/` (0700 dir, 0600 arquivo ANTES do payload, nome QUuid) + `apagarWavComZeroing` (idempotente). `src/backend/wav_writer.cpp` novo → SOURCES.
+
+**Lane D — persistência (edita `gerenciador_banco.cpp` + data model + fakes):**
+- T5 campo `bool overlap=false` POR ÚLTIMO em `segmento_transcricao.hpp` + migração additive `ALTER TABLE segmentos ADD COLUMN overlap ... DEFAULT 0` (espelhar migração ID-373); `salvarSegmento(..., bool overlap=false)` param no fim. BLAST ⚠️: param default em método virtual → atualizar assinatura em TODOS os fakes (`:31/:168/:1360/:2183` + acceptance/engine_registry) senão viram abstratos.
+- T6 `substituirSegmentosSessao(sessaoId, finais)` transacional (`db.transaction()`→DELETE→INSERT loop cifrado→commit; falha→rollback), 4º método puro → mesmos fakes quebram de novo (T5+T6 = mesmo implementer, 1 diff).
+
+**Lane C (BLOCO 2) — porta + adapter:**
+- T7 `IAnalisadorPosSessao.hpp` (QObject abstrato só-sinais, padrão EXATO `IDownloadModelos`; struct `ParamsAnalise`; métodos `analisar`/`disponivel`; sinais `analiseConcluida(ResultadoSidecar)`/`analiseFalhou(ErroSidecar)`/`progressoAnalise`). ⚠️ dtor out-of-line + `src/foundation/IAnalisadorPosSessao.cpp` âncora na SOURCES (senão undefined vtable — ID-155/157). `qRegisterMetaType<ResultadoSidecar>()` em T10.
+- T8 adapter `AnalisadorSidecar` (QProcess assíncrono; comando via env `TRANSCRITOR_SIDECAR_CMD`>QSettings; params JSON por STDIN; QTimer guarda `max(120s, durAudio×3)` injetável; stderr `PROGRESSO`→sinal, resto DESCARTADO (PII); 1 análise por vez). TDD com scripts fake em `tests/fixtures/sidecar_fakes/` (`ok/erro_tipado/lixo/trava/crash/le_stdin`, +x via `git update-index --chmod=+x`).
+- T9 (∥) promover `descarregarModelo()` à porta (`IMotorTranscricao.hpp` non-pure default) + `override` em `motor_whisper.hpp:150` (MESMO diff — padrão override×default que já quebrou build 2×) + sinal `analisePosSessaoFalhou(QString motivoCurto)` em `IFoundation.hpp`.
+
+**Bloco 3 — Foundation (sequencial, 1 implementer):**
+- T10 composição (`ownedAnalisador_`/setter, padrão `:149-153/:397-401/:1569-1576`); ParamsAnalise (`maxFalantes` de `SK::kDiarizacaoNFalantes`, embedding vazio até W-M3).
+- T11 STOP path (`:1406-1428` vira branch): se adapter disponível → busy + `QtConcurrent` escreve WAV → Queued → `descarregarModelo()` → `analisar()`; senão fallback `diarizarLote` intacto. `atribuirFalantesPorSobreposicao`/`diarizarLote` só COMENTÁRIO W-M5 (NÃO `[[deprecated]]` — ainda chamados pelo fallback + testes, -Werror).
+- T12 handlers Queued: `analiseConcluida`→ts_ms=inicio_ms+inicioSessaoMs (`:1294-1299`)→`substituirSegmentosSessao`→reload aliases→`sessaoCarregada`; `analiseFalhou`→sinal não-PII + segmentos ao vivo INTACTOS. Ambos: `apagarWavComZeroing` + busy(false) em single-path (padrão `FimGuard :844-851`). Reload lazy do modelo no próximo `iniciarSessao`.
+- T13 testes integração (`FakeAnalisadorPosSessao`): sucesso/falha/indisponível-cai-no-fallback/WAV-apagado/descarregarModelo-chamado. ⚠️ `foundation.hpp` muda → recompila o mundo (1 build ao fim). NÃO mexer no drain `:1339-1371` (bug "última frase some").
+- T14 (∥ após T9) `janela_principal.cpp`: toast não-bloqueante "Análise final indisponível — mantida a transcrição ao vivo" (ID-375: ausente ≠ errado).
+
+**FYI (não bloqueia, registrar no commit/TODO):** (1) reload lazy → próximo "Iniciar" pós-análise ~segundos a mais (consequência §4 do design); (2) comando do sidecar por env/QSettings é INTERINO até o empacotamento (R1 deferido). **Fora de escopo (anti-creep):** MEDICO/mapa_falantes (W-M3), UX min/max painel (W-M4), `[falando_juntos]` visual rico (W-M4), remoção do legado (W-M5/G3).
