@@ -458,3 +458,31 @@ BLOCO 3 (foundation.cpp sequencial: T10→T13; T14 ∥) → BUILD 3 + ctest comp
 - T14 (∥ após T9) `janela_principal.cpp`: toast não-bloqueante "Análise final indisponível — mantida a transcrição ao vivo" (ID-375: ausente ≠ errado).
 
 **FYI (não bloqueia, registrar no commit/TODO):** (1) reload lazy → próximo "Iniciar" pós-análise ~segundos a mais (consequência §4 do design); (2) comando do sidecar por env/QSettings é INTERINO até o empacotamento (R1 deferido). **Fora de escopo (anti-creep):** MEDICO/mapa_falantes (W-M3), UX min/max painel (W-M4), `[falando_juntos]` visual rico (W-M4), remoção do legado (W-M5/G3).
+
+---
+
+## 6. DETALHE bite-sized — W-M3 (âncora do médico via sidecar) — Caetano/CTO 2026-07-17, âncoras verificadas
+
+**Achados da leitura (código pós-W-M2):** (1) a persistência canônica `salvarEmbeddingMedico` (`gerenciador_embeddings.cpp`) está ÓRFÃ (sem call site) — hoje a calibração só vai pra memória do motor; W-M3 CRIA a primeira persistência real. (2) formato legado sem header (192 e 256 indistinguíveis) → artefato novo com header versionado. (3) ⚠️ **NUNCA hardcodar 256** — a dim vem do contrato (`montar_saida_enroll`); C++ guarda o que o sidecar declarar. (4) modo enroll do sidecar JÁ está completo; `pipe._embedding` é API privada do pyannote → teste pesado E2E (P2) obrigatório. (5) perfil usa a chave-mestra do processo (`ChaveMestra::doProcesso`), NUNCA a cripto de sessão (neutralizada no STOP). (6) hook `foundation.cpp:1642-1649` (ParamsAnalise) pronto. (7) DoctorLock ctor tem defaults → `IAnalisadorPosSessao*=nullptr` no fim, blast mínimo.
+
+### ⚠️ 2 DECISÕES DE ARQUITETURA → LÍDER (AskUserQuestion; tasks assumem as recomendadas)
+- **Q-A — transporte do enroll:** A1 (RECOMENDA) estender `IAnalisadorPosSessao` com `extrairPerfilVoz(ParamsEnroll)`+sinais (reusa runner QProcess; ISP 2→3, ≤5 ok) · A2 porta separada `IEnroladorVoz` (Qt proíbe 2 QObject → duplica runner ou extrai `SidecarRunner`) · A3 rejeitada (fura DIP).
+- **Q-B — persistência do perfil novo:** B1 (RECOMENDA) `RepositorioPerfilVoz` novo, arquivo `perfil_voz_medico.enc` com header versionado {magic,versao,dim,modelo} cifrado (formatos nunca se misturam; LGPD sobrevive à morte do GerenciadorEmbeddings) · B2 reusar `salvarEmbeddingMedico` (estende classe que morre no W-M5; 192/256 indistinguíveis = corrupção silenciosa) · B3 rejeitada (QSettings blob, perde retenção/revogação/0600).
+
+### Execução — 2 builds
+```
+BLOCO 0: Q-A/Q-B ao líder (bloqueia T2/T3; P1/P2/T1 seguem já)
+BLOCO 1 (∥): P1 (python fixture) ∥ P2 (CI container) ∥ T1 (parser) ∥ [T2+T3 pós-decisão] → BUILD 1
+BLOCO 2 (∥): T4 (DoctorLock) ∥ T5 (Foundation) ∥ T6 (painel)                             → BUILD 2 + ctest
+```
+
+- **P1** (python, sem build): fixture `sidecar_saida_enroll_exemplo.json` gerada DO contrato (`montar_saida_enroll`, dim pequena=8 pra denunciar hardcode 256) + teste que regenera/compara.
+- **P2** (container CI): teste pesado enroll E2E sobre WAV sintético → dim>0 constante, determinismo, `modelo_embedding` não-vazio; registra a DIM REAL medida (valida o `pipe._embedding` privado). Gate de recurso do líder.
+- **T1** (parser, buildável): `struct PerfilVoz` (`include/foundation/perfil_voz.hpp` + Q_DECLARE_METATYPE) + `parsearSaidaEnroll(QByteArray)->expected<PerfilVoz,ErroSidecar>` em `parser_saida_sidecar.*` (sem CMake novo). Casos: len≠dim/ok:false/vazio/modo errado → SaidaInvalida.
+- **T2** [pós Q-A=A1]: `ParamsEnroll` + `extrairPerfilVoz` na porta + sinais; atualizar `FakeAnalisadorPosSessao` (test_foundation.cpp:2425, único fake) no mesmo diff; fakes shell `ok_enroll.sh`/`le_stdin_enroll.sh`; refactor `dispararProcesso(params,modo)` comum; **cleanse do QByteArray de params após write** (agora carrega biométrico). BLAST: método puro → concreto+fake quebram.
+- **T3** [pós Q-B=B1]: `RepositorioPerfilVoz` (`backend`, header versionado `TPV1`+versao+dim+modelo+floats via QDataStream Qt_6_0, cifra bloco inteiro, zeroing, 0600, `AppConfigLocation/perfil_voz_medico.enc`) + chave `SK::kPerfilVozDataCriacao` (não colidir com a do legado) + suíte nova. BLAST: legado órfão (achado 1); CMake (SOURCES+suíte).
+- **T4** DoctorLock assíncrono: ctor `IAnalisadorPosSessao*=nullptr` no fim; `finalizar()` (`doctor_lock.cpp:153-214`) bifurca — com analisador → WAV temp + `extrairPerfilVoz` → `perfilVozExtraido` persiste via RepositorioPerfilVoz (chave do processo) + sinal novo `perfilVozCalibrado`; sem analisador → CAM++ legado byte-idêntico; `bufferAudio_` ganha zeroing (LGPD de carona); reentrância guardada. ⚠️ BLAST: enroll SÍNCRONO→ASSÍNCRONO; o embedding WeSpeaker-256 **NUNCA** entra em `registrarMedico` (motor legado compara em CAM++-192 = lixo, lição ID-288); connect `:766-769` fica só pro fallback.
+- **T5** Foundation injeta perfil no STOP: `foundation.cpp:1642-1649` decifra perfil (chave do processo, achado 5, NUNCA `pimpl_->cripto`) → preenche `embeddingMedico/Dim` se salvo+não-expirado, senão vazio; `analiseConcluida` com `mapaFalantes[X].rotulo_sugerido=="MEDICO"` → alias default de `pessoa_X` = nome do médico, **só se o usuário não definiu alias** (nunca sobrescreve; `falante_id` não muda — sugestão é ALIAS, não identidade).
+- **T6** revogação DUPLA: `painel_configuracoes.cpp:348` revoga os 2 artefatos (legado + novo), agrega erros.
+
+**Gates/não-decisões do líder:** Q-A/Q-B (acima); limiar 0.60 (constante no sidecar, calibra com W-M0/DER + enroll real — NÃO ajustar sem medição); qualidade real do enroll (só P2 no container + gravação real); FYI: o caminho novo NÃO alimenta mais `registrarMedico` — a âncora do fallback ao vivo segue no mundo CAM++ até W-M5.
