@@ -1,0 +1,227 @@
+{
+  "versao_contrato": 1,
+  "ok": true,
+  "modo": "diarize",
+  "duracao_audio_ms": 10000,
+  "palavras": [
+    {
+      "inicio_ms": 0,
+      "fim_ms": 300,
+      "texto": "bom",
+      "falante": "pessoa_0",
+      "score": 0.95,
+      "overlap": false
+    },
+    {
+      "inicio_ms": 300,
+      "fim_ms": 700,
+      "texto": "dia,",
+      "falante": "pessoa_0",
+      "score": 0.92,
+      "overlap": false
+    },
+    {
+      "inicio_ms": 700,
+      "fim_ms": 1200,
+      "texto": "pode",
+      "falante": "pessoa_0",
+      "score": 0.9,
+      "overlap": false
+    },
+    {
+      "inicio_ms": 1200,
+      "fim_ms": 2500,
+      "texto": "sentar",
+      "falante": "pessoa_0",
+      "score": 0.93,
+      "overlap": false
+    },
+    {
+      "inicio_ms": 2600,
+      "fim_ms": 2950,
+      "texto": "bom",
+      "falante": "pessoa_1",
+      "score": 0.88,
+      "overlap": false
+    },
+    {
+      "inicio_ms": 2950,
+      "fim_ms": 3400,
+      "texto": "dia",
+      "falante": "pessoa_1",
+      "score": 0.87,
+      "overlap": false
+    },
+    {
+      "inicio_ms": 3400,
+      "fim_ms": 4200,
+      "texto": "doutor,",
+      "falante": "pessoa_1",
+      "score": 0.85,
+      "overlap": false
+    },
+    {
+      "inicio_ms": 4200,
+      "fim_ms": 5100,
+      "texto": "obrigada",
+      "falante": "pessoa_1",
+      "score": 0.8,
+      "overlap": true
+    },
+    {
+      "inicio_ms": 4950,
+      "fim_ms": 5200,
+      "texto": "entao",
+      "falante": "pessoa_0",
+      "score": 0.7,
+      "overlap": true
+    },
+    {
+      "inicio_ms": 5200,
+      "fim_ms": 5500,
+      "texto": "como",
+      "falante": "pessoa_0",
+      "score": 0.94,
+      "overlap": false
+    },
+    {
+      "inicio_ms": 5500,
+      "fim_ms": 5750,
+      "texto": "voce",
+      "falante": "pessoa_0",
+      "score": 0.93,
+      "overlap": false
+    },
+    {
+      "inicio_ms": 5750,
+      "fim_ms": 6100,
+      "texto": "esta",
+      "falante": "pessoa_0",
+      "score": 0.92,
+      "overlap": false
+    },
+    {
+      "inicio_ms": 6100,
+      "fim_ms": 6600,
+      "texto": "se",
+      "falante": "pessoa_0",
+      "score": 0.9,
+      "overlap": false
+    },
+    {
+      "inicio_ms": 6600,
+      "fim_ms": 8000,
+      "texto": "sentindo hoje",
+      "falante": "pessoa_0",
+      "score": 0.89,
+      "overlap": false
+    },
+    {
+      "inicio_ms": 8000,
+      "fim_ms": 8300,
+      "texto": "estou",
+      "falante": "pessoa_1",
+      "score": 0.86,
+      "overlap": false
+    },
+    {
+      "inicio_ms": 8300,
+      "fim_ms": 8600,
+      "texto": "com",
+      "falante": "pessoa_1",
+      "score": 0.9,
+      "overlap": false
+    },
+    {
+      "inicio_ms": 8600,
+      "fim_ms": 8900,
+      "texto": "uma",
+      "falante": "pessoa_1",
+      "score": 0.91,
+      "overlap": false
+    },
+    {
+      "inicio_ms": 8900,
+      "fim_ms": 9300,
+      "texto": "dor",
+      "falante": "pessoa_1",
+      "score": 0.93,
+      "overlap": false
+    },
+    {
+      "inicio_ms": 9300,
+      "fim_ms": 9600,
+      "texto": "no",
+      "falante": "pessoa_1",
+      "score": 0.92,
+      "overlap": false
+    },
+    {
+      "inicio_ms": 9600,
+      "fim_ms": 10000,
+      "texto": "peito",
+      "falante": "pessoa_1",
+      "score": 0.94,
+      "overlap": false
+    }
+  ],
+  "segmentos": [
+    {
+      "inicio_ms": 0,
+      "fim_ms": 2500,
+      "texto": "bom dia, pode sentar",
+      "falante": "pessoa_0",
+      "overlap": false
+    },
+    {
+      "inicio_ms": 2600,
+      "fim_ms": 5200,
+      "texto": "bom dia doutor, obrigada",
+      "falante": "pessoa_1",
+      "overlap": true
+    },
+    {
+      "inicio_ms": 5200,
+      "fim_ms": 8000,
+      "texto": "como voce esta se sentindo hoje",
+      "falante": "pessoa_0",
+      "overlap": false
+    },
+    {
+      "inicio_ms": 8000,
+      "fim_ms": 10000,
+      "texto": "estou com uma dor no peito",
+      "falante": "pessoa_1",
+      "overlap": false
+    }
+  ],
+  "turnos_overlap": [
+    {
+      "inicio_ms": 4900,
+      "fim_ms": 5200,
+      "falantes": [
+        "pessoa_0",
+        "pessoa_1"
+      ]
+    }
+  ],
+  "mapa_falantes": {
+    "pessoa_0": {
+      "rotulo_sugerido": "MEDICO",
+      "similaridade_medico": 0.88
+    },
+    "pessoa_1": {
+      "rotulo_sugerido": "pessoa_1",
+      "similaridade_medico": 0.22
+    }
+  },
+  "metricas": {
+    "device": "cpu",
+    "num_falantes_detectados": 2,
+    "versoes": {
+      "whisperx": "3.x-exemplo",
+      "pyannote": "3.x-exemplo",
+      "sidecar": "0.1.0"
+    }
+  }
+}
