@@ -1,6 +1,7 @@
 #pragma once
 
 #include "foundation/IAliasMapCache.hpp"
+#include "foundation/IAnalisadorPosSessao.hpp" // W-M2: porta de análise pós-sessão (sidecar)
 #include "foundation/IAudioCaptura.hpp"
 #include "foundation/ICriptografia.hpp"
 #include "foundation/IDiarizadorLote.hpp" // R2-T3a: diarização em LOTE pós-stop
@@ -113,6 +114,16 @@ public:
      * um injetado). Fora da IFoundation: é wiring de composição, não API de UI.
      */
     void setDiarizadorLote(IDiarizadorLote* diarizador);
+
+    /**
+     * W-M2 BLOCO 3: injeta o analisador pós-sessão (sidecar Python whisperX+pyannote).
+     * nullptr → inicializar() cria o AnalisadorSidecar concreto (path de produção).
+     * Injetado = raw não-owning (ownership no composition root/teste — permite um
+     * FakeAnalisadorPosSessao nos testes). Mesmo padrão de ownership de
+     * setDiarizadorLote — chamar ANTES de inicializar() (o fallback de produção só é
+     * criado se não houver um injetado).
+     */
+    void setAnalisadorPosSessao(IAnalisadorPosSessao* analisador);
 
     // Carregar sessão existente e emitir sessaoCarregada
     void carregarSessao(int sessaoId) override;
@@ -372,6 +383,34 @@ private:
      * QSqlDatabase não é thread-safe e os sinais Qt cross-thread exigem marshalling.
      */
     void diarizarLote(SecureVec<float> pcm, int sessaoId, int64_t inicioSessaoMs);
+
+    /**
+     * W-M2 BLOCO 3: handler de IAnalisadorPosSessao::analiseConcluida (Queued, thread
+     * do objeto). Converte os `inicio_ms`/`fim_ms` RELATIVOS do sidecar em `ts_ms`/
+     * `duracao_ms` ABSOLUTOS (âncora = sessaoIdEmAnalise_/inicioSessaoMsEmAnalise_,
+     * capturados no STOP), substitui o conjunto de segmentos da sessão via
+     * substituirSegmentosSessao (transacional) e reflete na UI (sessaoCarregada).
+     * Fecha com finalizarAnalisePosSessao (WAV temp + fim do estado "processando").
+     */
+    void onAnaliseConcluida(const ResultadoSidecar& resultado);
+
+    /**
+     * W-M2 BLOCO 3: handler de IAnalisadorPosSessao::analiseFalhou (Queued, thread do
+     * objeto). Os segmentos ao vivo permanecem INTACTOS (nenhum substituirSegmentosSessao)
+     * — só avisa a UI via analisePosSessaoFalhou com o NOME do enum (nunca texto livre
+     * do processo/PII). Fecha com finalizarAnalisePosSessao.
+     */
+    void onAnaliseFalhou(ErroSidecar erro);
+
+    /**
+     * W-M2 BLOCO 3: desfecho comum da análise pós-sessão — sucesso (onAnaliseConcluida),
+     * falha (onAnaliseFalhou) OU erro SÍNCRONO de escrita do WAV (pararSessao, antes de
+     * sequer chamar analisar()). Apaga o WAV temporário com zeroing (LGPD,
+     * apagarWavComZeroing é idempotente — NOOP se o caminho já não existe) e sinaliza o
+     * fim do estado "processando" à UI (diarizacaoEmProgresso(false)). Single-path:
+     * nenhum dos 3 desfechos pode esquecer o cleanup.
+     */
+    void finalizarAnalisePosSessao();
 
 signals:
     // ID-158: novaTranscricao/falanteAtivoAlterado/ajudaSolicitada/sessaoCarregada

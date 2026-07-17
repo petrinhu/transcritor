@@ -719,6 +719,17 @@ void JanelaPrincipal::setupConexoes() {
                 pimpl_->labelStatus->setText(QString::fromUtf8("\xe2\x9d\x97 ") + msg);
                 QMessageBox::warning(this, "Erro de inicializacao", msg);
             });
+    // W-M2: análise pós-sessão (sidecar whisperX+pyannote) falhou. NÃO-BLOQUEANTE (a
+    // distinção ID-375 aplica: ausente/falho != errado) -- a transcrição ao vivo já
+    // está na tela, só os falantes ficam sem atribuição. Aviso na status bar, sem
+    // QMessageBox (não interrompe o fluxo do médico pós-consulta).
+    connect(static_cast<Foundation*>(pimpl_->foundation), &Foundation::analisePosSessaoFalhou, this,
+            [this](const QString& motivoCurto) {
+                pimpl_->labelStatus->setText(
+                    QString::fromUtf8("\xe2\x9a\xa0 Análise final indisponível (%1) — mantida a "
+                                      "transcrição ao vivo (falantes não atribuídos).")
+                        .arg(motivoCurto));
+            });
     // ID-28: renomear falante na lista
     connect(pimpl_->listaFalantes, &ListaFalantes::falanteRenomeado, this,
             &JanelaPrincipal::onFalanteRenomeado);

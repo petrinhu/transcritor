@@ -2405,6 +2405,300 @@ private slots:
     }
 };
 
+// ── W-M2 BLOCO 3: STOP despacha o sidecar (Foundation orquestra o pivô híbrido) ────
+//
+// Testa o branch NOVO de pararSessao(): com um IAnalisadorPosSessao injetado E
+// disponivel()==true, o STOP escreve um WAV temp do PCM da sessão, descarrega o
+// modelo STT (libera VRAM) e dispara analisar(). Os handlers onAnaliseConcluida/
+// onAnaliseFalhou (Queued) fecham o ciclo: sucesso SUBSTITUI os segmentos pelo
+// conjunto final (ts_ms/duracao_ms convertidos para a convenção "ts_ms = FIM real da
+// janela", contrato ID-373/ID-397 — cf. formatador_srt.cpp); falha preserva os
+// segmentos ao vivo e avisa via analisePosSessaoFalhou. disponivel()==false cai no
+// fallback legado (diarizarLote).
+#include "foundation/IAnalisadorPosSessao.hpp"
+#include <QDateTime>
+#include <QFile>
+
+// Sinais herdados da porta (já no moc dela) → dispensa Q_OBJECT na subclasse (mesmo
+// padrão de FakeDownload em test_frontend.cpp). QObject-derived: fica em ESCOPO DE
+// ARQUIVO (não aninhada na classe de teste) — mesma convenção de FakeAudioCaptura.
+class FakeAnalisadorPosSessao : public IAnalisadorPosSessao {
+public:
+    int chamadas = 0;
+    bool disponivelValor = true;
+    ParamsAnalise ultimoParams;
+
+    void analisar(const ParamsAnalise& params) override {
+        ++chamadas;
+        ultimoParams = params;
+    }
+    bool disponivel() const override { return disponivelValor; }
+
+    void emitirConcluida(const ResultadoSidecar& r) { emit analiseConcluida(r); }
+    void emitirFalhou(ErroSidecar e) { emit analiseFalhou(e); }
+};
+
+class TestFoundationAnalisePosSessao : public QObject {
+    Q_OBJECT
+
+    // Fallback legado (teste 3): devolve turnos fixos, registra chamadas. Não é
+    // QObject (IDiarizadorLote é porta plain) → pode ficar aninhada.
+    class FakeDiarizadorLoteLocal : public IDiarizadorLote {
+    public:
+        std::vector<SegmentoFalante> turnos;
+        mutable int chamadas = 0;
+        std::vector<SegmentoFalante> diarizar(const SecureVec<float>&, int) const override {
+            ++chamadas;
+            return turnos;
+        }
+    };
+
+    // Repositório fake: registra substituirSegmentosSessao/atualizarFalanteSegmento e
+    // devolve os segmentos ao vivo (falante provisório) em carregarSegmentos.
+    class FakeRepoAnalise : public IRepositorioSegmentos {
+    public:
+        QVector<SegmentoTranscricao> segmentosPersistidos;
+        int chamadasSubstituir = 0;
+        int chamadasAtualizar = 0;
+
+        std::expected<void, ErroDb> salvarSegmento(int, int64_t ts_ms, const QString& fal,
+                                                   const QString& texto, const QString&, int64_t,
+                                                   bool) override {
+            SegmentoTranscricao s;
+            s.ts_ms = ts_ms;
+            s.falante_id = fal;
+            s.texto = texto;
+            segmentosPersistidos.append(s);
+            return {};
+        }
+        std::expected<QVector<SegmentoTranscricao>, ErroDb> carregarSegmentos(int) override {
+            return segmentosPersistidos;
+        }
+        std::expected<void, ErroDb> atualizarFalanteSegmento(int, int64_t,
+                                                             const QString&) override {
+            ++chamadasAtualizar;
+            return {};
+        }
+        std::expected<void, ErroDb>
+        substituirSegmentosSessao(int, const QVector<SegmentoTranscricao>& finais) override {
+            ++chamadasSubstituir;
+            segmentosPersistidos = finais;
+            return {};
+        }
+    };
+
+    // Motor STT que rastreia descarregarModelo() (teste 5) — mesmo contrato de
+    // FakeMotorTranscricao (sempre carregado/sucesso), só adiciona o contador.
+    class FakeMotorRastreiaDescarga : public IMotorTranscricao {
+    public:
+        int chamadasDescarregar = 0;
+        bool carregarModelo(const QString&) override { return true; }
+        bool modeloCarregado() const override { return true; }
+        std::optional<ResultadoTranscricao> transcrever(IAudioFrame&&,
+                                                        const QString& = "pt") override {
+            return ResultadoTranscricao{"transcricao teste", 0.9f};
+        }
+        void definirPromptInicial(const QString&) override {}
+        QString backendAtivo() const override { return "FakeRastreiaDescarga"; }
+        void descarregarModelo() override { ++chamadasDescarregar; }
+    };
+
+    // VAD por ENERGIA (mesmo padrão de produção dos demais testes de pipeline): fala
+    // acende houveFala; silêncio suficiente fecha por fim-de-fala.
+    struct FakeVadEnergiaLocal : public IProcessadorVAD {
+        static float rms(const std::vector<float>& a) {
+            if (a.empty())
+                return 0.0f;
+            double s = 0.0;
+            for (float x : a)
+                s += static_cast<double>(x) * static_cast<double>(x);
+            return static_cast<float>(std::sqrt(s / static_cast<double>(a.size())));
+        }
+        bool detectarVoz(const std::vector<float>& a) override { return rms(a) > 0.01f; }
+        bool temVozNoBloco(const std::vector<float>& a) override { return rms(a) > 0.01f; }
+        bool temEnergiaDeFala(const std::vector<float>& a) override { return rms(a) > 0.01f; }
+        std::vector<SegmentoFala> segmentosFala(const std::vector<float>&) override { return {}; }
+    };
+
+    static std::vector<int16_t> falaSint() {
+        std::vector<int16_t> pcm(24000);
+        for (int i = 0; i < 24000; ++i) {
+            const double t = static_cast<double>(i) / 16000.0;
+            pcm[i] = static_cast<int16_t>(8000.0 * std::sin(2.0 * M_PI * 220.0 * t));
+        }
+        return pcm;
+    }
+
+    // Despacha 1 frase completa (fala + silêncio que fecha por fim-de-fala) e drena os
+    // metacalls de persistência — receita comum aos 3 testes desta suite.
+    static void despacharFraseEDrenar(Foundation& f) {
+        QSignalSpy spyTrans(&f, &Foundation::novaTranscricao);
+        emit f.capturador()->amostrasProntas(falaSint());
+        const std::vector<int16_t> silencio(1600, 0);
+        for (int k = 0; k < 20; ++k)
+            emit f.capturador()->amostrasProntas(silencio);
+        QVERIFY(spyTrans.wait(3000));
+        QCoreApplication::processEvents();
+    }
+
+private slots:
+    // (1) sucesso: substituirSegmentosSessao com ts_ms/duracao_ms na convenção
+    // "ts_ms = FIM real" (ID-397) + overlap propagado; sessaoCarregada re-emitido; WAV
+    // temp escrito e depois apagado; motor descarregado ANTES do spawn do sidecar.
+    void tdd_stopComSidecarDisponivelSubstituiSegmentosNoSucesso() {
+        FakeVadEnergiaLocal fakeVad;
+        FakeAnalisadorPosSessao fakeAnalisador;
+        FakeRepoAnalise fakeRepo;
+        auto* motorPtr = new FakeMotorRastreiaDescarga();
+
+        Foundation f(std::unique_ptr<IMotorTranscricao>(motorPtr),
+                     std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
+                     std::make_unique<FakeCriptografia>());
+        f.setAnalisadorPosSessao(&fakeAnalisador);
+        QVERIFY(f.inicializar(nullptr, &fakeRepo, nullptr, &fakeVad, nullptr));
+        f.definirSessaoAtual(1);
+        const int64_t antesDeIniciar = QDateTime::currentMSecsSinceEpoch();
+        QVERIFY(f.iniciarSessao());
+
+        despacharFraseEDrenar(f);
+        QVERIFY2(!fakeRepo.segmentosPersistidos.isEmpty(), "flush ao vivo deve ter persistido");
+
+        QSignalSpy spyProg(&f, &Foundation::diarizacaoEmProgresso);
+        QSignalSpy spyCarregada(&f, &Foundation::sessaoCarregada);
+        QSignalSpy spyFalhou(&f, &Foundation::analisePosSessaoFalhou);
+
+        f.pararSessao();
+
+        // Aguarda o worker (escreve WAV + invokeMethod) chamar analisar() no fake.
+        QTRY_VERIFY_WITH_TIMEOUT(fakeAnalisador.chamadas >= 1, 5000);
+        QVERIFY2(!fakeAnalisador.ultimoParams.wavPath.isEmpty(), "wavPath deve ser preenchido");
+        const QString wavPath = fakeAnalisador.ultimoParams.wavPath;
+        QVERIFY2(QFile::exists(wavPath), "o WAV deve existir enquanto a analise esta em curso");
+        QVERIFY2(motorPtr->chamadasDescarregar >= 1,
+                 "descarregarModelo deve ser chamado ANTES do spawn do sidecar");
+        QCOMPARE(fakeAnalisador.ultimoParams.minFalantes, 2);
+
+        ResultadoSidecar resultado;
+        SegmentoFinal seg;
+        seg.inicio_ms = 1000;
+        seg.fim_ms = 4000;
+        seg.texto = "texto final re-transcrito";
+        seg.falante = "pessoa_0";
+        seg.overlap = true;
+        resultado.segmentos << seg;
+        resultado.duracao_audio_ms = 5000;
+
+        fakeAnalisador.emitirConcluida(resultado);
+
+        QVERIFY2(spyCarregada.wait(3000), "sucesso deve re-emitir sessaoCarregada");
+        QCOMPARE(fakeRepo.chamadasSubstituir, 1);
+        QCOMPARE(spyFalhou.count(), 0);
+
+        QCOMPARE(fakeRepo.segmentosPersistidos.size(), 1);
+        const auto& persistido = fakeRepo.segmentosPersistidos[0];
+        QCOMPARE(persistido.texto, QStringLiteral("texto final re-transcrito"));
+        QCOMPARE(persistido.falante_id, QStringLiteral("pessoa_0"));
+        QCOMPARE(persistido.duracao_ms, int64_t{3000}); // fim(4000) - inicio(1000)
+        QVERIFY(persistido.overlap);
+        // "ts_ms - duracao_ms" deve recuperar o INÍCIO REAL absoluto da fala (contrato
+        // ID-397/ID-373, cf. formatador_srt.cpp), não o inicio_ms bruto do sidecar nem
+        // o ts_ms cru (que é o FIM, não o início). O início real = inicio_ms (relativo)
+        // + a âncora de wall-clock da sessão — que é >= o instante capturado ANTES de
+        // iniciarSessao() nesta suite (limite inferior determinístico, sem acoplar ao
+        // relógio interno da Foundation).
+        const int64_t inicioRealAbsoluto = persistido.ts_ms - persistido.duracao_ms;
+        QVERIFY2(inicioRealAbsoluto >= antesDeIniciar + seg.inicio_ms,
+                 "ts_ms - duracao_ms deve recuperar o INÍCIO real (inicio_ms + âncora da "
+                 "sessão), não o FIM nem um valor bruto não-ancorado");
+
+        auto args = spyCarregada.takeFirst();
+        auto segsEmitidos = args[0].value<QVector<SegmentoTranscricao>>();
+        QCOMPARE(segsEmitidos.size(), 1);
+        QVERIFY2(segsEmitidos[0].ts_ms > seg.fim_ms,
+                 "ts_ms deve ser convertido para absoluto (fim_ms + inicioSessaoMs)");
+
+        QVERIFY2(!QFile::exists(wavPath), "o WAV temp deve ser apagado ao fim da analise");
+        QVERIFY2(spyProg.count() >= 1, "diarizacaoEmProgresso deve sinalizar o processamento");
+    }
+
+    // (2) falha: segmentos ao vivo INTACTOS (nenhum substituirSegmentosSessao);
+    // analisePosSessaoFalhou emitido com o NOME do enum (nunca texto livre); WAV temp
+    // apagado mesmo na falha; diarizacaoEmProgresso sinaliza início E fim.
+    void tdd_stopComSidecarFalhaPreservaSegmentosAoVivo() {
+        FakeVadEnergiaLocal fakeVad;
+        FakeAnalisadorPosSessao fakeAnalisador;
+        FakeRepoAnalise fakeRepo;
+
+        Foundation f(std::make_unique<FakeMotorTranscricao>(),
+                     std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
+                     std::make_unique<FakeCriptografia>());
+        f.setAnalisadorPosSessao(&fakeAnalisador);
+        QVERIFY(f.inicializar(nullptr, &fakeRepo, nullptr, &fakeVad, nullptr));
+        f.definirSessaoAtual(1);
+        QVERIFY(f.iniciarSessao());
+
+        despacharFraseEDrenar(f);
+        const QVector<SegmentoTranscricao> segmentosAntes = fakeRepo.segmentosPersistidos;
+        QVERIFY(!segmentosAntes.isEmpty());
+
+        QSignalSpy spyProg(&f, &Foundation::diarizacaoEmProgresso);
+        QSignalSpy spyFalhou(&f, &Foundation::analisePosSessaoFalhou);
+        QSignalSpy spyCarregada(&f, &Foundation::sessaoCarregada);
+
+        f.pararSessao();
+        QTRY_VERIFY_WITH_TIMEOUT(fakeAnalisador.chamadas >= 1, 5000);
+        const QString wavPath = fakeAnalisador.ultimoParams.wavPath;
+        QVERIFY(QFile::exists(wavPath));
+
+        fakeAnalisador.emitirFalhou(ErroSidecar::Timeout);
+
+        QVERIFY2(spyFalhou.wait(3000), "falha deve emitir analisePosSessaoFalhou");
+        QCOMPARE(spyFalhou.takeFirst()[0].toString(), QStringLiteral("Timeout"));
+        QCOMPARE(spyCarregada.count(), 0); // NÃO reflete sessaoCarregada num erro
+        QCOMPARE(fakeRepo.chamadasSubstituir, 0);
+        QCOMPARE(fakeRepo.segmentosPersistidos, segmentosAntes); // intactos
+
+        QVERIFY2(!QFile::exists(wavPath), "o WAV temp deve ser apagado mesmo na falha");
+        QVERIFY2(spyProg.count() >= 1, "diarizacaoEmProgresso deve sinalizar inicio/fim");
+    }
+
+    // (3) disponivel()==false (sidecar não empacotado/instalado): cai no fallback
+    // legado — a diarização em LOTE C++ processa normalmente, e o sidecar NUNCA é
+    // chamado (analisar() com 0 chamadas).
+    void tdd_stopComSidecarIndisponivelCaiNoFallbackLegado() {
+        FakeVadEnergiaLocal fakeVad;
+        FakeAnalisadorPosSessao fakeAnalisador;
+        fakeAnalisador.disponivelValor = false;
+        FakeDiarizadorLoteLocal fakeDiarLegado;
+        fakeDiarLegado.turnos = {{0, 4000, "pessoa_0"}, {5000, 12000, "pessoa_1"}};
+        FakeRepoAnalise fakeRepo;
+
+        Foundation f(std::make_unique<FakeMotorTranscricao>(),
+                     std::make_unique<FakeMotorDiarizacao>(), std::make_unique<FakeAudioCaptura>(),
+                     std::make_unique<FakeCriptografia>());
+        f.setAnalisadorPosSessao(&fakeAnalisador);
+        f.setDiarizadorLote(&fakeDiarLegado);
+        QVERIFY(f.inicializar(nullptr, &fakeRepo, nullptr, &fakeVad, nullptr));
+        f.definirSessaoAtual(1);
+        QVERIFY(f.iniciarSessao());
+
+        despacharFraseEDrenar(f);
+
+        QSignalSpy spyCarregada(&f, &Foundation::sessaoCarregada);
+        f.pararSessao();
+
+        QVERIFY2(spyCarregada.wait(5000),
+                 "fallback legado deve concluir e re-emitir sessaoCarregada");
+        QCOMPARE(fakeAnalisador.chamadas, 0); // sidecar NUNCA chamado
+        QVERIFY2(fakeDiarLegado.chamadas >= 1, "o fallback legado deve ter diarizado");
+
+        auto args = spyCarregada.takeFirst();
+        auto segs = args[0].value<QVector<SegmentoTranscricao>>();
+        QVERIFY(!segs.isEmpty());
+        QVERIFY(segs[0].falante_id.startsWith("pessoa_"));
+    }
+};
+
 // Registra AMBAS as classes no mesmo binário de teste.
 // QTEST_GUILESS_MAIN não aceita múltiplas classes; usamos QTest::qExec manual.
 int main(int argc, char* argv[]) {
@@ -2445,6 +2739,10 @@ int main(int argc, char* argv[]) {
     {
         TestFoundationSanitizacao t9;
         result |= QTest::qExec(&t9, argc, argv);
+    }
+    {
+        TestFoundationAnalisePosSessao t10;
+        result |= QTest::qExec(&t10, argc, argv);
     }
     return result;
 }

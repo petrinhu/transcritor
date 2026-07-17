@@ -1,11 +1,14 @@
 #include "foundation/foundation.hpp"
+#include "backend/analisador_sidecar.hpp" // W-M2 BLOCO 3: adapter do sidecar Python
 #include "backend/capturador_audio.hpp"
 #include "backend/gerenciador_modelos.hpp"
 #include "backend/motor_diarizacao_pyannote.hpp" // ID-302: único motor de diarização vivo
 #include "backend/motor_diarizacao_sherpa.hpp"   // R2-T3a: diarização em LOTE pós-stop
 #include "backend/motor_sherpa_whisper.hpp"      // R1.6: layout do modelo sherpa (fonte da verdade)
 #include "backend/motor_whisper.hpp"
+#include "backend/wav_writer.hpp" // W-M2 BLOCO 3: WAV temp do sidecar (LGPD, zeroing)
 #include "foundation/IAliasMapCache.hpp"
+#include "foundation/IAnalisadorPosSessao.hpp" // W-M2 BLOCO 3: porta de análise pós-sessão
 #include "foundation/IProcessadorComandos.hpp" // ID-183: tipo de retorno de comandos()
 #include "foundation/IRepositorioSegmentos.hpp"
 #include "foundation/audio_constants.hpp"
@@ -135,6 +138,38 @@ void aplicarPromptEspecialidade(IMotorTranscricao* motor, GerenciadorPrompts* gp
     qDebug() << "Foundation: initial prompt aplicado para especialidade" << especialidadeStr;
 }
 
+// W-M2 BLOCO 3: nome do enum ErroSidecar (ADR-0003) — NUNCA texto livre do processo
+// (o stdout/stderr do sidecar pode carregar texto de paciente/traceback, PII). Usado
+// tanto pelo caminho de erro SÍNCRONO (falha ao escrever o WAV temp, em pararSessao)
+// quanto pelo handler Foundation::onAnaliseFalhou (erro reportado pelo AnalisadorSidecar).
+QString nomeErroSidecar(ErroSidecar erro) {
+    switch (erro) {
+    case ErroSidecar::SidecarAusente:
+        return QStringLiteral("SidecarAusente");
+    case ErroSidecar::Crash:
+        return QStringLiteral("Crash");
+    case ErroSidecar::Timeout:
+        return QStringLiteral("Timeout");
+    case ErroSidecar::SaidaInvalida:
+        return QStringLiteral("SaidaInvalida");
+    case ErroSidecar::VersaoContrato:
+        return QStringLiteral("VersaoContrato");
+    case ErroSidecar::ParamsInvalidos:
+        return QStringLiteral("ParamsInvalidos");
+    case ErroSidecar::WavAusente:
+        return QStringLiteral("WavAusente");
+    case ErroSidecar::WavInvalido:
+        return QStringLiteral("WavInvalido");
+    case ErroSidecar::ModeloAusente:
+        return QStringLiteral("ModeloAusente");
+    case ErroSidecar::SemGpu:
+        return QStringLiteral("SemGpu");
+    case ErroSidecar::FalhaInferencia:
+        return QStringLiteral("FalhaInferencia");
+    }
+    return QStringLiteral("Desconhecido"); // fail-safe: enum futuro sem case mapeado
+}
+
 } // namespace
 
 struct Foundation::Impl {
@@ -163,6 +198,31 @@ struct Foundation::Impl {
     int64_t inicioSessaoMs_ = 0;
     // Future do worker de diarização em lote (prevenir UAF no destrutor; só 1 por vez).
     QFuture<void> diarizacaoLoteFuture_;
+
+    // ── W-M2 BLOCO 3: análise pós-sessão via sidecar Python (pivô híbrido) ─────────
+    // Porta IAnalisadorPosSessao (DIP), mesmo padrão de ownership duplo do
+    // diarizadorLote_ acima. ownedAnalisador criado em inicializar() no path de
+    // produção (AnalisadorSidecar); analisador_ aponta para o owned OU para um
+    // injetado (raw não-owning, via setAnalisadorPosSessao — testes/composition root).
+    // O caminho NOVO (sidecar) é preferido quando analisador_->disponivel(); a
+    // diarização em LOTE C++ acima vira FALLBACK (sidecar não empacotado/instalado).
+    std::unique_ptr<IAnalisadorPosSessao> ownedAnalisador;
+    IAnalisadorPosSessao* analisador_ = nullptr;
+    // Snapshot (sessaoId, âncora temporal) da sessão em análise — capturado no STOP,
+    // ANTES de sessaoAtualId_/inicioSessaoMs_ serem resetados (passo 3 de pararSessao).
+    // Consumido pelos handlers onAnaliseConcluida/onAnaliseFalhou quando o sinal do
+    // sidecar chega (assíncrono — o processo Python pode levar minutos).
+    int sessaoIdEmAnalise_ = -1;
+    int64_t inicioSessaoMsEmAnalise_ = 0;
+    // Caminho do WAV temporário escrito para o sidecar — guardado para apagar (zeroing,
+    // LGPD) em QUALQUER desfecho (sucesso/falha/erro síncrono de escrita), via
+    // finalizarAnalisePosSessao. Vazio = nenhuma análise em curso.
+    QString wavPathSalvo_;
+    // Caminho do modelo STT resolvido na última carga bem-sucedida (inicializar()) —
+    // cache para o RELOAD LAZY em iniciarSessao(): o caminho sidecar chama
+    // motor->descarregarModelo() para liberar VRAM antes do subprocesso, e a próxima
+    // sessão precisa recarregar sem reimplementar a resolução de caminho/engine aqui.
+    QString caminhoModeloCarregado_;
 
     // ID-229: estágios de pipeline como portas (DIP). vad/supressor são raw
     // não-owning (injetados ou apontando para os ownedXxx criados internamente).
@@ -400,6 +460,32 @@ bool Foundation::inicializar() {
             pimpl_->diarizadorLote_ = pimpl_->ownedDiarizadorLote.get();
         }
 
+        // ── W-M2 BLOCO 3: analisador pós-sessão (sidecar Python whisperX+pyannote) ──
+        // Path de produção = AnalisadorSidecar (subprocesso). Só criado se NÃO houver
+        // um injetado via setAnalisadorPosSessao (testes/composition root) — mesmo
+        // padrão de ownership duplo do diarizadorLote_ acima.
+        if (!pimpl_->analisador_) {
+            pimpl_->ownedAnalisador = std::make_unique<AnalisadorSidecar>(this);
+            pimpl_->analisador_ = pimpl_->ownedAnalisador.get();
+        }
+        // Sem isso o connect Queued (cross-thread/cross-processo) do sinal
+        // analiseConcluida falha em RUNTIME (warning silencioso), não em tempo de
+        // compilação — cf. nota em IAnalisadorPosSessao.hpp.
+        qRegisterMetaType<ResultadoSidecar>("ResultadoSidecar");
+        // Conecta SEMPRE (injetado ou self-criado) — a Foundation reage aos sinais da
+        // porta independentemente de quem a criou.
+        connect(pimpl_->analisador_, &IAnalisadorPosSessao::analiseConcluida, this,
+                &Foundation::onAnaliseConcluida, Qt::QueuedConnection);
+        connect(pimpl_->analisador_, &IAnalisadorPosSessao::analiseFalhou, this,
+                &Foundation::onAnaliseFalhou, Qt::QueuedConnection);
+        connect(
+            pimpl_->analisador_, &IAnalisadorPosSessao::progressoAnalise, this,
+            [this](const QString& fase, int pct) {
+                emit statusAlterado(
+                    QString("Analisando falantes e texto final... %1 (%2%)").arg(fase).arg(pct));
+            },
+            Qt::QueuedConnection);
+
         if (!pimpl_->cripto) {
             pimpl_->cripto = std::make_unique<Criptografia>();
         }
@@ -451,6 +537,9 @@ bool Foundation::inicializar() {
         // valor cru de QSettings — mantem o caminho coerente com o motor criado.
         const QString& engine = engineEfetivo;
         QString path = resolverCaminhoModelo(engine, nomeModelo, pimpl_->gerenciadorModelos.get());
+        // W-M2 BLOCO 3: cache do caminho resolvido — reload lazy em iniciarSessao()
+        // após o caminho sidecar liberar VRAM via motor->descarregarModelo().
+        pimpl_->caminhoModeloCarregado_ = path;
 
         qDebug() << "Foundation: Tentando carregar modelo:" << nomeModelo << "(engine" << engine
                  << ") em" << path;
@@ -1257,6 +1346,21 @@ void Foundation::agendarIntermediario(const std::vector<float>& buffer, int64_t 
 // ── Controle de Sessão ────────────────────────────────────────────────────────
 
 bool Foundation::iniciarSessao() {
+    // W-M2 BLOCO 3: reload lazy do modelo STT. O caminho sidecar (pararSessao da
+    // sessão anterior) pode ter chamado motor->descarregarModelo() para liberar VRAM
+    // ANTES do spawn do subprocesso Python — recarrega aqui, sob demanda, em vez de ao
+    // fim da análise: mantém a VRAM livre pelo tempo que o médico levar para começar a
+    // próxima gravação, custando só o "Iniciar" seguinte (alguns segundos a mais,
+    // aceito — design §4, alvo 4 GB). No-op se o modelo já está carregado (caminho
+    // legado/sem análise sidecar) ou se nunca houve um caminho resolvido.
+    if (pimpl_->motor && !pimpl_->motor->modeloCarregado() &&
+        !pimpl_->caminhoModeloCarregado_.isEmpty()) {
+        if (!pimpl_->motor->carregarModelo(pimpl_->caminhoModeloCarregado_)) {
+            qWarning() << "Foundation::iniciarSessao: falha ao recarregar modelo STT em"
+                       << pimpl_->caminhoModeloCarregado_;
+        }
+    }
+
     // ID-05: gera seed criptográfico de 256 bits para esta sessão
     if (pimpl_->cripto) {
         unsigned char rawKey[32];
@@ -1311,6 +1415,68 @@ bool Foundation::iniciarSessao() {
         return true;
     }
     return false;
+}
+
+// ── W-M2 BLOCO 3: handlers da análise pós-sessão (sidecar Python) ────────────────
+
+void Foundation::onAnaliseConcluida(const ResultadoSidecar& resultado) {
+    const int sessaoId = pimpl_->sessaoIdEmAnalise_;
+    const int64_t inicioSessaoMs = pimpl_->inicioSessaoMsEmAnalise_;
+
+    // Converte o resultado do sidecar (tempos RELATIVOS ao início do WAV) para
+    // SegmentoTranscricao (ts_ms/duracao_ms ABSOLUTOS, mesma convenção do resto do
+    // pipeline — cf. atribuirFalantesPorSobreposicao). ts_ms marca o FIM do segmento
+    // (mesma convenção do caminho ao vivo/legado).
+    QVector<SegmentoTranscricao> finais;
+    finais.reserve(resultado.segmentos.size());
+    for (const SegmentoFinal& s : resultado.segmentos) {
+        SegmentoTranscricao seg;
+        seg.ts_ms = s.fim_ms + inicioSessaoMs;
+        seg.falante_id = s.falante;
+        seg.texto = s.texto;
+        seg.duracao_ms = s.fim_ms - s.inicio_ms;
+        seg.overlap = s.overlap;
+        finais.append(seg);
+    }
+
+    if (pimpl_->repositorioSegmentos_ && sessaoId > 0) {
+        auto r = pimpl_->repositorioSegmentos_->substituirSegmentosSessao(sessaoId, finais);
+        if (!r)
+            qWarning() << "Foundation::onAnaliseConcluida: substituirSegmentosSessao falhou"
+                       << "(sessao" << sessaoId << ", erro" << static_cast<int>(r.error()) << ")";
+    } else {
+        qWarning() << "Foundation::onAnaliseConcluida: sem repo/sessao válida — segmentos finais"
+                      " NÃO persistidos (apenas refletidos na UI desta execução)";
+    }
+
+    // Reflete na UI: reusa sessaoCarregada (mesmo caminho do re-render do fallback
+    // legado). Carrega os aliases atuais para não apagar nomes já definidos pelo médico.
+    QMap<QString, QString> aliases;
+    if (pimpl_->aliasCache_ && sessaoId > 0)
+        aliases = pimpl_->aliasCache_->buscarMapa(sessaoId);
+
+    emit sessaoCarregada(finais, aliases);
+    emit statusAlterado("Pronto");
+
+    finalizarAnalisePosSessao();
+}
+
+void Foundation::onAnaliseFalhou(ErroSidecar erro) {
+    // Segmentos ao vivo permanecem INTACTOS — nenhum substituirSegmentosSessao/UPDATE
+    // é chamado neste caminho. A UI mantém a transcrição ao vivo (sem falantes
+    // atribuídos); só o motivo (tipado, sem PII) é sinalizado.
+    qWarning() << "Foundation::onAnaliseFalhou: análise pós-sessão falhou —"
+               << nomeErroSidecar(erro);
+    emit analisePosSessaoFalhou(nomeErroSidecar(erro));
+    emit statusAlterado("Pronto");
+
+    finalizarAnalisePosSessao();
+}
+
+void Foundation::finalizarAnalisePosSessao() {
+    apagarWavComZeroing(pimpl_->wavPathSalvo_); // idempotente — NOOP se já não existe
+    pimpl_->wavPathSalvo_.clear();
+    emit diarizacaoEmProgresso(false);
 }
 
 void Foundation::pararSessao() {
@@ -1403,20 +1569,100 @@ void Foundation::pararSessao() {
 
     emit statusAlterado("Pronto");
 
-    // (4) Diarização em LOTE pós-stop (estilo whisperX). Só dispara se há diarizador,
-    // PCM acumulado e uma sessão persistida (id > 0 e repo configurado): senão não há o
-    // que diarizar/atualizar — degrada graciosamente (segmentos ficam com falante
-    // pendente). Aguarda um worker anterior (de uma sessão prévia) para não sobrepor.
+    // (4) Análise final pós-stop. W-M2 (pivô híbrido): dois caminhos, mesmo gate de
+    // "há o que processar" (PCM não-vazio, sessão persistida, repo configurado) —
+    // senão não há o que diarizar/atualizar, degrada graciosamente (segmentos ficam
+    // com falante pendente).
+    //   - NOVO (produção-alvo): sidecar Python (whisperX+pyannote) via
+    //     AnalisadorSidecar — re-transcreve com alinhamento + diariza com clustering
+    //     pyannote, e SUBSTITUI os segmentos ao vivo pelo conjunto final
+    //     (texto+falante+overlap).
+    //   - FALLBACK: diarização em LOTE C++ (MotorDiarizacaoSherpa) — só reatribui o
+    //     falante dos segmentos já transcritos ao vivo (o texto não muda). Ativo
+    //     quando o sidecar não está disponível (não empacotado/instalado — R1
+    //     deferido para W-M4).
+    // Aguarda um worker anterior (de uma sessão prévia) para não sobrepor.
     if (pimpl_->diarizacaoLoteFuture_.isRunning())
         pimpl_->diarizacaoLoteFuture_.waitForFinished();
 
-    if (!pimpl_->diarizadorLote_ || pcmSnapshot.empty() || sessaoId <= 0 ||
-        !pimpl_->repositorioSegmentos_) {
-        // Nada a diarizar: zera o snapshot (LGPD) e sinaliza "sem processamento".
+    if (pcmSnapshot.empty() || sessaoId <= 0 || !pimpl_->repositorioSegmentos_) {
+        // Nada a processar: zera o snapshot (LGPD) e sinaliza "sem processamento".
         if (!pcmSnapshot.empty())
             OPENSSL_cleanse(pcmSnapshot.data(), pcmSnapshot.size() * sizeof(float));
         return;
     }
+
+    if (pimpl_->analisador_ && pimpl_->analisador_->disponivel()) {
+        // ── Caminho NOVO: sidecar Python (W-M2) ─────────────────────────────────
+        emit diarizacaoEmProgresso(true);
+        emit statusAlterado("Analisando falantes e texto final...");
+
+        // Âncora consumida pelos handlers onAnaliseConcluida/onAnaliseFalhou quando o
+        // sinal do sidecar chegar (assíncrono) — sessaoAtualId_/inicioSessaoMs_ já
+        // foram resetados no passo (3) acima.
+        pimpl_->sessaoIdEmAnalise_ = sessaoId;
+        pimpl_->inicioSessaoMsEmAnalise_ = inicioSessaoMs;
+
+        pimpl_->diarizacaoLoteFuture_ = QtConcurrent::run([this,
+                                                           pcm = std::move(pcmSnapshot)]() mutable {
+            // (a) Escreve o WAV temp — a conversão float→int16 é CPU-bound, por
+            // isso roda FORA da main thread. Lê direto do SecureVec (nunca copia
+            // para um vector comum — perderia a garantia de zeroing do chamador).
+            auto wavR = escreverWavTemporario(pcm, audio::kSampleRate);
+            // LGPD: zera o PCM local assim que a escrita terminou (sucesso ou
+            // falha) — não segura o áudio biométrico além do necessário (o
+            // SecureVec também zeraria no dtor; explícito, como em diarizarLote).
+            if (!pcm.empty())
+                OPENSSL_cleanse(pcm.data(), pcm.size() * sizeof(float));
+
+            // (b) Volta para a thread do objeto: QProcess (dentro do
+            // AnalisadorSidecar) e IMotorTranscricao só podem ser tocados na
+            // thread que os possui (não thread-safe entre threads).
+            QMetaObject::invokeMethod(
+                this,
+                [this, wavR]() {
+                    if (!wavR) {
+                        qWarning() << "Foundation::pararSessao: falha ao escrever WAV "
+                                      "temporário para o sidecar (erro"
+                                   << static_cast<int>(wavR.error()) << ")";
+                        emit analisePosSessaoFalhou(nomeErroSidecar(wavR.error()));
+                        emit statusAlterado("Pronto");
+                        finalizarAnalisePosSessao();
+                        return;
+                    }
+                    pimpl_->wavPathSalvo_ = *wavR;
+
+                    // Libera VRAM ANTES do spawn do sidecar — whisperX+pyannote
+                    // pode precisar da GPU inteira, e o modelo STT residente
+                    // (ocioso enquanto não há captura ativa) não pode competir.
+                    if (pimpl_->motor)
+                        pimpl_->motor->descarregarModelo();
+
+                    QSettings settings;
+                    ParamsAnalise params;
+                    params.wavPath = pimpl_->wavPathSalvo_;
+                    params.minFalantes = 2; // 1 médico (fixo) + 1 paciente (fixo)
+                    params.maxFalantes =
+                        settings.value(SK::kDiarizacaoNFalantes, SK::kDiarizacaoNFalantesDefault)
+                            .toInt();
+                    params.device = "auto";
+                    // embeddingMedico/embeddingDim ficam no default (vazio/0) —
+                    // W-M3 preenche o perfil vocal do médico (fora do escopo
+                    // deste bloco).
+                    params.whisperDir = settings.value(SK::kSidecarWhisperDir).toString();
+                    params.alignDir = settings.value(SK::kSidecarAlignDir).toString();
+                    params.pyannoteDir = settings.value(SK::kSidecarPyannoteDir).toString();
+
+                    pimpl_->analisador_->analisar(params);
+                },
+                Qt::QueuedConnection);
+        });
+        return;
+    }
+
+    // ── Caminho LEGADO (fallback): diarização em LOTE C++ ─────────────────────────
+    if (!pimpl_->diarizadorLote_)
+        return; // nem sidecar nem diarizador em lote disponíveis — degrada graciosamente
 
     emit diarizacaoEmProgresso(true);
     emit statusAlterado("Processando falantes...");
@@ -1572,6 +1818,13 @@ void Foundation::setDiarizadorLote(IDiarizadorLote* diarizador) {
     // suprime a criação do MotorDiarizacaoSherpa de produção.
     if (diarizador)
         pimpl_->diarizadorLote_ = diarizador;
+}
+
+void Foundation::setAnalisadorPosSessao(IAnalisadorPosSessao* analisador) {
+    // W-M2 BLOCO 3: injeção da porta de análise pós-sessão (raw não-owning). Mesmo
+    // contrato de setDiarizadorLote — nullptr não limpa o owned, apenas não injeta.
+    if (analisador)
+        pimpl_->analisador_ = analisador;
 }
 
 void Foundation::definirSessaoAtual(int sessaoId) {

@@ -146,6 +146,16 @@ inline constexpr const char* kEmbeddingPathLegado = "lgpd/embedding_path_legado"
 // empacotado) fica para a fase de empacotamento — deferido, não faz parte de W-M2.
 inline constexpr const char* kSidecarComando = "sidecar/comando";
 
+// Sidecar Python — diretórios dos modelos locais consumidos pelo modo "diarize"
+// (contrato.py §0.2: modelos.{whisper_dir,align_dir,pyannote_dir}, obrigatórios).
+// Lidos em Foundation::pararSessao (BLOCO 3) ao montar ParamsAnalise. Default vazio:
+// quem POPULA de fato é a fase de download/empacotamento (W-M4, R1 deferido) — o
+// caminho real do sidecar só roda pós-W-M4; até lá o modo "diarize" falha com
+// ParamsInvalidos (contrato do sidecar), tratado como qualquer outro ErroSidecar.
+inline constexpr const char* kSidecarWhisperDir = "sidecar/whisper_dir";
+inline constexpr const char* kSidecarAlignDir = "sidecar/align_dir";
+inline constexpr const char* kSidecarPyannoteDir = "sidecar/pyannote_dir";
+
 // Sentinela de falante nao-identificado (embedding vazio ou extracao falhou).
 // Usado pelo pipeline de diarizacao e pela UI de lista de falantes. Nao conta
 // para o teto de pacientes (tratado como slot especial, nao como pessoa real).
