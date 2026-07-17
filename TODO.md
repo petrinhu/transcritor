@@ -2,7 +2,7 @@
 
 > Schema canônico `/tab_pendencias` (9 col + Notas). Linhas em **ordem de execução** (topo = primeiro). Coluna **Onda** = passos paralelizáveis de igual valor. Ordenado por topological(deps)+WSJF(prio/dif), política de ondas consolidada por Cosmo/COO (arch+PM) em 2026-05-28.
 
-**Total:** 411 IDs — 63 não-concluídos (39 ⏳ 1 🟡 5 💡), 331 ✅ concluídos (84.0%), 17 🚫 cancelados. Sincronizado automaticamente em 2026-07-17 por `scripts/sync_todo_header.sh`.
+**Total:** 414 IDs — 66 não-concluídos (42 ⏳ 1 🟡 5 💡), 331 ✅ concluídos (83.4%), 17 🚫 cancelados. Sincronizado automaticamente em 2026-07-17 por `scripts/sync_todo_header.sh`.
 
 **Não-concluídos restantes:** ⚠️ Ver **Auditoria 2026-06-16** logo abaixo — reinício estratégico (migração sherpa-onnx + reescrita do core STT). O backlog detalhado da reescrita virá do DESIGN aprovado. Já concluídos no código: 283 clang-format-sweep, 302 remover-motor-legado (mover p/ Concluídos). Segue pós-tag: 285 wiki 🟡. **Superseded:** 131b/340/341 (caminho CTranslate2 abandonado).
 
@@ -92,6 +92,14 @@ Auditoria bigtech focada (Workflow `wz2c6a71x`: **Fable orquestra + 5 auditores 
 
 ## Pendentes (ordem de execução)
 
+### 🧪 Experimento de validação LLM→SOAP (consulta real Carlos Alberto, 2026-07-17) — LÍDER EXECUTA
+| ID | Onda | Grupo | Descrição Técnica | Prioridade | Pré-requisito | Dificuldade | Status | Estado Auditado | Notas |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **EVAL-1** | — | QA | **Completar a matriz LLM × transcrição.** Grok ✅ feito (3 transcrições, em `testes_transcricao_audio/grok_expert_{nossa,speechnote,tribe}.md`). FALTA rodar o MESMO prompt (o enxuto) com as 3 transcrições em **Claude**, **ChatGPT** e **Gemini** → 9 saídas. Objetivo: ver se as divergências de fato (início 2010 vs 2018; cirurgia gástrica; altura; 2º fármaco) e de conclusão se mantêm entre LLMs ou são idiossincrasia do Grok. | ALTA | prompt enxuto (pronto) | Baixa | ⏳ Pendente | — | Líder faz nas webUI. Salvar cada saída em `testes_transcricao_audio/<llm>_<fonte>.md`. |
+| **EVAL-2** | — | QA | **Ground-truth humano: líder lê os SOAPs + recorda a consulta.** O líder É o médico real que conduziu a perícia → a memória dele é o gabarito mais próximo que temos. Ler as saídas, formar a "sensação" própria, e comparar: qual transcrição/LLM bateu mais com o que REALMENTE aconteceu na consulta (fatos certos, fatos perdidos, fatos inventados). Foco nos itens de alto risco (ideação/plano, cirurgia gástrica sim/não, início 2010/2018, fármacos/doses). | ALTA | EVAL-1 | Média | ⏳ Pendente | — | É a régua de ACURÁCIA real (WER/CER só mediram divergência). Fecha a lacuna "sem gabarito" de [[design_llm_soap_robustez_asr]]. |
+| **EVAL-3** | — | QA | **Consolidar o veredito do experimento** (após EVAL-1+2): qual pipeline (nossa vs Speech Note vs Tribe) + qual LLM dá o SOAP pericial mais fiel; e QUANTO a diarização da nossa ajudou de fato (hipótese atual: pouco em entrevista 1-a-1, mais em áudio difícil). Registrar em memória + decidir se calibra algo no pipeline (ex.: por que a nossa perdeu a cirurgia gástrica — VAD cortou? re-conferir). | MÉDIA | EVAL-1, EVAL-2 | Média | ⏳ Pendente | — | Alimenta a spec LLM→SOAP e o W-M3b (diarização). |
+
+### Pendentes técnicos (migração + resto)
 | ID | Onda | Grupo | Descrição Técnica | Prioridade | Pré-requisito | Dificuldade | Status | Estado Auditado | Notas |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **401** | W24 | INFRA | **SPIKE: provar whisperX+pyannote na voz do líder (medir ANTES de migrar)** — rodou pyannote community-1 na conversa real do líder (3 vozes + overlap) via container off-laptop. Descartável. | CRÍTICA | Gravação de 2 vozes (líder) | Média | ✅ Concluído | ✓ | **GO (2026-07-16):** separou médico×paciente, recuperou 3º com `num_speakers`, detectou overlap (sherpa dava 87 falantes). Correções: pyannote→GPU (RTF CPU 1.55), embedding=WeSpeaker, `exclusive_speaker_diarization`. Achados em design §12. → **plano `00f5986`**. |
