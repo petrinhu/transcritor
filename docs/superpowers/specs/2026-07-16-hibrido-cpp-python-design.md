@@ -46,14 +46,15 @@
 
 **BANCADA (Python, só dev/CI, nunca no runtime do usuário):** jiwer + pyannote.metrics medem WER/DER/cpWER contra o golden.
 
-## 4. Política de dispositivo (GPU/CPU)
+## 4. Política de dispositivo (GPU/CPU) — CORRIGIDA PELO SPIKE 2026-07-16
 
 Alocação POR COMPONENTE, configurável. Default no alvo 4GB:
-- **faster-whisper (ASR, pesado) → GPU** (onde a GPU paga; ID-399: GPU discreta via `GGML_VK_VISIBLE_DEVICES` no whisper.cpp ao vivo; no sidecar Python, o device é escolhido pela API do whisperX/torch).
-- **pyannote (diarização) → CPU** (leve; a auditoria mediu diarização ~2x mais rápida na CPU e liberando VRAM — ID-352).
-- **wav2vec2 (align) → CPU ou GPU** conforme sobra.
-- Ao vivo e final são **sequenciais** (o whisper.cpp libera a VRAM no stop) → nunca dois modelos na GPU juntos.
-- GPU generosa (8GB+): tudo na GPU (configurável).
+- **faster-whisper (ASR, pesado) → GPU** (onde a GPU paga; ID-399: GPU discreta via `GGML_VK_VISIBLE_DEVICES` no whisper.cpp ao vivo; no sidecar Python, `pipeline.to(torch.device("cuda"))`).
+- **pyannote (diarização) → GPU** ⚠️ **corrigido pelo spike:** o design antigo dizia CPU (extrapolando o sherpa/ID-352), mas o spike MEDIU pyannote community-1 na CPU = **RTF 1,55** (373s p/ 240s) → ~70 min p/ consulta de 45 min = inviável. Na GPU cai p/ ~0,15. Vai pra GPU.
+- **wav2vec2 (align) → GPU** conforme sobra.
+- Ao vivo e final são **sequenciais** (o whisper.cpp libera a VRAM no stop) → faster-whisper e pyannote se revezam na GPU, nunca juntos → cabe no 4GB.
+
+**Controle do nº de falantes (achado do spike + doc pyannote):** o spike mostrou que no modo AUTO o pyannote subestimou (achou 2 de 3, fundindo o falante marginal), mas com `num_speakers=3` achou os 3 corretamente. A API expõe `num_speakers` / `min_speakers` / `max_speakers`. **O UX "pessoas na consulta" (médico + paciente + 0-2 acompanhantes = 2-4) alimenta `min_speakers`/`max_speakers`** — é o jeito CERTO de fazer o que o ID-355 tentava com o `num_clusters` do sherpa. Os 2 falantes que importam (médico×paciente) são separados mesmo no auto.
 
 ## 5. Âncora do médico (DoctorLock → embedding pyannote)
 
@@ -99,3 +100,15 @@ Painel "Integrações/Chaves". Default = pyannote redistribuído por nós, **off
 - **Jurídico — PARECER FEITO 2026-07-16 (`2026-07-16-parecer-legal-pyannote-whisperx.md`): GO CONDICIONAL.** Redistribuir o pyannote community-1 embarcado (usuário sem token) = OK: CC-BY-4.0 (comercial ok) + o gate é só consentimento de e-mail (sem "do not redistribute"). Cadeia de código toda permissiva (CTranslate2/faster-whisper MIT, whisperX BSD-2, wav2vec2 PT `jonatasgrosman/...-portuguese` Apache-2.0 e NÃO-gated) — compatível com AGPL-3.0. **Condições vinculantes:** (1) atribuição CC-BY-4.0 no pacote+tela "Sobre" (reusar ID-298); (2) EULA segrega código AGPL × pesos CC-BY (sem downstream restrictions); (3) **runtime offline forçado** (`HF_HUB_OFFLINE=1` + `TRANSFORMERS_OFFLINE=1` + pesos por path local) + teste de ausência de egress (evidência LGPD); (4) arquivar print datado do gate; (5) **advogado humano ratifica antes do lançamento comercial** + **enquadramento ANVISA/SaMD** (software em saúde — fora de licenças, mas obrigatório pró go-to-market). **Spike interno = GO sem ressalva.**
 - **Risco de perf:** a diarização pyannote com overlap é a etapa mais lenta/menos confiável em fala sobreposta — ainda melhor que o atual, mas medir DER no áudio de 2 vozes.
 - **Dependência-mãe aceita:** o app passa a depender de um venv Python instalado. Habilita todo o resto.
+
+## 12. Achados do SPIKE (2026-07-16) — validação na voz real do líder
+
+Spike descartável (container podman, CPU, pyannote community-1) na gravação de 3 vozes com overlap. **Veredito: GO** (o líder confirmou a migração). Achados que a migração deve incorporar:
+- **Qualidade:** separa os 2 falantes dominantes (médico×paciente); no auto subestimou (2 de 3, fundiu o acompanhante marginal), mas com `num_speakers=3` achou os 3. **Overlap detectado** (2,5s) — o sherpa descartava. Escala: sherpa dava 87 p/ 2; pyannote dá 2-3 conforme a pista. Salto enorme.
+- **`num_speakers`/`min_speakers`/`max_speakers`:** o controle certo do nº de falantes (supersede o hack `num_clusters` do sherpa/ID-355). UX "pessoas na consulta" → `min/max_speakers`.
+- **Device: pyannote → GPU** (CPU RTF 1,55 = inviável; ver §4 corrigida).
+- **Embedding = WeSpeaker** (não CAM++ — o community-1 usa WeSpeaker + clustering VBx). A âncora do médico (§5) DEVE extrair o embedding de enrollment pelo mesmo WeSpeaker do sidecar.
+- **`output.exclusive_speaker_diarization`** (sem overlap) = o modo que casa com a transcrição (whisperX word-assignment). `output.speaker_diarization` (com overlap) = o marcador de fala simultânea. Usar os dois: exclusive p/ atribuir palavra→falante; speaker_diarization p/ marcar `[falando_juntos]`.
+- **Offline documentado:** `git clone` o modelo p/ disco + `Pipeline.from_pretrained('/path/local')` roda sem internet — cumpre a condição do CLO (§11) sem trabalho extra. Atribuição CC-BY (§11): citar Plaquet23 (segmentação) + Wang2023/WeSpeaker (embedding) + Landini2022 (VBx clustering).
+- **Pendência de medição rigorosa:** só medimos contagem + overlap, não DER real. Uma gravação anotada (quem-falou-quando) + jiwer/pyannote.metrics dá o DER/cpWER de verdade — vira wave inicial do plano de migração, não bloqueio.
+- **Infra do spike:** container `podman` (Python 3.11, `--memory=8g`, CPU), whisperX + pyannote instalados; scripts em `/var/tmp/transcritor-spike/`; áudio+gabarito em `~/.local/share/transcritor-golden/`. Reutilizável.
