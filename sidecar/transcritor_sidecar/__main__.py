@@ -13,28 +13,82 @@ os.environ["TRANSFORMERS_OFFLINE"] = "1"
 
 import json
 import sys
+from pathlib import Path
+from typing import Any
+
+from .contrato import MODELOS_OBRIGATORIOS_POR_MODO, ErroContrato, montar_erro, validar
+
+# Mapa fechado codigo->exit code. O CONTRATO (secao 0.1) diz que o JSON de
+# erro no stdout tem precedencia sobre o exit code quando ambos presentes --
+# o exit code aqui e um sinal SECUNDARIO (util pra script fake de teste e
+# pra log), nao a fonte de verdade do C++.
+CODIGO_PARA_EXIT = {
+    "PARAMS_INVALIDOS": 2,
+    "WAV_AUSENTE": 3,
+    "WAV_INVALIDO": 4,
+    "MODELO_AUSENTE": 5,
+    "SEM_GPU": 6,
+    "FALHA_INFERENCIA": 7,
+    "VERSAO_CONTRATO": 8,
+}
+
+
+def _emitir_erro(codigo: str, mensagem: str, fase: str, modo: str | None = None) -> int:
+    print(json.dumps(montar_erro(codigo, mensagem, fase, modo), ensure_ascii=False))
+    return CODIGO_PARA_EXIT[codigo]
 
 
 def main() -> int:
-    bruto = sys.stdin.read()
-    if not bruto.strip():
-        print(
-            json.dumps(
-                {
-                    "versao_contrato": 1,
-                    "ok": False,
-                    "modo": None,
-                    "erro": {
-                        "codigo": "PARAMS_INVALIDOS",
-                        "mensagem": "params ausentes (stdin vazio)",
-                        "fase": "parsing",
-                    },
-                },
-                ensure_ascii=False,
-            )
+    bruto_texto = sys.stdin.read()
+    if not bruto_texto.strip():
+        return _emitir_erro("PARAMS_INVALIDOS", "params ausentes (stdin vazio)", "parsing")
+
+    try:
+        bruto: Any = json.loads(bruto_texto)
+    except json.JSONDecodeError as exc:
+        return _emitir_erro("PARAMS_INVALIDOS", f"stdin nao e JSON valido: {exc}", "parsing")
+
+    try:
+        params = validar(bruto)
+    except ErroContrato as exc:
+        modo_bruto = bruto.get("modo") if isinstance(bruto, dict) else None
+        return _emitir_erro(exc.codigo, exc.mensagem, exc.fase, modo_bruto)
+
+    # (3) checagens baratas -- NENHUMA delas importa ML. So depois de todas
+    # passarem e que o import pesado (pipeline.py) acontece, la embaixo.
+    if not Path(params.wav).is_file():
+        return _emitir_erro(
+            "WAV_AUSENTE", f"wav nao encontrado: {params.wav}", "checagem", params.modo
         )
-        return 2
-    # TODO (passo 7): dispatch completo via contrato.validar + pipeline.executar.
+
+    modelos_dict = {
+        "whisper_dir": params.modelos.whisper_dir,
+        "align_dir": params.modelos.align_dir,
+        "pyannote_dir": params.modelos.pyannote_dir,
+    }
+    for campo in MODELOS_OBRIGATORIOS_POR_MODO[params.modo]:
+        caminho = modelos_dict[campo]
+        if not Path(caminho).exists():
+            return _emitir_erro(
+                "MODELO_AUSENTE",
+                f"modelos.{campo} nao existe: {caminho}",
+                "checagem",
+                params.modo,
+            )
+
+    # SEM_GPU (device="cuda" pedido explicitamente e indisponivel) so pode
+    # ser decidido depois de importar torch -- fica dentro de pipeline.py
+    # (import pesado), nao aqui.
+
+    # (4) so agora, lazy: o import pesado.
+    from .pipeline import executar
+
+    try:
+        saida = executar(params)
+    except Exception as exc:  # pragma: no cover - caminho pesado, sem teste rapido
+        return _emitir_erro("FALHA_INFERENCIA", str(exc), "inferencia", params.modo)
+
+    print(json.dumps(saida, ensure_ascii=False))
     return 0
 
 

@@ -35,7 +35,9 @@ _DEVICES_VALIDOS = frozenset({"cuda", "cpu", "auto"})
 
 # Campos de "modelos" obrigatorios por modo (plano secao 0.2: enroll so exige
 # pyannote_dir; diarize precisa dos tres, pois usa ASR+align+diarizacao).
-_MODELOS_OBRIGATORIOS = {
+# Publico (sem underscore): __main__.py reusa para a checagem barata de
+# existencia em disco, sem duplicar o conhecimento de quais campos importam.
+MODELOS_OBRIGATORIOS_POR_MODO = {
     "diarize": ("whisper_dir", "align_dir", "pyannote_dir"),
     "enroll": ("pyannote_dir",),
 }
@@ -114,7 +116,7 @@ def validar(bruto: dict[str, Any]) -> Params:
     modelos_bruto = _exigir(bruto, "modelos")
     if not isinstance(modelos_bruto, dict):
         raise ErroContrato("PARAMS_INVALIDOS", "campo 'modelos' deve ser um objeto")
-    for campo in _MODELOS_OBRIGATORIOS[modo]:
+    for campo in MODELOS_OBRIGATORIOS_POR_MODO[modo]:
         if not modelos_bruto.get(campo):
             raise ErroContrato(
                 "PARAMS_INVALIDOS", f"campo obrigatorio ausente: modelos.{campo}"
