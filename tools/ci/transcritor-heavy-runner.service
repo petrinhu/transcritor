@@ -1,0 +1,64 @@
+# Supervisor do runner do GitHub Actions conteinerizado que hospeda o job
+# pesado do Transcritor (.github/workflows/heavy.yml). Espelho literal de
+# glintfx-heavy-runner.service (mesma máquina, mesmo desenho já validado): unit
+# `systemd --user`, de propósito, NÃO uma unit de sistema em
+# /etc/systemd/system -- o runner self-hosted anterior desta máquina era
+# serviço de sistema e virou sobra difícil de rastrear. Uma user unit vive
+# junto da sessão do líder, se inspeciona com `systemctl --user` puro, e não
+# precisa de root pra instalar, subir, parar ou remover.
+#
+#     Instalar (o arquivo da unit fica no repositório, o systemd só linka pra ele):
+#       systemctl --user link  /home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/transcritor/tools/ci/transcritor-heavy-runner.service
+#       systemctl --user enable --now transcritor-heavy-runner
+#     Status, log, parar, remover:
+#       systemctl --user status  transcritor-heavy-runner
+#       journalctl --user -u transcritor-heavy-runner -f
+#       systemctl --user stop    transcritor-heavy-runner
+#       systemctl --user disable --now transcritor-heavy-runner
+#
+#     Restart=always aqui não é política de falha, é o ciclo NORMAL: o runner é
+#     `--ephemeral`, então sai limpo depois de exatamente um job e o supervisor
+#     sobe um container novo pro próximo. RestartSec=5 é, portanto, também o
+#     intervalo ocioso entre dois jobs enfileirados.
+#
+#     Duas ressalvas operacionais, iguais às da glintfx, ditas porque senão mordem:
+#       1. O `gh` lê o token do keyring de login, então esta unit só consegue
+#          mintar token de registro enquanto aquele keyring estiver destravado
+#          (na prática: enquanto o líder estiver logado). O lingering está
+#          ligado nesta conta, então a unit sobrevive ao fechamento de um
+#          terminal, mas depois de um logout completo ela entra em
+#          restart-loop inofensivo a cada 5s até a sessão voltar.
+#       2. Não precisa de nenhum alvo de rede próprio além do padrão; o
+#          container usa a bridge default do docker/podman.
+#
+#     ⚠️ Duas instâncias deste padrão coexistem agora nesta máquina
+#     (glintfx-heavy-runner + transcritor-heavy-runner) -- ver "Risco de
+#     concorrência" em tools/ci/README.md: nada aqui as coordena entre si, cada
+#     uma protege só o próprio container.
+
+[Unit]
+Description=transcritor heavy CI: ephemeral containerized GitHub Actions runner
+Documentation=file:///home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/transcritor/tools/ci/runner_up.sh
+After=network-online.target
+Wants=network-online.target
+# O ciclo efêmero reinicia o tempo todo por desenho, então o limite padrão de
+# taxa de partida do systemd acabaria desligando a unit por "reiniciando rápido
+# demais". Desligado. (Correção sobre o espelho da glintfx: esta chave pertence
+# à seção [Unit] nesta versão de systemd -- em [Service] o systemd emite
+# "Unknown key 'StartLimitIntervalSec', ignoring" e a proteção NÃO é aplicada,
+# confirmado ao vivo no primeiro `systemctl --user enable --now` desta unit.)
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/home/petrus/IDrive/Documentos/projetos_claudebrain/Projects/transcritor/tools/ci/runner_up.sh
+# Limpeza best-effort caso o cliente docker tenha morrido sem levar o container junto.
+ExecStopPost=-/usr/bin/docker rm -f transcritor-heavy-runner
+Restart=always
+RestartSec=5
+# Um job pode legitimamente demorar (whisper.cpp+GGML_VULKAN do zero a -j2); dá
+# tempo pro container em voo se encerrar antes do SIGKILL.
+TimeoutStopSec=180
+
+[Install]
+WantedBy=default.target

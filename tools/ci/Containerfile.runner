@@ -1,0 +1,90 @@
+# O runner self-hosted do GitHub Actions para o job pesado do Transcritor, como
+# imagem de container. Buildado EM CIMA da localhost/transcritor-ci:f44
+# (tools/ci/Containerfile.f44), então toda dependência de build já vem embutida e
+# o workflow NÃO precisa da chave `container:`: o processo do runner e os passos
+# do job compartilham esta mesma imagem -- exatamente o desenho que a glintfx já
+# validou (tools/ci/Containerfile.runner dela, no mesmo host). A alternativa
+# (runner no host criando um container de job) exigiria docker-in-docker ou um
+# socket do docker montado, que é maquinaria extra e uma porta de fuga do
+# container que não queremos numa máquina em que o líder trabalha.
+#
+# Como se usa (lado do host: tools/ci/runner_up.sh):
+#   tools/ci/build_runner_image.sh          # builda localhost/transcritor-runner:f44
+#   tools/ci/runner_up.sh                   # minta um token e roda UM runner efêmero
+# e, como serviço supervisionado, tools/ci/transcritor-heavy-runner.service
+# (`systemd --user`, Restart=always, porque um runner `--ephemeral` sai depois de
+# exatamente um job).
+#
+# Postura de segurança (o repositório é PÚBLICO -- `gh repo view` confirma
+# visibility=PUBLIC -- e o GitHub desaconselha explicitamente runner self-hosted
+# em repositório público porque um pull request de fork poderia, de outro modo,
+# rodar código arbitrário nesta máquina):
+#   1. .github/workflows/heavy.yml dispara SOMENTE em `push` na main e em
+#      `workflow_dispatch`. Não há gatilho de pull_request, logo um fork não
+#      alcança este runner de jeito nenhum. Esta é a mitigação principal.
+#   2. `--ephemeral`: um job por container, e o container é destruído. Nenhum
+#      estado sobrevive entre jobs.
+#   3. Sem socket do docker, sem $HOME do host, sem segredo montado (ver
+#      runner_up.sh).
+#   4. Usuário `runner` não-root, capabilities derrubadas, no-new-privileges.
+#
+# A versão do runner é FIXADA e verificada por checksum abaixo, MESMA versão que
+# a glintfx já pinou nesta máquina (2.336.0) -- reusar em vez de re-pesquisar.
+# Suba-a à mão (edite os dois ARGs) quando quiser uma release nova do
+# actions/runner; o `--disableupdate` em tools/ci/runner_entrypoint.sh impede o
+# runner de se auto-atualizar em silêncio.
+
+FROM localhost/transcritor-ci:f44
+
+ARG RUNNER_VERSION=2.336.0
+ARG RUNNER_SHA256=04cf0be1aff4c3ec3554466c39124ca250e3effd8873bb7e8d68535aa9505d5d
+
+# Deps de runtime do runner em si (aplicação .NET), além das deps de build já na
+# imagem base -- mesma lista da glintfx, mesmo motivo (ver Containerfile.f42
+# dela): libicu/openssl-libs/krb5-libs/zlib são shared libs do runtime .NET;
+# curl/tar baixam e desempacotam o tarball do runner; nodejs é exigido pelo
+# actions/checkout@v4 (é uma action JavaScript, precisa de um runtime Node
+# INDEPENDENTE do que o próprio runner já embarca em externals/node).
+RUN dnf -y install \
+        libicu \
+        openssl-libs \
+        krb5-libs \
+        zlib \
+        curl \
+        tar \
+        nodejs \
+    && dnf clean all
+
+# Usuário não-root. O runner do GitHub se recusa a rodar como root a menos que
+# RUNNER_ALLOW_RUNASROOT=1 esteja setado, e NÃO setamos: os passos do job
+# executam código do repositório (inclusive `cmake --build`, que baixa e compila
+# fontes de terceiros via FetchContent), então quanto menor o blast radius
+# dentro do container, melhor. uid 1001 evita colisão com as contas da imagem
+# base (mesmo uid que a glintfx usa, sem motivo pra divergir).
+RUN useradd --create-home --uid 1001 --shell /bin/bash runner
+
+USER runner
+WORKDIR /home/runner/actions-runner
+
+# Baixar, verificar, desempacotar. Feito como usuário `runner` pra todo arquivo
+# já nascer com o dono certo (sem camada de chown recursivo). O tarball é
+# apagado na mesma camada pra não inchar a imagem.
+RUN curl -fsSL -o runner.tar.gz \
+      "https://github.com/actions/runner/releases/download/v${RUNNER_VERSION}/actions-runner-linux-x64-${RUNNER_VERSION}.tar.gz" \
+    && echo "${RUNNER_SHA256}  runner.tar.gz" | sha256sum -c - \
+    && tar xzf runner.tar.gz \
+    && rm -f runner.tar.gz
+
+# _work é onde o runner faz o checkout do repositório. Dentro de um container
+# efêmero ele vai embora junto com o container.
+RUN mkdir -p /home/runner/_work
+
+COPY --chown=runner:runner runner_entrypoint.sh /home/runner/runner_entrypoint.sh
+
+USER root
+RUN echo "transcritor-runner:f44 (actions/runner ${RUNNER_VERSION} on transcritor-ci:f44)" \
+      > /etc/transcritor-runner-image \
+    && chmod 0755 /home/runner/runner_entrypoint.sh
+USER runner
+
+ENTRYPOINT ["/home/runner/runner_entrypoint.sh"]

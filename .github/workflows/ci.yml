@@ -1,0 +1,106 @@
+# CI leve do Transcritor -- roda no runner HOSPEDADO do GitHub (ubuntu-latest),
+# não no self-hosted pesado (heavy.yml). Dois gates independentes, em paralelo:
+#
+#   lint-and-scan : espelha os hooks de .pre-commit-config.yaml (mesma fonte
+#     única de verdade -- rodamos `pre-commit run --all-files` de verdade, não
+#     uma reimplementação paralela que divergiria da config local com o tempo)
+#     mais um scan de segredos de HISTÓRICO completo (ver comentário do step).
+#   quick-configure : smoke de configure-only (sem build pesado) que garante
+#     que o CMakeLists.txt ainda casa com as deps disponíveis num Fedora
+#     limpo -- roda no runner self-hosted porque é o único lugar com as libs de
+#     sistema (Qt6/ffmpeg/onnxruntime/vulkan) já instaladas; ver heavy.yml.
+#
+# Todo commit real dispara este job (push em main + todo PR) -- ao contrário do
+# heavy.yml, que é filtrado por paths, porque lint/estilo/segredos são baratos
+# de checar e um commit "só doc" também pode introduzir um segredo ou quebrar
+# yamllint.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  # lint-and-scan -- gates CI-now, sempre-verde. Ubuntu-latest, sem container
+  # próprio: instala só o que os hooks `repo: local` de .pre-commit-config.yaml
+  # esperam encontrar no PATH/em caminho absoluto (gitleaks, cppcheck,
+  # clang-format); os hooks de repositório pinado (pre-commit-hooks, yamllint)
+  # o próprio `pre-commit` resolve sozinho em venvs isoladas, sem instalação
+  # manual nossa -- não duplicar essa lógica aqui.
+  lint-and-scan:
+    name: lint & scan (pre-commit + secrets history)
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: "8.30.0"
+    steps:
+      - name: checkout
+        uses: actions/checkout@v4
+        with:
+          # Histórico completo: o step de gitleaks abaixo escaneia o histórico
+          # INTEIRO (--source .), não só o working tree -- pega segredo que foi
+          # commitado e depois removido. O hook local de gitleaks em
+          # .pre-commit-config.yaml só olha o staged diff (uso de git hook
+          # local, não serve pra isso em CI); este step é o gate real.
+          fetch-depth: 0
+
+      # gitleaks fixo em /usr/bin/gitleaks: o entry do hook local em
+      # .pre-commit-config.yaml está hardcoded nesse caminho absoluto
+      # (`entry: /usr/bin/gitleaks git --staged ...`) -- sem instalar exatamente
+      # ali, `pre-commit run --all-files` abaixo falharia com "not found", não
+      # com um achado de segredo de verdade. Baixado do tarball de release
+      # pinado (não curl|sh), verificado antes de instalar.
+      - name: install gitleaks (binário pinado, verificado)
+        run: |
+          curl -sSfL -o /tmp/gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -o /tmp/gitleaks_checksums.txt \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" /tmp/gitleaks_checksums.txt \
+            | (cd /tmp && sha256sum -c -)
+          sudo tar -xzf /tmp/gitleaks.tar.gz -C /usr/bin gitleaks
+          sudo chmod 0755 /usr/bin/gitleaks
+          gitleaks version
+
+      # cppcheck 2.x do apt: o hook local resolve `cppcheck` pelo PATH
+      # (language: system, sem caminho absoluto), então a versão exata não
+      # precisa bater com o cppcheck 2.20 do Fedora dev -- mesmas flags, mesmo
+      # gate de --error-exitcode=1.
+      - name: install cppcheck
+        run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends cppcheck
+
+      # clang-format >= 18: ubuntu-latest não garante isso no `clang-format`
+      # plano do PATH (pacote versionado, ex. clang-format-18); instala a
+      # versão pinada e symlinka por cima, pra o hook local (que chama
+      # `clang-format` sem sufixo) encontrar a versão certa -- mesmo requisito
+      # documentado no comentário do hook em .pre-commit-config.yaml
+      # ("binário do sistema, clang-format >= 18").
+      - name: install clang-format 18
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends clang-format-18
+          sudo ln -sf "$(command -v clang-format-18)" /usr/local/bin/clang-format
+          clang-format --version
+
+      - name: install pre-commit
+        run: pip install --quiet pre-commit
+
+      # Mirror real dos hooks -- fonte única de verdade é
+      # .pre-commit-config.yaml (nenhuma lista de checks duplicada aqui). Cobre
+      # trailing-whitespace/EOF/merge-conflict/large-files/case-conflict,
+      # yamllint --strict, cppcheck, clang-format --dry-run --Werror e o
+      # sync-todo-header (roda vazio se TODO.md não mudou no diff, mas
+      # --all-files o exercita mesmo assim).
+      - name: pre-commit run --all-files
+        run: pre-commit run --all-files --show-diff-on-failure
+
+      # TST-L1-SECRETS de verdade (histórico completo, --exit-code 1) --
+      # complementa o hook local acima (que só cobre o staged diff local, sem
+      # valor de CI). Mesmo padrão do lint-and-scan da glintfx
+      # (.github/workflows/ci.yml dela).
+      - name: gitleaks -- full history scan
+        run: gitleaks detect --source . --redact --no-banner --verbose --exit-code 1

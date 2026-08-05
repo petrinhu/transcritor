@@ -1,0 +1,172 @@
+# Gate pesado do Transcritor: configure + build + ctest completo, no runner
+# self-hosted conteinerizado desta máquina (tools/ci/). Espelha
+# .github/workflows/heavy.yml da glintfx (mesma máquina, mesmo runner
+# efêmero+cercado) -- mesma racional de segurança e de tetos de recurso, deps
+# trocadas pelas do Transcritor (Qt6/ffmpeg/onnxruntime/Vulkan em vez de
+# GLFW/RmlUi).
+#
+# TRIGGERS SÃO A FRONTEIRA DE SEGURANÇA. `push` na main (com filtro de paths) e
+# `workflow_dispatch` SOMENTE. NÃO há gatilho de pull_request, nem para
+# branches deste repositório: o repositório é PÚBLICO (`gh repo view` confirma
+# visibility=PUBLIC), e o GitHub avisa explicitamente que um runner self-hosted
+# em repositório público deixa o pull request de um fork executar código
+# arbitrário na máquina host. Tirar o gatilho tira o caminho de ataque; o
+# container efêmero e os privilégios derrubados são a segunda e a terceira
+# camadas, não a primeira. Não adicione `pull_request` aqui.
+#
+# FILTRO DE PATHS: sem ele todo commit acordaria o runner (inclusive commits só
+# de TODO.md/docs, que são a maior parte do tráfego deste repo -- mesmo
+# problema que a glintfx já documentou e resolveu do mesmo jeito em 2026-07-25).
+# `workflow_dispatch` fica como saída manual pra rodar mesmo assim.
+#
+# `-j2` É LITERAL, NUNCA `$(nproc)`. Dentro do container o nproc continua
+# reportando os 16 núcleos do host, então `-j$(nproc)` dispararia 16
+# compiladores sob o teto de 8 GiB de memória do container
+# (tools/ci/runner_up.sh: --memory=8g --memory-swap=8g --cpus=4) -- receita
+# exata do OOM que esta máquina já sofreu (ver glintfx).
+#
+# WITH_SHERPA_ONNX=OFF POR PADRÃO -- decisão desta migração, não um detalhe do
+# .woodpecker.yml (que roda com o default ON do CMakeLists.txt). Motivo: com
+# ON, cmake/SherpaOnnx.cmake baixa um tarball sherpa-onnx COM CUDA-12 (~200 MB
+# comprimido) MAIS as wheels NVIDIA (cublas/cudart/curand/cufft/cudnn/nvjitlink
+# -- a wheel cudnn sozinha passa de meio GB) -- multi-GB por run, sem nenhum
+# ganho de cobertura real, porque este container não tem GPU NVIDIA passada
+# (nem o host tem uma dedicada reservada pra CI) e o teste que exercitaria essa
+# lib não tem hardware pra rodar de verdade. cmake/SherpaOnnx.cmake e o
+# CMakeLists.txt (comentário "OFF: nada é linkado, código futuro fica atrás de
+# #ifdef HAS_SHERPA_ONNX") confirmam que OFF é uma configuração LIMPA e
+# suportada, não um workaround -- os .cpp que usam sherpa (motor_sherpa_whisper,
+# motor_diarizacao_sherpa) continuam nas SOURCES e compilam normalmente, só o
+# `target_link_libraries(... sherpa_onnx::cxx)` fica de fora. `workflow_dispatch`
+# expõe um input pra ligar isso sob demanda quando alguém quiser validar
+# especificamente aquele caminho (aceitando o custo de download).
+#
+# UM JOB POR VEZ NESTE RUNNER (é --ephemeral: um job, container destruído,
+# supervisor sobe outro). GATE DE MEMÓRIA -- "PRIORIDADE GLINTFX": não há
+# mutex explícito com o runner glintfx-heavy da mesma máquina (ficou pendente
+# na entrega anterior, precisaria editar o outro repositório), mas o PRIMEIRO
+# step de verdade deste job (tools/ci/wait_for_memory.sh, depois do checkout)
+# lê `MemAvailable` do HOST via /proc/meminfo -- verificado ao vivo que, sem
+# lxcfs, o container `--memory=8g` enxerga a memória REAL do host, não um
+# valor recortado pelo próprio cgroup (ver cabeçalho do script) -- e SÓ deixa
+# o build começar quando sobrar folga. Na prática isso dá à glintfx prioridade
+# de fato: ela não espera memória (não tem este gate), o transcritor espera se
+# a glintfx (ou o líder) já estiver consumindo. É uma garantia mais fraca que
+# um mutex de verdade (janela de corrida entre o gate liberar e o build
+# começar a alocar), mas resolve o caso comum sem tocar o repositório da
+# glintfx. Ver tools/ci/README.md "Risco de concorrência" pro detalhe
+# completo, incluindo por que o mutex `flock` continua como opção futura mais
+# forte, não implementada.
+name: heavy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'include/**'
+      - 'tests/**'
+      - 'cmake/**'
+      - 'CMakeLists.txt'
+      - 'tools/ci/**'
+      - '.github/workflows/heavy.yml'
+  workflow_dispatch:
+    inputs:
+      with_sherpa_onnx:
+        description: >-
+          Ligar WITH_SHERPA_ONNX=ON (baixa multi-GB de tarball+wheels CUDA;
+          ver comentário de cabeçalho deste workflow). Default OFF.
+        type: boolean
+        default: false
+
+concurrency:
+  group: heavy-${{ github.ref }}
+  cancel-in-progress: true
+
+# Token só-de-leitura. Este job só faz checkout, configura, builda e testa;
+# nada aqui publica artefato nem escreve de volta no repositório.
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: build & test (self-hosted)
+    runs-on: [self-hosted, linux, x64, transcritor-heavy]
+    # 120min do build/test em si + até 45min de espera do gate de memória
+    # (tools/ci/wait_for_memory.sh, default TRANSCRITOR_CI_MEM_MAX_WAIT_MIN) +
+    # folga -- sem essa margem o próprio timeout do job cortaria uma espera
+    # legítima de memória antes dela ter chance de liberar.
+    timeout-minutes: 180
+
+    steps:
+      # Fixado por SHA de commit completo, não a tag mutável `@v4` -- mesma
+      # racional SEC-CI-HARDEN da glintfx (heavy.yml dela): esta action roda
+      # DENTRO do container self-hosted desta máquina, um risco materialmente
+      # diferente da mesma action numa VM efêmera GitHub-hosted (ver ci.yml,
+      # que fica com `@v4` não-pinado de propósito -- esse é o nível
+      # "bem entendido e geralmente aceito"). SHA confirmado idêntico ao que a
+      # tag `v4` major resolve hoje (`gh api repos/actions/checkout/git/ref/tags/v4.4.0`).
+      - name: checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # GATE DE MEMÓRIA -- primeiro step de verdade do job (depois só do
+      # checkout, que é necessário pro próprio script existir no workspace).
+      # Roda ANTES do cache/configure de propósito: se a máquina está sob
+      # pressão (glintfx buildando, líder trabalhando), não faz sentido gastar
+      # I/O restaurando o cache do FetchContent enquanto ainda não há memória
+      # pra usá-lo. Falha o job (exit 1) se o timeout de espera estourar --
+      # ver tools/ci/wait_for_memory.sh e tools/ci/README.md "Risco de
+      # concorrência" pro racional completo (é o mecanismo de "prioridade
+      # glintfx", premissa /proc/meminfo=host verificada ao vivo, não suposta).
+      - name: gate de memória (espera RAM sobrar -- prioridade glintfx)
+        run: tools/ci/wait_for_memory.sh
+
+      # Cache do _deps do FetchContent (whisper.cpp+GGML_VULKAN+SPIRV-Headers,
+      # e qtkeychain quando o Fedora da imagem não tiver o pacote de sistema --
+      # ver CMakeLists.txt, tenta find_package antes). Sem isso, TODO run
+      # re-clonaria e re-compilaria whisper.cpp do zero: o runner é --ephemeral,
+      # então o filesystem do container não sobrevive entre jobs, e o cache do
+      # GitHub (actions/cache) é a única coisa que persiste. Chave com
+      # namespace "selfhosted-f44", diferente de qualquer chave "ubuntu-latest"
+      # que viesse a existir -- mesma disciplina da glintfx: os objetos
+      # cacheados são BUILDADOS (ABI de libc/compilador específica desta
+      # imagem), nunca reusar entre bases diferentes.
+      - name: cache FetchContent deps (whisper.cpp, SPIRV-Headers, qtkeychain)
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: build/_deps
+          key: fetchcontent-selfhosted-f44-${{ hashFiles('CMakeLists.txt') }}
+
+      # Toda dep de sistema (Qt6/ffmpeg/onnxruntime/vulkan/fftw/rnnoise/
+      # cppcheck/clang-tools-extra) já vem embutida na imagem do runner
+      # (tools/ci/Containerfile.f44) -- nenhum passo de instalação aqui. É o
+      # ganho da imagem pré-assada, igual à glintfx.
+      # Input do workflow_dispatch passado por env var, não interpolado direto
+      # no script `run:` -- disciplina padrão contra injection em workflow,
+      # ainda que este input específico seja `type: boolean` (só "true"/"false",
+      # escolhido em UI, não texto livre de PR/issue de terceiro).
+      - name: configure
+        env:
+          WITH_SHERPA_ONNX_INPUT: ${{ github.event.inputs.with_sherpa_onnx }}
+        run: |
+          with_sherpa="OFF"
+          if [ "${WITH_SHERPA_ONNX_INPUT}" = "true" ]; then
+            with_sherpa="ON"
+          fi
+          echo "WITH_SHERPA_ONNX=${with_sherpa}"
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DWITH_SHERPA_ONNX="${with_sherpa}" \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+
+      - name: build
+        run: cmake --build build -j2
+
+      # QT_QPA_PLATFORM=offscreen: a suíte QtTest deste projeto já roda
+      # headless por padrão (ID-252, mesma variável que .woodpecker.yml usa) --
+      # ao contrário da glintfx, NÃO precisa de xvfb-run aqui, porque não há
+      # janela real sendo aberta pelos testes.
+      - name: test
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ctest --test-dir build --output-on-failure --no-tests=error

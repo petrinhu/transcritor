@@ -1,0 +1,80 @@
+# Imagem de reprodução local do build pesado do Transcritor (FetchContent
+# whisper.cpp+Vulkan, sherpa-onnx opcional, Qt6, ffmpeg) sobre Fedora 44 --
+# a MESMA versão que .woodpecker.yml já usa (registry.fedoraproject.org/fedora:44),
+# "paridade com o ambiente de dev (Fedora 43/44 + Qt6.11)" (comentário original do
+# .woodpecker.yml). Build e uso À MÃO com docker (== podman-docker nesta máquina):
+#
+#   tools/ci/build_image.sh                        # builda localhost/transcritor-ci:f44
+#   docker run --rm -v "$PWD":/src -w /src localhost/transcritor-ci:f44 bash -c '<cmd>'
+#
+# Por que uma imagem pré-assada em vez de instalar a cada job: todo dep já vem
+# pronto, então um "dnf install" de alguns minutos vira um no-op contra o cache
+# local de imagens (rebuild só quando este arquivo muda). Espelha
+# tools/ci/Containerfile.f42 da glintfx (mesmo projeto que já resolveu o par
+# imagem-base + imagem-runner nesta máquina); a lista de pacotes abaixo é a MESMA
+# do job `configure`/`build`/`test` de .woodpecker.yml -- não reinventar, só portar
+# para GitHub Actions self-hosted.
+#
+# NÃO instala Xvfb/X: ao contrário da glintfx (testes abrem janela real), a suíte
+# QtTest do Transcritor já roda headless via QT_QPA_PLATFORM=offscreen (ID-252,
+# ver .woodpecker.yml job `test`) -- confirmado no arquivo, não suposto aqui.
+
+FROM fedora:44
+
+# EN: See the Portuguese header above for full context; this file mirrors
+#     glintfx's tools/ci/Containerfile.f42 layer-for-layer, adapted to the
+#     Transcritor's own dependency list (.woodpecker.yml jobs `configure`/`build`/
+#     `test`) instead of glintfx's GLFW/RmlUi stack.
+
+# RPM Fusion free -- ffmpeg-devel (com codecs) não vem no repo Fedora padrão;
+# .woodpecker.yml já resolve isso do mesmo jeito (rpmfusion-free-release antes do
+# dnf install de ffmpeg-devel). Uma única transação dnf depois: menos camadas,
+# rebuild-a-partir-do-cache mais rápido quando só a lista de pacotes muda.
+RUN dnf -y install dnf-plugins-core \
+    && dnf -y install \
+        "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm" \
+    && dnf -y install \
+        git \
+        gcc-c++ \
+        cmake \
+        ninja-build \
+        pkgconf-pkg-config \
+        qt6-qtbase-devel \
+        qt6-qtmultimedia-devel \
+        qt6-qttools-devel \
+        qt6-qtwayland-devel \
+        qtkeychain-qt6-devel \
+        openssl-devel \
+        rnnoise-devel \
+        onnxruntime-devel \
+        fftw-devel \
+        ffmpeg-devel \
+        vulkan-loader-devel \
+        vulkan-headers \
+        glslc \
+        # mesa-vulkan-drivers: NÃO está na lista do .woodpecker.yml -- adicionado
+        # aqui porque traz o ICD lavapipe (Vulkan por software, sem GPU real). Sem
+        # ele, GGML_VULKAN=ON (default do CMakeLists.txt) compila normalmente mas
+        # `vkEnumeratePhysicalDevices` não acha NENHUM dispositivo no container, e
+        # o caminho de código Vulkan nunca é exercitado em runtime pelos testes --
+        # com lavapipe, ele é, ainda que devagar. Efeito colateral aceito: CI cobre
+        # o code path GPU mesmo sem hardware, coerente com o alvo "app distribuível
+        # para todo hardware" do projeto (memória feedback_app_distribuivel_canonico).
+        mesa-vulkan-drivers \
+        cppcheck \
+        clang-tools-extra \
+        # unzip/patchelf: NÃO usados por padrão no job pesado (WITH_SHERPA_ONNX=OFF
+        # em CI, ver .github/workflows/heavy.yml) -- mantidos para o override manual
+        # via workflow_dispatch, que baixa o tarball CUDA do sherpa-onnx
+        # (cmake/SherpaOnnx.cmake exige os dois: "WITH_SHERPA_ONNX=ON exige 'unzip'"
+        # / "...exige 'patchelf'"). Custo de imagem desprezível (< 1 MB juntos).
+        unzip \
+        patchelf \
+        # procps-ng: ps/top dentro do container ao diagnosticar job travado.
+        procps-ng \
+    && dnf clean all
+
+# Marcador de sanidade -- confirma a imagem certa via
+# `docker run --rm localhost/transcritor-ci:f44 cat /etc/transcritor-ci-image`.
+RUN echo "transcritor-ci:f44 (fedora:44, imagem de reprodução local do build pesado)" \
+    > /etc/transcritor-ci-image
