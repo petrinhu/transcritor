@@ -17,6 +17,7 @@ saida normalizada via normalizacao.py, erros tipados via ErroContrato).
 from __future__ import annotations
 
 import gc
+import logging
 import sys
 from importlib.metadata import PackageNotFoundError, version as versao_pacote
 
@@ -44,6 +45,46 @@ _FASES = {
 def _progresso(fase: str) -> None:
     pct = _FASES.get(fase, 0)
     print(f"PROGRESSO {fase} {pct}", file=sys.stderr, flush=True)
+
+
+# Loggers que as libs de ML usam para despejar mensagem/warning. Se qualquer
+# um deles tiver handler apontando pro STDOUT, o log vaza no mesmo stdout do
+# JSON do contrato e quebra o ``json.loads`` do lado C++.
+_LOGGERS_DE_LIBS = (
+    "",  # root
+    "whisperx",
+    "pyannote",
+    "pyannote.audio",
+    "pytorch_lightning",
+    "lightning",
+    "lightning.pytorch",
+    "lightning_fabric",
+    "transformers",
+    "torch",
+    "speechbrain",
+    "faster_whisper",
+    "ctranslate2",
+    "torchaudio",
+)
+
+
+def _rotear_logs_para_stderr() -> None:
+    """Garante que TODO log das libs de ML saia no stderr, nunca no stdout.
+
+    ``StreamHandler`` captura o objeto de stream na CRIACAO -- um handler
+    criado com ``sys.stdout`` no import da lib continua escrevendo no stdout
+    real mesmo sob ``redirect_stdout`` (que so reata o nome ``sys.stdout``).
+    Por isso o redirect de ``__main__`` (que pega os ``print()`` diretos) NAO
+    basta: aqui removemos os handlers proprios desses loggers e forcamos a
+    propagacao pro root, cujo unico handler escreve no stderr.
+    """
+    logging.basicConfig(stream=sys.stderr, force=True)
+    for nome in _LOGGERS_DE_LIBS:
+        logger = logging.getLogger(nome)
+        for handler in list(logger.handlers):
+            logger.removeHandler(handler)
+        if nome:  # root ja recebeu o handler-de-stderr via basicConfig
+            logger.propagate = True
 
 
 def _liberar_memoria() -> None:
@@ -238,24 +279,46 @@ def _extrair_embedding_wespeaker(pipe: Pipeline, wav_path: str, device: str) -> 
             "carga",
         )
 
-    import torchaudio
-
-    forma_onda, taxa_amostragem = torchaudio.load(wav_path)
-    if forma_onda.shape[0] > 1:
-        forma_onda = forma_onda.mean(dim=0, keepdim=True)  # downmix pra mono
+    # Carrega pelo MESMO mecanismo do diarize (whisperx.load_audio -> ffmpeg
+    # -> np.float32 mono 16000 Hz). NAO usar torchaudio.load: no app
+    # distribuivel offline o torchaudio (torch 2.9) pode nao ter backend de
+    # decode (soundfile/sox) instalado e falha com "Couldn't find appropriate
+    # backend to handle uri ...". O ffmpeg do whisperx e o loader robusto ja
+    # provado no caminho de diarizacao; a taxa ja sai 16000 Hz mono.
+    audio = whisperx.load_audio(wav_path)
+    taxa_amostragem = 16000
+    forma_onda = torch.from_numpy(audio).unsqueeze(0)  # (1, amostras)
 
     taxa_alvo = pipe._embedding.sample_rate
     if taxa_amostragem != taxa_alvo:
-        forma_onda = torchaudio.functional.resample(forma_onda, taxa_amostragem, taxa_alvo)
+        # resample e matematica pura de tensor -- NAO precisa de backend de
+        # arquivo, entao o import aqui e seguro mesmo sem soundfile/sox.
+        import torchaudio.functional as F_audio
+
+        forma_onda = F_audio.resample(forma_onda, taxa_amostragem, taxa_alvo)
 
     lote = forma_onda.unsqueeze(0)  # (1, 1, amostras)
     embedding = pipe._embedding(lote)[0]
     return embedding.tolist(), int(embedding.shape[0])
 
 
+def _compute_type_efetivo(params: Params, device: str) -> str:
+    """compute_type a passar pro CTranslate2. O lado C++ (DetectorGPU) decide
+    por VRAM e manda em ``params.compute_type`` -- quando presente, OBEDECE.
+
+    Ausente (chamada legada / sem detector) -> fallback SEGURO pro alvo 4GB
+    (RTX 3050): ``int8`` mesmo em cuda. NUNCA ``float16`` por default -- o
+    large-v3 em float16 (~3GB) estoura os 4GB. Quem quer float16 pede
+    explicitamente (GPU maior), o default nunca arrisca OOM.
+    """
+    if params.compute_type is not None:
+        return params.compute_type
+    return "int8"
+
+
 def _executar_diarize(params: Params) -> dict[str, object]:
     device = _resolver_device(params.device)
-    compute_type = "float16" if device == "cuda" else "int8"
+    compute_type = _compute_type_efetivo(params, device)
 
     _progresso("carga_asr")
     modelo_asr = whisperx.load_model(
@@ -270,8 +333,20 @@ def _executar_diarize(params: Params) -> dict[str, object]:
     _liberar_memoria()
 
     _progresso("alinhamento")
+    # O app e distribuivel com modelos como dirs PLANOS (config.json +
+    # pytorch_model.bin + vocab.json + preprocessor_config.json lado a lado),
+    # NAO como cache HF (layout ``models--org--nome/snapshots/...``). O
+    # parametro ``model_dir`` do whisperX e cache_dir do HF -- passar o dir
+    # plano ali faz ``from_pretrained`` procurar o layout de cache e falhar
+    # offline ("could not be found in huggingface"). A via correta e passar o
+    # path local como ``model_name``: ``from_pretrained(<path>)`` do
+    # transformers carrega direto do dir plano. ``model_cache_only=True``
+    # (=local_files_only) reforca o offline puro alem do HF_HUB_OFFLINE global.
     modelo_align, meta_align = whisperx.load_align_model(
-        language_code=params.idioma, device=device, model_dir=params.modelos.align_dir
+        language_code=params.idioma,
+        device=device,
+        model_name=params.modelos.align_dir,
+        model_cache_only=True,
     )
     resultado = whisperx.align(
         resultado["segments"], modelo_align, meta_align, audio, device, return_char_alignments=False
@@ -339,6 +414,7 @@ def _executar_enroll(params: Params) -> dict[str, object]:
 
 def executar(params: Params) -> dict[str, object]:
     """Ponto de entrada unico chamado por ``__main__.py`` (import lazy)."""
+    _rotear_logs_para_stderr()
     if params.modo == "enroll":
         return _executar_enroll(params)
     return _executar_diarize(params)

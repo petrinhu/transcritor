@@ -11,6 +11,7 @@ import os
 os.environ["HF_HUB_OFFLINE"] = "1"
 os.environ["TRANSFORMERS_OFFLINE"] = "1"
 
+import contextlib
 import json
 import sys
 from pathlib import Path
@@ -80,11 +81,20 @@ def main() -> int:
     # ser decidido depois de importar torch -- fica dentro de pipeline.py
     # (import pesado), nao aqui.
 
-    # (4) so agora, lazy: o import pesado.
-    from .pipeline import executar
-
+    # (4) so agora, lazy: o import pesado + a execucao. whisperx/pyannote/
+    # pytorch-lightning imprimem banners e progresso DIRETO no stdout (ex.:
+    # "Performing voice activity detection using Pyannote..."). Como o stdout
+    # do sidecar carrega SO o JSON do contrato (o C++ faz json.loads dele),
+    # todo esse ruido e desviado pro stderr via redirect_stdout. Os prints de
+    # progresso proprios (_progresso) ja vao explicitamente pro stderr; os
+    # logs via logging sao roteados em pipeline._rotear_logs_para_stderr.
+    # O import fica DENTRO do redirect tambem: alguns imports de lib imprimem
+    # avisos no stdout ja no carregamento.
     try:
-        saida = executar(params)
+        with contextlib.redirect_stdout(sys.stderr):
+            from .pipeline import executar
+
+            saida = executar(params)
     except ErroContrato as exc:  # pragma: no cover - caminho pesado, sem teste rapido
         # pipeline.py levanta ErroContrato tipado (ex.: SEM_GPU, MODELO_AUSENTE)
         # quando a causa da falha ja e conhecida -- preserva o codigo exato
@@ -93,6 +103,8 @@ def main() -> int:
     except Exception as exc:  # pragma: no cover - caminho pesado, sem teste rapido
         return _emitir_erro("FALHA_INFERENCIA", str(exc), "inferencia", params.modo)
 
+    # Fora do redirect: sys.stdout ja foi restaurado -> o JSON vai pro stdout
+    # REAL, a unica coisa que o parser C++ deve encontrar la.
     print(json.dumps(saida, ensure_ascii=False))
     return 0
 

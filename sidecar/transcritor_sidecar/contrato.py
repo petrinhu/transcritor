@@ -33,6 +33,13 @@ CODIGOS_ERRO = frozenset(
 _MODOS_VALIDOS = frozenset({"diarize", "enroll"})
 _DEVICES_VALIDOS = frozenset({"cuda", "cpu", "auto"})
 
+# compute_type do CTranslate2 (faster-whisper por baixo do whisperX). O lado
+# C++ (DetectorGPU) escolhe por VRAM e passa aqui; o sidecar OBEDECE. Enum
+# fechado -- qualquer outro valor e PARAMS_INVALIDOS (nunca repassado cru pro
+# CTranslate2, que abortaria com erro opaco de runtime). Ausente = None: o
+# pipeline aplica um fallback seguro pro alvo 4GB (int8), nunca float16.
+_COMPUTE_TYPES_VALIDOS = frozenset({"int8", "float16", "int8_float16", "float32"})
+
 # Campos de "modelos" obrigatorios por modo (plano secao 0.2: enroll so exige
 # pyannote_dir; diarize precisa dos tres, pois usa ASR+align+diarizacao).
 # Publico (sem underscore): __main__.py reusa para a checagem barata de
@@ -74,6 +81,7 @@ class Params:
     embedding_medico: list[float] | None = None
     embedding_medico_dim: int = 0
     batch_size: int = 8
+    compute_type: str | None = None
     timeout_interno_s: int = 600
 
 
@@ -144,6 +152,14 @@ def validar(bruto: dict[str, Any]) -> Params:
             f"mas embedding_medico_dim={embedding_medico_dim}",
         )
 
+    compute_type = bruto.get("compute_type")
+    if compute_type is not None and compute_type not in _COMPUTE_TYPES_VALIDOS:
+        raise ErroContrato(
+            "PARAMS_INVALIDOS",
+            f"compute_type invalido: {compute_type!r} "
+            f"(esperado int8|float16|int8_float16|float32)",
+        )
+
     return Params(
         versao_contrato=versao,
         modo=modo,
@@ -156,6 +172,7 @@ def validar(bruto: dict[str, Any]) -> Params:
         embedding_medico=embedding_medico,
         embedding_medico_dim=embedding_medico_dim,
         batch_size=bruto.get("batch_size", 8),
+        compute_type=compute_type,
         timeout_interno_s=bruto.get("timeout_interno_s", 600),
     )
 

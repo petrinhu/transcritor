@@ -93,7 +93,12 @@ def test_diarize_e2e_sobre_golden_do_lider():
         },
         "min_speakers": 2,
         "max_speakers": 4,
-        "batch_size": 8,
+        # Reflete o que o C++ (DetectorGPU) mandaria num alvo 4GB (RTX 3050):
+        # int8 + batch_size=1. float16 large-v3 estouraria os 4GB. Se este
+        # E2E passa com int8/1, e a prova de que o pipeline cabe no hardware
+        # de referencia, nao so numa GPU generosa.
+        "compute_type": "int8",
+        "batch_size": 1,
     }
     saida = _rodar_sidecar(params, timeout_s=900)
 
