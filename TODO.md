@@ -525,3 +525,12 @@ Auditoria bigtech focada (Workflow `wz2c6a71x`: **Fable orquestra + 5 auditores 
 ---
 
 *Reordenado 2026-05-28 por Opus 4.8 via `/tab_pendencias --reorder` (Cosmo/COO + software-architect + product-manager). Schema canônico + Notas preservadas. Histórico de auditorias nas memórias `auditoria_2026_05_2x.md`.*
+
+---
+
+## INBOX (descobertas não priorizadas)
+
+Descobertas na **1ª verificação pesada real do W-M1** (sidecar E2E no container sobre o golden, 2026-08-05). Os 3 são correção de código no sidecar/C++, não patch de orquestrador:
+- **WM1-FIX-VRAM**: sidecar deve ler `compute_type` do contrato — hoje `pipeline.py:258` fixa `float16` na GPU → OOM em 4GB (alvo). DECISÃO do líder (2026-08-05): **C++ (DetectorGPU) escolhe `compute_type`+`batch_size` por VRAM e passa no JSON; o sidecar obedece**. Toca `pipeline.py:258` + `contrato.py` (novo campo) + lado C++ (DetectorGPU→contrato). Prova: teste pesado passa com int8+batch=1 no 4GB.
+- **WM1-FIX-ALIGN**: `whisperx.load_align_model(model_dir=X)` usa X como *cache_dir* HF (formato `models--…`), não como path do modelo → o dir local flat NÃO carrega offline (`--network=none`). Fix: pipeline passa o path local como `model_name` (robusto p/ app distribuível offline). Toca `pipeline.py:273`.
+- **WM1-FIX-STDOUT**: logs do whisperX/pyannote/lightning **vazam pro stdout** e corrompem o JSON do contrato → quebraria o parser C++ (W-M2) em produção. Fix: forçar todo logging/stdout das libs pra stderr; stdout = só o JSON final. Toca `pipeline.py` + `__main__.py`.
