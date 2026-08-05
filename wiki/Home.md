@@ -85,7 +85,7 @@ Esta wiki nunca duplica o conteúdo extenso. Os documentos canônicos são:
 
 ## Repositório e contato
 
-- **Repositório:** `codeberg.org/petrinhu/transcritor`
+- **Repositório:** `github.com/petrinhu/transcritor`
 - **Autor:** Dr. Petrus Silva Costa
 - **Licença:** [AGPL-3.0](../src/branch/main/LICENSE.md)
 

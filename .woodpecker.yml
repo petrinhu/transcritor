@@ -1,6 +1,6 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # Woodpecker CI — Transcritor Médico (C++23 / Qt6 / Fedora)
-# Repo: codeberg.org/petrinhu/transcritor   |   ID-207 (W7)
+# Repo: github.com/petrinhu/transcritor   |   ID-207 (W7)
 #
 # Por que Woodpecker (e não Forgejo Actions): runner self-hosted já apontado pra
 # Codeberg (memória cross-project woodpecker-ci), modelo de steps + volume de

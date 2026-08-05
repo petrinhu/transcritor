@@ -81,7 +81,7 @@ sudo dnf install qt6-qtmultimedia-devel qt6-qtwayland-devel cmake gcc-c++ \
 
 ### 2. Compilação e Execução
 ```bash
-git clone --recursive https://codeberg.org/drpetrus/voice-medical-transcriber.git
+git clone --recursive https://github.com/petrinhu/transcritor.git
 cd voice-medical-transcriber
 mkdir build && cd build
 cmake .. && make -j$(nproc)
@@ -174,7 +174,7 @@ Manage project tasks and dependencies:
 *   **Tecnologias:** C++23, Qt6, sherpa-onnx (Whisper large-v3 + pyannote/CAM++), ONNX Runtime.
 *   **Licença:** GNU Affero General Public License v3.0 (AGPL-3.0).
 *   **Contato:** [psilva.md@gmail.com](mailto:psilva.md@gmail.com)
-*   **Repositório:** [Codeberg/drpetrus/voice-medical-transcriber](https://codeberg.org/drpetrus/voice-medical-transcriber)
+*   **Repositório:** [GitHub/petrinhu/transcritor](https://github.com/petrinhu/transcritor)
 
 ---
 *Forks e sugestões técnicas são bem-vindos via repositório oficial.*

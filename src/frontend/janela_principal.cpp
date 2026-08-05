@@ -1653,7 +1653,7 @@ void JanelaPrincipal::sobre() {
         "Focado em privacidade médica (LGPD) e produtividade clínica.</p>"
         "<p><b>Contato:</b> <a href='mailto:psilva.md@gmail.com'>psilva.md@gmail.com</a><br>"
         "<b>Repositório:</b> <a "
-        "href='https://codeberg.org/drpetrus/voice-medical-transcriber'>Codeberg (Forks & "
+        "href='https://github.com/petrinhu/transcritor'>GitHub (Forks & "
         "Sugestões)</a></p>");
 }
 void JanelaPrincipal::abrirArquivo() {}

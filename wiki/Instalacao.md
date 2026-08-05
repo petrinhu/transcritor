@@ -61,7 +61,7 @@ O que cada grupo cobre:
 ## 2. Obter o código
 
 ```bash
-git clone https://codeberg.org/petrinhu/transcritor.git
+git clone https://github.com/petrinhu/transcritor.git
 cd transcritor
 ```
 

@@ -591,7 +591,7 @@ set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_SOURCE_DIR}/LICENSE.md")
 # OpenBLAS/QtKeychain), MIT (pyannote-seg). String fixada pelo devops-sre; o CLO
 # pode refinar a enumeração depois se necessário.
 set(CPACK_RPM_PACKAGE_LICENSE "AGPLv3 and LGPLv3 and LGPLv2+ and ASL 2.0 and BSD and MIT")
-set(CPACK_RPM_PACKAGE_URL "https://codeberg.org/petrinhu/transcritor")
+set(CPACK_RPM_PACKAGE_URL "https://github.com/petrinhu/transcritor")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Transcritor médico offline (STT + diarização, AGPL-3.0)")
 
 include(CPack)
