@@ -6,7 +6,7 @@
 
 ## Visao Geral
 
-O Transcritor Medico e a **ponte entre a consulta gravada e o prontuario SOAP**. O produto entrega uma transcricao diarizada com timestamps; o medico exporta o resultado e cola numa LLM externa (ChatGPT, Claude, etc.) que monta o prontuario com raciocinio clinico (~90% psiquiatria). A LLM nao e parte do app -- o app e 100% offline e zero-cloud.
+O Transcritor Medico e a **ponte entre a consulta gravada e o prontuario SOAP**. O produto entrega uma transcricao diarizada com timestamps; o medico exporta o resultado e cola numa LLM externa (ChatGPT, Claude, etc.) que monta o prontuario com raciocinio clinico (qualquer especialidade medica). A LLM nao e parte do app -- o app e 100% offline e zero-cloud.
 
 Fluxo principal: gravar consulta → transcricao ao vivo (linha provisoria) → diarizacao em lote pos-stop → exportar SRT + TXT diarizado → LLM externa → prontuario SOAP.
 

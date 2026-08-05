@@ -19,7 +19,7 @@ completo (regras, contratos, especificações jurídicas), siga os links para `d
 O Transcritor Médico é um aplicativo **desktop** que grava consultas clínicas, gera
 uma **transcrição diarizada com timestamps** e exporta o resultado para que o médico
 cole numa LLM externa (ChatGPT, Claude, etc.) e obtenha o prontuário SOAP pronto,
-com foco em psiquiatria. Nenhum áudio ou texto sai da máquina.
+para qualquer especialidade médica. Nenhum áudio ou texto sai da máquina.
 
 Fluxo: gravar consulta → transcrição ao vivo (linha provisória) → diarização em lote
 pós-stop → exportar SRT + TXT diarizado → LLM externa → prontuário SOAP. A LLM
