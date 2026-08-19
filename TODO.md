@@ -1,4 +1,9 @@
-# TODO — Transcritor Médico (tabela de pendências)
+> **ESTRUTURA CANÔNICA DO ARQUIVO — NÃO QUEBRAR A TABELA:** (1) **Comentários e instruções** (só no cabeçalho, acima da tabela) · (2) **TABELA UNIFICADA** (exatamente uma tabela markdown de trabalho: `| ID | Onda | … | Status |`) · **EOF** imediatamente após a última linha da tabela. **Proibido:** segunda tabela; linha em branco **dentro** da tabela (o Markdown parte o arquivo em várias tabelas); qualquer seção de checklist/INBOX/WSJF **depois** da tabela (isso vai no cabeçalho).
+
+# TODO — Transcritor Médico
+
+> Título original deste arquivo antes da unificação de 2026-08-19: `TODO — Transcritor Médico (tabela de pendências)`. Preservado aqui; o H1 passou à forma canônica `# TODO — <projeto>` do modelo.
+
 
 > Schema canônico `/tab_pendencias` (9 col + Notas). Linhas em **ordem de execução** (topo = primeiro). Coluna **Onda** = passos paralelizáveis de igual valor. Ordenado por topological(deps)+WSJF(prio/dif), política de ondas consolidada por Cosmo/COO (arch+PM) em 2026-05-28.
 
@@ -90,18 +95,71 @@ Auditoria bigtech focada (Workflow `wz2c6a71x`: **Fable orquestra + 5 auditores 
 
 ---
 
+## Estrutura deste arquivo (canônico)
+
+1. **Comentários e instruções** (esta seção e tudo acima da tabela).
+2. **TABELA UNIFICADA** (única tabela markdown de trabalho do repositório).
+3. **EOF**: nada depois da última linha da tabela (sem segunda tabela, sem INBOX-tabela, sem seção de checklist abaixo).
+
+Proibido: linha em branco **dentro** da tabela (quebra o markdown em várias tabelas); segunda tabela de pendências; checklist paralelo.
+
+**Schema deste projeto: 10 colunas** (`ID | Onda | Grupo | Descrição Técnica | Prioridade | Pré-requisito | Dificuldade | Status | Estado Auditado | Notas`). É o schema que o Transcritor sempre usou, com a coluna `Notas` a mais; **não** foi trocado pelo de 9 colunas do modelo `loucura_c_asm`. O que a unificação de 2026-08-19 copiou do modelo é a **forma** (uma tabela só, sem linha em branco no meio, EOF logo depois), não o número de colunas.
+
+---
+
+## Unificação de 2026-08-19 (o que mudou, e por quê)
+
+Ordem do líder, verbatim: *"unificar em tabela única, mergear arquivos paralelos com outras tabelas, refazer a fatoração wsjf"*, tendo como MODELO o `loucura_c_asm/TODO.md`.
+
+Este arquivo tinha **três blocos de tabela com o MESMO cabeçalho de 10 colunas**, separados só por título de seção: `🧪 Experimento` (3 itens), `Pendentes técnicos` (341 itens) e `Concluídos` (71 itens). Não eram três tabelas diferentes: era **a mesma tabela com o cabeçalho repetido três vezes**. Agora é **um cabeçalho só e 415 linhas contíguas**.
+
+**Os 71 itens `✅ Concluído` continuam na tabela, com o Status deles.** Decisão do líder em 2026-08-19: item já concluído **entra na tabela única com o Status dele**; não vira bullet e não é descartado. Para achar o que está vivo, filtre pela coluna `Status`; para achar o que fechou, procure `✅ Concluído`.
+
+**Os três títulos que separavam os blocos subiram para cá**, porque título de seção no meio da tabela é exatamente o que a partia:
+
+- **`### 🧪 Experimento de validação LLM→SOAP (consulta real Carlos Alberto, 2026-07-17) — LÍDER EXECUTA`**: os 3 itens `EVAL-1`, `EVAL-2` e `EVAL-3`, que abrem a tabela. Quem executa é o líder.
+- **`### Pendentes técnicos (migração + resto)`**: o corpo do backlog, de `401` até `223`.
+- **`## Concluídos`**: as 71 linhas fechadas, no fim da tabela, do `00` ao `285`.
+
+⚠️ **Efeito medido da fragmentação, e é o motivo de ela não poder voltar:** enquanto os três blocos existiram, o `todo_health` enxergava **3 itens** neste projeto (ele encerra a leitura no primeiro cabeçalho repetido), e os outros 412 eram invisíveis para toda a ferramentaria. Depois da unificação ele enxerga os 415.
+
+---
+
 ## Pendentes (ordem de execução)
 
 ### 🧪 Experimento de validação LLM→SOAP (consulta real Carlos Alberto, 2026-07-17) — LÍDER EXECUTA
+> 📌 **A tabela de trabalho não fica mais aqui.** Ela é a **TABELA UNIFICADA** no fim do arquivo, e é a única do repositório. Os itens `EVAL-*` são as três primeiras linhas dela.
+
+
+### Pendentes técnicos (migração + resto)
+
+---
+
+## Concluídos
+
+
+---
+
+*Reordenado 2026-05-28 por Opus 4.8 via `/tab_pendencias --reorder` (Cosmo/COO + software-architect + product-manager). Schema canônico + Notas preservadas. Histórico de auditorias nas memórias `auditoria_2026_05_2x.md`.*
+
+---
+
+## INBOX (descobertas não priorizadas)
+
+Descobertas na **1ª verificação pesada real do W-M1** (sidecar E2E no container sobre o golden, 2026-08-05). Os 3 são correção de código no sidecar/C++, não patch de orquestrador:
+- ✅ **FEITO** (`21ed92b`, E2E 2/2) — **WM1-FIX-VRAM**: sidecar deve ler `compute_type` do contrato — hoje `pipeline.py:258` fixa `float16` na GPU → OOM em 4GB (alvo). DECISÃO do líder (2026-08-05): **C++ (DetectorGPU) escolhe `compute_type`+`batch_size` por VRAM e passa no JSON; o sidecar obedece**. Toca `pipeline.py:258` + `contrato.py` (novo campo) + lado C++ (DetectorGPU→contrato). Prova: teste pesado passa com int8+batch=1 no 4GB.
+- ✅ **FEITO** (`21ed92b`, E2E 2/2) — **WM1-FIX-ALIGN**: `whisperx.load_align_model(model_dir=X)` usa X como *cache_dir* HF (formato `models--…`), não como path do modelo → o dir local flat NÃO carrega offline (`--network=none`). Fix: pipeline passa o path local como `model_name` (robusto p/ app distribuível offline). Toca `pipeline.py:273`.
+- ✅ **FEITO** (`21ed92b`, E2E 2/2) — **WM1-FIX-STDOUT**: logs do whisperX/pyannote/lightning **vazam pro stdout** e corrompem o JSON do contrato → quebraria o parser C++ (W-M2) em produção. Fix: forçar todo logging/stdout das libs pra stderr; stdout = só o JSON final. Toca `pipeline.py` + `__main__.py`.
+
+---
+
+## TABELA UNIFICADA
+
 | ID | Onda | Grupo | Descrição Técnica | Prioridade | Pré-requisito | Dificuldade | Status | Estado Auditado | Notas |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **EVAL-1** | P7 | QA | **Completar a matriz LLM × transcrição.** Grok ✅ feito (3 transcrições, em `testes_transcricao_audio/grok_expert_{nossa,speechnote,tribe}.md`). FALTA rodar o MESMO prompt (o enxuto) com as 3 transcrições em **Claude**, **ChatGPT** e **Gemini** → 9 saídas. Objetivo: ver se as divergências de fato (início 2010 vs 2018; cirurgia gástrica; altura; 2º fármaco) e de conclusão se mantêm entre LLMs ou são idiossincrasia do Grok. | ALTA | prompt enxuto (pronto) | Baixa | ⏳ Pendente | — | Líder faz nas webUI. Salvar cada saída em `testes_transcricao_audio/<llm>_<fonte>.md`. |
 | **EVAL-2** | P7 | QA | **Ground-truth humano: líder lê os SOAPs + recorda a consulta.** O líder É o médico real que conduziu a perícia → a memória dele é o gabarito mais próximo que temos. Ler as saídas, formar a "sensação" própria, e comparar: qual transcrição/LLM bateu mais com o que REALMENTE aconteceu na consulta (fatos certos, fatos perdidos, fatos inventados). Foco nos itens de alto risco (ideação/plano, cirurgia gástrica sim/não, início 2010/2018, fármacos/doses). | ALTA | EVAL-1 | Média | 🟡 Parcial | — | **RODADA GROK ADJUDICADA (2026-07-17): NOSSA 9/9 🏆 · Speech Note 3/9 · Tribe 1/9.** Gabarito em `testes_transcricao_audio/gabarito_9pontos.md`. Achado: Tribe ALUCINA fatos (câncer/Carrefour/método); nossa nunca inventou. Falta adjudicar as rodadas Claude/ChatGPT/Gemini (EVAL-1). É a régua de ACURÁCIA real. |
 | **EVAL-3** | P7 | QA | **Consolidar o veredito do experimento** (após EVAL-1+2): qual pipeline (nossa vs Speech Note vs Tribe) + qual LLM dá o SOAP pericial mais fiel; e QUANTO a diarização da nossa ajudou de fato (hipótese atual: pouco em entrevista 1-a-1, mais em áudio difícil). Registrar em memória. **RESOLVIDO na rodada Grok:** a "omissão" da cirurgia gástrica pela nossa NÃO foi miss — não existiu câncer; foram SN+Tribe que ALUCINARAM. Mecanismo descoberto: `condition_on_previous_text` do dsnote propaga alucinação; whisperX (VAD independente) não → menos-contexto = mais-seguro pra clínica. | MÉDIA | EVAL-1, EVAL-2 | Média | 🟡 Parcial | — | Alimenta a spec LLM→SOAP. Ver [[reference_speechnote_gpu_backend]] (gabarito 9/9) + [[design_llm_soap_robustez_asr]]. |
-
-### Pendentes técnicos (migração + resto)
-| ID | Onda | Grupo | Descrição Técnica | Prioridade | Pré-requisito | Dificuldade | Status | Estado Auditado | Notas |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **401** | W24 | INFRA | **SPIKE: provar whisperX+pyannote na voz do líder (medir ANTES de migrar)** — rodou pyannote community-1 na conversa real do líder (3 vozes + overlap) via container off-laptop. Descartável. | CRÍTICA | Gravação de 2 vozes (líder) | Média | ✅ Concluído | ✓ | **GO (2026-07-16):** separou médico×paciente, recuperou 3º com `num_speakers`, detectou overlap (sherpa dava 87 falantes). Correções: pyannote→GPU (RTF CPU 1.55), embedding=WeSpeaker, `exclusive_speaker_diarization`. Achados em design §12. → **plano `00f5986`**. |
 | **W-M0** | W25 | INFRA | **Harness de medição DER/cpWER/WER** (Python puro, `tools/eval/`) — jiwer + pyannote.metrics; parser de anotação→RTTM, DER (com collar 0.25), WER/cpWER (pareamento ótimo de falantes por permutação). CLI `medir.py` com saída JSON. Venv fora do repo (`/var/tmp/transcritor-eval-venv`). Dá o número que justifica o pivô e calibra o limiar do MEDICO. **Paralelo com W-M1** (arquivos disjuntos). | ALTA | — | Média | ✅ Concluído | ✓ | Plano §2. **20/20 verde (re-verificado pela thread; cpWER por permutação auditado).** Sucede ID-376/391. Primeiro DER real ainda gated pela anotação do líder (G1). Delegou: qa-engineer. Commits `[W-M0]` locais. |
 | **W-M1** | P1 | BACKEND | **Sidecar Python** (`sidecar/`) — whisperX (faster-whisper+wav2vec2 align) + pyannote community-1; contrato JSON via stdin/stdout (embedding por stdin, nunca argv; offline forçado no código). Modos `diarize`+`enroll`. Testes rápidos stdlib-only no laptop; pipeline pesado só em container/CI. Fixture-ponte p/ W-M2. **Paralelo com W-M0**. | CRÍTICA | — | Alta | ✅ Concluído | — | Plano §3 + §0. **32/32 rápido verde (re-verificado, venv sem ML). Invariante clínica auditada. MAS `pipeline.py` NÃO foi provado contra modelo real** — só o teste pesado no container prova (falta imagem + model dirs). `enroll` usa `pipe._embedding` (privado, guarda `MODELO_AUSENTE`). RTF-GPU não medido (pré-req do timeout de W-M2). Delegou: ml-engineer. Commits `[W-M1]` locais. · **E2E 2/2 no container (4GB, offline, golden do líder) 2026-08-05** (`21ed92b`); 4 defeitos WM1-FIX-* corrigidos (compute_type do contrato, align local, stdout puro, enroll via ffmpeg). |
@@ -341,7 +399,7 @@ Auditoria bigtech focada (Workflow `wz2c6a71x`: **Fable orquestra + 5 auditores 
 | **137** | — | BACKEND | **Catálogo expandido em `config/engines.json`:** para cada engine lista modelos disponíveis com URL, SHA-256, tamanho MB, VRAM mín GB, idiomas, WER médio, licença; editável manualmente pelo usuário | Alta | — | Média | ✅ Concluído | ✓ | config/engines.json 5 engines; carregarCatalogo() fail-safe 3 fontes; D3 installed/not-installed. W6 B2. |
 | **141** | — | MIDDLEWARE | **VAD neural Silero-VAD ONNX (C++23):** substitui VAD RMS (ID-12); estado LSTM manual entre janelas em `std::vector<float>`; 8ms/frame CPU | Alta | — | Média | ✅ Concluído | ✓ | VadSilero: ONNX LSTM state + fallback RMS; 4 TDD sem modelo. W6 B2. |
 | **164** | — | TESTE | **GerenciadorEmbeddings stub não testado + sem ID no TODO** — `extrairEmbedding()` retorna float[512]=0.0f explicitamente; sem teste contratual mínimo; componente sem mapeamento de ID | Alta | — | Média | ✅ Concluído | ✓ | 4 testes contratuais (stub shape/similaridade/save); ECAPA ONNX implementado em ID-139. Commit 5653c18. W6 B2 |
-| **115** | — | INFRA | Pipeline Integration: wire all stages + backpressure | CRÍTICA | — | Alta | ✅ Concluído | ✓ | STT∥Diarização (DiarizacaoAsync); seleção pyannote|ecapa via QSettings; backpressure ≥3 workers; OPENSSL_cleanse no path de descarte. W6 B6. |
+| **115** | — | INFRA | Pipeline Integration: wire all stages + backpressure | CRÍTICA | — | Alta | ✅ Concluído | ✓ | STT∥Diarização (DiarizacaoAsync); seleção pyannote\|ecapa via QSettings; backpressure ≥3 workers; OPENSSL_cleanse no path de descarte. W6 B6. |
 | **135** | W6 | WIZARD | **Recomendador de engine no Wizard:** detecta (a) GPU via `DetectorGPU`, (b) VRAM total, (c) RAM total, (d) idioma escolhido; retorna tupla `(engine, modelo, qualidade esperada)` com explicação humana. Ex.: `"Dr. Petrus, sua RTX 3050 6GB + pt-BR → Faster-Whisper Small int8 (P95 <3s)"` | CRÍTICA | — | Alta | ✅ Concluído | ✓ | SegmentadorPyannote: log-mel FFTW3 + ONNX LSTM + Powerset decoder + sliding window 5s; fallback gracioso sem modelo. C++ puro, zero Python. W6 B3. |
 | **138** | — | BACKEND | **Port `pyannote/segmentation-3.0` → ONNX (C++23):** sliding window 5s; log-mel spec via FFTW3; Powerset decoder em C++ combinando 7 classes → decisão de turno + overlap | CRÍTICA | — | Alta | ✅ Concluído | ✓ | SegmentadorPyannote: log-mel FFTW3 + ONNX LSTM + Powerset decoder + sliding window 5s; fallback gracioso sem modelo. C++ puro, zero Python. W6 B3. |
 | **139** | — | BACKEND | **Port `speechbrain/spkrec-ecapa-voxceleb` → ONNX (C++23):** embedding 192-dim por chunk; MFCC/FBank pre-proc em C++; L2-norm. Alternativa leve: WeSpeaker ResNet34 (MIT, ~16MB) | CRÍTICA | — | Alta | ✅ Concluído | ✓ | SegmentadorPyannote: log-mel FFTW3 + ONNX LSTM + Powerset decoder + sliding window 5s; fallback gracioso sem modelo. C++ puro, zero Python. W6 B3. |
@@ -389,7 +447,7 @@ Auditoria bigtech focada (Workflow `wz2c6a71x`: **Fable orquestra + 5 auditores 
 | **53** | W8 | CONFIG | Config: seleção dispositivo áudio + teste ao vivo | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
 | **55** | W8 | UI | Atalhos: Espaço, Ctrl+S, Ctrl+P, F1 | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
 | **56** | — | EXPORT | Export .md: Markdown com cabeçalho sessão + segmentos/falante | Alta | — | Fácil | ✅ Concluído | ✓ | FormatadorMarkdown[0] registrado em app_bootstrap; exportarTranscricao() wired + LGPD + audit. Commit 8b1da9c. W8 |
-| **77** | W8 | WIZARD | Aviso VRAM insuficiente ao selecionar modelo + fallback CPU/RAM | Alta | — | Fácil | ✅ Concluído | ✓ | QAudioSource RMS 2s + QProgressBar + veredito ≥-40dBFS. W6 B0. | Será implementado como parte do recomendador (ID-135) |
+| **77** | W8 | WIZARD | Aviso VRAM insuficiente ao selecionar modelo + fallback CPU/RAM | Alta | — | Fácil | ✅ Concluído | ✓ | QAudioSource RMS 2s + QProgressBar + veredito ≥-40dBFS. W6 B0. \| Será implementado como parte do recomendador (ID-135) |
 | **78** | W8 | UI | Aviso senha incorreta: QMessageBox + 3 tentativas → close | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
 | **79** | W8 | UX | Aviso modelo diarização ausente | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
 | **81** | W8 | UX | Indicador VAD na StatusBar (Silêncio/Voz/Sem sinal) | Alta | — | Fácil | ✅ Concluído | ✓ | temHashPinado() + tdd tiny/base/small/medium/large-v3 vs ecapa-tdnn (hash local). W6 B0. |
@@ -443,13 +501,6 @@ Auditoria bigtech focada (Workflow `wz2c6a71x`: **Fable orquestra + 5 auditores 
 | **221** | — | DOC | **ROPA + Encarregado/DPO ausentes** (art.37/art.41) — sem registro de operações de tratamento nem identificação do Encarregado com canal de contato | Alta | — | Média | ✅ Concluído | ✓ | docs/legal/ropa.md: ROPA por categoria; placeholder controlador+DPO; compartilhamento=NENHUM. W9. |
 | **222** | — | DOC | **Política de retenção/expurgo ausente** — conflito não resolvido entre minimização (art.16 LGPD) e dever de guarda de prontuário (CFM ~20 anos); sem expurgo automático | Alta | — | Média | ✅ Concluído | ✓ | docs/legal/politica_retencao.md: CFM 20a × LGPD art.16; kRetencaoDias+kEmbeddingRetencaoDias mapeados. W9. |
 | **223** | — | DOC | **Direitos do titular + plano de breach ausentes** — sem procedimento p/ art.18 (acesso/correção/eliminação/portabilidade) nem runbook de incidente/notificação ANPD (art.48) | ALTA | — | Média | ✅ Concluído | ✓ | docs/legal/breach_runbook.md: 8 direitos titular art.18 + 7 etapas breach art.48; funções reais ancorando cada passo. W9. |
-
----
-
-## Concluídos
-
-| ID | Onda | Grupo | Descrição Técnica | Prioridade | Pré-requisito | Dificuldade | Status | Estado Auditado | Notas |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **00** | — | ARCH | Interfaces (ports) obrigatórias: `IMotorTranscricao`, `IMotorDiarizacao`, `ICriptografia`, `IRepositorioSessao`, `IAudioCaptura` (DIP) | CRÍTICA | — | Alta | ✅ Concluído | — | Pronta, mas precisa absorver IEngineFactory (ID-130) |
 | **01** | — | INFRA | CMake Fedora 43, Qt6, Ninja, todas deps | CRÍTICA | — | Média | ✅ Concluído | — | 8 testes verdes; preservar |
 | **02** | — | INFRA | FetchContent: whisper.cpp v1.7.2, ONNX, FFTW3, RNNoise | CRÍTICA | — | Média | ✅ Concluído | — | Adicionar CTranslate2 + Vosk como deps opcionais (ID-131/132) |
@@ -521,16 +572,3 @@ Auditoria bigtech focada (Workflow `wz2c6a71x`: **Fable orquestra + 5 auditores 
 | **237** | — | SEG | **`salvarSegmento` grava BLOB vazio como sucesso** — `gerenciador_banco.cpp:273-287` ignora retorno de `criptoDek_->criptografarTexto`; se a cifra falha (fail-secure → vazio) grava BLOB vazio e `q.exec()` retorna true → perda silenciosa de PII disfarçada de sucesso | ALTA | — | Fácil | ✅ Concluído | ✓ | Check `isEmpty()` pós-cifra em **7 sítios**: segmento, DEK/título/nome-médico (salvarSessao), salvarAlias/atualizarAlias, kek_check, salvarAudioCriptografado, doctor_lock. Os 4 últimos achados na **verificação adversarial** (3 céticos). Commits a7b4719 + 3466b2b |
 | **A19** | — | AUDIT | Follow-up 2026-04-23: 22 achados → IDs 119-129 | Alta | — | — | ✅ Concluído | — | Catalogado |
 | **285** | P10 | DOCS | **Wiki do repo + guia do iniciante** (item fixo de fim-de-tabela, regra global) — Wiki nativa Codeberg (8 páginas Diátaxis em `wiki/`) + `docs/GUIA_INICIANTE.md` (registro leigo, ~6k palavras), ambos derivados de `docs/` (resumir+linkar) | BAIXA | tag v1.0.0 | Média | 🟡 Parcial | — | Rascunhado 2026-06-04 em paralelo via `technical-writer` (wiki/, 8 págs, 3 Mermaid) + `ux-writer` (guia leigo + glossário), 0 travessões. FALTA: publicar no Wiki Codeberg (`.wiki.git`, has_wiki=true) + resolver `[CONFIRMAR]` de instalação/acesso DoctorLock + finalizar pós teste prático/tag 1.0. |
-
----
-
-*Reordenado 2026-05-28 por Opus 4.8 via `/tab_pendencias --reorder` (Cosmo/COO + software-architect + product-manager). Schema canônico + Notas preservadas. Histórico de auditorias nas memórias `auditoria_2026_05_2x.md`.*
-
----
-
-## INBOX (descobertas não priorizadas)
-
-Descobertas na **1ª verificação pesada real do W-M1** (sidecar E2E no container sobre o golden, 2026-08-05). Os 3 são correção de código no sidecar/C++, não patch de orquestrador:
-- ✅ **FEITO** (`21ed92b`, E2E 2/2) — **WM1-FIX-VRAM**: sidecar deve ler `compute_type` do contrato — hoje `pipeline.py:258` fixa `float16` na GPU → OOM em 4GB (alvo). DECISÃO do líder (2026-08-05): **C++ (DetectorGPU) escolhe `compute_type`+`batch_size` por VRAM e passa no JSON; o sidecar obedece**. Toca `pipeline.py:258` + `contrato.py` (novo campo) + lado C++ (DetectorGPU→contrato). Prova: teste pesado passa com int8+batch=1 no 4GB.
-- ✅ **FEITO** (`21ed92b`, E2E 2/2) — **WM1-FIX-ALIGN**: `whisperx.load_align_model(model_dir=X)` usa X como *cache_dir* HF (formato `models--…`), não como path do modelo → o dir local flat NÃO carrega offline (`--network=none`). Fix: pipeline passa o path local como `model_name` (robusto p/ app distribuível offline). Toca `pipeline.py:273`.
-- ✅ **FEITO** (`21ed92b`, E2E 2/2) — **WM1-FIX-STDOUT**: logs do whisperX/pyannote/lightning **vazam pro stdout** e corrompem o JSON do contrato → quebraria o parser C++ (W-M2) em produção. Fix: forçar todo logging/stdout das libs pra stderr; stdout = só o JSON final. Toca `pipeline.py` + `__main__.py`.
