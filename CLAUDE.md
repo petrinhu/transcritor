@@ -6,7 +6,7 @@ Ambiente: Fedora 43 + KDE Plasma 6 (Wayland).
 
 - Leis globais: `~/.claude/GODS_LAWS.md`, com o índice no `~/.claude/CLAUDE.md`.
 - Especificação: `docs/CONTRACT.md` + `docs/ARCHITECTURE.md` + `docs/TESTES.md` + `docs/ROADMAP.md`.
-- [`docs/claude/aprendizados.md`](docs/claude/aprendizados.md): aprendizados técnicos (memória JIT do projeto), por ID. Salve ali as descobertas técnicas novas deste projeto; leia a entrada do ID antes de mexer no componente.
+- [`docs/claude/aprendizados.md`](docs/claude/aprendizados.md): aprendizados técnicos (memória JIT do projeto), por ID. Salve ali as descobertas técnicas específicas deste projeto.
 - [`docs/claude/ferramentas_citadas.md`](docs/claude/ferramentas_citadas.md): agentes, skills e hooks que o projeto cita (CRust_Agent, test-analyzer, `/testes_completos`, `/tabela_pendencias`, hookify).
 - Workflow (hooks globais): todos automatizados. Veja `~/.claude/CLAUDE.md` seção 7 para lista completa de hooks e skills.
 
