@@ -32,6 +32,7 @@ env:
   BUILD_READS: |-
     /.github/workflows/heavy.yml
     /CMakeLists.txt
+    /LICENSE.md
     /cmake/
     /config/
     /include/
