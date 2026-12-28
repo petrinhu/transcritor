@@ -1,0 +1,38 @@
+# Known vulnerabilities in the third-party code that CMake downloads by git (whisper.cpp,
+# SPIRV-Headers, qtkeychain, concurrentqueue). NOT audited:
+#   - what comes as an archive or is copied into the tree (sherpa-onnx, rnnoise-nu, pocketfft);
+#   - the Python packages of sidecar/pyproject.toml (whisperx), which have no fixed version;
+#   - the libraries of the system.
+#
+# In a PR it runs only when the pins or the check change, so a new advisory never blocks unrelated
+# work; on main, on every push that is not text only; and once a day, because the database changes
+# without the code changing. A tag always runs: GitHub ignores path filters on tags.
+name: cve
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore: ["**/*.md"]
+  pull_request:
+    branches: [main]
+    paths: [CMakeLists.txt, "cmake/*.cmake", .github/cve_pins.sh, .github/workflows/cve.yml]
+  schedule:
+    - cron: "17 6 * * *"  # UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cve-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pins:
+    name: known vulnerabilities (pinned sources)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: .github/cve_pins.sh CMakeLists.txt cmake/*.cmake

@@ -1,172 +1,147 @@
-# Gate pesado do Transcritor: configure + build + ctest completo, no runner
-# self-hosted conteinerizado desta máquina (tools/ci/). Espelha
-# .github/workflows/heavy.yml da glintfx (mesma máquina, mesmo runner
-# efêmero+cercado) -- mesma racional de segurança e de tetos de recurso, deps
-# trocadas pelas do Transcritor (Qt6/ffmpeg/onnxruntime/Vulkan em vez de
-# GLFW/RmlUi).
+# Heavy CI: configure, build and the whole ctest suite, on a runner hosted by GitHub.
 #
-# TRIGGERS SÃO A FRONTEIRA DE SEGURANÇA. `push` na main (com filtro de paths) e
-# `workflow_dispatch` SOMENTE. NÃO há gatilho de pull_request, nem para
-# branches deste repositório: o repositório é PÚBLICO (`gh repo view` confirma
-# visibility=PUBLIC), e o GitHub avisa explicitamente que um runner self-hosted
-# em repositório público deixa o pull request de um fork executar código
-# arbitrário na máquina host. Tirar o gatilho tira o caminho de ataque; o
-# container efêmero e os privilégios derrubados são a segunda e a terceira
-# camadas, não a primeira. Não adicione `pull_request` aqui.
-#
-# FILTRO DE PATHS: sem ele todo commit acordaria o runner (inclusive commits só
-# de TODO.md/docs, que são a maior parte do tráfego deste repo -- mesmo
-# problema que a glintfx já documentou e resolveu do mesmo jeito em 2026-07-25).
-# `workflow_dispatch` fica como saída manual pra rodar mesmo assim.
-#
-# `-j2` É LITERAL, NUNCA `$(nproc)`. Dentro do container o nproc continua
-# reportando os 16 núcleos do host, então `-j$(nproc)` dispararia 16
-# compiladores sob o teto de 8 GiB de memória do container
-# (tools/ci/runner_up.sh: --memory=8g --memory-swap=8g --cpus=4) -- receita
-# exata do OOM que esta máquina já sofreu (ver glintfx).
-#
-# WITH_SHERPA_ONNX=OFF POR PADRÃO -- decisão desta migração, não um detalhe do
-# .woodpecker.yml (que roda com o default ON do CMakeLists.txt). Motivo: com
-# ON, cmake/SherpaOnnx.cmake baixa um tarball sherpa-onnx COM CUDA-12 (~200 MB
-# comprimido) MAIS as wheels NVIDIA (cublas/cudart/curand/cufft/cudnn/nvjitlink
-# -- a wheel cudnn sozinha passa de meio GB) -- multi-GB por run, sem nenhum
-# ganho de cobertura real, porque este container não tem GPU NVIDIA passada
-# (nem o host tem uma dedicada reservada pra CI) e o teste que exercitaria essa
-# lib não tem hardware pra rodar de verdade. cmake/SherpaOnnx.cmake e o
-# CMakeLists.txt (comentário "OFF: nada é linkado, código futuro fica atrás de
-# #ifdef HAS_SHERPA_ONNX") confirmam que OFF é uma configuração LIMPA e
-# suportada, não um workaround -- os .cpp que usam sherpa (motor_sherpa_whisper,
-# motor_diarizacao_sherpa) continuam nas SOURCES e compilam normalmente, só o
-# `target_link_libraries(... sherpa_onnx::cxx)` fica de fora. `workflow_dispatch`
-# expõe um input pra ligar isso sob demanda quando alguém quiser validar
-# especificamente aquele caminho (aceitando o custo de download).
-#
-# UM JOB POR VEZ NESTE RUNNER (é --ephemeral: um job, container destruído,
-# supervisor sobe outro). GATE DE MEMÓRIA -- "PRIORIDADE GLINTFX": não há
-# mutex explícito com o runner glintfx-heavy da mesma máquina (ficou pendente
-# na entrega anterior, precisaria editar o outro repositório), mas o PRIMEIRO
-# step de verdade deste job (tools/ci/wait_for_memory.sh, depois do checkout)
-# lê `MemAvailable` do HOST via /proc/meminfo -- verificado ao vivo que, sem
-# lxcfs, o container `--memory=8g` enxerga a memória REAL do host, não um
-# valor recortado pelo próprio cgroup (ver cabeçalho do script) -- e SÓ deixa
-# o build começar quando sobrar folga. Na prática isso dá à glintfx prioridade
-# de fato: ela não espera memória (não tem este gate), o transcritor espera se
-# a glintfx (ou o líder) já estiver consumindo. É uma garantia mais fraca que
-# um mutex de verdade (janela de corrida entre o gate liberar e o build
-# começar a alocar), mas resolve o caso comum sem tocar o repositório da
-# glintfx. Ver tools/ci/README.md "Risco de concorrência" pro detalhe
-# completo, incluindo por que o mutex `flock` continua como opção futura mais
-# forte, não implementada.
+# It builds only when something in BUILD_READS changed since a green run. A PR is tested before the
+# merge, so the push to main, or the tag, normally finds the same content already proven and builds
+# nothing. By hand (workflow_dispatch) it always builds.
 name: heavy
 
 on:
   push:
     branches: [main]
-    paths:
-      - 'src/**'
-      - 'include/**'
-      - 'tests/**'
-      - 'cmake/**'
-      - 'CMakeLists.txt'
-      - 'tools/ci/**'
-      - '.github/workflows/heavy.yml'
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
     inputs:
       with_sherpa_onnx:
-        description: >-
-          Ligar WITH_SHERPA_ONNX=ON (baixa multi-GB de tarball+wheels CUDA;
-          ver comentário de cabeçalho deste workflow). Default OFF.
+        description: Build with sherpa-onnx (downloads several GB of CUDA libraries)
         type: boolean
         default: false
 
-concurrency:
-  group: heavy-${{ github.ref }}
-  cancel-in-progress: true
-
-# Token só-de-leitura. Este job só faz checkout, configura, builda e testa;
-# nada aqui publica artefato nem escreve de volta no repositório.
 permissions:
   contents: read
 
+# A new push cancels the old run of the same PR, never one on main, on a tag or started by hand.
+concurrency:
+  group: heavy-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Everything the build and the tests read. The build checks out only these paths, so a missing
+  # one breaks the build here instead of being skipped in silence.
+  BUILD_READS: |-
+    /.github/workflows/heavy.yml
+    /CMakeLists.txt
+    /LICENSE.md
+    /cmake/
+    /config/
+    /include/
+    /resources/
+    /sidecar/tests/fixtures/
+    /src/
+    /tests/
+    /third_party/
+
+# Both checkouts use the commit of the branch, not the merge that GitHub simulates: the commit
+# recorded in the run is then exactly the tree tested.
 jobs:
-  build-and-test:
-    name: build & test (self-hosted)
-    runs-on: [self-hosted, linux, x64, transcritor-heavy]
-    # 120min do build/test em si + até 45min de espera do gate de memória
-    # (tools/ci/wait_for_memory.sh, default TRANSCRITOR_CI_MEM_MAX_WAIT_MIN) +
-    # folga -- sem essa margem o próprio timeout do job cortaria uma espera
-    # legítima de memória antes dela ter chance de liberar.
-    timeout-minutes: 180
-
+  decide:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      proven: ${{ steps.look.outputs.proven }}
     steps:
-      # Fixado por SHA de commit completo, não a tag mutável `@v4` -- mesma
-      # racional SEC-CI-HARDEN da glintfx (heavy.yml dela): esta action roda
-      # DENTRO do container self-hosted desta máquina, um risco materialmente
-      # diferente da mesma action numa VM efêmera GitHub-hosted (ver ci.yml,
-      # que fica com `@v4` não-pinado de propósito -- esse é o nível
-      # "bem entendido e geralmente aceito"). SHA confirmado idêntico ao que a
-      # tag `v4` major resolve hoje (`gh api repos/actions/checkout/git/ref/tags/v4.4.0`).
-      - name: checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      # GATE DE MEMÓRIA -- primeiro step de verdade do job (depois só do
-      # checkout, que é necessário pro próprio script existir no workspace).
-      # Roda ANTES do cache/configure de propósito: se a máquina está sob
-      # pressão (glintfx buildando, líder trabalhando), não faz sentido gastar
-      # I/O restaurando o cache do FetchContent enquanto ainda não há memória
-      # pra usá-lo. Falha o job (exit 1) se o timeout de espera estourar --
-      # ver tools/ci/wait_for_memory.sh e tools/ci/README.md "Risco de
-      # concorrência" pro racional completo (é o mecanismo de "prioridade
-      # glintfx", premissa /proc/meminfo=host verificada ao vivo, não suposta).
-      - name: gate de memória (espera RAM sobrar -- prioridade glintfx)
-        run: tools/ci/wait_for_memory.sh
-
-      # Cache do _deps do FetchContent (whisper.cpp+GGML_VULKAN+SPIRV-Headers,
-      # e qtkeychain quando o Fedora da imagem não tiver o pacote de sistema --
-      # ver CMakeLists.txt, tenta find_package antes). Sem isso, TODO run
-      # re-clonaria e re-compilaria whisper.cpp do zero: o runner é --ephemeral,
-      # então o filesystem do container não sobrevive entre jobs, e o cache do
-      # GitHub (actions/cache) é a única coisa que persiste. Chave com
-      # namespace "selfhosted-f44", diferente de qualquer chave "ubuntu-latest"
-      # que viesse a existir -- mesma disciplina da glintfx: os objetos
-      # cacheados são BUILDADOS (ABI de libc/compilador específica desta
-      # imagem), nunca reusar entre bases diferentes.
-      - name: cache FetchContent deps (whisper.cpp, SPIRV-Headers, qtkeychain)
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: build/_deps
-          key: fetchcontent-selfhosted-f44-${{ hashFiles('CMakeLists.txt') }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      # A manual run proves nothing for the others: it may have used another configuration. No green
+      # run, an API error or a commit that is gone: builds.
+      - name: look for a green run of the same content
+        id: look
+        if: github.event_name != 'workflow_dispatch'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mapfile -t reads <<< "$BUILD_READS"
+          runs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/heavy.yml/runs?status=success&per_page=100" \
+            --jq '.workflow_runs[] | select(.event != "workflow_dispatch") | "\(.head_sha) \(.html_url)"' || true)"
+          while read -r sha url; do
+            if [[ -n "$sha" ]] && git diff --quiet "$sha" HEAD -- "${reads[@]#/}" 2>/dev/null; then
+              echo "already proven at $sha: $url"
+              echo "proven=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done <<< "$runs"
+          echo "no green run of this content: builds"
 
-      # Toda dep de sistema (Qt6/ffmpeg/onnxruntime/vulkan/fftw/rnnoise/
-      # cppcheck/clang-tools-extra) já vem embutida na imagem do runner
-      # (tools/ci/Containerfile.f44) -- nenhum passo de instalação aqui. É o
-      # ganho da imagem pré-assada, igual à glintfx.
-      # Input do workflow_dispatch passado por env var, não interpolado direto
-      # no script `run:` -- disciplina padrão contra injection em workflow,
-      # ainda que este input específico seja `type: boolean` (só "true"/"false",
-      # escolhido em UI, não texto livre de PR/issue de terceiro).
+  build-and-test:
+    name: build & test
+    needs: decide
+    if: ${{ !cancelled() && needs.decide.outputs.proven != 'true' }}
+    runs-on: ubuntu-latest
+    # Fedora 44, as on the development machine.
+    container: docker.io/library/fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e
+    timeout-minutes: 45
+    env:
+      CCACHE_DIR: /var/cache/ccache
+    steps:
+      # ffmpeg-devel comes from RPM Fusion. mesa-vulkan-drivers brings Vulkan by software, so the
+      # GPU path runs without a GPU. unzip and patchelf only serve with_sherpa_onnx.
+      - name: packages
+        run: |
+          fusion=https://mirrors.rpmfusion.org/free/fedora
+          dnf -y -q install "$fusion/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm"
+          dnf -y -q install git gcc-c++ cmake ninja-build ccache pkgconf-pkg-config \
+            qt6-qtbase-devel qt6-qtmultimedia-devel qt6-qttools-devel qt6-qtwayland-devel \
+            qtkeychain-qt6-devel openssl-devel rnnoise-devel onnxruntime-devel fftw-devel \
+            ffmpeg-devel vulkan-loader-devel vulkan-headers glslc mesa-vulkan-drivers unzip patchelf
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          sparse-checkout: ${{ env.BUILD_READS }}
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /var/cache/ccache
+          key: ccache-f44-${{ github.run_id }}
+          restore-keys: ccache-f44-
+
       - name: configure
         env:
-          WITH_SHERPA_ONNX_INPUT: ${{ github.event.inputs.with_sherpa_onnx }}
-        run: |
-          with_sherpa="OFF"
-          if [ "${WITH_SHERPA_ONNX_INPUT}" = "true" ]; then
-            with_sherpa="ON"
-          fi
-          echo "WITH_SHERPA_ONNX=${with_sherpa}"
-          cmake -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DWITH_SHERPA_ONNX="${with_sherpa}" \
-            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          WITH_SHERPA_ONNX: ${{ inputs.with_sherpa_onnx && 'ON' || 'OFF' }}
+        run: >-
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DWITH_SHERPA_ONNX="$WITH_SHERPA_ONNX"
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: build
-        run: cmake --build build -j2
+        run: cmake --build build
 
-      # QT_QPA_PLATFORM=offscreen: a suíte QtTest deste projeto já roda
-      # headless por padrão (ID-252, mesma variável que .woodpecker.yml usa) --
-      # ao contrário da glintfx, NÃO precisa de xvfb-run aqui, porque não há
-      # janela real sendo aberta pelos testes.
+      # Before the tests: a red test must not throw away a full compilation.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /var/cache/ccache
+          key: ccache-f44-${{ github.run_id }}
+
       - name: test
         env:
           QT_QPA_PLATFORM: offscreen
         run: ctest --test-dir build --output-on-failure --no-tests=error
+
+      # A test that skips itself counts as passed: say which ones, on every run.
+      - name: skipped tests
+        if: always()
+        shell: bash
+        run: |
+          log=build/Testing/Temporary/LastTest.log
+          {
+            echo "### Tests that skipped themselves: $(grep -c '^SKIP' "$log" || true)"
+            grep '^SKIP' "$log" | sed 's/^/    /' || true
+          } | tee -a "$GITHUB_STEP_SUMMARY"
