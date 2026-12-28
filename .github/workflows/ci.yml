@@ -1,15 +1,12 @@
-# CI leve do Transcritor: roda no runner HOSPEDADO do GitHub (ubuntu-latest),
-# não no self-hosted pesado (heavy.yml). Um job só, que para no primeiro erro:
+# Light CI: secrets, lint and style, on GitHub's own runners. The build and the tests are in
+# heavy.yml, and the vulnerability check in cve.yml. One job, which stops at the first error:
 #
-#   1. busca de segredos no HISTÓRICO completo, sempre, em todo push e PR;
-#   2. mudança só de texto (*.md): apenas a conferência do cabeçalho do
-#      TODO.md, a única checagem deste projeto que lê texto;
-#   3. qualquer outra mudança: os hooks de .pre-commit-config.yaml (mesma fonte
-#      única de verdade: rodamos `pre-commit run --all-files` de verdade, não
-#      uma reimplementação que divergiria da config local com o tempo).
+#   1. secret scan of the WHOLE history, on every push and PR, whatever changed;
+#   2. only text changed (*.md): just the header check of TODO.md, the one check that reads text;
+#   3. anything else in a PR: the hooks of .pre-commit-config.yaml on the touched files;
+#   4. push to main, a change in the lint setup itself, or any doubt: the hooks on every file.
 #
-# Sem filtro de paths no gatilho, ao contrário do heavy.yml: um commit "só doc"
-# também pode introduzir um segredo.
+# No path filter on the trigger: a text-only commit can also carry a secret.
 name: ci
 
 on:
@@ -20,47 +17,36 @@ on:
 
 permissions:
   contents: read
-  actions: read  # acha a última rodada verde da main (step "scope")
+  actions: read  # finds the last green run (step "scope")
 
-# Push novo cancela a rodada velha do mesmo PR. Na main cada rodada tem grupo
-# próprio (run_id), então nenhuma é cancelada nem substituída na fila.
+# A new push cancels the old run of the same PR. On main each run has its own group (run_id), so
+# none is cancelled or replaced in the queue.
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Ubuntu-latest, sem container próprio: instala só o que os hooks
-  # `repo: local` de .pre-commit-config.yaml esperam encontrar no PATH/em
-  # caminho absoluto (gitleaks, cppcheck, clang-format); os hooks de repositório
-  # pinado (pre-commit-hooks, yamllint) o próprio `pre-commit` resolve sozinho
-  # em venvs isoladas -- não duplicar essa lógica aqui.
+  # Installs only what the `repo: local` hooks expect on the machine (gitleaks, cppcheck,
+  # clang-format); pre-commit fetches the pinned ones (pre-commit-hooks, yamllint) by itself.
   lint-and-scan:
     name: lint & scan (pre-commit + secrets history)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     env:
       GITLEAKS_VERSION: "8.30.0"
       CLANG_FORMAT_VERSION: "23.1.8"
+      PRE_COMMIT_VERSION: "4.7.0"
     steps:
       - name: checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Histórico completo: o step de gitleaks abaixo escaneia o histórico
-          # INTEIRO (--source .), não só o working tree -- pega segredo que foi
-          # commitado e depois removido. O hook local de gitleaks em
-          # .pre-commit-config.yaml só olha o staged diff (uso de git hook
-          # local, não serve pra isso em CI); este step é o gate real.
-          fetch-depth: 0
+          fetch-depth: 0  # the scan reads the whole history: a secret removed later is still there
 
-      # gitleaks fixo em /usr/bin/gitleaks: o entry do hook local em
-      # .pre-commit-config.yaml está hardcoded nesse caminho absoluto
-      # (`entry: /usr/bin/gitleaks git --staged ...`) -- sem instalar exatamente
-      # ali, `pre-commit run --all-files` abaixo falharia com "not found", não
-      # com um achado de segredo de verdade. Baixado do tarball de release
-      # pinado (não curl|sh), verificado antes de instalar.
-      - name: install gitleaks (binário pinado, verificado)
+      # In /usr/bin because the local hook calls that absolute path. The tarball keeps its original
+      # name: sha256sum looks for the file by it.
+      - name: install gitleaks (pinned, checksum verified)
         shell: bash
         run: |
-          # O tarball mantém o nome original: é por ele que o sha256sum procura.
           tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
           url="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
           cd "$RUNNER_TEMP"
@@ -71,11 +57,9 @@ jobs:
           sudo chmod 0755 /usr/bin/gitleaks
           gitleaks version
 
-      # TST-L1-SECRETS de verdade (histórico completo, --exit-code 1) --
-      # complementa o hook local (que só cobre o staged diff local, sem valor de
-      # CI). Vem primeiro para que um erro de lint nunca impeça a varredura.
-      # Zero commits lidos, ou contagem ilegível, reprova: varredura que não leu
-      # nada não prova nada.
+      # The real secrets gate (the local hook only reads the staged diff). It comes first, so a lint
+      # error never prevents it. Zero commits read, or an unreadable count, fails: a scan that read
+      # nothing proves nothing.
       - name: gitleaks -- full history scan
         shell: bash
         run: |
@@ -83,73 +67,72 @@ jobs:
           gitleaks detect --source . --redact --no-banner --no-color --verbose --exit-code 1 2>&1 | tee "$log"
           commits="$(sed -nE 's/.* ([0-9]+) commits scanned.*/\1/p' "$log")"
           if ! [[ "$commits" =~ ^[1-9][0-9]*$ ]]; then
-            echo "::error::gitleaks: contagem de commits zero ou ilegível ('${commits}')"
+            echo "::error::gitleaks: commit count is zero or unreadable ('${commits}')"
             exit 1
           fi
-          echo "gitleaks: ${commits} commits varridos"
+          echo "gitleaks: ${commits} commits scanned"
 
-      # Só texto = todo arquivo mudado é *.md. Base: no PR, a ponta da main com
-      # que ele foi mesclado; na main, a última rodada verde da própria main
-      # (não o push anterior, que pode ter ficado vermelho). Sem base, com erro
-      # de API ou com diff vazio, roda tudo.
-      - name: scope (só texto ou tudo)
+      # Base: the last green run of the same branch; in a PR without one, the main it merges into.
+      # No base, an API error or an empty diff: every file.
+      - name: scope (text, touched files or everything)
         id: scope
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          head=HEAD branch=main fallback=""
           if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
-            base="$(git rev-parse --verify --quiet 'HEAD^1' || true)"
-          else
-            runs="repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs"
-            query="branch=main&event=push&status=success&per_page=1"
-            base="$(gh api "${runs}?${query}" --jq '.workflow_runs[0].head_sha // empty' || true)"
+            head="$(git rev-parse HEAD^2)" branch="$GITHUB_HEAD_REF" fallback="$(git rev-parse HEAD^1)"
           fi
-          text_only=false
-          if [[ -z "$base" ]] || ! git merge-base --is-ancestor "$base" HEAD; then
-            echo "sem base verde confiável: roda tudo"
-          else
-            files="$(git -c core.quotepath=off diff --name-only --no-renames "$base" HEAD)"
-            printf 'base %s, arquivos mudados:\n%s\n' "$base" "$files"
-            if [[ -n "$files" ]] && ! grep -qv '\.md$' <<< "$files"; then
-              text_only=true
-            fi
+          base="$(gh api -X GET "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs" \
+            -f branch="$branch" -f event="$GITHUB_EVENT_NAME" -f status=success -f per_page=1 \
+            --jq '.workflow_runs[0].head_sha // empty' || true)"
+          if [[ -z "$base" ]] || ! git merge-base --is-ancestor "$base" "$head"; then
+            base="$fallback"
           fi
-          echo "text_only=${text_only}" | tee -a "$GITHUB_OUTPUT"
+          mode=all files=""
+          if [[ -n "$base" ]]; then
+            files="$(git -c core.quotepath=off diff --name-only --no-renames "$base...$head")"
+          fi
+          setup='^(\.github/|\.pre-commit-config\.yaml$|\.clang-format$|\.yamllint$|\.gitleaks|scripts/sync_todo)'
+          if [[ -n "$files" ]] && ! grep -qv '\.md$' <<< "$files"; then
+            mode=text
+          elif [[ "$GITHUB_EVENT_NAME" == "pull_request" && -n "$files" ]] && ! grep -qE "$setup" <<< "$files"; then
+            mode=touched
+          fi
+          cpp=false
+          if [[ "$mode" == all ]] || grep -qE '\.(cpp|cxx|cc|hpp|hxx|h)$' <<< "$files"; then
+            cpp=true
+          fi
+          printf 'base %s, changed files:\n%s\n' "${base:-none}" "$files"
+          printf 'mode=%s\ncpp=%s\nbase=%s\nhead=%s\n' "$mode" "$cpp" "$base" "$head" | tee -a "$GITHUB_OUTPUT"
 
-      - name: TODO.md header (mudança só de texto)
-        if: steps.scope.outputs.text_only == 'true'
+      - name: TODO.md header (text-only change)
+        if: steps.scope.outputs.mode == 'text'
         run: scripts/sync_todo_header.sh --check
 
-      # cppcheck 2.x do apt: o hook local resolve `cppcheck` pelo PATH
-      # (language: system, sem caminho absoluto), então a versão exata não
-      # precisa bater com o cppcheck 2.20 do Fedora dev -- mesmas flags, mesmo
-      # gate de --error-exitcode=1.
-      - name: install cppcheck
-        if: steps.scope.outputs.text_only != 'true'
-        run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends cppcheck
-
-      # clang-format na MESMA versão que formatou a árvore no Fedora dev: a
-      # versão 18 do apt alinha comentários de outro jeito e reprova código que
-      # a versão do dev aprova. Ao atualizar o clang-format do dev, atualize
-      # aqui. O grep reprova se outro clang-format vier antes no PATH.
-      - name: install clang-format (versão do dev)
-        if: steps.scope.outputs.text_only != 'true'
+      # clang-format in the SAME version that formatted the tree: the one from apt aligns comments
+      # differently and rejects good code. When it changes on the development machine, change it
+      # here. The grep fails if another clang-format comes first in the PATH.
+      - name: install cppcheck and clang-format
+        if: steps.scope.outputs.cpp == 'true'
         shell: bash
         run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends cppcheck
           pip install --quiet "clang-format==${CLANG_FORMAT_VERSION}"
           clang-format --version | grep -F "$CLANG_FORMAT_VERSION"
 
-      - name: install pre-commit
-        if: steps.scope.outputs.text_only != 'true'
-        run: pip install --quiet pre-commit
-
-      # Mirror real dos hooks -- fonte única de verdade é
-      # .pre-commit-config.yaml (nenhuma lista de checks duplicada aqui). Cobre
-      # trailing-whitespace/EOF/merge-conflict/large-files/case-conflict,
-      # yamllint --strict, cppcheck, clang-format --dry-run --Werror e o
-      # sync-todo-header (roda vazio se TODO.md não mudou no diff, mas
-      # --all-files o exercita mesmo assim).
-      - name: pre-commit run --all-files
-        if: steps.scope.outputs.text_only != 'true'
-        run: pre-commit run --all-files --fail-fast --show-diff-on-failure
+      # .pre-commit-config.yaml is the single list of checks: none is repeated here.
+      - name: pre-commit
+        if: steps.scope.outputs.mode != 'text'
+        shell: bash
+        env:
+          MODE: ${{ steps.scope.outputs.mode }}
+          BASE: ${{ steps.scope.outputs.base }}
+          HEAD: ${{ steps.scope.outputs.head }}
+        run: |
+          pip install --quiet "pre-commit==${PRE_COMMIT_VERSION}"
+          range=(--all-files)
+          if [[ "$MODE" == touched ]]; then range=(--from-ref "$BASE" --to-ref "$HEAD"); fi
+          pre-commit run "${range[@]}" --fail-fast --show-diff-on-failure

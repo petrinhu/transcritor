@@ -79,9 +79,11 @@ on:
         type: boolean
         default: false
 
+# A run on main is never cancelled, nor replaced in the queue: its group is its own (run_id). A new
+# manual run on another branch cancels the old one of that branch.
 concurrency:
-  group: heavy-${{ github.ref }}
-  cancel-in-progress: true
+  group: heavy-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # Token só-de-leitura. Este job só faz checkout, configura, builda e testa;
 # nada aqui publica artefato nem escreve de volta no repositório.
@@ -102,9 +104,8 @@ jobs:
       # Fixado por SHA de commit completo, não a tag mutável `@v4` -- mesma
       # racional SEC-CI-HARDEN da glintfx (heavy.yml dela): esta action roda
       # DENTRO do container self-hosted desta máquina, um risco materialmente
-      # diferente da mesma action numa VM efêmera GitHub-hosted (ver ci.yml,
-      # que fica com `@v4` não-pinado de propósito -- esse é o nível
-      # "bem entendido e geralmente aceito"). SHA confirmado idêntico ao que a
+      # diferente da mesma action numa VM efêmera GitHub-hosted (ci.yml também
+      # fixa por SHA). SHA confirmado idêntico ao que a
       # tag `v4` major resolve hoje (`gh api repos/actions/checkout/git/ref/tags/v4.4.0`).
       - name: checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
