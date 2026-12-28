@@ -93,6 +93,8 @@ private slots:
     void initTestCase() {
         QCoreApplication::setOrganizationName("VoiceMedicalTest");
         QCoreApplication::setApplicationName("TranscritorTest");
+        // As in main.cpp: resources inside a static library need this to be found at run time.
+        Q_INIT_RESOURCE(resources);
     }
 
     void init() {
@@ -760,7 +762,7 @@ private slots:
         auto* lista = page.findChild<QListWidget*>();
         QVERIFY(combo != nullptr);
         QVERIFY(lista != nullptr);
-        if (combo->count() < 5) {
+        if (combo->count() < 3) {
             QSKIP("Catalogo de engines indisponivel; combo vazio.");
         }
 
