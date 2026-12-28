@@ -84,14 +84,17 @@ jobs:
     needs: decide
     if: ${{ !cancelled() && needs.decide.outputs.proven != 'true' }}
     runs-on: ubuntu-latest
-    # Fedora 44, as on the development machine.
-    container: docker.io/library/fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e
+    # Fedora 44, as on the development machine. The keyring only starts if it may lock its memory.
+    container:
+      image: docker.io/library/fedora:44@sha256:15da97ed9aa94dd3d92c3925eb89520f6c80e07ea7ee24cba848d1f8b6912b3e
+      options: --cap-add IPC_LOCK
     timeout-minutes: 45
     env:
       CCACHE_DIR: /var/cache/ccache
     steps:
       # ffmpeg-devel comes from RPM Fusion. mesa-vulkan-drivers brings Vulkan by software, so the
-      # GPU path runs without a GPU. unzip and patchelf only serve with_sherpa_onnx.
+      # GPU path runs without a GPU. gnome-keyring and dbus-daemon serve the tests that store
+      # credentials; unzip and patchelf, only with_sherpa_onnx.
       - name: packages
         run: |
           fusion=https://mirrors.rpmfusion.org/free/fedora
@@ -99,7 +102,8 @@ jobs:
           dnf -y -q install git gcc-c++ cmake ninja-build ccache pkgconf-pkg-config \
             qt6-qtbase-devel qt6-qtmultimedia-devel qt6-qttools-devel qt6-qtwayland-devel \
             qtkeychain-qt6-devel openssl-devel rnnoise-devel onnxruntime-devel fftw-devel \
-            ffmpeg-devel vulkan-loader-devel vulkan-headers glslc mesa-vulkan-drivers unzip patchelf
+            ffmpeg-devel vulkan-loader-devel vulkan-headers glslc mesa-vulkan-drivers \
+            gnome-keyring dbus-daemon unzip patchelf
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -135,18 +139,45 @@ jobs:
           path: /var/cache/ccache
           key: ccache-f44-${{ github.run_id }}
 
+      # The bus and the keyring exist only during this step. The password is random, goes through the
+      # pipe and is not kept. Without ~/.local/share the keyring does not create its collection.
       - name: test
+        id: test
+        shell: bash
         env:
           QT_QPA_PLATFORM: offscreen
-        run: ctest --test-dir build --output-on-failure --no-tests=error
-
-      # A test that skips itself counts as passed: say which ones, on every run.
-      - name: skipped tests
-        if: always()
-        shell: bash
         run: |
-          log=build/Testing/Temporary/LastTest.log
+          mkdir -p ~/.local/share
+          XDG_RUNTIME_DIR="$(mktemp -d)"
+          export XDG_RUNTIME_DIR
+          dbus-run-session -- bash -eo pipefail -c '
+            head -c 32 /dev/urandom | base64 | gnome-keyring-daemon --unlock --components=secrets
+            ctest --test-dir build --output-on-failure --no-tests=error'
+
+      # A test that skips itself counts as passed: one that is not accepted here turns the job red.
+      - name: skipped tests
+        if: ${{ !cancelled() && steps.test.outcome != 'skipped' }}
+        shell: bash
+        env:
+          ACCEPTED: |
+            TestFrontend::tdd_micNivelAoVivoHeadlessInviavel                     needs a microphone
+            DoctorLockWiringTest::tdd_foundationEmiteFalanteAtivoAlterado        postponed in the code
+            DoctorLockWiringTest::tdd_falanteAtivoAlteradoEmitido                postponed in the code
+            TestVadSileroWhisper::tdd_sileroNeuralComModeloReal                  needs the Silero model
+            TestVadSileroWhisper::tdd_sileroSegmentosFalaNeural                  needs the Silero model
+            TestVadSileroWhisper::medicao_R17_neuralGrandeDetectaFala_blocoCurtoNao  model and speech
+            TestVadSileroWhisper::tdd_R17_temEnergiaDeFalaDetectaBlocoCurto      needs recorded speech
+            TestMotorSherpaWhisper::atdd_DecodeRealNaGpu                         needs sherpa-onnx, model
+            TestMotorDiarizacaoSherpa::atdd_separaDoisFalantes                   needs sherpa-onnx, model
+            TestMotorDiarizacaoSherpa::atdd_rotuloPessoaXPorOrdemDeAparicao      needs sherpa-onnx, model
+            TestMotorDiarizacaoSherpa::atdd_respeitaNFalantesConfigurado         needs sherpa-onnx, model
+        run: |
+          skips="$(sed -n 's/^SKIP *: //p' build/Testing/Temporary/LastTest.log)"
+          new="$(grep -vF -f <(awk 'NF {print $1 "("}' <<< "$ACCEPTED") <<< "$skips" || true)"
           {
-            echo "### Tests that skipped themselves: $(grep -c '^SKIP' "$log" || true)"
-            grep '^SKIP' "$log" | sed 's/^/    /' || true
+            echo "### Tests that skipped themselves: $(grep -c . <<< "$skips" || true)"
+            sed 's/^/    /' <<< "$skips"
+            echo "### Not accepted: $(grep -c . <<< "$new" || true)"
+            sed 's/^/    /' <<< "$new"
           } | tee -a "$GITHUB_STEP_SUMMARY"
+          [[ -z "$new" ]]
