@@ -121,8 +121,13 @@ jobs:
           -DWITH_SHERPA_ONNX="$WITH_SHERPA_ONNX"
           -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
+      # The shader generator keeps one thread per variant, 1274 for mul_mm.comp, until its end. With
+      # the 16 MiB stacks of the runner their address space exceeds RAM plus swap: fork is refused,
+      # shaders are left out and the generator still returns 0.
       - name: build
-        run: cmake --build build
+        run: |
+          ulimit -S -s 2048
+          cmake --build build
 
       # Before the tests: a red test must not throw away a full compilation.
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
