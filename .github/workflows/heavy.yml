@@ -133,3 +133,14 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: ctest --test-dir build --output-on-failure --no-tests=error
+
+      # A test that skips itself counts as passed: say which ones, on every run.
+      - name: skipped tests
+        if: always()
+        shell: bash
+        run: |
+          log=build/Testing/Temporary/LastTest.log
+          {
+            echo "### Tests that skipped themselves: $(grep -c '^SKIP' "$log" || true)"
+            grep '^SKIP' "$log" | sed 's/^/    /' || true
+          } | tee -a "$GITHUB_STEP_SUMMARY"

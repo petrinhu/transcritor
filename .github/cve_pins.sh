@@ -4,7 +4,11 @@
 # Fails on a finding, on any error, and when it could not have found anything.
 set -euo pipefail
 
-osv() { curl -fsS --retry 3 -d "{\"commit\":\"$1\"}" https://api.osv.dev/v1/query | jq -r '[.vulns[]?.id] | join(" ")'; }
+# The normal empty answer is `{}`. No body (`jq -e`), or a body that is not an object, is an error.
+osv() {
+  curl -fsS --retry 3 -d "{\"commit\":\"$1\"}" https://api.osv.dev/v1/query |
+    jq -er 'if type == "object" then [.vulns[]?.id] | join(" ") else error("not an answer from OSV") end'
+}
 
 # zlib 1.2.11 has known vulnerabilities: no answer for it means the check went blind.
 control=$(osv cacf7f1d4e3d44d871b605da3b647f07d718623f)

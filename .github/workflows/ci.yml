@@ -1,12 +1,10 @@
-# Light CI: secrets, lint and style, on GitHub's own runners. The build and the tests are in
-# heavy.yml, and the vulnerability check in cve.yml. One job, which stops at the first error:
+# Light CI: lint and style, on GitHub's own runners. The build and the tests are in heavy.yml, the
+# secret scan in secret-scan.yml and the vulnerability check in cve.yml. One job, which stops at the
+# first error:
 #
-#   1. secret scan of the WHOLE history, on every push and PR, whatever changed;
-#   2. only text changed (*.md): just the header check of TODO.md, the one check that reads text;
-#   3. anything else in a PR: the hooks of .pre-commit-config.yaml on the touched files;
-#   4. push to main, a change in the lint setup itself, or any doubt: the hooks on every file.
-#
-# No path filter on the trigger: a text-only commit can also carry a secret.
+#   1. only text changed (*.md): just the header check of TODO.md, the one check that reads text;
+#   2. anything else in a PR: the hooks of .pre-commit-config.yaml on the touched files;
+#   3. push to main, a change in the lint setup itself, or any doubt: the hooks on every file.
 name: ci
 
 on:
@@ -26,51 +24,20 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Installs only what the `repo: local` hooks expect on the machine (gitleaks, cppcheck,
-  # clang-format); pre-commit fetches the pinned ones (pre-commit-hooks, yamllint) by itself.
-  lint-and-scan:
-    name: lint & scan (pre-commit + secrets history)
+  # Installs only what the `repo: local` hooks expect on the machine (cppcheck, clang-format);
+  # pre-commit fetches the pinned ones (pre-commit-hooks, yamllint) by itself.
+  lint:
+    name: lint (pre-commit)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      GITLEAKS_VERSION: "8.30.0"
       CLANG_FORMAT_VERSION: "23.1.8"
       PRE_COMMIT_VERSION: "4.7.0"
     steps:
       - name: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0  # the scan reads the whole history: a secret removed later is still there
-
-      # In /usr/bin because the local hook calls that absolute path. The tarball keeps its original
-      # name: sha256sum looks for the file by it.
-      - name: install gitleaks (pinned, checksum verified)
-        shell: bash
-        run: |
-          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          url="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
-          cd "$RUNNER_TEMP"
-          curl -sSfL -O "${url}/${tarball}"
-          curl -sSfL -o gitleaks_checksums.txt "${url}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
-          grep -F "$tarball" gitleaks_checksums.txt | sha256sum -c -
-          sudo tar -xzf "$tarball" -C /usr/bin gitleaks
-          sudo chmod 0755 /usr/bin/gitleaks
-          gitleaks version
-
-      # The real secrets gate (the local hook only reads the staged diff). It comes first, so a lint
-      # error never prevents it. Zero commits read, or an unreadable count, fails: a scan that read
-      # nothing proves nothing.
-      - name: gitleaks -- full history scan
-        shell: bash
-        run: |
-          log="$RUNNER_TEMP/gitleaks.log"
-          gitleaks detect --source . --redact --no-banner --no-color --verbose --exit-code 1 2>&1 | tee "$log"
-          commits="$(sed -nE 's/.* ([0-9]+) commits scanned.*/\1/p' "$log")"
-          if ! [[ "$commits" =~ ^[1-9][0-9]*$ ]]; then
-            echo "::error::gitleaks: commit count is zero or unreadable ('${commits}')"
-            exit 1
-          fi
-          echo "gitleaks: ${commits} commits scanned"
+          fetch-depth: 0  # "scope" compares with older commits
 
       # Base: the last green run of the same branch; in a PR without one, the main it merges into.
       # No base, an API error or an empty diff: every file.
@@ -94,7 +61,7 @@ jobs:
           if [[ -n "$base" ]]; then
             files="$(git -c core.quotepath=off diff --name-only --no-renames "$base...$head")"
           fi
-          setup='^(\.github/|\.pre-commit-config\.yaml$|\.clang-format$|\.yamllint$|\.gitleaks|scripts/sync_todo)'
+          setup='^(\.github/|\.pre-commit-config\.yaml$|\.clang-format$|\.yamllint$|scripts/sync_todo)'
           if [[ -n "$files" ]] && ! grep -qv '\.md$' <<< "$files"; then
             mode=text
           elif [[ "$GITHUB_EVENT_NAME" == "pull_request" && -n "$files" ]] && ! grep -qE "$setup" <<< "$files"; then
@@ -123,11 +90,13 @@ jobs:
           pip install --quiet "clang-format==${CLANG_FORMAT_VERSION}"
           clang-format --version | grep -F "$CLANG_FORMAT_VERSION"
 
-      # .pre-commit-config.yaml is the single list of checks: none is repeated here.
+      # .pre-commit-config.yaml is the single list of checks: none is repeated here. The gitleaks hook
+      # reads only what is staged for a commit, which is nothing here; secret-scan.yml is the gate.
       - name: pre-commit
         if: steps.scope.outputs.mode != 'text'
         shell: bash
         env:
+          SKIP: gitleaks
           MODE: ${{ steps.scope.outputs.mode }}
           BASE: ${{ steps.scope.outputs.base }}
           HEAD: ${{ steps.scope.outputs.head }}
