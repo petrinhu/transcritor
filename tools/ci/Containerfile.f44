@@ -9,9 +9,8 @@
 
 FROM fedora:44
 
-# RPM Fusion free -- ffmpeg-devel (com codecs) não vem no repo Fedora padrão;
-# .woodpecker.yml já resolve isso do mesmo jeito (rpmfusion-free-release antes do
-# dnf install de ffmpeg-devel). Uma única transação dnf depois: menos camadas,
+# RPM Fusion free -- ffmpeg-devel (com codecs) não vem no repo Fedora padrão.
+# Uma única transação dnf depois: menos camadas,
 # rebuild-a-partir-do-cache mais rápido quando só a lista de pacotes muda.
 RUN dnf -y install dnf-plugins-core \
     && dnf -y install \
@@ -35,8 +34,7 @@ RUN dnf -y install dnf-plugins-core \
         vulkan-loader-devel \
         vulkan-headers \
         glslc \
-        # mesa-vulkan-drivers: NÃO está na lista do .woodpecker.yml -- adicionado
-        # aqui porque traz o ICD lavapipe (Vulkan por software, sem GPU real). Sem
+        # mesa-vulkan-drivers: traz o ICD lavapipe (Vulkan por software, sem GPU real). Sem
         # ele, GGML_VULKAN=ON (default do CMakeLists.txt) compila normalmente mas
         # `vkEnumeratePhysicalDevices` não acha NENHUM dispositivo no container, e
         # o caminho de código Vulkan nunca é exercitado em runtime pelos testes --

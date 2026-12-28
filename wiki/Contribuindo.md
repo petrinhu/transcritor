@@ -81,31 +81,16 @@ Hooks ativos:
 
 ---
 
-## CI (Forgejo Actions)
+## CI (GitHub Actions)
 
-O pipeline está em
-[`.forgejo/workflows/ci.yml`](../src/branch/main/.forgejo/workflows/ci.yml) (espelho
-do `.woodpecker.yml`; use um dos dois conforme o runner ativo). Roda em `push` para
-`main` e em `pull_request`, sobre o container `fedora:44`.
+Os workflows estão em `.github/workflows/` e rodam em máquinas do GitHub.
 
-```mermaid
-flowchart LR
-    subgraph build-test
-        A[Instalar deps] --> B[checkout] --> C[Cache FetchContent] --> D[Configure Release] --> E[Build] --> F["Test (ctest, offscreen)"] --> G["Static (cppcheck)"]
-    end
-    subgraph secrets
-        H[Instalar gitleaks] --> I[checkout] --> J[gitleaks detect]
-    end
-```
-
-> Pipeline de CI: o job `build-test` instala dependências, compila em Release, roda os
-> testes em modo headless e a análise estática; o job `secrets` varre o histórico Git
-> em busca de segredos.
-
-| Job | Passos principais |
-|---|---|
-| `build-test` | Instala deps de sistema; cache do FetchContent (chaveado pela tag whisper); `cmake` Release; build; `ctest` (`QT_QPA_PLATFORM=offscreen`); `cppcheck`. |
-| `secrets` | `gitleaks detect` no histórico completo (`fetch-depth: 0`). |
+| Workflow | Quando roda | O que faz |
+|---|---|---|
+| `ci.yml` | Push para `main` e PR | Hooks do pre-commit: no PR, só nos arquivos alterados; na `main`, em todos. |
+| `heavy.yml` | Push para `main`, tag `v*`, PR e à mão | Build Release em `fedora:44` e `ctest` (`QT_QPA_PLATFORM=offscreen`). Não repete conteúdo que já ficou verde. |
+| `secret-scan.yml` | Todo push e PR de fork | `gitleaks` no histórico completo. |
+| `cve.yml` | Mudança nas dependências, push para `main`, tag `v*` e uma vez por dia | Consulta ao banco OSV sobre as dependências que o CMake baixa por git. |
 
 > O `.gitleaksignore` suprime o placeholder didático presente em
 > `docs/CONTRACT.md`.
@@ -162,4 +147,4 @@ git commit -m "docs(wiki): cria páginas de referência do repositório"
 
 ---
 
-*Revisão: 2026-06-04 · Owner: technical-writer · Deriva de `.pre-commit-config.yaml`, `.forgejo/workflows/ci.yml`, `docs/CONTRACT.md` e `tests/CMakeLists.txt`.*
+*Revisão: 2026-06-04 · Owner: technical-writer · Deriva de `.pre-commit-config.yaml`, `.github/workflows/`, `docs/CONTRACT.md` e `tests/CMakeLists.txt`.*
