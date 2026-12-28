@@ -39,6 +39,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GITLEAKS_VERSION: "8.30.0"
+      CLANG_FORMAT_VERSION: "23.1.8"
     steps:
       - name: checkout
         uses: actions/checkout@v4
@@ -128,19 +129,16 @@ jobs:
         if: steps.scope.outputs.text_only != 'true'
         run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends cppcheck
 
-      # clang-format >= 18: ubuntu-latest não garante isso no `clang-format`
-      # plano do PATH (pacote versionado, ex. clang-format-18); instala a
-      # versão pinada e symlinka por cima, pra o hook local (que chama
-      # `clang-format` sem sufixo) encontrar a versão certa -- mesmo requisito
-      # documentado no comentário do hook em .pre-commit-config.yaml
-      # ("binário do sistema, clang-format >= 18").
-      - name: install clang-format 18
+      # clang-format na MESMA versão que formatou a árvore no Fedora dev: a
+      # versão 18 do apt alinha comentários de outro jeito e reprova código que
+      # a versão do dev aprova. Ao atualizar o clang-format do dev, atualize
+      # aqui. O grep reprova se outro clang-format vier antes no PATH.
+      - name: install clang-format (versão do dev)
         if: steps.scope.outputs.text_only != 'true'
+        shell: bash
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y --no-install-recommends clang-format-18
-          sudo ln -sf "$(command -v clang-format-18)" /usr/local/bin/clang-format
-          clang-format --version
+          pip install --quiet "clang-format==${CLANG_FORMAT_VERSION}"
+          clang-format --version | grep -F "$CLANG_FORMAT_VERSION"
 
       - name: install pre-commit
         if: steps.scope.outputs.text_only != 'true'
