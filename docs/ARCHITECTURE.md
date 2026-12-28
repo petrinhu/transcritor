@@ -110,7 +110,7 @@ Capture Thread (Main Audio Loop):
   Microfone (16kHz PCM)
     → moodycamel::ConcurrentQueue (lock-free MPMC)
     → Preprocess threads (1-2): RNNoise + Normalizador + VAD
-    → STT Queue (mutex) 
+    → STT Queue (mutex)
 
 STT Threads (1-4 conforme GPU VRAM):
   Whisper.cpp (CUDA streams c/ priorities)
@@ -205,7 +205,7 @@ Master Password (user input)
   → KEK (Key Encryption Key, 32 bytes)
   → Encrypt DEK per session: AES-256-GCM(DEK, KEK)
   → Store encrypted DEK in SQLite
-  
+
 No DEK ever written in plaintext to disk.
 ```
 
