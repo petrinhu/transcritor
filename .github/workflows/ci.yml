@@ -1,19 +1,15 @@
-# CI leve do Transcritor -- roda no runner HOSPEDADO do GitHub (ubuntu-latest),
-# não no self-hosted pesado (heavy.yml). Dois gates independentes, em paralelo:
+# CI leve do Transcritor: roda no runner HOSPEDADO do GitHub (ubuntu-latest),
+# não no self-hosted pesado (heavy.yml). Um job só, que para no primeiro erro:
 #
-#   lint-and-scan : espelha os hooks de .pre-commit-config.yaml (mesma fonte
-#     única de verdade -- rodamos `pre-commit run --all-files` de verdade, não
-#     uma reimplementação paralela que divergiria da config local com o tempo)
-#     mais um scan de segredos de HISTÓRICO completo (ver comentário do step).
-#   quick-configure : smoke de configure-only (sem build pesado) que garante
-#     que o CMakeLists.txt ainda casa com as deps disponíveis num Fedora
-#     limpo -- roda no runner self-hosted porque é o único lugar com as libs de
-#     sistema (Qt6/ffmpeg/onnxruntime/vulkan) já instaladas; ver heavy.yml.
+#   1. busca de segredos no HISTÓRICO completo, sempre, em todo push e PR;
+#   2. mudança só de texto (*.md): apenas a conferência do cabeçalho do
+#      TODO.md, a única checagem deste projeto que lê texto;
+#   3. qualquer outra mudança: os hooks de .pre-commit-config.yaml (mesma fonte
+#      única de verdade: rodamos `pre-commit run --all-files` de verdade, não
+#      uma reimplementação que divergiria da config local com o tempo).
 #
-# Todo commit real dispara este job (push em main + todo PR) -- ao contrário do
-# heavy.yml, que é filtrado por paths, porque lint/estilo/segredos são baratos
-# de checar e um commit "só doc" também pode introduzir um segredo ou quebrar
-# yamllint.
+# Sem filtro de paths no gatilho, ao contrário do heavy.yml: um commit "só doc"
+# também pode introduzir um segredo.
 name: ci
 
 on:
@@ -24,19 +20,26 @@ on:
 
 permissions:
   contents: read
+  actions: read  # acha a última rodada verde da main (step "scope")
+
+# Push novo cancela a rodada velha do mesmo PR. Na main cada rodada tem grupo
+# próprio (run_id), então nenhuma é cancelada nem substituída na fila.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # lint-and-scan -- gates CI-now, sempre-verde. Ubuntu-latest, sem container
-  # próprio: instala só o que os hooks `repo: local` de .pre-commit-config.yaml
-  # esperam encontrar no PATH/em caminho absoluto (gitleaks, cppcheck,
-  # clang-format); os hooks de repositório pinado (pre-commit-hooks, yamllint)
-  # o próprio `pre-commit` resolve sozinho em venvs isoladas, sem instalação
-  # manual nossa -- não duplicar essa lógica aqui.
+  # Ubuntu-latest, sem container próprio: instala só o que os hooks
+  # `repo: local` de .pre-commit-config.yaml esperam encontrar no PATH/em
+  # caminho absoluto (gitleaks, cppcheck, clang-format); os hooks de repositório
+  # pinado (pre-commit-hooks, yamllint) o próprio `pre-commit` resolve sozinho
+  # em venvs isoladas -- não duplicar essa lógica aqui.
   lint-and-scan:
     name: lint & scan (pre-commit + secrets history)
     runs-on: ubuntu-latest
     env:
       GITLEAKS_VERSION: "8.30.0"
+      CLANG_FORMAT_VERSION: "23.1.8"
     steps:
       - name: checkout
         uses: actions/checkout@v4
@@ -55,38 +58,90 @@ jobs:
       # com um achado de segredo de verdade. Baixado do tarball de release
       # pinado (não curl|sh), verificado antes de instalar.
       - name: install gitleaks (binário pinado, verificado)
+        shell: bash
         run: |
-          curl -sSfL -o /tmp/gitleaks.tar.gz \
-            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          curl -sSfL -o /tmp/gitleaks_checksums.txt \
-            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
-          grep "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" /tmp/gitleaks_checksums.txt \
-            | (cd /tmp && sha256sum -c -)
-          sudo tar -xzf /tmp/gitleaks.tar.gz -C /usr/bin gitleaks
+          # O tarball mantém o nome original: é por ele que o sha256sum procura.
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          url="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          cd "$RUNNER_TEMP"
+          curl -sSfL -O "${url}/${tarball}"
+          curl -sSfL -o gitleaks_checksums.txt "${url}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep -F "$tarball" gitleaks_checksums.txt | sha256sum -c -
+          sudo tar -xzf "$tarball" -C /usr/bin gitleaks
           sudo chmod 0755 /usr/bin/gitleaks
           gitleaks version
+
+      # TST-L1-SECRETS de verdade (histórico completo, --exit-code 1) --
+      # complementa o hook local (que só cobre o staged diff local, sem valor de
+      # CI). Vem primeiro para que um erro de lint nunca impeça a varredura.
+      # Zero commits lidos, ou contagem ilegível, reprova: varredura que não leu
+      # nada não prova nada.
+      - name: gitleaks -- full history scan
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/gitleaks.log"
+          gitleaks detect --source . --redact --no-banner --no-color --verbose --exit-code 1 2>&1 | tee "$log"
+          commits="$(sed -nE 's/.* ([0-9]+) commits scanned.*/\1/p' "$log")"
+          if ! [[ "$commits" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::gitleaks: contagem de commits zero ou ilegível ('${commits}')"
+            exit 1
+          fi
+          echo "gitleaks: ${commits} commits varridos"
+
+      # Só texto = todo arquivo mudado é *.md. Base: no PR, a ponta da main com
+      # que ele foi mesclado; na main, a última rodada verde da própria main
+      # (não o push anterior, que pode ter ficado vermelho). Sem base, com erro
+      # de API ou com diff vazio, roda tudo.
+      - name: scope (só texto ou tudo)
+        id: scope
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            base="$(git rev-parse --verify --quiet 'HEAD^1' || true)"
+          else
+            runs="repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs"
+            query="branch=main&event=push&status=success&per_page=1"
+            base="$(gh api "${runs}?${query}" --jq '.workflow_runs[0].head_sha // empty' || true)"
+          fi
+          text_only=false
+          if [[ -z "$base" ]] || ! git merge-base --is-ancestor "$base" HEAD; then
+            echo "sem base verde confiável: roda tudo"
+          else
+            files="$(git -c core.quotepath=off diff --name-only --no-renames "$base" HEAD)"
+            printf 'base %s, arquivos mudados:\n%s\n' "$base" "$files"
+            if [[ -n "$files" ]] && ! grep -qv '\.md$' <<< "$files"; then
+              text_only=true
+            fi
+          fi
+          echo "text_only=${text_only}" | tee -a "$GITHUB_OUTPUT"
+
+      - name: TODO.md header (mudança só de texto)
+        if: steps.scope.outputs.text_only == 'true'
+        run: scripts/sync_todo_header.sh --check
 
       # cppcheck 2.x do apt: o hook local resolve `cppcheck` pelo PATH
       # (language: system, sem caminho absoluto), então a versão exata não
       # precisa bater com o cppcheck 2.20 do Fedora dev -- mesmas flags, mesmo
       # gate de --error-exitcode=1.
       - name: install cppcheck
+        if: steps.scope.outputs.text_only != 'true'
         run: sudo apt-get update -q && sudo apt-get install -y --no-install-recommends cppcheck
 
-      # clang-format >= 18: ubuntu-latest não garante isso no `clang-format`
-      # plano do PATH (pacote versionado, ex. clang-format-18); instala a
-      # versão pinada e symlinka por cima, pra o hook local (que chama
-      # `clang-format` sem sufixo) encontrar a versão certa -- mesmo requisito
-      # documentado no comentário do hook em .pre-commit-config.yaml
-      # ("binário do sistema, clang-format >= 18").
-      - name: install clang-format 18
+      # clang-format na MESMA versão que formatou a árvore no Fedora dev: a
+      # versão 18 do apt alinha comentários de outro jeito e reprova código que
+      # a versão do dev aprova. Ao atualizar o clang-format do dev, atualize
+      # aqui. O grep reprova se outro clang-format vier antes no PATH.
+      - name: install clang-format (versão do dev)
+        if: steps.scope.outputs.text_only != 'true'
+        shell: bash
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y --no-install-recommends clang-format-18
-          sudo ln -sf "$(command -v clang-format-18)" /usr/local/bin/clang-format
-          clang-format --version
+          pip install --quiet "clang-format==${CLANG_FORMAT_VERSION}"
+          clang-format --version | grep -F "$CLANG_FORMAT_VERSION"
 
       - name: install pre-commit
+        if: steps.scope.outputs.text_only != 'true'
         run: pip install --quiet pre-commit
 
       # Mirror real dos hooks -- fonte única de verdade é
@@ -96,11 +151,5 @@ jobs:
       # sync-todo-header (roda vazio se TODO.md não mudou no diff, mas
       # --all-files o exercita mesmo assim).
       - name: pre-commit run --all-files
-        run: pre-commit run --all-files --show-diff-on-failure
-
-      # TST-L1-SECRETS de verdade (histórico completo, --exit-code 1) --
-      # complementa o hook local acima (que só cobre o staged diff local, sem
-      # valor de CI). Mesmo padrão do lint-and-scan da glintfx
-      # (.github/workflows/ci.yml dela).
-      - name: gitleaks -- full history scan
-        run: gitleaks detect --source . --redact --no-banner --verbose --exit-code 1
+        if: steps.scope.outputs.text_only != 'true'
+        run: pre-commit run --all-files --fail-fast --show-diff-on-failure
