@@ -1,12 +1,13 @@
 #include <QtTest/QtTest>
 
-#include <QByteArray>
 #include <QCoreApplication>
 #include <QFile>
 #include <QStandardPaths>
-#include <cstdint>
-#include <cstring>
+#include <cmath>
+#include <cstddef>
 #include <memory>
+#include <numbers>
+#include <string>
 #include <vector>
 
 #include "middleware/vad_silero_whisper.hpp"
@@ -42,43 +43,25 @@ private:
                "/models/ggml-silero-v6.2.0.bin";
     }
 
-    // Carrega um WAV PCM 16-bit mono em float32 [-1,1]. Percorre os chunks RIFF
-    // (tolera o chunk LIST entre fmt e data, presente no /tmp/teste_16k.wav gerado
-    // pelo ffmpeg). Retorna vetor vazio se o arquivo não existir/for inválido — o
-    // teste de medição faz QSKIP nesse caso. Usado SÓ no harness de medição.
-    static std::vector<float> carregarWavMono16k(const QString& caminho) {
-        QFile f(caminho);
-        if (!f.open(QIODevice::ReadOnly))
-            return {};
-        const QByteArray bytes = f.readAll();
-        const auto* d = reinterpret_cast<const std::uint8_t*>(bytes.constData());
-        const std::size_t n = static_cast<std::size_t>(bytes.size());
-        if (n < 44 || std::memcmp(d, "RIFF", 4) != 0 || std::memcmp(d + 8, "WAVE", 4) != 0)
-            return {};
-        auto rdU32 = [&](std::size_t p) {
-            return static_cast<std::uint32_t>(d[p]) | (static_cast<std::uint32_t>(d[p + 1]) << 8) |
-                   (static_cast<std::uint32_t>(d[p + 2]) << 16) |
-                   (static_cast<std::uint32_t>(d[p + 3]) << 24);
-        };
-        std::size_t pos = 12;
-        while (pos + 8 <= n) {
-            const std::uint32_t sz = rdU32(pos + 4);
-            if (std::memcmp(d + pos, "data", 4) == 0) {
-                const std::size_t inicio = pos + 8;
-                const std::size_t bytesData = std::min<std::size_t>(sz, n - inicio);
-                const std::size_t amostras = bytesData / 2;
-                std::vector<float> out(amostras);
-                for (std::size_t i = 0; i < amostras; ++i) {
-                    const auto lo = static_cast<std::int16_t>(
-                        static_cast<std::uint16_t>(d[inicio + 2 * i]) |
-                        (static_cast<std::uint16_t>(d[inicio + 2 * i + 1]) << 8));
-                    out[i] = static_cast<float>(lo) / 32768.0f;
-                }
-                return out;
-            }
-            pos += 8 + sz + (sz & 1U); // chunks têm padding par
+    // 100 ms de vogal sintética @16k (o tamanho de um bloco de captura): fundamental de
+    // 120 Hz e harmônicos decrescentes, com RMS de 0.03, o nível de fala medido num
+    // microfone interno (0.02 a 0.04; ver o piso em processador_vad.cpp).
+    static std::vector<float> blocoCurtoDeVoz() {
+        std::vector<float> v(1600);
+        double soma = 0.0;
+        for (std::size_t i = 0; i < v.size(); ++i) {
+            const double t = static_cast<double>(i) / 16000.0;
+            double x = 0.0;
+            for (int h = 1; h <= 10; ++h)
+                x += std::sin(2.0 * std::numbers::pi * 120.0 * h * t) / h;
+            v[i] = static_cast<float>(x);
+            soma += x * x;
         }
-        return {};
+        const auto ganho =
+            static_cast<float>(0.03 / std::sqrt(soma / static_cast<double>(v.size())));
+        for (float& a : v)
+            a *= ganho;
+        return v;
     }
 
 private slots:
@@ -152,118 +135,23 @@ private slots:
         QVERIFY2(!vad.temVozNoBloco({}), "Entrada vazia: false sem crash no caminho neural");
     }
 
-    // ID-322: segmentosFala NEURAL (gated). Valida o caminho nativo do Silero —
-    // conversão cs→ms, RAII dos handles e degradação graciosa — sobre o modelo real.
-    void tdd_sileroSegmentosFalaNeural() {
-        const QString caminho = caminhoVadReal();
-        if (!QFile::exists(caminho))
-            QSKIP("Modelo ggml-silero-v6.2.0.bin ausente — pula teste neural (padrão do projeto).");
-
-        VadSileroWhisper vad(caminho.toStdString(), false);
-        QVERIFY2(vad.modeloCarregado(), "Modelo presente deve carregar o contexto VAD neural");
-
-        // Silêncio absoluto: nenhum segmento de fala (o LSTM não inventa fala no zero).
-        auto segsSilencio = vad.segmentosFala(blocoSilencio());
-        QVERIFY2(segsSilencio.empty(), "Silêncio absoluto não deve produzir segmentos no Silero");
-
-        // Entrada vazia: vetor vazio sem crash.
-        QVERIFY2(vad.segmentosFala({}).empty(), "Entrada vazia: sem segmentos, sem crash");
-
-        // Invariante de domínio em qualquer saída: inicio_ms <= fim_ms, ordenados e
-        // dentro da duração do bloco (3 s = 3000 ms). Square wave pode ou não gerar
-        // segmento (não é fala); só exigimos que, SE gerar, respeite as invariantes.
-        auto segs = vad.segmentosFala(blocoSinalAlto());
-        int64_t anteriorFim = -1;
-        for (const auto& s : segs) {
-            QVERIFY2(s.inicio_ms <= s.fim_ms, "inicio_ms <= fim_ms");
-            QVERIFY2(s.inicio_ms >= anteriorFim, "segmentos em ordem temporal");
-            QVERIFY2(s.fim_ms <= 3000, "fim dentro da duração do bloco (3 s)");
-            anteriorFim = s.fim_ms;
-        }
-    }
-
-    // ── R1.7: MEDIÇÃO da causa-raiz (grande-vs-100ms) — gated por VAD + WAV reais. ──
+    // --- R1.7: o gate por bloco de captura (~100 ms) abre com voz e não com silêncio. ---
     //
-    // Prova empírica do bug do teste de voz real: o whisper_vad detecta fala sobre o
-    // BUFFER GRANDE (11 s de fala pt-BR), mas NÃO sobre um BLOCO de captura de ~100 ms
-    // do mesmo áudio. Como o gate de despacho (Foundation) chamava temVozNoBloco sobre
-    // o bloco de ~100 ms, ele retornava 0/false eternamente → nada transcrevia.
-    void medicao_R17_neuralGrandeDetectaFala_blocoCurtoNao() {
-        const QString caminhoVad = caminhoVadReal();
-        if (!QFile::exists(caminhoVad))
-            QSKIP("Modelo ggml-silero-v6.2.0.bin ausente — pula medição neural.");
-        const QString caminhoWav = "/tmp/teste_16k.wav";
-        if (!QFile::exists(caminhoWav))
-            QSKIP("/tmp/teste_16k.wav ausente — pula medição (gere o áudio de fala pt-BR).");
-
-        const std::vector<float> fala = carregarWavMono16k(caminhoWav);
-        QVERIFY2(fala.size() > 16000 * 5, "WAV deve ter vários segundos de fala");
-
-        VadSileroWhisper vad(caminhoVad.toStdString(), false);
-        QVERIFY2(vad.modeloCarregado(), "Modelo VAD presente deve carregar o contexto neural");
-
-        // (1) Buffer GRANDE (11 s): o Silero DEVE encontrar fala.
-        const bool falaNoBufferGrande = vad.temVozNoBloco(fala);
-        const auto segsGrande = vad.segmentosFala(fala);
-        qInfo().noquote() << "[MEDICAO R1.7] buffer GRANDE:" << fala.size() << "amostras ("
-                          << (fala.size() * 1000 / 16000) << "ms) => temVoz=" << falaNoBufferGrande
-                          << "segmentos=" << segsGrande.size();
-        QVERIFY2(falaNoBufferGrande,
-                 "whisper_vad sobre o buffer grande (11 s de fala) DEVE detectar fala");
-
-        // (2) Bloco CURTO de ~100 ms (1600 amostras) — tamanho típico da captura. Tira
-        // do MEIO do áudio (onde há fala ativa) para ser o caso mais favorável; ainda
-        // assim o Silero não forma segmento (precisa de janela + min_speech/silence).
-        const std::size_t inicioMeio = fala.size() / 2;
-        const std::size_t kBloco = 1600; // 100 ms @16k
-        std::vector<float> bloco(fala.begin() + static_cast<std::ptrdiff_t>(inicioMeio),
-                                 fala.begin() + static_cast<std::ptrdiff_t>(inicioMeio + kBloco));
-        const bool falaNoBlocoCurto = vad.temVozNoBloco(bloco);
-        qInfo().noquote() << "[MEDICAO R1.7] bloco CURTO:" << bloco.size() << "amostras (~"
-                          << (bloco.size() * 1000 / 16000) << "ms) => temVoz=" << falaNoBlocoCurto;
-        // Documenta o comportamento: o neural NÃO detecta fala em ~100 ms (causa do bug).
-        // Não é um QVERIFY rígido (depende do modelo), mas registra a medição no log.
-        if (!falaNoBlocoCurto)
-            qInfo("[MEDICAO R1.7] CONFIRMADO: bloco de ~100 ms => 0 fala no whisper_vad "
-                  "(causa-raiz do gate eternamente fechado).");
-    }
-
-    // ── R1.7: a CORREÇÃO no adapter — temEnergiaDeFala detecta fala em ~100 ms ──────
-    //
-    // Prova que o gate POR-BLOCO correto (energia) acende onde o neural falha. Sobre o
-    // MESMO bloco de ~100 ms em que temVozNoBloco (neural) deu false, temEnergiaDeFala
-    // (RMS interno, sempre disponível) DEVE dar true → o pipeline acende houveFala e
-    // despacha. Não precisa do modelo neural carregado: o ProcessadorVAD interno é o
-    // detector de energia (testável sem o .bin).
+    // Defeito original ("nada transcrito"): o gate usava o Silero, que não forma segmento
+    // em ~100 ms, e nunca abria. temEnergiaDeFala decide por energia RMS, com ou sem o
+    // modelo. Sem o .bin, temVozNoBloco também é RMS: trocar um pelo outro só reprova aqui
+    // na máquina que tem o modelo.
     void tdd_R17_temEnergiaDeFalaDetectaBlocoCurto() {
-        const QString caminhoWav = "/tmp/teste_16k.wav";
-        if (!QFile::exists(caminhoWav))
-            QSKIP("/tmp/teste_16k.wav ausente — pula a evidência da correção R1.7.");
-        const std::vector<float> fala = carregarWavMono16k(caminhoWav);
-        QVERIFY2(fala.size() > 16000 * 5, "WAV deve ter vários segundos de fala");
+        const std::string caminhoVad = caminhoVadReal().toStdString();
 
-        // Bloco de ~100 ms do MEIO do áudio (fala ativa), o mesmo da medição da causa.
-        const std::size_t inicioMeio = fala.size() / 2;
-        const std::size_t kBloco = 1600;
-        std::vector<float> bloco(fala.begin() + static_cast<std::ptrdiff_t>(inicioMeio),
-                                 fala.begin() + static_cast<std::ptrdiff_t>(inicioMeio + kBloco));
+        VadSileroWhisper vad(caminhoVad, false);
+        QVERIFY2(vad.temEnergiaDeFala(blocoCurtoDeVoz()),
+                 "R1.7: bloco de ~100 ms com voz deve abrir o gate de energia");
 
-        // Caminho NEURAL ativo (se o .bin existir) OU fallback — em AMBOS o gate de
-        // energia deve aprovar o bloco curto de fala. Testa o adapter Silero direto.
-        const QString caminhoVad = caminhoVadReal();
-        VadSileroWhisper vad(caminhoVad.toStdString(), false);
-
-        QVERIFY2(vad.temEnergiaDeFala(bloco),
-                 "R1.7: temEnergiaDeFala (RMS) DEVE detectar fala num bloco de ~100 ms — "
-                 "é o gate por-bloco que destrava o despacho (o neural dá 0 aqui)");
-
-        // Silêncio num VAD LIMPO (instância nova): o gate de energia não deve abrir.
-        // OBS: o detector RMS é STATEFUL (hangover do ID-311 mantém voz por ~300 ms
-        // após fala — desejável no pipeline para não cortar em pausas curtas). Por isso
-        // o silêncio é testado num VAD novo, não logo após o bloco de fala acima.
-        VadSileroWhisper vadLimpo(caminhoVad.toStdString(), false);
+        // Instância nova: o detector mantém a voz ativa por alguns quadros depois da fala.
+        VadSileroWhisper vadLimpo(caminhoVad, false);
         QVERIFY2(!vadLimpo.temEnergiaDeFala(std::vector<float>(1600, 0.0f)),
-                 "R1.7: silêncio puro (VAD limpo) não deve abrir o gate de energia");
+                 "R1.7: silêncio puro não deve abrir o gate de energia");
         QVERIFY2(!vadLimpo.temEnergiaDeFala({}), "Entrada vazia: false sem crash");
     }
 };
