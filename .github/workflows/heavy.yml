@@ -161,8 +161,6 @@ jobs:
         env:
           ACCEPTED: |
             TestFrontend::tdd_micNivelAoVivoHeadlessInviavel                     needs a microphone
-            DoctorLockWiringTest::tdd_foundationEmiteFalanteAtivoAlterado        postponed in the code
-            DoctorLockWiringTest::tdd_falanteAtivoAlteradoEmitido                postponed in the code
             TestVadSileroWhisper::tdd_sileroNeuralComModeloReal                  needs the Silero model
             TestVadSileroWhisper::tdd_sileroSegmentosFalaNeural                  needs the Silero model
             TestVadSileroWhisper::medicao_R17_neuralGrandeDetectaFala_blocoCurtoNao  model and speech

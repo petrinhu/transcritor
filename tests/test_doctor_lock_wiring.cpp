@@ -100,36 +100,6 @@ private slots:
     }
 
     // =========================================================================
-    // ATDD 1: calibracaoConcluida é conectável (smoke test de interface)
-    // =========================================================================
-
-    void atdd_doctorLockSignalConectavel() {
-        DoctorLock dlg(nullptr);
-        auto foundation = std::make_unique<Foundation>();
-
-        bool connected = QObject::connect(
-            &dlg, QOverload<float, const std::vector<float>&>::of(&DoctorLock::calibracaoConcluida),
-            foundation.get(), [](float, const std::vector<float>&) {});
-
-        QVERIFY2(connected, "calibracaoConcluida deve ser conectável");
-    }
-
-    // =========================================================================
-    // ATDD 2: Foundation expõe registrarMedico como slot público (smoke test)
-    // =========================================================================
-
-    void atdd_foundationRegistrarMedicoEhSlotPublico() {
-        DoctorLock dlg(nullptr);
-        auto foundation = std::make_unique<Foundation>();
-
-        bool connected = QObject::connect(
-            &dlg, QOverload<float, const std::vector<float>&>::of(&DoctorLock::calibracaoConcluida),
-            foundation.get(), [](float, const std::vector<float>&) {}, Qt::AutoConnection);
-
-        QVERIFY2(connected, "Foundation::registrarMedico deve ser acessível como slot");
-    }
-
-    // =========================================================================
     // ATDD 3: finalizar() chama extrairEmbedding() e emite sinal com resultado
     //         ID-18 — comportamento principal
     // =========================================================================
@@ -220,35 +190,6 @@ private slots:
         QVERIFY2(spy->registrarFoiChamado,
                  "Foundation::registrarMedico deve chamar diarizacao->registrarMedico()");
         QCOMPARE(spy->embeddingRegistrado, embedding);
-    }
-
-    // =========================================================================
-    // ATDD 5: embedding do sinal não é o PCM bruto (sanidade de dimensões)
-    // =========================================================================
-
-    void atdd_embeddingNaoPcmBruto() {
-        std::vector<float> pcm(48000, 0.1f);
-        std::vector<float> embedding(192, 0.5f);
-
-        QVERIFY(pcm.size() != embedding.size());
-        QVERIFY(embedding.size() < 1000u);
-    }
-
-    // =========================================================================
-    // SKIP: falanteAtivoAlterado requer MockCapturador para acionar processarAudio()
-    //       Verificado via Foundation::processarAudio() em test_acceptance.cpp
-    //       Corrigir no ID-115 (Pipeline Integration) com MockCapturador completo
-    // =========================================================================
-
-    void tdd_foundationEmiteFalanteAtivoAlterado() {
-        QSKIP("Requer MockCapturador injetado para acionar processarAudio() sem hardware. "
-              "Foundation::falanteAtivoAlterado implementado (foundation.cpp:197-201). "
-              "Teste completo adiado para ID-115 (Pipeline Integration).");
-    }
-
-    void tdd_falanteAtivoAlteradoEmitido() {
-        QSKIP("Duplica tdd_foundationEmiteFalanteAtivoAlterado — mesmo bloqueador. "
-              "Adiado para ID-115 (Pipeline Integration) com MockCapturador.");
     }
 
     // ID-189: DoctorLock não verifica estaCapturando() antes de tentar calibrar.

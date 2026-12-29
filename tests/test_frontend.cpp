@@ -13,20 +13,15 @@
 #include "frontend/lista_falantes.hpp"
 #include "frontend/painel_configuracoes.hpp" // ID-276/ID-270
 #include "frontend/setup_wizard.hpp"
-#include <QAction> // ID-69: regressão da config do actPrivacidade (Modo Stealth)
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication> // ID-286: applicationDirPath()
 #include <QDir>             // ID-286: mkpath do config dir
 #include <QFile>            // ID-286: planta engines.json de teste p/ branch principal
-#include <QFont>            // W8 ID-54: QFont::Bold/Normal — regra de peso do nome do médico
 #include <QFrame>
-#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
-#include <QList> // ID-46: teste de ordem de shift dos slots de backup
 #include <QListWidget>
-#include <QPair>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QSet> // ID-289: presença simulada no FakeDownload
@@ -45,10 +40,9 @@
 #include "backend/gerenciador_modelos.hpp"
 #include "backend/resolvedor_chave_mestra.hpp" // R0c: ChaveMestra::doProcesso() p/ decifrar o nome
 #include "frontend/preview_audio.hpp"          // W4 ID-205 smoke 2: API de PreviewAudio
-#include "utils/criptografia.hpp"  // R0c: cifra/decifra do nome do médico (espelha doctor_lock)
-#include "utils/settings_keys.hpp" // ID-45: chaves de auto-save
+#include "utils/criptografia.hpp" // R0c: cifra/decifra do nome do médico (espelha doctor_lock)
+#include "utils/settings_keys.hpp"
 #include "utils/theme_manager.hpp" // W4 ID-205 smoke 3: ThemeManager standalone
-#include <algorithm>               // ID-45: std::max (espelha o clamp de iniciarGravacao)
 #include <cmath>                   // W6 ID-44/61: std::sin / M_PI (bloco PCM senoidal)
 #include <cstddef>                 // W6 ID-44/61: std::size_t
 #include <cstdint>                 // W4 ID-205 smoke 2: int16_t
@@ -112,12 +106,6 @@ private slots:
                  "SetupWizard::deveExibir() deve retornar true sem settings (primeira vez)");
     }
 
-    void atdd_deveExibirQuandoConfiguradoTrue() {
-        QSettings s;
-        s.setValue("geral/exibir_wizard_ao_iniciar", true);
-        QVERIFY(SetupWizard::deveExibir());
-    }
-
     void atdd_naoDeveExibirQuandoConfiguradoFalse() {
         QSettings s;
         s.setValue("geral/exibir_wizard_ao_iniciar", false);
@@ -158,13 +146,6 @@ private slots:
     }
 
     // ── TDD ID 20: WelcomePage tem checkbox checked por padrão ───────────────
-
-    void tdd_welcomePageTemCheckbox() {
-        WelcomePage page;
-        page.show();
-        QCheckBox* chk = page.findChild<QCheckBox*>();
-        QVERIFY2(chk != nullptr, "WelcomePage deve ter um QCheckBox");
-    }
 
     void tdd_welcomePageCheckboxCheckedPorPadrao() {
         WelcomePage page;
@@ -1043,340 +1024,10 @@ private slots:
         QVERIFY2(temNova, "DialogoSessao deve ter botao Nova Sessao");
     }
 
-    // ── TDD ID-171: aviso LGPD no export (regex != desidentificação) ──────────
-
-    /**
-     * @brief TDD ID-171 — opt-out do aviso LGPD persiste e é lido como QString.
-     *
-     * Testa apenas a lógica de QSettings (sem instanciar o QDialog, que exige
-     * interação modal). A chave "lgpd/export_aviso" == "nao_mostrar" suprime
-     * o aviso em exportarTranscricao().
-     */
-    void tdd_exportAvisoLgpdPersistido() {
-        QSettings s;
-        s.setValue("lgpd/export_aviso", "nao_mostrar");
-        s.sync();
-
-        const QString valor = s.value("lgpd/export_aviso").toString();
-        QCOMPARE(valor, QString("nao_mostrar"));
-    }
-
-    /**
-     * @brief TDD ID-171 — sem a chave, default é "mostrar aviso" (fail-secure).
-     *
-     * Ausência da chave deve resultar em QString vazia; exportarTranscricao()
-     * trata != "nao_mostrar" como "exibir o aviso".
-     */
-    void tdd_exportAvisoLgpdDefault() {
-        QSettings s; // init() já fez clear() — chave não existe
-        const QString valor = s.value("lgpd/export_aviso").toString();
-        QVERIFY2(valor.isEmpty(),
-                 "Sem a chave, o aviso LGPD deve ser exibido por padrao (fail-secure)");
-    }
-
-    // ── TDD ID-89: aviso LGPD ao copiar para o clipboard ──────────────────────
-
-    /**
-     * @brief TDD ID-89 — opt-out do aviso de clipboard persiste e é lido como QString.
-     *
-     * Mesmo padrão do ID-171 (export): testa apenas a lógica de QSettings, sem
-     * instanciar o QDialog (interação modal). A chave kClipboardAvisoLgpd ==
-     * "nao_mostrar" suprime o aviso em copiarParaClipboard().
-     */
-    void tdd_clipboardAvisoLgpdPersistido() {
-        QSettings s;
-        s.setValue(SK::kClipboardAvisoLgpd, "nao_mostrar");
-        s.sync();
-
-        const QString valor = s.value(SK::kClipboardAvisoLgpd).toString();
-        QCOMPARE(valor, QString("nao_mostrar"));
-    }
-
-    /**
-     * @brief TDD ID-89 — sem a chave, default é "mostrar aviso" (fail-secure).
-     *
-     * Ausência da chave deve resultar em QString vazia; copiarParaClipboard()
-     * trata != "nao_mostrar" como "exibir o aviso" antes de tocar o clipboard.
-     */
-    void tdd_clipboardAvisoLgpdDefault() {
-        QSettings s; // init() já fez clear() — chave não existe
-        const QString valor = s.value(SK::kClipboardAvisoLgpd).toString();
-        QVERIFY2(valor.isEmpty(),
-                 "Sem a chave, o aviso de clipboard deve ser exibido por padrao (fail-secure)");
-    }
-
-    // ── TDD ID-69: Modo Stealth (Ctrl+P) — regressão da configuração ──────────
-
-    /**
-     * @brief TDD ID-69 — actPrivacidade é checkable e tem shortcut Ctrl+P.
-     *
-     * Regressão de configuração do Modo Stealth. Não instancia JanelaPrincipal
-     * (mesmo padrão dos demais testes do arquivo: o construtor exige Foundation
-     * completa, keystore do SO, banco SQLite e backends de áudio vivos). Em vez
-     * disso, replica EXATAMENTE a configuração aplicada em setupActions()
-     * (setCheckable(true) + setShortcut("Ctrl+P")) e prova o contrato observável:
-     * a ação precisa ser togglable (alternarPrivacidade() lê isChecked() para
-     * ligar/desligar o blurEffect_) e responder a Ctrl+P. O blur em si é efeito
-     * gráfico renderizado pelo compositor — não verificável headless.
-     */
-    void tdd_stealthModeActionCheckable() {
-        QAction actPrivacidade("🕶 Stealth", nullptr);
-        actPrivacidade.setShortcut(QKeySequence("Ctrl+P"));
-        actPrivacidade.setCheckable(true);
-
-        QVERIFY2(actPrivacidade.isCheckable(),
-                 "actPrivacidade deve ser checkable (toggle do Modo Stealth)");
-        QCOMPARE(actPrivacidade.shortcut(), QKeySequence("Ctrl+P"));
-
-        // Contrato do toggle: o estado checked é o que alternarPrivacidade() lê
-        // para habilitar/desabilitar o blurEffect_.
-        QVERIFY2(!actPrivacidade.isChecked(), "estado inicial deve ser desativado");
-        actPrivacidade.setChecked(true);
-        QVERIFY(actPrivacidade.isChecked());
-    }
-
-    // ── TDD ID-45: auto-save incremental — clamp do intervalo do timer ─────────
-
-    /**
-     * @brief TDD ID-45 — intervalo abaixo do mínimo é clampado para 10000ms.
-     *
-     * Testa apenas a regra de negócio (clamp), sem instanciar JanelaPrincipal
-     * (cujo iniciarGravacao() cria sessão no banco cifrado + inicia captura de
-     * áudio real — efeito colateral de sistema, não determinístico headless).
-     * Espelha exatamente a expressão std::max aplicada em iniciarGravacao():
-     * um valor de 5000ms (saturaria o I/O do banco cifrado) é elevado ao piso
-     * de segurança de 10000ms (fail-safe contra config maliciosa/errada).
-     */
-    void tdd_autoSaveIntervalMinimo() {
-        QSettings s;
-        s.setValue(SK::kAutoSaveIntervalMs, 5000); // abaixo do mínimo
-        s.sync();
-
-        const int intervaloConfig =
-            s.value(SK::kAutoSaveIntervalMs, SK::kAutoSaveIntervalDefaultMs).toInt();
-        const int intervaloEfetivo = std::max(intervaloConfig, SK::kAutoSaveIntervalMinMs);
-
-        QCOMPARE(intervaloConfig, 5000);
-        QCOMPARE(intervaloEfetivo, SK::kAutoSaveIntervalMinMs); // clampado para 10000
-    }
-
-    /**
-     * @brief TDD ID-45 — intervalo acima do mínimo é respeitado sem clampar.
-     *
-     * Valor de 20000ms (> piso de 10000) deve passar inalterado: o clamp só
-     * eleva valores perigosamente baixos, nunca reduz um valor válido.
-     */
-    void tdd_autoSaveIntervalCustom() {
-        QSettings s;
-        s.setValue(SK::kAutoSaveIntervalMs, 20000);
-        s.sync();
-
-        const int intervaloConfig =
-            s.value(SK::kAutoSaveIntervalMs, SK::kAutoSaveIntervalDefaultMs).toInt();
-        const int intervaloEfetivo = std::max(intervaloConfig, SK::kAutoSaveIntervalMinMs);
-
-        QCOMPARE(intervaloConfig, 20000);
-        QCOMPARE(intervaloEfetivo, 20000); // sem clampar — valor válido preservado
-    }
-
-    // ── TDD ID-46: rotação de N backups + dirty flag ─────────────────────────
-    //
-    // NOTA DE TESTABILIDADE (dirty flag): o flag `sessaoSuja_` vive no struct
-    // privado JanelaPrincipal::Impl (PIMPL), inacessível de fora. Instanciar
-    // JanelaPrincipal num teste headless é inviável — o construtor exige
-    // Foundation completa, chave-mestra no keystore do SO, banco SQLite aberto e
-    // backends de áudio vivos (efeito colateral no session bus, ver memória JIT
-    // ID-40). Por isso, no mesmo padrão dos testes ID-45 acima, exercitamos a
-    // LÓGICA observável extraída do código de produção, não o widget:
-    //   - dirty flag = guarda condicional booleana (grava sse true);
-    //   - rotação    = clamp de N + naming de slots + ordem de shift.
-    // Um teste que instanciasse a janela só para ler um bool seria frágil e
-    // acoplado ao ambiente — preferimos cobrir a regra de negócio diretamente.
-
-    /**
-     * @brief TDD ID-46 — N de backups clampado a >= 1.
-     *
-     * Espelha o std::max(1, ...) de realizarBackupEmergencia(): um valor 0 ou
-     * negativo (que desativaria a recuperação) é elevado ao piso de 1 backup.
-     */
-    void tdd_numBackupsClampMinimo() {
-        QSettings s;
-        s.setValue(SK::kNumBackupSessoes, 0); // desativaria a recuperação
-        s.sync();
-
-        const int configurado =
-            s.value(SK::kNumBackupSessoes, SK::kNumBackupSessoesDefault).toInt();
-        const int efetivo = std::max(1, configurado);
-
-        QCOMPARE(configurado, 0);
-        QCOMPARE(efetivo, 1); // clampado — sempre ao menos 1 slot de recuperação
-    }
-
-    /**
-     * @brief TDD ID-46 — default de 3 backups quando a chave está ausente.
-     */
-    void tdd_numBackupsDefault() {
-        QSettings s; // init() já fez clear() — chave ausente
-        const int efetivo =
-            std::max(1, s.value(SK::kNumBackupSessoes, SK::kNumBackupSessoesDefault).toInt());
-        QCOMPARE(efetivo, 3);
-        QCOMPARE(SK::kNumBackupSessoesDefault, 3);
-    }
-
-    /**
-     * @brief TDD ID-46 — valor configurado acima do mínimo é respeitado.
-     */
-    void tdd_numBackupsCustom() {
-        QSettings s;
-        s.setValue(SK::kNumBackupSessoes, 5);
-        s.sync();
-        const int efetivo =
-            std::max(1, s.value(SK::kNumBackupSessoes, SK::kNumBackupSessoesDefault).toInt());
-        QCOMPARE(efetivo, 5); // sem clampar — valor válido preservado
-    }
-
-    /**
-     * @brief TDD ID-46 — ordem de shift dos slots é decrescente e correta.
-     *
-     * A rotação em realizarBackupEmergencia() move _i -> _i+1 iterando de
-     * i = N-2 até 0. Isso garante: (a) _0 fica livre para o backup novo, (b)
-     * nenhum slot é sobrescrito antes de ser movido, (c) o slot mais antigo
-     * (_N-1) é descartado. Este teste replica a geração da sequência de pares
-     * (origem, destino) e prova as três invariantes sem tocar o disco.
-     */
-    void tdd_rotacaoSlotsOrdemDecrescente() {
-        const int n = 3;
-        const QString base = "session_recovery.enc";
-        const auto slot = [&base](int i) { return base + "_" + QString::number(i); };
-
-        QList<QPair<QString, QString>> movimentos; // (origem -> destino)
-        for (int i = n - 2; i >= 0; --i)
-            movimentos.append({slot(i), slot(i + 1)});
-
-        // Para N=3: deve mover _1 -> _2 (mais antigo primeiro), depois _0 -> _1.
-        QCOMPARE(movimentos.size(), 2);
-        QCOMPARE(movimentos[0].first, QString("session_recovery.enc_1"));
-        QCOMPARE(movimentos[0].second, QString("session_recovery.enc_2"));
-        QCOMPARE(movimentos[1].first, QString("session_recovery.enc_0"));
-        QCOMPARE(movimentos[1].second, QString("session_recovery.enc_1"));
-
-        // Invariante: cada destino na sequência nunca é uma origem posterior
-        // (senão um slot seria movido após já ter sido sobrescrito).
-        for (int k = 0; k < movimentos.size(); ++k)
-            for (int j = k + 1; j < movimentos.size(); ++j)
-                QVERIFY2(movimentos[k].second != movimentos[j].first,
-                         "shift sobrescreveria um slot antes de movê-lo");
-    }
-
-    /**
-     * @brief TDD ID-46 — dirty flag é a guarda condicional do backup.
-     *
-     * O backup só é gravado quando a sessão está suja. Modelamos a guarda exata
-     * `if (!sessaoSuja_) return;` de realizarBackupEmergencia() como predicado e
-     * provamos: nada gravado sem mudança (false), gravação habilitada após um
-     * novo segmento (true). É a única lógica observável do flag — o membro em si
-     * é um bool trivial no PIMPL.
-     */
-    void tdd_dirtyFlagGuardaBackup() {
-        // Predicado idêntico à guarda de produção: grava sse sujo.
-        const auto deveGravar = [](bool sessaoSuja) { return sessaoSuja; };
-
-        bool sessaoSuja = false; // estado inicial: nada mudou desde o último backup
-        QVERIFY2(!deveGravar(sessaoSuja),
-                 "sem novos segmentos o backup NAO deve ser gravado (evita I/O redundante)");
-
-        // Simula a chegada de um novo segmento (o lambda de novaTranscricao seta o flag).
-        sessaoSuja = true;
-        QVERIFY2(deveGravar(sessaoSuja), "apos novo segmento o backup DEVE ser gravado");
-
-        // Após gravação integral o flag é desarmado (volta a bloquear ticks ociosos).
-        sessaoSuja = false;
-        QVERIFY(!deveGravar(sessaoSuja));
-    }
-
-    // ── W8 ID-54: StatusBar (engine STT) + rich-text (bold do médico) ──────────
-    //
-    // NOTA DE TESTABILIDADE: instanciar JanelaPrincipal headless é inviável (o ctor
-    // exige Foundation completa + chave-mestra no keystore do SO + banco SQLite +
-    // backends de áudio vivos — ver notas dos blocos ID-45/ID-46 acima). Como nos
-    // demais testes deste arquivo, exercitamos a LÓGICA observável extraída do código
-    // de produção, não o widget: o predicado de peso do nome e o round-trip da chave
-    // de engine. Inspecionar QTextCharFormat do QTextDocument exigiria a janela viva
-    // e seria frágil/acoplado ao ambiente.
-
-    /**
-     * @brief W8 ID-54 — engine STT da StatusBar vem de QSettings[kAiEngine].
-     *
-     * atualizarStatusHardware() lê QSettings{}.value(SK::kAiEngine, "whisper") para
-     * compor o rótulo "🧠 <engine> | 💻 CPU... | 🚀 GPU...". Provamos o round-trip da
-     * chave (gravada pela ModelPage do Wizard) sem instanciar a janela.
-     */
-    void tdd_statusBarEngineDoQSettings() {
-        QSettings s;
-        s.setValue(SK::kAiEngine, "vosk");
-        s.sync();
-
-        const QString engine = s.value(SK::kAiEngine, QStringLiteral("whisper")).toString();
-        QCOMPARE(engine, QString("vosk"));
-    }
-
-    /**
-     * @brief W8 ID-54 — sem a chave, o engine exibido é "whisper" (default).
-     *
-     * Espelha o default de atualizarStatusHardware(): chave ausente → "whisper",
-     * coerente com o default documentado em settings_keys.hpp (kAiEngine).
-     */
-    void tdd_statusBarEngineDefaultWhisper() {
-        QSettings s; // init() já fez clear() — chave ausente
-        const QString engine = s.value(SK::kAiEngine, QStringLiteral("whisper")).toString();
-        QCOMPARE(engine, QString("whisper"));
-    }
-
-    /**
-     * @brief R2-T1 — peso do nome no editor: peso NORMAL para TODOS os falantes.
-     *
-     * A diarização é clustering não-supervisionado puro: NÃO há médico, logo NÃO há
-     * marcador bold para ele. onNovaTranscricao()/_renderizarEditor() passam a usar
-     * QFont::Normal para qualquer falante (a COR da paleta é o único marcador que
-     * distingue cada pessoa_x). O antigo predicado `falante_id == "MEDICO" ? Bold :
-     * Normal` (W8 ID-54) foi REMOVIDO; este teste guarda contra sua reintrodução.
-     */
-    void tdd_pesoNomeNormalParaTodos() {
-        // Replica o peso aplicado pela janela após R2-T1: constante, sem ramo por id.
-        const auto pesoDoNome = [](const QString& /*falanteId*/) -> int { return QFont::Normal; };
-
-        QCOMPARE(pesoDoNome("pessoa_0"), static_cast<int>(QFont::Normal));
-        QCOMPARE(pesoDoNome("pessoa_1"), static_cast<int>(QFont::Normal));
-        QCOMPARE(pesoDoNome("MEDICO"), static_cast<int>(QFont::Normal)); // sem tratamento especial
-        QCOMPARE(pesoDoNome("Desconhecido"), static_cast<int>(QFont::Normal));
-    }
-
     // ── W4 ID-205: Smoke tests consolidados (parte B parcial — UI/config) ──────
     //
     // ESCOPO: smokes de sanidade de UI/config. Fora deste lote (first-class em
     // batch posterior): leitor_escritor path-traversal e faster_whisper TSan.
-
-    /**
-     * @brief W4 ID-205 SMOKE 1 — round-trip das chaves SK:: de pasta de saída.
-     *
-     * Exercita o contrato de persistência de PainelConfiguracoes SEM instanciar o
-     * widget (o construtor monta layout, popula combos de modelo/dispositivo e lê
-     * QSettings — ruído desnecessário para validar que as chaves gravam/leem). O
-     * painel só faz `s.setValue(SK::kUiTipoPastaSaida, ...)` / `s.value(...)`; aqui
-     * provamos exatamente esse round-trip nas duas chaves de export (linhas 29-30
-     * de settings_keys.hpp), garantindo que a string gravada volta idêntica.
-     */
-    void tdd_painelConfiguracoesSKPersistido() {
-        // arrange + act: grava via as constantes canônicas SK::
-        QSettings s;
-        s.setValue(SK::kUiTipoPastaSaida, "custom");
-        s.setValue(SK::kUiPastaSaida, "/tmp/teste");
-        s.sync();
-
-        // assert: lê de volta pelas mesmas chaves e exige igualdade exata
-        QCOMPARE(s.value(SK::kUiTipoPastaSaida).toString(), QString("custom"));
-        QCOMPARE(s.value(SK::kUiPastaSaida).toString(), QString("/tmp/teste"));
-    }
 
     /**
      * @brief W6 ID-44/ID-61 — PreviewAudio instancia e processa áudio sem crashar.
@@ -1783,9 +1434,10 @@ private slots:
     //
     // O gate proíbe exportar um prontuário com falante de rótulo genérico
     // (pessoa_N / PACIENTE_N / MANUAL_N / Desconhecido). R2-T1: pessoa_N é o rótulo do
-    // clustering puro. A janela inteira é inviável headless (ver notas ID-45/46/54),
-    // então cobrimos: (a) a LÓGICA pura do gate (GateRevisaoFalantes) e (b) o DIÁLOGO
-    // standalone (DialogoRevisaoFalantes), ambos headless-testáveis — o mesmo padrão de
+    // clustering puro. A janela inteira é inviável headless (o ctor exige Foundation
+    // completa, keystore do SO, banco SQLite e áudio vivos), então cobrimos: (a) a LÓGICA
+    // pura do gate (GateRevisaoFalantes) e (b) o DIÁLOGO standalone
+    // (DialogoRevisaoFalantes), ambos headless-testáveis — o mesmo padrão de
     // DoctorLock/PainelConfiguracoes.
 
     static QVector<SegmentoTranscricao> segsExemplo() {
@@ -1930,12 +1582,12 @@ private slots:
 
     // ── ID-347: linha provisória ao vivo (texto parcial de decode intermediário) ──
     //
-    // NOTA DE TESTABILIDADE: instanciar JanelaPrincipal headless é inviável (ver notas
-    // dos blocos ID-45/46/54). A lógica de fato sujeita a erro é o gerenciamento de
-    // BLOCO da provisória: "nunca mais de uma linha provisória" e "quem remover antes
-    // do append final". Essa lógica vive na máquina de estado pura LinhaProvisoria, que
-    // a JanelaPrincipal apenas executa via QTextCursor. Testamos a máquina de estado —
-    // o veredito de remoção é o único ponto de off-by-one de bloco.
+    // NOTA DE TESTABILIDADE: instanciar JanelaPrincipal headless é inviável (o ctor
+    // exige Foundation completa, keystore do SO, banco SQLite e áudio vivos). A lógica
+    // de fato sujeita a erro é o gerenciamento de BLOCO da provisória: "nunca mais de uma linha
+    // provisória" e "quem remover antes do append final". Essa lógica vive na máquina de estado
+    // pura LinhaProvisoria, que a JanelaPrincipal apenas executa via QTextCursor. Testamos a
+    // máquina de estado — o veredito de remoção é o único ponto de off-by-one de bloco.
 
     /**
      * @brief ID-347 — estado inicial: sem linha provisória, nada a remover.

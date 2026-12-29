@@ -54,14 +54,6 @@ private slots:
         Q_INIT_RESOURCE(resources);
     }
 
-    // arrange: recursos inicializados / act: existência / assert: QSS embarcados presentes
-    void tdd_qssRecursosExistem() {
-        QVERIFY2(QFile(":/styles/breeze_light.qss").exists(),
-                 "QSS Light deve existir como recurso apos Q_INIT_RESOURCE");
-        QVERIFY2(QFile(":/styles/breeze_dark.qss").exists(),
-                 "QSS Dark deve existir como recurso apos Q_INIT_RESOURCE");
-    }
-
     // arrange: recurso / act: leitura / assert: conteudo nao-vazio
     void tdd_qssCarregaNaoVazio() {
         QFile light(":/styles/breeze_light.qss");

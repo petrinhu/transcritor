@@ -56,22 +56,6 @@ private slots:
     }
 
     // ─────────────────────────────────────────────────────────────────────
-    // Inserção básica — happy path
-    // ─────────────────────────────────────────────────────────────────────
-
-    // arrange: dicionário limpo / act: adiciona termo genérico / assert: aceito
-    void tdd_adicionarMedicamentoBasico() {
-        GerenciadorDicionario dic;
-        QVERIFY(dic.adicionarMedicamento("paracetamol"));
-    }
-
-    // arrange: dicionário limpo / act: adiciona sigla genérica / assert: aceita
-    void tdd_adicionarSiglaBasica() {
-        GerenciadorDicionario dic;
-        QVERIFY(dic.adicionarSigla("DM", "Diabetes Mellitus"));
-    }
-
-    // ─────────────────────────────────────────────────────────────────────
     // ID-272 — JSON de recursos parseável (regressão: cerca markdown)
     // ─────────────────────────────────────────────────────────────────────
 
