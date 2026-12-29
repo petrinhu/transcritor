@@ -146,6 +146,8 @@ Este arquivo tinha **três blocos de tabela com o MESMO cabeçalho de 10 colunas
 
 ## INBOX (descobertas não priorizadas)
 
+- `[INBOX 2026-12-29]` **Test of the short-block defect ("nada transcrito") without the full Silero model** (order of the leader, 29/12/2026: leave this in the backlog). The CI catches three ways of breaking the detection of short blocks, but the exact return of the original defect is only seen on a machine that has the Silero model. Lead, not tried: whisper.cpp 1.8.6 ships a small Silero test model that could run in the CI. Done when: the CI goes red with the original defect put back, or the lead is measured and discarded in writing.
+
 Descobertas na **1ª verificação pesada real do W-M1** (sidecar E2E no container sobre o golden, 2026-08-05). Os 3 são correção de código no sidecar/C++, não patch de orquestrador:
 - ✅ **FEITO** (`21ed92b`, E2E 2/2) — **WM1-FIX-VRAM**: sidecar deve ler `compute_type` do contrato — hoje `pipeline.py:258` fixa `float16` na GPU → OOM em 4GB (alvo). DECISÃO do líder (2026-08-05): **C++ (DetectorGPU) escolhe `compute_type`+`batch_size` por VRAM e passa no JSON; o sidecar obedece**. Toca `pipeline.py:258` + `contrato.py` (novo campo) + lado C++ (DetectorGPU→contrato). Prova: teste pesado passa com int8+batch=1 no 4GB.
 - ✅ **FEITO** (`21ed92b`, E2E 2/2) — **WM1-FIX-ALIGN**: `whisperx.load_align_model(model_dir=X)` usa X como *cache_dir* HF (formato `models--…`), não como path do modelo → o dir local flat NÃO carrega offline (`--network=none`). Fix: pipeline passa o path local como `model_name` (robusto p/ app distribuível offline). Toca `pipeline.py:273`.
