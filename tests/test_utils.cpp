@@ -284,27 +284,6 @@ private slots:
     // Logger
     // ═══════════════════════════════════════════════════════════════════════
 
-    void tdd_LoggerInstanciaUnica() {
-        // Logger deve ser usável (não crasha)
-        Logger::instancia().info("Teste de log unitário");
-        QVERIFY(true);
-    }
-
-    void tdd_LoggerNivelInfo() {
-        Logger::instancia().info("Evento de informação");
-        QVERIFY(true);
-    }
-
-    void tdd_LoggerNivelWarning() {
-        Logger::instancia().warning("Aviso de teste");
-        QVERIFY(true);
-    }
-
-    void tdd_LoggerNivelError() {
-        Logger::instancia().error("Erro de teste");
-        QVERIFY(true);
-    }
-
     void tdd_LoggerNivelDebug() {
         Logger::instancia().debug("Debug de teste");
         QVERIFY(true);

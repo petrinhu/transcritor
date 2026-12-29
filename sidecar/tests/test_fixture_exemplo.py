@@ -19,11 +19,6 @@ def _carregar() -> dict:
     return json.loads(FIXTURE.read_text(encoding="utf-8"))
 
 
-def test_fixture_existe_e_e_json_valido():
-    assert FIXTURE.is_file()
-    _carregar()
-
-
 def test_fixture_bate_com_o_contrato_diarize():
     saida = _carregar()
 

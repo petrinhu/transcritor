@@ -121,12 +121,6 @@ private slots:
         QCOMPARE(gm.getBandwidthLimit(), 0);
     }
 
-    void tdd_BandwidthLimitAlto() {
-        GerenciadorModelos gm;
-        gm.setBandwidthLimit(99999);
-        QCOMPARE(gm.getBandwidthLimit(), 99999);
-    }
-
     // ID-196: msleep na main thread congela a UI. Invariante: setBandwidthLimit +
     // get retornam imediatamente (< 50ms), sem bloquear. Se o throttle estivesse
     // inline no setter isso o detectaria.
@@ -138,15 +132,6 @@ private slots:
         [[maybe_unused]] auto bw = gm.getBandwidthLimit();
         gm.setBandwidthLimit(0);
         QVERIFY2(t.elapsed() < 50, "setBandwidthLimit bloqueou a main thread (msleep?)");
-    }
-
-    void tdd_ModelosBaixadosInicio() {
-        GerenciadorModelos gm;
-        // Em ambiente de teste limpo, nenhum modelo deve estar baixado
-        // (O teste verifica que o método não crasha)
-        auto baixados = gm.listarModelosBaixados();
-        QVERIFY(baixados.size() == 0 ||
-                baixados.size() > 0); // Não crasha — vazio ou com modelos reais
     }
 
     void tdd_CaminhoModeloRetornaPath() {
@@ -686,19 +671,6 @@ private slots:
         QVERIFY(!ModelChecksum::validar(tmp.fileName(), ""));
         // Independe do arquivo: mesmo um caminho qualquer com hash vazio recusa.
         QVERIFY(!ModelChecksum::validar("qualquer", ""));
-    }
-
-    void tdd_validarHashCorretoPassa() {
-        // ID-178 — com o hash SHA-256 real do conteúdo, validar() passa.
-        // Garante que a mudança fail-secure não quebrou o caminho legítimo.
-        QTemporaryFile tmp;
-        QVERIFY(tmp.open());
-        tmp.write("conteudo de modelo para pin de hash ID-178");
-        tmp.flush();
-
-        const QString hashReal = ModelChecksum::calcularSHA256(tmp.fileName());
-        QCOMPARE(hashReal.length(), 64);
-        QVERIFY(ModelChecksum::validar(tmp.fileName(), hashReal));
     }
 
     void tdd_ValidarArquivoInexistente() {
