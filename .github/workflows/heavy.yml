@@ -184,7 +184,6 @@ jobs:
         shell: bash
         env:
           ACCEPTED: |
-            TestFrontend::tdd_micNivelAoVivoHeadlessInviavel                     needs a microphone
             TestVadSileroWhisper::tdd_sileroNeuralComModeloReal                  needs the Silero model
             TestVadSileroWhisper::tdd_sileroSegmentosFalaNeural                  needs the Silero model
             TestVadSileroWhisper::medicao_R17_neuralGrandeDetectaFala_blocoCurtoNao  model and speech
