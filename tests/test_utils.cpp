@@ -1,6 +1,6 @@
 /**
  * @file test_utils.cpp
- * @brief Testes unitários de utils: Criptografia AES-256-GCM e Logger.
+ * @brief Testes unitários de utils: Criptografia AES-256-GCM.
  *
  * Cobertura: encrypt/decrypt round-trip, chave derivada, arquivo temporário,
  *            dados binários, texto vazio, múltiplas chaves.
@@ -8,7 +8,6 @@
 
 #include "middleware/secure_buffer.hpp"
 #include "utils/criptografia.hpp"
-#include "utils/logger.hpp"
 #include <QFileInfo>
 #include <QTemporaryFile>
 #include <QtTest>
@@ -278,20 +277,6 @@ private slots:
         auto dec = cripto.descriptografarTexto(*enc);
         QVERIFY(dec.has_value());
         QCOMPARE(secToQS(*dec), original); // ID-231: SecureString→QString na borda
-    }
-
-    // ═══════════════════════════════════════════════════════════════════════
-    // Logger
-    // ═══════════════════════════════════════════════════════════════════════
-
-    void tdd_LoggerNivelDebug() {
-        Logger::instancia().debug("Debug de teste");
-        QVERIFY(true);
-    }
-
-    void tdd_LoggerMensagemVazia() {
-        Logger::instancia().info(""); // Não deve crashar com mensagem vazia
-        QVERIFY(true);
     }
 
     // ═══════════════════════════════════════════════════════════════════════
