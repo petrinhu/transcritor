@@ -53,6 +53,7 @@ jobs:
       actions: read
     outputs:
       proven: ${{ steps.look.outputs.proven }}
+      base: ${{ steps.look.outputs.base }}  # on main, the commit whose run built this content
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,15 +70,27 @@ jobs:
         run: |
           mapfile -t reads <<< "$BUILD_READS"
           runs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/heavy.yml/runs?status=success&per_page=100" \
-            --jq '.workflow_runs[] | select(.event != "workflow_dispatch") | "\(.head_sha) \(.html_url)"' || true)"
-          while read -r sha url; do
+            --jq '.workflow_runs[] | select(.event != "workflow_dispatch")
+              | "\(.head_sha) \(.html_url) \(.id)"' || true)"
+          proven=""
+          while read -r sha url id; do
             if [[ -n "$sha" ]] && git diff --quiet "$sha" HEAD -- "${reads[@]#/}" 2>/dev/null; then
-              echo "already proven at $sha: $url"
-              echo "proven=true" >> "$GITHUB_OUTPUT"
-              exit 0
+              if [[ -z "$proven" ]]; then
+                proven=true
+                echo "already proven at $sha: $url"
+                echo "proven=true" >> "$GITHUB_OUTPUT"
+              fi
+              # Only the job "cache" needs the rest: a green run may have built nothing either.
+              [[ "$GITHUB_REF" == refs/heads/main ]] || exit 0
+              built="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$id/jobs" \
+                --jq '.jobs[] | select(.name == "build & test") | .conclusion' || true)"
+              if [[ "$built" == success ]]; then
+                echo "base=$sha" >> "$GITHUB_OUTPUT"
+                exit 0
+              fi
             fi
           done <<< "$runs"
-          echo "no green run of this content: builds"
+          [[ -n "$proven" ]] || echo "no green run of this content: builds"
 
   build-and-test:
     name: build & test
@@ -139,6 +152,17 @@ jobs:
           path: /var/cache/ccache
           key: ccache-f44-${{ github.run_id }}
 
+      - name: compiler cache for the job "cache"
+        if: github.event_name == 'pull_request'
+        continue-on-error: true  # it only saves time
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ccache
+          path: /var/cache/ccache
+          retention-days: 7
+          compression-level: 0
+          overwrite: true
+
       # The bus and the keyring exist only during this step. The password is random, goes through the
       # pipe and is not kept. Without ~/.local/share the keyring does not create its collection.
       - name: test
@@ -179,3 +203,37 @@ jobs:
             sed 's/^/    /' <<< "$new"
           } | tee -a "$GITHUB_STEP_SUMMARY"
           [[ -z "$new" ]]
+
+  # A PR reads only its own compiler cache and the one of main, and a merge that finds its content
+  # proven builds nothing. So the cache of the run that built it is copied to main. Anyone can fill
+  # the artifact of a PR from a fork: only runs of this repository count. The failure of this job
+  # does not void the proof of the run: it only saves time.
+  cache:
+    needs: decide
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.decide.outputs.proven == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      actions: read
+    steps:
+      - id: fetch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BASE: ${{ needs.decide.outputs.base }}  # the proven commit
+        run: |
+          run=$(gh api "repos/$GH_REPO/actions/artifacts?name=ccache&per_page=100" --jq '
+            [.artifacts[] | select(.expired | not) | .workflow_run
+             | select(.head_sha == env.BASE and .head_repository_id == .repository_id) | .id][0] // empty')
+          echo "proven commit $BASE, run with its cache: ${run:-none}" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ -n "$run" ] || exit 0
+          sudo install -d -o "$USER" /var/cache/ccache
+          gh run download "$run" --name ccache --dir /var/cache/ccache
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+      - if: steps.fetch.outputs.run
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /var/cache/ccache  # as in the build: a cache is only found from the same path
+          key: ccache-f44-${{ steps.fetch.outputs.run }}
