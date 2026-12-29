@@ -41,7 +41,7 @@ QString caminhoFixtureWav() {
 
 /// Carrega um WAV PCM 16-bit mono em float [-1,1] direto num SecureVec (LGPD: o PCM
 /// é zerado pelo ZeroingAllocator). Percorre os chunks RIFF (tolera LIST entre fmt e
-/// data). Vetor vazio se inválido/ausente. Mesmo parser do test_vad_silero_whisper.
+/// data). Vetor vazio se inválido/ausente.
 SecureVec<float> carregarWavMono16k(const QString& caminho) {
     QFile f(caminho);
     if (!f.open(QIODevice::ReadOnly))

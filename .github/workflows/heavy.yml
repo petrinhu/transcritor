@@ -185,9 +185,6 @@ jobs:
         env:
           ACCEPTED: |
             TestVadSileroWhisper::tdd_sileroNeuralComModeloReal                  needs the Silero model
-            TestVadSileroWhisper::tdd_sileroSegmentosFalaNeural                  needs the Silero model
-            TestVadSileroWhisper::medicao_R17_neuralGrandeDetectaFala_blocoCurtoNao  model and speech
-            TestVadSileroWhisper::tdd_R17_temEnergiaDeFalaDetectaBlocoCurto      needs recorded speech
             TestMotorSherpaWhisper::atdd_DecodeRealNaGpu                         needs sherpa-onnx, model
             TestMotorDiarizacaoSherpa::atdd_separaDoisFalantes                   needs sherpa-onnx, model
             TestMotorDiarizacaoSherpa::atdd_rotuloPessoaXPorOrdemDeAparicao      needs sherpa-onnx, model
